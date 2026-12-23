@@ -98,10 +98,12 @@ The authorizer runs these steps for each request and stops at the first failure.
 
 1. Parse the event and lower-case the header names.
 2. Decide whether the route admits a token without a tenant (`is_tenantless_route`).
-3. Authenticate with the first strategy that accepts the headers.
+3. Authenticate with the first strategy that accepts the headers. An API key of a tenant that has
+   API keys turned off is refused here (see [API keys off](#api-keys-off)).
 4. Start from a Deny decision. A permit needs an affirmative reason.
 5. For an API-key principal, apply the key's resource scope.
-6. Look up the route's required permission and check it.
+6. Look up the route's required permission and check it. For creating and rotating an API key,
+   also check that the caller's tenant has API keys on (see [API keys off](#api-keys-off)).
 7. When Cedar is enabled, ask Verified Permissions.
 8. On a permit, read the member role and the metadata grants.
 9. Build the policy and the context, audit the decision and return.
@@ -275,13 +277,14 @@ A route whose first segment is a literal (`favorites`, `shareable-principals`, `
 `health`) or a route with no id skips the read.
 
 <a id="tenant-wide-grants"></a>
-**Tenant-wide grants.** The setting `collections.tenant_wide_grants_enabled` is the feature flag
-`collections_tenant_wide_grants_enabled` in the `feature_flags` map of the tenant's config row
+**Tenant-wide grants.** The setting `collections.tenant_wide_grants_enabled` is the tenant setting
+`collections_tenant_wide_grants_enabled` in the `settings` map of the tenant's config row
 (`PK = TENANT#{tenant}`, `SK = CONFIG`). The authorizer reads the row directly: an owner-approved
 exception to the rule that a domain does not read another's table, because a Tenants API round
 trip cannot sit inside an authorizer decision (the WebSocket subscribe check and revocation worker
-read it the same way; the Collections service does not, it asks the Tenants API). The Tenants API sets it (`PATCH /tenants/{id}/features`,
+read it the same way; the Collections service does not, it asks the Tenants API). The Tenants API sets it (`PATCH /tenants/{id}/settings`,
 field `collectionsTenantWideGrantsEnabled`); a tenant with no stored value gets the default, on.
+A row that still holds the old `feature_flags` map has no `settings` map and reads as the default.
 `tenant_settings.py` reads it with one `GetItem` on the table in `TENANTS_TABLE_NAME` and keeps the
 answer for 60 seconds per tenant in the process, so a change shows within about a minute. When the
 read fails, or the stored value is not a boolean, the setting counts as off (for 5 seconds, then it
@@ -290,6 +293,33 @@ are unaffected. `tenant_settings.py` is a byte-identical copy of
 `layers/shared-utilities/python/shared_utilities/tenant_settings.py`, which the WebSocket service
 imports; the same guardrail test fails on drift. The Collections service does not use it: it reads
 the setting through the Tenants API.
+
+<a id="api-keys-off"></a>
+**API keys off.** The tenant setting `api_keys_enabled` (API field `apiKeysEnabled`, default on)
+lives in the same `settings` map and is read by the same `TenantSettingsReader`, so one `GetItem`
+serves it and the tenant-wide grants setting together. The authorizer enforces it in two places
+and nowhere else; the Auth API service makes no new call.
+
+- **Existing keys stop.** `APIKeyStrategy.authenticate` reads the setting for the tenant on the
+  key's own record, after the key has proven valid (a bad or unknown key never reads the tenants
+  table). A tenant with API keys off gets `401` for every key it owns.
+- **New keys stop.** `POST /auth/api-keys` and `POST /auth/api-keys/{id}/rotate` are listed in
+  `ROUTE_TENANT_SETTING_GATES` (`route_permissions.py`). After the route's permission check passes,
+  the handler refuses (`403`) when the caller's tenant has API keys off. A caller without the
+  permission is refused first and the setting is not read. Listing, reading and deleting keys are
+  not gated, so an admin can still clean up.
+- **Fails closed.** A setting that cannot be read, or holds a value that is not a boolean, counts
+  as off: no key works and none is created while it is unreadable. The failure is cached for 5
+  seconds, then read again.
+- **How long a switch-off takes.** Up to about a minute. The answer is cached per tenant for 60
+  seconds in each authorizer container, and nothing else sits in front of it: the API Gateway
+  authorizer result cache is off (`AuthorizerResultTtlInSeconds` is 0), and the key record is
+  read on every request. A switch-on is seen after the same window.
+- A tenant is never affected by another tenant's setting. A row that still holds the old
+  `feature_flags` map reads as the default (on).
+
+`tenant_setting_gates.py` holds the shared reader and `tenant_setting_enabled`, which both places
+call.
 
 **Team roles.** The claim `custom:team_roles` is never emitted and the Teams store keeps a team
 admin on a separate `ADMIN#` row, so the authorizer cannot know a role. It derives roles as the

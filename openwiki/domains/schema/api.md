@@ -22,7 +22,7 @@ request models of the service's API package, `backend/src/schema/api/`, which se
 under `/schemas`. Do not edit it by hand. The permission each route requires is defined in
 `backend/src/auth/custom_authorizer/route_permissions.py`. The behaviour of each route family is
 described in [fields](fields.md), [blocks](blocks.md), [lifecycle](lifecycle.md),
-[profiles and composition](profiles.md), [compilation](compilation.md) and [catalog](catalog.md).
+[compilation](compilation.md) and [catalog](catalog.md).
 
 <!-- generated:api:begin -->
 ## API resources
@@ -33,131 +33,38 @@ described in [fields](fields.md), [blocks](blocks.md), [lifecycle](lifecycle.md)
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
-| GET | `/schemas/axes` | List axes. ``200``. Auth: ``schemas:read``. | query: `pageSize`, `cursor` | defined by return path; delegated/direct |
-| POST | `/schemas/axes` | Create an axis. ``201``. Auth: ``schemas:create``. | body: `CreateAxisRequest` | 201; standard envelope |
-| GET | `/schemas/axes/<axis_id>` | Get one axis. ``200`` / ``404``. Auth: ``schemas:read``. | path: `axis_id` | 200; standard envelope |
 | GET | `/schemas/blocks` | List blocks. ``200`` / ``422``. Auth: ``schemas:read``. | query: `pageSize`, `sort`, `cursor`, `search` | defined by return path; delegated/direct |
 | POST | `/schemas/blocks` | Create a block. ``201`` / ``409``. | body: `CreateBlockRequest` | 201; standard envelope |
 | GET | `/schemas/blocks/<block_id>` | Get one block with ``resolvableMajor`` and an ``ETag``. ``200`` / ``404``. | path: `block_id` | 200; standard envelope |
-| PATCH | `/schemas/blocks/<block_id>` | Update mutable attributes, and drive a status transition. ``200`` / ``404`` / ``422``. | path: `block_id`<br>body: `UpdateBlockRequest` | 200; standard envelope |
-| GET | `/schemas/blocks/<block_id>/config` | Instance-metadata governance for a block, with an ETag. ``200`` / ``404``. | path: `block_id` | 200; standard envelope |
+| PATCH | `/schemas/blocks/<block_id>` | Update mutable attributes, and drive a status transition. | path: `block_id`<br>body: `UpdateBlockRequest` | 200; standard envelope |
+| DELETE | `/schemas/blocks/<block_id>` | Delete a block that was never published. ``200`` / ``403`` / ``404`` / ``409``. | path: `block_id` | 200; standard envelope |
+| GET | `/schemas/blocks/<block_id>/config` | Instance-metadata governance for a block, with an ETag. ``200`` / ``404`` / ``503``. | path: `block_id` | 200; standard envelope |
 | PATCH | `/schemas/blocks/<block_id>/config` | Update governance under optimistic concurrency. ``200`` / ``403`` / ``412`` / ``428``. | path: `block_id`<br>body: `UpdateBlockConfigRequest` | 200; standard envelope |
 | POST | `/schemas/blocks/<block_id>/copy` | Copy a block to a NEW namespace and mark the source superseded. ``201``. | path: `block_id`<br>body: `CopyBlockRequest` | 201; standard envelope |
-| GET | `/schemas/blocks/<block_id>/dependents` | Reverse-dependency report for a block. ``200`` / ``404``. | path: `block_id`<br>query: `major` | 200; standard envelope |
+| GET | `/schemas/blocks/<block_id>/draft` | Read the block's draft with its ETag. ``200`` / ``404``. Auth: ``schemas:read``. | path: `block_id` | defined by return path; delegated/direct |
+| POST | `/schemas/blocks/<block_id>/draft` | Create the block's one draft. ``201`` / ``404`` / ``409`` / ``422``. | path: `block_id`<br>body: `CreateDraftRequest` | defined by return path; delegated/direct |
+| PUT | `/schemas/blocks/<block_id>/draft` | Replace the draft's content. ``200`` / ``404`` / ``412`` / ``422`` / ``428``. | path: `block_id`<br>body: `DraftContentRequest` | defined by return path; delegated/direct |
+| DELETE | `/schemas/blocks/<block_id>/draft` | Drop the draft. ``204`` / ``404``. Auth: ``schemas:update``. | path: `block_id` | defined by return path; delegated/direct |
+| POST | `/schemas/blocks/<block_id>/draft/preview` | What publishing the draft would do: the bump, the new version, the changes. ``200``. | path: `block_id` | 200; standard envelope |
+| POST | `/schemas/blocks/<block_id>/draft/publish` | Publish the draft. ``200`` / ``404`` / ``409`` / ``422``. | path: `block_id` | 200; standard envelope |
+| GET | `/schemas/blocks/<block_id>/impact` | What depends on a block, from schema-owned data only. ``200`` / ``404``. | path: `block_id`<br>query: `major` | 200; standard envelope |
+| GET | `/schemas/blocks/<block_id>/index-state` | One block's flagged index paths and its partition's field budget. ``200`` / ``404``. | path: `block_id` | 200; standard envelope |
 | GET | `/schemas/blocks/<block_id>/name-history` | Every display name the block has had, oldest first. | path: `block_id` | 200; standard envelope |
 | GET | `/schemas/blocks/<block_id>/versions` | List a block's majors. ``200``. Auth: ``schemas:read``. | path: `block_id`<br>query: `pageSize`, `cursor` | defined by return path; delegated/direct |
-| POST | `/schemas/blocks/<block_id>/versions` | Create a **draft** major. ``201`` / ``422``. | path: `block_id`<br>body: `CreateBlockVersionRequest` | 201; standard envelope |
-| GET | `/schemas/blocks/<block_id>/versions/<major>` | Get one major, including its field snapshot. ``200`` / ``404``. | path: `block_id`, `major` | 200; standard envelope |
-| POST | `/schemas/blocks/<block_id>/versions/<major>/archive` | Archive a deprecated major. ``200`` / ``409``. | path: `block_id`, `major` | 200; standard envelope |
-| GET | `/schemas/blocks/<block_id>/versions/<major>/artifact` | The compiled standalone artifact for one major. ``200`` / ``404`` / ``422``. | path: `block_id`, `major` | 200; standard envelope |
+| POST | `/schemas/blocks/<block_id>/versions/<major>/archive` | Archive the live row of a deprecated major. ``200`` / ``409`` / ``422``. | path: `block_id`, `major`<br>body: `ArchiveRequest` | 200; standard envelope |
 | POST | `/schemas/blocks/<block_id>/versions/<major>/deprecate` | Deprecate a published major. ``200`` / ``409``. | path: `block_id`, `major` | 200; standard envelope |
-| POST | `/schemas/blocks/<block_id>/versions/<major>/publish` | Publish a draft major. ``200`` / ``404`` / ``409`` / ``422``. | path: `block_id`, `major` | 200; standard envelope |
+| GET | `/schemas/blocks/<block_id>/versions/<version>` | Get one version, including its field snapshot. ``200`` / ``404``. | path: `block_id`, `version` | 200; standard envelope |
+| GET | `/schemas/blocks/<block_id>/versions/<version>/artifact` | The compiled standalone artifact for one version. ``200`` / ``404`` / ``422``. | path: `block_id`, `version` | 200; standard envelope |
 | GET | `/schemas/blocks/by-namespace/<namespace>` | Resolve a namespace to its block. ``200`` / ``404``. Auth: ``schemas:read``. | path: `namespace` | 200; standard envelope |
-| GET | `/schemas/blocks/by-namespace/<namespace>/config` | Governance for the block at ``namespace``, with an ETag. ``200`` / ``404``. | path: `namespace` | 200; standard envelope |
-| GET | `/schemas/capabilities` | Return the capabilities document for the caller's tenant. | query: `effective` | defined by return path; delegated/direct |
-| POST | `/schemas/compositions/resolve` | Compile a profile set to one artifact. ``200`` / ``409`` / ``422``. | body: `ResolveRequest` | 200; standard envelope |
-| POST | `/schemas/compositions/validate` | Validate an instance against a compiled profile set. Always ``200``. | body: `ValidateRequest` | 200; standard envelope |
+| GET | `/schemas/blocks/by-namespace/<namespace>/config` | Governance for the block at ``namespace``, with an ETag. ``200`` / ``404`` / ``503``. | path: `namespace` | 200; standard envelope |
+| GET | `/schemas/capabilities` | Return the capabilities document for the caller's tenant. | query: `effective`, `mediaType`, `purpose` | defined by return path; delegated/direct |
 | GET | `/schemas/fields` | List the field registry for the caller's tenant. | query: `pageSize`, `sort`, `cursor`, `search` | defined by return path; delegated/direct |
 | POST | `/schemas/fields` | Create a field. ``201``. | body: `CreateFieldRequest` | 201; standard envelope |
 | GET | `/schemas/fields/<field_id>` | Get one field. ``200`` / ``404``. | path: `field_id` | 200; standard envelope |
-| PATCH | `/schemas/fields/<field_id>` | Update presentation attributes only. ``200`` / ``404`` / ``422``. | path: `field_id`<br>body: `UpdateFieldPresentationRequest` | 200; standard envelope |
+| PATCH | `/schemas/fields/<field_id>` | Update presentation attributes only. ``200`` / ``404`` / ``412`` / ``422`` / ``428``. | path: `field_id`<br>body: `UpdateFieldPresentationRequest` | 200; standard envelope |
+| DELETE | `/schemas/fields/<field_id>` | Delete a field no published version uses. ``200`` / ``403`` / ``404`` / ``409``. | path: `field_id` | 200; standard envelope |
 | GET | `/schemas/mappings` | Every visible block's content-index mapping. ``200`` / ``400``. Auth: ``schemas:read``. | query: `pageSize`, `cursor` | defined by return path; delegated/direct |
-| GET | `/schemas/profiles` | List profiles. ``200``. Auth: ``schemas:read``. | query: `pageSize`, `sort`, `axisId`, `cursor`, `search` | defined by return path; delegated/direct |
-| POST | `/schemas/profiles` | Create a profile. ``201``. Auth: ``schemas:create``. | body: `CreateSchemaProfileRequest` | 201; standard envelope |
-| GET | `/schemas/profiles/<profile_id>` | Get one profile with its mounts. ``200`` / ``404``. Auth: ``schemas:read``. | path: `profile_id` | 200; standard envelope |
-| PATCH | `/schemas/profiles/<profile_id>` | Update a profile. ``200`` / ``404`` / ``412`` / ``428``. | path: `profile_id`<br>body: `UpdateSchemaProfileRequest` | 200; standard envelope |
-| GET | `/schemas/profiles/<profile_id>/mounts` | List a profile's mounts. ``200``. Auth: ``schemas:read``. | path: `profile_id` | defined by return path; delegated/direct |
-| POST | `/schemas/profiles/<profile_id>/mounts` | Add a mount. ``201`` / ``409`` / ``412`` / ``422`` / ``428``. | path: `profile_id`<br>body: `CreateMountRequest` | 201; standard envelope |
-| GET | `/schemas/profiles/<profile_id>/mounts/<mount_id>` | Get one mount. ``200`` / ``404``. Auth: ``schemas:read``. | path: `profile_id`, `mount_id` | 200; standard envelope |
-| PATCH | `/schemas/profiles/<profile_id>/mounts/<mount_id>` | Update a mount. ``200`` / ``404`` / ``412`` / ``422`` / ``428``. | path: `profile_id`, `mount_id`<br>body: `UpdateMountRequest` | 200; standard envelope |
-| DELETE | `/schemas/profiles/<profile_id>/mounts/<mount_id>` | Remove a mount. ``202`` / ``404`` / ``412`` / ``428``. | path: `profile_id`, `mount_id` | 202; standard envelope |
 | POST | `/schemas/reframe-crop-lanes` | Return the crop lane for a ratio and optional plan name, creating a tenant lane for a custom ratio or a named plan. | body: `EnsureCropLaneRequest` | defined by return path; delegated/direct |
-
-<details>
-<summary><code>GET /schemas/axes</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-GET /schemas/axes?pageSize=<pageSize>&cursor=<cursor> HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — defined by return path (delegated/direct)**
-
-```text
-<response returned by paginated_response([_serialize_axis(a) for a in page], next_cursor=next_cursor, has_more=has_more, …>
-```
-
-Implementation result: `paginated_response([_serialize_axis(a) for a in page], next_cursor=next_cursor, has_more=has_more, …`.
-
-</details>
-
-<details>
-<summary><code>POST /schemas/axes</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-POST /schemas/axes HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"exclusive":true}
-```
-
-Body model: `CreateAxisRequest` from `backend/src/schema/api/routes/profiles.py`. Required fields are shown above.
-Optional fields: `axisId`, `displayName`, `assignment`.
-
-**Response — 201 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_axis(stored)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_axis(stored)`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/axes/&lt;axis_id&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-GET /schemas/axes/axis-id-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_axis(axis)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_axis(axis)`.
-
-</details>
 
 <details>
 <summary><code>GET /schemas/blocks</code> — request/response example</summary>
@@ -198,13 +105,13 @@ Content-Type: application/json
 ```
 
 Body model: `CreateBlockRequest` from `backend/src/schema/api/routes/blocks.py`. Required fields are shown above.
-Optional fields: `blockId`, `scope`, `displayName`, `description`, `isOutputContract`, `extensionSlot`, `presentation`, `variantOf`.
+Optional fields: `blockId`, `scope`, `displayName`, `description`, `isOutputContract`, `appliesTo`, `presentation`, `variantOf`.
 
 **Response — 201 (standard envelope)**
 
 ```json
 {
-  "data": "<result of _serialize(stored)>",
+  "data": "<result of {**_serialize(stored), 'appliesTo': applies_to}>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -212,7 +119,7 @@ Optional fields: `blockId`, `scope`, `displayName`, `description`, `isOutputCont
 }
 ```
 
-Implementation result: `_serialize(stored)`.
+Implementation result: `{**_serialize(stored), 'appliesTo': applies_to}`.
 
 </details>
 
@@ -280,6 +187,35 @@ Implementation result: `_serialize(stored)`.
 </details>
 
 <details>
+<summary><code>DELETE /schemas/blocks/&lt;block_id&gt;</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/blocks.py`
+
+**Request**
+
+```http
+DELETE /schemas/blocks/block-id-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'blockId': block_id, 'deleted': True}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'blockId': block_id, 'deleted': True}`.
+
+</details>
+
+<details>
 <summary><code>GET /schemas/blocks/&lt;block_id&gt;/config</code> — request/response example</summary>
 
 Source: `backend/src/schema/api/routes/blocks.py`
@@ -324,7 +260,7 @@ Content-Type: application/json
 ```
 
 Body model: `UpdateBlockConfigRequest` from `backend/src/schema/api/routes/blocks.py`. Required fields are shown above.
-Optional fields: `versioningEnabled`, `promotionPolicy`, `aliasPolicy`.
+Optional fields: `versioningEnabled`, `promotionPolicy`, `aliasPolicy`, `appliesTo`, `indexing`, `looseBlobIndex`.
 
 **Response — 200 (standard envelope)**
 
@@ -364,7 +300,7 @@ Optional fields: `displayName`, `copyData`.
 
 ```json
 {
-  "data": "<result of {'block': _serialize(stored), 'draftMajor': draft_major, 'superseded': _serialize(retired), 'review\u2026>",
+  "data": "<result of {'block': _serialize(stored), 'hasDraft': has_draft, 'superseded': None, 'review': {'pipelinesWriti\u2026 or {'block': _serialize(stored), 'hasDraft': has_draft, 'superseded': _serialize(retired), 'review': {\u2026>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -372,19 +308,121 @@ Optional fields: `displayName`, `copyData`.
 }
 ```
 
-Implementation result: `{'block': _serialize(stored), 'draftMajor': draft_major, 'superseded': _serialize(retired), 'review…`.
+Implementation result: `{'block': _serialize(stored), 'hasDraft': has_draft, 'superseded': None, 'review': {'pipelinesWriti… or {'block': _serialize(stored), 'hasDraft': has_draft, 'superseded': _serialize(retired), 'review': {…`.
 
 </details>
 
 <details>
-<summary><code>GET /schemas/blocks/&lt;block_id&gt;/dependents</code> — request/response example</summary>
+<summary><code>GET /schemas/blocks/&lt;block_id&gt;/draft</code> — request/response example</summary>
 
-Source: `backend/src/schema/api/routes/compositions.py`
+Source: `backend/src/schema/api/routes/block_versions.py`
 
 **Request**
 
 ```http
-GET /schemas/blocks/block-id-123/dependents?major=<major> HTTP/1.1
+GET /schemas/blocks/block-id-123/draft HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by _draft_response(_load_draft(_write_tenant(block, context.tenant_id), block_id))>
+```
+
+Implementation result: `_draft_response(_load_draft(_write_tenant(block, context.tenant_id), block_id))`.
+
+</details>
+
+<details>
+<summary><code>POST /schemas/blocks/&lt;block_id&gt;/draft</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/block_versions.py`
+
+**Request**
+
+```http
+POST /schemas/blocks/block-id-123/draft HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{}
+```
+
+Body model: `CreateDraftRequest` from `backend/src/schema/api/routes/block_versions.py`. Required fields are shown above.
+Optional fields: `baseMajor`, `fields`, `granularityPolicy`, `relationship`, `keyPolicy`, `open`.
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by _draft_response(stored, status_code=201)>
+```
+
+Implementation result: `_draft_response(stored, status_code=201)`.
+
+</details>
+
+<details>
+<summary><code>PUT /schemas/blocks/&lt;block_id&gt;/draft</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/block_versions.py`
+
+**Request**
+
+```http
+PUT /schemas/blocks/block-id-123/draft HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"fields":[{"fieldId":"field-123","name":"<name>"}]}
+```
+
+Body model: `DraftContentRequest` from `backend/src/schema/api/routes/block_versions.py`. Required fields are shown above.
+Optional fields: `granularityPolicy`, `relationship`, `keyPolicy`, `open`.
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by _draft_response(stored)>
+```
+
+Implementation result: `_draft_response(stored)`.
+
+</details>
+
+<details>
+<summary><code>DELETE /schemas/blocks/&lt;block_id&gt;/draft</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/block_versions.py`
+
+**Request**
+
+```http
+DELETE /schemas/blocks/block-id-123/draft HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by Response(status_code=204, content_type=content_types.APPLICATION_JSON, body='')>
+```
+
+Implementation result: `Response(status_code=204, content_type=content_types.APPLICATION_JSON, body='')`.
+
+</details>
+
+<details>
+<summary><code>POST /schemas/blocks/&lt;block_id&gt;/draft/preview</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/block_versions.py`
+
+**Request**
+
+```http
+POST /schemas/blocks/block-id-123/draft/preview HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -393,7 +431,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of payload>",
+  "data": "<result of _publish_plan(plan)>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -401,7 +439,94 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `payload`.
+Implementation result: `_publish_plan(plan)`.
+
+</details>
+
+<details>
+<summary><code>POST /schemas/blocks/&lt;block_id&gt;/draft/publish</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/block_versions.py`
+
+**Request**
+
+```http
+POST /schemas/blocks/block-id-123/draft/publish HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {**_publish_plan(plan), 'version': _serialize(stored)}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{**_publish_plan(plan), 'version': _serialize(stored)}`.
+
+</details>
+
+<details>
+<summary><code>GET /schemas/blocks/&lt;block_id&gt;/impact</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/blocks.py`
+
+**Request**
+
+```http
+GET /schemas/blocks/block-id-123/impact?major=<major> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'blockId': block.block_id, 'namespace': block.namespace, 'liveVersions': live, 'extensions': exten\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'blockId': block.block_id, 'namespace': block.namespace, 'liveVersions': live, 'extensions': exten…`.
+
+</details>
+
+<details>
+<summary><code>GET /schemas/blocks/&lt;block_id&gt;/index-state</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/index_state.py`
+
+**Request**
+
+```http
+GET /schemas/blocks/block-id-123/index-state HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'blockId': block.block_id, 'namespace': block.namespace, 'kind': kind, 'family': str(family) if fa\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'blockId': block.block_id, 'namespace': block.namespace, 'kind': kind, 'family': str(family) if fa…`.
 
 </details>
 
@@ -458,69 +583,6 @@ Implementation result: `paginated_response([_serialize(v) for v in page], next_c
 </details>
 
 <details>
-<summary><code>POST /schemas/blocks/&lt;block_id&gt;/versions</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/block_versions.py`
-
-**Request**
-
-```http
-POST /schemas/blocks/block-id-123/versions HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"fields":[{"fieldId":"field-123","name":"<name>"}]}
-```
-
-Body model: `CreateBlockVersionRequest` from `backend/src/schema/api/routes/block_versions.py`. Required fields are shown above.
-Optional fields: `granularityPolicy`, `relationship`, `keyPolicy`.
-
-**Response — 201 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize(stored)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize(stored)`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/blocks/&lt;block_id&gt;/versions/&lt;major&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/block_versions.py`
-
-**Request**
-
-```http
-GET /schemas/blocks/block-id-123/versions/major-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize(_load_version(context.tenant_id, block_id, _major_from_path(major)))>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize(_load_version(context.tenant_id, block_id, _major_from_path(major)))`.
-
-</details>
-
-<details>
 <summary><code>POST /schemas/blocks/&lt;block_id&gt;/versions/&lt;major&gt;/archive</code> — request/response example</summary>
 
 Source: `backend/src/schema/api/routes/block_versions.py`
@@ -531,7 +593,12 @@ Source: `backend/src/schema/api/routes/block_versions.py`
 POST /schemas/blocks/block-id-123/versions/major-123/archive HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
+
+{}
 ```
+
+Body model: `ArchiveRequest` from `backend/src/schema/api/routes/block_versions.py`. Required fields are shown above.
+Optional fields: `confirm`.
 
 **Response — 200 (standard envelope)**
 
@@ -546,35 +613,6 @@ Content-Type: application/json
 ```
 
 Implementation result: `_serialize(stored)`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/blocks/&lt;block_id&gt;/versions/&lt;major&gt;/artifact</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/block_versions.py`
-
-**Request**
-
-```http
-GET /schemas/blocks/block-id-123/versions/major-123/artifact HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of {'blockId': block.block_id, 'namespace': block.namespace, 'major': version.major, 'compiledSchema':\u2026>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `{'blockId': block.block_id, 'namespace': block.namespace, 'major': version.major, 'compiledSchema':…`.
 
 </details>
 
@@ -608,14 +646,14 @@ Implementation result: `_serialize(stored)`.
 </details>
 
 <details>
-<summary><code>POST /schemas/blocks/&lt;block_id&gt;/versions/&lt;major&gt;/publish</code> — request/response example</summary>
+<summary><code>GET /schemas/blocks/&lt;block_id&gt;/versions/&lt;version&gt;</code> — request/response example</summary>
 
 Source: `backend/src/schema/api/routes/block_versions.py`
 
 **Request**
 
 ```http
-POST /schemas/blocks/block-id-123/versions/major-123/publish HTTP/1.1
+GET /schemas/blocks/block-id-123/versions/version-123 HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -624,7 +662,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of {'version': _serialize(stored), 'breakingChanges': []}>",
+  "data": "<result of _serialize(_load_version(context.tenant_id, block_id, major, minor, patch))>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -632,7 +670,36 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `{'version': _serialize(stored), 'breakingChanges': []}`.
+Implementation result: `_serialize(_load_version(context.tenant_id, block_id, major, minor, patch))`.
+
+</details>
+
+<details>
+<summary><code>GET /schemas/blocks/&lt;block_id&gt;/versions/&lt;version&gt;/artifact</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/block_versions.py`
+
+**Request**
+
+```http
+GET /schemas/blocks/block-id-123/versions/version-123/artifact HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'blockId': block.block_id, 'namespace': block.namespace, 'version': f'{version.major}.{version.min\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'blockId': block.block_id, 'namespace': block.namespace, 'version': f'{version.major}.{version.min…`.
 
 </details>
 
@@ -702,7 +769,7 @@ Source: `backend/src/schema/api/routes/capabilities.py`
 **Request**
 
 ```http
-GET /schemas/capabilities?effective=<effective> HTTP/1.1
+GET /schemas/capabilities?effective=<effective>&mediaType=<mediaType>&purpose=<purpose> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -714,72 +781,6 @@ Content-Type: application/json
 ```
 
 Implementation result: `_serve_intrinsic(document, content_hash) or _serve_effective(document, content_hash, context)`.
-
-</details>
-
-<details>
-<summary><code>POST /schemas/compositions/resolve</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/compositions.py`
-
-**Request**
-
-```http
-POST /schemas/compositions/resolve HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"profileIds":["<profile_ids>"]}
-```
-
-Body model: `ResolveRequest` from `backend/src/schema/api/routes/compositions.py`. Required fields are shown above.
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of {'contentHash': cache_key, 'cacheKeyInputs': inputs.as_dict(), 'artifact': artifact}>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `{'contentHash': cache_key, 'cacheKeyInputs': inputs.as_dict(), 'artifact': artifact}`.
-
-</details>
-
-<details>
-<summary><code>POST /schemas/compositions/validate</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/compositions.py`
-
-**Request**
-
-```http
-POST /schemas/compositions/validate HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"profileIds":["<profile_ids>"],"instance":{}}
-```
-
-Body model: `ValidateRequest` from `backend/src/schema/api/routes/compositions.py`. Required fields are shown above.
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of {'valid': not failures, 'contentHash': cache_key, 'errors': [{'field': failure.path, 'rule': failur\u2026>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `{'valid': not failures, 'contentHash': cache_key, 'errors': [{'field': failure.path, 'rule': failur…`.
 
 </details>
 
@@ -822,7 +823,7 @@ Content-Type: application/json
 ```
 
 Body model: `CreateFieldRequest` from `backend/src/schema/api/routes/fields.py`. Required fields are shown above.
-Optional fields: `fieldId`, `displayName`, `description`, `unit`, `constraints`, `capabilityFloor`.
+Optional fields: `fieldId`, `displayName`, `displayNames`, `valueNames`, `itemLabel`, `description`, `unit`, `constraints`, `capabilityFloor`.
 
 **Response — 201 (standard envelope)**
 
@@ -885,7 +886,7 @@ Content-Type: application/json
 ```
 
 Body model: `UpdateFieldPresentationRequest` from `backend/src/schema/api/routes/fields.py`. Required fields are shown above.
-Optional fields: `displayName`, `description`.
+Optional fields: `displayName`, `displayNames`, `valueNames`, `itemLabel`, `description`.
 
 **Response — 200 (standard envelope)**
 
@@ -900,6 +901,35 @@ Optional fields: `displayName`, `description`.
 ```
 
 Implementation result: `_serialize(stored)`.
+
+</details>
+
+<details>
+<summary><code>DELETE /schemas/fields/&lt;field_id&gt;</code> — request/response example</summary>
+
+Source: `backend/src/schema/api/routes/fields.py`
+
+**Request**
+
+```http
+DELETE /schemas/fields/field-id-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'fieldId': field_id, 'deleted': True}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'fieldId': field_id, 'deleted': True}`.
 
 </details>
 
@@ -923,275 +953,6 @@ Content-Type: application/json
 ```
 
 Implementation result: `paginated_response(items, next_cursor=next_cursor, has_more=has_more, page_size=page_size, app=app,…`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/profiles</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-GET /schemas/profiles?pageSize=<pageSize>&sort=<sort>&axisId=<axisId>&cursor=<cursor>&search=<search> HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — defined by return path (delegated/direct)**
-
-```text
-<response returned by paginated_response([_serialize_profile(p, list(p.mounts)) for p in page], next_cursor=next_cursor, …>
-```
-
-Implementation result: `paginated_response([_serialize_profile(p, list(p.mounts)) for p in page], next_cursor=next_cursor, …`.
-
-</details>
-
-<details>
-<summary><code>POST /schemas/profiles</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-POST /schemas/profiles HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{}
-```
-
-Body model: `CreateSchemaProfileRequest` from `backend/src/schema/api/routes/profiles.py`. Required fields are shown above.
-Optional fields: `profileId`, `displayName`, `axisId`, `axisValue`, `assignment`.
-
-**Response — 201 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_profile(stored, [])>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_profile(stored, [])`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/profiles/&lt;profile_id&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-GET /schemas/profiles/profile-id-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_profile(profile, mounts)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_profile(profile, mounts)`.
-
-</details>
-
-<details>
-<summary><code>PATCH /schemas/profiles/&lt;profile_id&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-PATCH /schemas/profiles/profile-id-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{}
-```
-
-Body model: `UpdateSchemaProfileRequest` from `backend/src/schema/api/routes/profiles.py`. Required fields are shown above.
-Optional fields: `displayName`, `assignment`.
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_profile(stored, mounts)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_profile(stored, mounts)`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/profiles/&lt;profile_id&gt;/mounts</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-GET /schemas/profiles/profile-id-123/mounts HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — defined by return path (delegated/direct)**
-
-```text
-<response returned by paginated_response([_serialize_mount(m) for m in mounts], has_more=False, page_size=len(mounts) or …>
-```
-
-Implementation result: `paginated_response([_serialize_mount(m) for m in mounts], has_more=False, page_size=len(mounts) or …`.
-
-</details>
-
-<details>
-<summary><code>POST /schemas/profiles/&lt;profile_id&gt;/mounts</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-POST /schemas/profiles/profile-id-123/mounts HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"blockId":"block-123","major":1}
-```
-
-Body model: `CreateMountRequest` from `backend/src/schema/api/routes/profiles.py`. Required fields are shown above.
-Optional fields: `mountId`, `kind`, `path`, `parentBlockId`, `slotName`, `cardinality`, `purposes`, `required`, `tightenings`.
-
-**Response — 201 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_mount(mount)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_mount(mount)`.
-
-</details>
-
-<details>
-<summary><code>GET /schemas/profiles/&lt;profile_id&gt;/mounts/&lt;mount_id&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-GET /schemas/profiles/profile-id-123/mounts/mount-id-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_mount(mount)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_mount(mount)`.
-
-</details>
-
-<details>
-<summary><code>PATCH /schemas/profiles/&lt;profile_id&gt;/mounts/&lt;mount_id&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-PATCH /schemas/profiles/profile-id-123/mounts/mount-id-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{}
-```
-
-Body model: `UpdateMountRequest` from `backend/src/schema/api/routes/profiles.py`. Required fields are shown above.
-Optional fields: `major`, `cardinality`, `purposes`, `required`, `tightenings`.
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of _serialize_mount(updated)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `_serialize_mount(updated)`.
-
-</details>
-
-<details>
-<summary><code>DELETE /schemas/profiles/&lt;profile_id&gt;/mounts/&lt;mount_id&gt;</code> — request/response example</summary>
-
-Source: `backend/src/schema/api/routes/profiles.py`
-
-**Request**
-
-```http
-DELETE /schemas/profiles/profile-id-123/mounts/mount-id-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 202 (standard envelope)**
-
-```json
-{
-  "data": "<result of body>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `body`.
 
 </details>
 

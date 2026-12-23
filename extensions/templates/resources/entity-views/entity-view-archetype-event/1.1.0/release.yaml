@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  The participants table shows the free-text `role` edge field of `has-participant`
+  (Participants 2.0.0) instead of the `participantRole` enum it replaced.

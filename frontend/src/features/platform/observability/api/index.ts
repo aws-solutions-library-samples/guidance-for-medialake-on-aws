@@ -120,9 +120,9 @@ function useMarkerKind(window: ObservabilitySpan, kind: MarkerRequestKind, enabl
     queryKey: observabilityKeys.markers(window, kind),
     queryFn: () =>
       api
-        .get<
-          ApiResponse<MarkersResponse>
-        >(`${BASE}/markers${query({ ...spanQuery(window), kind })}`)
+        .get<ApiResponse<MarkersResponse>>(
+          `${BASE}/markers${query({ ...spanQuery(window), kind })}`
+        )
         .then((response) => response.data),
     staleTime: 5 * 60_000,
     enabled,
@@ -175,9 +175,9 @@ export function useDomainHealth(domain: string, window: ObservabilitySpan) {
     queryKey: observabilityKeys.domain(domain, window),
     queryFn: () =>
       api
-        .get<
-          ApiResponse<DomainHealthResponse>
-        >(`${BASE}/health/${encodeURIComponent(domain)}${query(spanQuery(window))}`)
+        .get<ApiResponse<DomainHealthResponse>>(
+          `${BASE}/health/${encodeURIComponent(domain)}${query(spanQuery(window))}`
+        )
         .then((response) => response.data),
     enabled: !!domain,
     staleTime: STALE_MS,
@@ -190,9 +190,9 @@ export function useObservabilityMetrics(domain: string, window: ObservabilitySpa
     queryKey: observabilityKeys.metrics(domain, window),
     queryFn: () =>
       api
-        .get<
-          ApiResponse<MetricsResponse>
-        >(`${BASE}/metrics${query({ ...spanQuery(window), domain })}`)
+        .get<ApiResponse<MetricsResponse>>(
+          `${BASE}/metrics${query({ ...spanQuery(window), domain })}`
+        )
         .then((response) => response.data),
     staleTime: STALE_MS,
   });
@@ -212,9 +212,9 @@ export function useServiceDetail(domain: string, window: ObservabilitySpan) {
     queryKey: observabilityKeys.service(domain, window),
     queryFn: () =>
       api
-        .get<
-          ApiResponse<ServiceDetailResponse>
-        >(`${BASE}/service/${encodeURIComponent(domain)}${query(spanQuery(window))}`)
+        .get<ApiResponse<ServiceDetailResponse>>(
+          `${BASE}/service/${encodeURIComponent(domain)}${query(spanQuery(window))}`
+        )
         .then((response) => response.data),
     enabled: !!domain,
     staleTime: STALE_MS,
@@ -256,9 +256,10 @@ export function useRunSelfTest() {
   return useMutation<SelfTestResponse, Error, { domain: string }>({
     mutationFn: ({ domain }) =>
       api
-        .post<
-          ApiResponse<SelfTestResponse>
-        >(`${BASE}/selftest/${encodeURIComponent(domain)}`, undefined)
+        .post<ApiResponse<SelfTestResponse>>(
+          `${BASE}/selftest/${encodeURIComponent(domain)}`,
+          undefined
+        )
         .then((response) => response.data),
     onError: (error) => logger.error('[useRunSelfTest] Failed', { error }),
   });
@@ -334,9 +335,9 @@ export function useDlqGroupEvents(
     queryKey: observabilityKeys.dlqGroupEvents(groupId, filters),
     queryFn: ({ pageParam }) =>
       api
-        .get<
-          ApiListResponse<DlqEvent>
-        >(`${BASE}/dlq/events${query({ ...filters, groupId, cursor: pageParam || undefined })}`)
+        .get<ApiListResponse<DlqEvent>>(
+          `${BASE}/dlq/events${query({ ...filters, groupId, cursor: pageParam || undefined })}`
+        )
         .then((response) => response.data),
     initialPageParam: '',
     getNextPageParam: (lastPage) => lastPage.pagination.nextCursor ?? undefined,
@@ -376,9 +377,10 @@ export function useReplayDlqEvent() {
   return useMutation<{ replayId?: string }, Error, { eventId: string }>({
     mutationFn: ({ eventId }) =>
       api
-        .post<
-          ApiResponse<{ replayId?: string }>
-        >(`${BASE}/dlq/events/${encodeURIComponent(eventId)}/replay`, undefined)
+        .post<ApiResponse<{ replayId?: string }>>(
+          `${BASE}/dlq/events/${encodeURIComponent(eventId)}/replay`,
+          undefined
+        )
         .then((response) => response.data),
     onSuccess: invalidate,
     onError: (error) => logger.error('[useReplayDlqEvent] Failed', { error }),
@@ -391,9 +393,10 @@ export function useReplayModifiedDlqEvent() {
   return useMutation<{ replayId?: string }, Error, { eventId: string; body: string }>({
     mutationFn: ({ eventId, body }) =>
       api
-        .post<
-          ApiResponse<{ replayId?: string }>
-        >(`${BASE}/dlq/events/${encodeURIComponent(eventId)}/replay-modified`, { body })
+        .post<ApiResponse<{ replayId?: string }>>(
+          `${BASE}/dlq/events/${encodeURIComponent(eventId)}/replay-modified`,
+          { body }
+        )
         .then((response) => response.data),
     onSuccess: invalidate,
     onError: (error) => logger.error('[useReplayModifiedDlqEvent] Failed', { error }),
@@ -406,9 +409,10 @@ export function useDiscardDlqEvent() {
   return useMutation<{ status?: string }, Error, { eventId: string; reason: string }>({
     mutationFn: ({ eventId, reason }) =>
       api
-        .post<
-          ApiResponse<{ status?: string }>
-        >(`${BASE}/dlq/events/${encodeURIComponent(eventId)}/discard`, { reason })
+        .post<ApiResponse<{ status?: string }>>(
+          `${BASE}/dlq/events/${encodeURIComponent(eventId)}/discard`,
+          { reason }
+        )
         .then((response) => response.data),
     onSuccess: invalidate,
     onError: (error) => logger.error('[useDiscardDlqEvent] Failed', { error }),
@@ -434,9 +438,10 @@ export function useDlqGroupAction() {
     // population the row counted under that filter. Absent, the group spans tenants.
     mutationFn: ({ groupId, action, reason, tenantId }) =>
       api
-        .post<
-          ApiResponse<DlqGroupActionResponse>
-        >(`${BASE}/dlq/groups/${encodeURIComponent(groupId)}/${action}${query({ tenantId })}`, { reason })
+        .post<ApiResponse<DlqGroupActionResponse>>(
+          `${BASE}/dlq/groups/${encodeURIComponent(groupId)}/${action}${query({ tenantId })}`,
+          { reason }
+        )
         .then((response) => response.data),
     onSuccess: invalidate,
     onError: (error) => logger.error('[useDlqGroupAction] Failed', { error }),

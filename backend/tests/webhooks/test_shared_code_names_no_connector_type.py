@@ -18,7 +18,13 @@ _DOMAIN = Path(connector_profiles.__file__).resolve().parent
 _SRC = _DOMAIN.parent
 
 #: Modules that hold a connector type's own rules (a profile, or its notification).
-_TYPE_MODULES = {"connector_profiles.py", "connector_notification.py", "box_notification.py"}
+_TYPE_MODULES = {
+    "connector_profiles.py",
+    "connector_notification.py",
+    "box_notification.py",
+    "gcs_notification.py",
+    "azure_notification.py",
+}
 
 
 def test_the_legacy_profile_names_a_profile_in_the_table() -> None:

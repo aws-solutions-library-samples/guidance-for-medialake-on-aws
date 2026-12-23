@@ -35,6 +35,12 @@
  * always-empty column under a confident header. A contract the catalog lists without a
  * summary keeps the free-text rows, and `ENTITYVIEW-028` still refuses a wrong name at save.
  *
+ * ## A table has ONE list of columns
+ *
+ * On a `relationship-table` the two field pickers are replaced by the columns editor
+ * (`TableColumnsEditor`, `relationshipProfile.tableColumns`): the linked item's type and
+ * fields, the link's fields, a length and who linked it, in the order the table draws them.
+ *
  * ## A map or a timeline reads a profile as a SOURCE
  *
  * Titled "Related entities" there, beside the bindings group's "Own fields": the profile
@@ -73,9 +79,12 @@ import {
   ProvenanceTag,
   SelectField,
 } from './InspectorControls';
+import type { AnchoredFinding } from '../../model/findings';
+import { entityCounterparts } from '../../model/tableColumns';
+import { TableColumnsEditor } from './TableColumnsEditor';
 
 /** The renderers `rendererOf` actually branches on. */
-const DISTINCT_RENDERERS = ['list', 'cards', 'chips', 'map-linked-cards'] as const;
+const DISTINCT_RENDERERS = ['list', 'cards', 'chips', 'tiles', 'map-linked-cards'] as const;
 /** The story renderers, each offered only on its own relationship type (ENTITYVIEW-046). */
 const STORY_RENDERERS = ['parts', 'proposals'] as const;
 /** The rest of the contract enum — accepted, but drawn as a list. */
@@ -90,6 +99,8 @@ export interface RelationshipProfileGroupProps {
   entityTypeId: string;
   capabilities: CapabilitiesDocument | undefined;
   relationshipTypes: RelationshipTypeOption[] | undefined;
+  /** This section's findings; a table column's are drawn beside the column. */
+  findings?: readonly AnchoredFinding[];
   onSetProfile: (sectionId: string, patch: Record<string, unknown>) => void;
 }
 
@@ -98,6 +109,7 @@ export function RelationshipProfileGroup({
   entityTypeId,
   capabilities,
   relationshipTypes,
+  findings,
   onSetProfile,
 }: RelationshipProfileGroupProps) {
   const { t } = useI18n('entities');
@@ -197,6 +209,47 @@ export function RelationshipProfileGroup({
             <Hint testId="inspector-profile-hierarchy-note">
               {t('VIEW_BUILDER.INSPECTOR.PROFILE_HIERARCHY_NOTE')}
             </Hint>
+          ) : section.component === 'segment-bar' ? (
+            /*
+              A segment bar reads the relationship as ROWS it places on a time bar: the sort
+              (track order), the page size and the preview size (how many links load before
+              "View all ›"). It reads no renderer, target fields or edge fields — the range
+              fields are bindings, offered in the Bindings group.
+            */
+            <>
+              <Hint testId="inspector-profile-segments-note">
+                {t('VIEW_BUILDER.INSPECTOR.PROFILE_SEGMENTS_NOTE')}
+              </Hint>
+              <SortControls
+                sectionId={section.id}
+                sort={profile.sort}
+                onSetProfile={onSetProfile}
+              />
+              <NumberField
+                label={t('VIEW_BUILDER.INSPECTOR.PAGE_SIZE_FIELD')}
+                value={profile.pageSize}
+                min={MIN_PAGE_SIZE}
+                max={MAX_PAGE_SIZE_CONTRACT}
+                onChange={(value) => onSetProfile(section.id, { pageSize: value })}
+                testId="inspector-profile-page-size"
+                provenanceValue={profile.pageSize}
+              />
+              <NumberField
+                label={t('VIEW_BUILDER.INSPECTOR.PREVIEW_SIZE_FIELD')}
+                value={profile.previewSize}
+                min={MIN_PAGE_SIZE}
+                max={effectivePageSize}
+                onChange={(value) => onSetProfile(section.id, { previewSize: value })}
+                testId="inspector-profile-preview-size"
+                provenanceValue={profile.previewSize}
+              />
+              <Hint testId="inspector-profile-size-note">
+                {t('VIEW_BUILDER.INSPECTOR.PREVIEW_SIZE_HINT', {
+                  preview: profile.previewSize ?? RELATIONSHIP_PREVIEW_DEFAULTS.segments,
+                  page: effectivePageSize,
+                })}
+              </Hint>
+            </>
           ) : hasDualSources(section.component) ? (
             /*
               A map or a timeline reads the relationship as a SOURCE: the edge fields (the first closed-vocabulary one colours pins and bars),
@@ -249,24 +302,48 @@ export function RelationshipProfileGroup({
                 </Hint>
               ) : null}
 
-              <FieldRowList
-                label={t('VIEW_BUILDER.INSPECTOR.TARGET_FIELDS_FIELD')}
-                options={targetOptions}
-                values={profile.targetFields ?? []}
-                onChange={(next) => onSetProfile(section.id, { targetFields: next })}
-                testId="inspector-profile-target-fields"
-              />
-              {targetOptions === null ? (
-                <Hint testId="inspector-profile-target-note">
-                  {t('VIEW_BUILDER.INSPECTOR.TARGET_FIELDS_UNKNOWN')}
-                </Hint>
-              ) : null}
+              {section.component === 'relationship-table' ? (
+                /*
+                  A table's columns are ONE ordered list (`tableColumns`): the linked
+                  item's type and fields, the link's fields, a length, who linked it. The
+                  two field pickers below would be a second and third place to say the
+                  same thing, so the table gets the list and nothing else.
+                */
+                <TableColumnsEditor
+                  section={section}
+                  // The linked ENTITY types' fields only. A relationship may also reach
+                  // assets, but an asset row carries no entity fields, so a column on
+                  // `bitrate` or `codec` could never show a value.
+                  targetOptions={fieldOptionsForTypes(
+                    capabilities,
+                    entityCounterparts(counterparts)
+                  )}
+                  edgeOptions={edgeOptions}
+                  findings={findings}
+                  onSetProfile={onSetProfile}
+                />
+              ) : (
+                <>
+                  <FieldRowList
+                    label={t('VIEW_BUILDER.INSPECTOR.TARGET_FIELDS_FIELD')}
+                    options={targetOptions}
+                    values={profile.targetFields ?? []}
+                    onChange={(next) => onSetProfile(section.id, { targetFields: next })}
+                    testId="inspector-profile-target-fields"
+                  />
+                  {targetOptions === null ? (
+                    <Hint testId="inspector-profile-target-note">
+                      {t('VIEW_BUILDER.INSPECTOR.TARGET_FIELDS_UNKNOWN')}
+                    </Hint>
+                  ) : null}
 
-              <EdgeFieldRows
-                values={profile.edgeFields ?? []}
-                options={edgeOptions}
-                onChange={(next) => onSetProfile(section.id, { edgeFields: next })}
-              />
+                  <EdgeFieldRows
+                    values={profile.edgeFields ?? []}
+                    options={edgeOptions}
+                    onChange={(next) => onSetProfile(section.id, { edgeFields: next })}
+                  />
+                </>
+              )}
 
               <SortControls
                 sectionId={section.id}
@@ -320,6 +397,7 @@ export function RelationshipProfileGroup({
 function defaultPreviewSize(renderer: string | undefined): number {
   if (renderer === undefined || renderer === 'list') return RELATIONSHIP_PREVIEW_DEFAULTS.list;
   if (renderer === 'chips') return RELATIONSHIP_PREVIEW_DEFAULTS.chips;
+  if (renderer === 'tiles') return RELATIONSHIP_PREVIEW_DEFAULTS.tiles;
   if (renderer === 'map-linked-cards') return RELATIONSHIP_PREVIEW_DEFAULTS['map-linked-cards'];
   if (renderer === 'parts') return RELATIONSHIP_PREVIEW_DEFAULTS.parts;
   if (renderer === 'proposals') return RELATIONSHIP_PREVIEW_DEFAULTS.proposals;

@@ -118,8 +118,7 @@ for _route_mod in (
     "api.routes.fields",
     "api.routes.blocks",
     "api.routes.block_versions",
-    "api.routes.profiles",
-    "api.routes.compositions",
+    "api.routes.index_state",
 ):
     try:
         importlib.import_module(_route_mod)

@@ -1,7 +1,24 @@
 {
   "namespace": "audio.music-identification",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "title", "show": "card" },
+      { "name": "artist", "show": "card" },
+      { "name": "album", "show": "card" },
+      { "name": "musicIdentified", "show": "card" },
+      { "name": "matchDropped", "show": "card" },
+      { "name": "detectionConfidence", "show": "card" },
+      { "name": "identificationConfidence", "show": "card" },
+      { "name": "identificationThreshold", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "open": true,
+  "appliesTo": ["audio"],
   "displayName": "Music Identification",
   "description": "Which recording plays, and when — one span per identified piece of music, with its title, artist and album, both model scores and whether a weak match was dropped, on the asset's own timeline.",
   "fields": [

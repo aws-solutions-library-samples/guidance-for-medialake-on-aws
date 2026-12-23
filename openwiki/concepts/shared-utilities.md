@@ -70,8 +70,9 @@ the only sanctioned way to enqueue"), `trigger_envelope` ("one shape, every prod
 `replay_override`, `dlq_events` (pure DLQ-event store semantics).
 
 ## Persistence & tenancy
-`dynamo_utils` (incl. `floats_to_decimal`), `tenant_keys`, `tenant_guard` (no production
-callers; see [persistence planes](persistence-projection-planes.md)), `s3_utils`, `id_utils`, `string_utils`,
+`dynamo_utils` (incl. `floats_to_decimal`), `tenant_keys`, `tenant_guard` (only
+`validate_tenant_pk`, a PK check with no production caller; see
+[persistence planes](persistence-projection-planes.md)), `s3_utils`, `id_utils`, `string_utils`,
 `time_utils`, `enums`.
 
 ## Health & observability
@@ -86,9 +87,24 @@ resolution), `service_signing` (`sign_platform_request`: the signed identity pro
 every service-to-service call carries; `identity_proof` mints the proof), `satellite_client`
 (signed + circuit breaker for satellite→primary calls), `directory` (mentionable-directory client).
 
+## Release flags
+`release_flags` (the deployment-wide on/off switch for a feature that is deleted once released).
+`RELEASE_FLAGS` mirrors `contracts/release-flags/flags.json` (a layer test compares them);
+`resolve_flags`, `ofrep_body` and `etag_for` are the pure functions the Config routes use;
+`ReleaseFlagReader` caches the OFREP answer 60 s (5 s after a failure) and keeps the last good
+one; an OpenFeature provider over it answers booleans only, under the domain `release-flags`.
+A service calls `configure_release_flags(signed_ofrep_fetch())` once, then
+`release_flag_enabled(key)`: the fallback is the catalog default, and a key outside the catalog
+raises `KeyError`. The signed read is made as `release-flags-reader`, which every platform role
+in a stack that deploys after the API is bound to, so the service names nothing. `openfeature` and `botocore` are imported inside the functions that need them,
+so the module imports with the standard library alone. The custom authorizer is bundled alone
+and must not import it. Procedure: [Release flags: add, flip, remove](../runbooks/runbook-release-flags.md).
+
 ## Authorization & sharing vocabulary
 `permissions` (611L shared constants), `system_permission_sets` (651L single source of truth),
-`metadata_gate`/`metadata_grants`/`metadata_grants_resolution`, `pipeline_grants`,
+`metadata_gate`/`metadata_grants`/`metadata_grants_resolution`, `namespace_governance` (the
+metadata namespace rule: the two 422 refusals for a namespace with no block or no usable major,
+raised beside `SchemaUnavailableError` 503), `pipeline_grants`,
 `resource_ownership`/`resource_registry`/`resource_sharing` (tenant-rooted ownership +
 additive sharing), `identity_features` (feature flags).
 `collection_access` (pure, stdlib-only decision of a caller's level on a collection from the rows on its path:
@@ -97,7 +113,7 @@ bundle carries a byte-identical copy; both run `contracts/auth/collection-access
 `authz_projection_reader` (one consistent `GetItem` for a collection's row in the `authz-projection` table and one `BatchGetItem` over its path in chunks of 100, rows in the order `collection_access` takes; a missing row is not found, except that with `collections_table` set each missing row on the path (the collection or an ancestor, at most 5 per decision) is read once, with a strongly consistent `GetItem`, from the Collections table, mapped to the same row shape and flagged `from_fallback` so callers never cache the decision (no fallback for a tenant with a `TENANT_ERASED` marker, or for a row that is missing or deleted there too); a storage error raises `ProjectionUnavailable`; the authorizer bundle carries a byte-identical copy and a guardrail test fails on drift).
 `collection_membership` (pure: an asset's or entity's local copy of the collections that hold it, a map from `{collectionId}|{refKey}` to the item's version and presence, from which `collection_ids` is derived; used by the Assets and Entities consumers and indexers).
 `document_events` (`DocumentIndexed` and `DocumentDeleted` with `docSeq`, published after every asset and entity search-document write and delete; publishing never raises).
-`tenant_settings` (`TenantSettingsReader`: the tenant setting `collections.tenant_wide_grants_enabled` from the tenant's config row, one `GetItem`, 60-second per-tenant cache, default on, off when the read fails). The authorizer bundle carries a byte-identical copy; the WebSocket service imports the layer. The Collections service reads the same setting through the Tenants API instead.
+`tenant_settings` (`TenantSettingsReader`: the tenant settings `collections.tenant_wide_grants_enabled` and `api_keys_enabled` from the `settings` map of the tenant's config row, one `GetItem` for both, 60-second per-tenant cache, default on, off when the read fails or the value is not a boolean). The authorizer bundle carries a byte-identical copy; the WebSocket service imports the layer. The Collections service reads the same setting through the Tenants API instead.
 
 ## Cost & lifecycle
 `cost` ("the only place money arithmetic happens"), `rates`, `budget_guard` (pre-flight spend
@@ -129,9 +145,10 @@ short Lambda runs. `copy_to_s3` plans one `PutObject` below one part, else multi
 10,000 parts, capped at 5 GiB; 1 TiB is 8,192 parts), runs N slices at once (default 8, about N x part size of RAM) and
 stops new slices 5 minutes before the caller's remaining time. `DynamoCopyLedger` keeps one row per copy under the
 caller's partition key and `COPY#` sort prefix; claims and part completion are conditional writes so runs can work one
-file side by side, and the row gets a TTL when the copy ends. Part and total sizes are always checked; a source SHA-1 is
-matched for files under 5 GiB (or with `deep_verify`), by an in-order hash when one run did every part, else by one
-read-back of the object. A changed source version aborts the upload.
+file side by side, and the row gets a TTL when the copy ends. Part and total sizes are always checked. A source
+checksum (`SourceObject.checksum`, a `Checksum(algorithm, value)` of `sha1`, `md5` or `crc32c`) is matched by an in-order
+hash when one run did every part, else by one read-back of the object. `sha1` and `md5` are matched for files under
+5 GiB (or with `deep_verify`); `crc32c` at every size. A changed source version aborts the upload.
 
 ## Platform plumbing
 `config_utils`, `resource_naming` (674L), `custom_tags` + `queue_tags` (runtime-resource
@@ -157,7 +174,7 @@ over the same arithmetic; the cut names stay for the released connector versions
 ## Reading rule
 
 Many modules self-describe as "the ONE/only" implementation of their concern — that uniqueness is
-a design intent, not a measured fact (the two `tenant_guard` helpers are an example of intent and
+a design intent, not a measured fact (`tenant_guard.validate_tenant_pk` is an example of intent and
 adoption diverging). When
 citing this layer, cite the module and verify its adoption, not just its docstring.
 

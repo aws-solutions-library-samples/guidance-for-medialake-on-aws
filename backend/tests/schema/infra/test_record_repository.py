@@ -12,36 +12,28 @@ import boto3
 import pytest
 from domain.errors import BlockNamespaceCollisionError, FieldIdCollisionError
 from domain.identifiers import (
-    AXIS_PREFIX,
     BLOCK_PREFIX,
     FIELD_PREFIX,
-    MOUNT_PREFIX,
-    PROFILE_PREFIX,
     mint_id,
 )
 from domain.records import (
-    Axis,
     Block,
     BlockConfig,
     BlockFieldReference,
     BlockVersion,
     Field,
-    Mount,
     Presentation,
     PromotionPolicy,
-    SchemaProfile,
     VariantOf,
 )
 from domain.vocabulary import (
     BlockStatus,
-    Cardinality,
-    MountKind,
     Origin,
     Plane,
     VersionStatus,
     WriteMode,
 )
-from infra.record_repository import RecordRepository, mount_sort_key
+from infra.record_repository import RecordRepository
 from moto import mock_aws
 
 TABLE_NAME = "test-schema-table"
@@ -114,15 +106,6 @@ def _block(**kwargs) -> Block:
     )
 
 
-def _mount(**kwargs) -> Mount:
-    return Mount(
-        mount_id=kwargs.pop("mount_id", mint_id(MOUNT_PREFIX)),
-        block_id=kwargs.pop("block_id", mint_id(BLOCK_PREFIX)),
-        major=kwargs.pop("major", 1),
-        **kwargs,
-    )
-
-
 # ---------------------------------------------------------------------------
 # The id IS the key
 # ---------------------------------------------------------------------------
@@ -150,18 +133,9 @@ def test_a_block_resolves_by_id_with_no_lookup_row(repo) -> None:
     )
 
 
-def test_a_profile_and_an_axis_each_resolve_by_id(repo) -> None:
-    profile = SchemaProfile(profile_id=mint_id(PROFILE_PREFIX), owner_tenant_id=TENANT)
-    axis = Axis(axis_id=mint_id(AXIS_PREFIX), owner_tenant_id=TENANT)
-    repo.put_profile(TENANT, profile)
-    repo.put_axis(TENANT, axis)
-    assert repo.get_profile(TENANT, profile.profile_id).profile_id == profile.profile_id
-    assert repo.get_axis(TENANT, axis.axis_id).axis_id == axis.axis_id
-
-
 def test_a_block_version_keys_on_block_id_and_major(repo) -> None:
     block = _block()
-    version = BlockVersion(block_id=block.block_id, major=3)
+    version = BlockVersion(block_id=block.block_id, major=3, status=VersionStatus.ACTIVE)
     repo.put_block_version(TENANT, version)
     assert repo.get_block_version(TENANT, block.block_id, 3).major == 3
     assert repo.get_block_version(TENANT, block.block_id, 2) is None
@@ -171,7 +145,9 @@ def test_majors_list_in_numeric_order_past_ten(repo) -> None:
     """The padding is load-bearing: unpadded, ``MAJOR#10`` sorts before ``MAJOR#2``."""
     block = _block()
     for major in (1, 2, 9, 10, 11):
-        repo.put_block_version(TENANT, BlockVersion(block_id=block.block_id, major=major))
+        repo.put_block_version(
+            TENANT, BlockVersion(block_id=block.block_id, major=major, status=VersionStatus.ACTIVE)
+        )
     assert [v.major for v in repo.list_block_versions(TENANT, block.block_id)] == [
         1,
         2,
@@ -186,7 +162,9 @@ def test_listing_majors_excludes_the_block_and_its_config(repo) -> None:
     block = _block()
     repo.put_block(TENANT, block)
     repo.put_block_config(TENANT, block.block_id, BlockConfig())
-    repo.put_block_version(TENANT, BlockVersion(block_id=block.block_id, major=1))
+    repo.put_block_version(
+        TENANT, BlockVersion(block_id=block.block_id, major=1, status=VersionStatus.ACTIVE)
+    )
     versions = repo.list_block_versions(TENANT, block.block_id)
     assert [v.major for v in versions] == [1]
 
@@ -236,7 +214,9 @@ def test_a_status_change_rewrites_the_listing_key_in_the_same_write(repo) -> Non
 def test_a_block_resolves_by_namespace_through_gsi2(repo) -> None:
     block = _block(namespace="video.technical")
     repo.put_block(TENANT, block)
-    repo.put_block_version(TENANT, BlockVersion(block_id=block.block_id, major=1))
+    repo.put_block_version(
+        TENANT, BlockVersion(block_id=block.block_id, major=1, status=VersionStatus.ACTIVE)
+    )
     found = repo.get_block_by_namespace(TENANT, "video.technical")
     assert found is not None
     assert found.block_id == block.block_id
@@ -288,74 +268,6 @@ def test_the_same_namespace_is_claimable_in_a_different_tenant(repo) -> None:
     repo.claim_namespace(OTHER_TENANT, "audio.transcript", two.block_id)
     assert repo.get_namespace_claim(TENANT, "audio.transcript") == one.block_id
     assert repo.get_namespace_claim(OTHER_TENANT, "audio.transcript") == two.block_id
-
-
-# ---------------------------------------------------------------------------
-# Mounts, including the slot key
-# ---------------------------------------------------------------------------
-
-
-def test_a_mount_keys_on_profile_and_path_not_on_the_block(repo) -> None:
-    """Two blocks at one path is conflict class 4 — the key must not permit it."""
-    profile_id = mint_id(PROFILE_PREFIX)
-    first = _mount(path="technical.audio")
-    second = _mount(path="technical.audio")
-    assert mount_sort_key(profile_id, first) == mount_sort_key(profile_id, second)
-
-
-def test_a_slot_mount_keys_on_its_binding_tuple_and_not_on_a_path(repo) -> None:
-    """Its absolute path is derived per parent mount, so it stores none."""
-    profile_id = mint_id(PROFILE_PREFIX)
-    slot = _mount(
-        kind=MountKind.SLOT,
-        parent_block_id="blk-parent",
-        slot_name="ext",
-    )
-    key = mount_sort_key(profile_id, slot)
-    assert key.startswith(f"PROFILE#{profile_id}#SLOT#blk-parent#ext#")
-    assert "#MOUNT#" not in key
-
-
-def test_a_profile_read_carries_its_mounts(repo) -> None:
-    """A profile without its mounts composes to nothing, which is not a partial answer."""
-    profile = SchemaProfile(profile_id=mint_id(PROFILE_PREFIX), owner_tenant_id=TENANT)
-    repo.put_profile(TENANT, profile)
-    repo.put_mount(TENANT, profile.profile_id, _mount(path="technical.audio"))
-    repo.put_mount(
-        TENANT,
-        profile.profile_id,
-        _mount(kind=MountKind.SLOT, parent_block_id="blk-parent", slot_name="ext"),
-    )
-    fetched = repo.get_profile(TENANT, profile.profile_id)
-    assert len(fetched.mounts) == 2
-    assert {m.kind for m in fetched.mounts} == {MountKind.PATH, MountKind.SLOT}
-
-
-def test_listing_mounts_does_not_return_the_profile_row(repo) -> None:
-    """A ``PROFILE#{id}#`` prefix would sweep the profile in; two prefixes do not."""
-    profile = SchemaProfile(profile_id=mint_id(PROFILE_PREFIX), owner_tenant_id=TENANT)
-    repo.put_profile(TENANT, profile)
-    repo.put_mount(TENANT, profile.profile_id, _mount(path="a"))
-    mounts = repo.list_mounts(TENANT, profile.profile_id)
-    assert len(mounts) == 1
-    assert mounts[0].path == "a"
-
-
-def test_the_root_mount_is_addressable_at_the_empty_path(repo) -> None:
-    profile_id = mint_id(PROFILE_PREFIX)
-    root = _mount(path="")
-    repo.put_mount(TENANT, profile_id, root)
-    fetched = repo.get_mount(TENANT, profile_id, "")
-    assert fetched is not None
-    assert fetched.is_root is True
-
-
-def test_a_mount_can_be_deleted_by_its_key(repo) -> None:
-    profile_id = mint_id(PROFILE_PREFIX)
-    mount = _mount(path="technical.audio")
-    repo.put_mount(TENANT, profile_id, mount)
-    repo.delete_mount(TENANT, profile_id, mount)
-    assert repo.get_mount(TENANT, profile_id, "technical.audio") is None
 
 
 # ---------------------------------------------------------------------------
@@ -416,20 +328,6 @@ def test_records_are_invisible_across_tenants(repo) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_dependents_are_listable_by_target(repo) -> None:
-    repo.put_dependent(TENANT, "blk-a@1", "prf-one", {"kind": "mount"})
-    repo.put_dependent(TENANT, "blk-a@1", "prf-two", {"kind": "mount"})
-    repo.put_dependent(TENANT, "blk-b@1", "prf-three", {"kind": "mount"})
-    dependents = {row["dependent"] for row in repo.list_dependents(TENANT, "blk-a@1")}
-    assert dependents == {"prf-one", "prf-two"}
-
-
-def test_a_dependent_can_be_withdrawn(repo) -> None:
-    repo.put_dependent(TENANT, "blk-a@1", "prf-one")
-    repo.delete_dependent(TENANT, "blk-a@1", "prf-one")
-    assert repo.list_dependents(TENANT, "blk-a@1") == []
-
-
 # ---------------------------------------------------------------------------
 # Round trips that carry a real payload
 # ---------------------------------------------------------------------------
@@ -466,38 +364,6 @@ def test_a_block_round_trips_with_its_presentation(repo) -> None:
     assert fetched.presentation.group_order == 2
 
 
-def test_a_mount_round_trips_with_its_cardinality_and_revision(repo) -> None:
-    profile_id = mint_id(PROFILE_PREFIX)
-    mount = _mount(
-        path="technical.audio",
-        cardinality=Cardinality.MANY,
-        purposes=["proxy", "still"],
-        required=True,
-        revision=7,
-        tightenings={"codec": {"enum": ["aac"]}},
-    )
-    repo.put_mount(TENANT, profile_id, mount)
-    fetched = repo.get_mount(TENANT, profile_id, "technical.audio")
-    assert fetched.cardinality is Cardinality.MANY
-    assert fetched.purposes == ["proxy", "still"]
-    assert fetched.revision == 7
-    assert fetched.tightenings == {"codec": {"enum": ["aac"]}}
-
-
-def test_an_axis_round_trips_with_its_values_and_fallback(repo) -> None:
-    axis = Axis(
-        axis_id=mint_id(AXIS_PREFIX),
-        owner_tenant_id=TENANT,
-        exclusive=True,
-        values=["mov", "mxf", "unknown"],
-        fallback_value="unknown",
-    )
-    repo.put_axis(TENANT, axis)
-    fetched = repo.get_axis(TENANT, axis.axis_id)
-    assert fetched.exclusive is True
-    assert fetched.fallback_value == "unknown"
-
-
 def test_a_system_field_round_trips_without_an_owner_tenant(repo) -> None:
     field = Field(field_id=mint_id(FIELD_PREFIX), type="string", origin=Origin.SYSTEM)
     repo.put_field(TENANT, field)
@@ -521,6 +387,7 @@ def test_a_field_name_resolves_to_its_id_from_the_version_item(repo) -> None:
         BlockVersion(
             block_id=block_id,
             major=1,
+            status=VersionStatus.ACTIVE,
             fields=[
                 BlockFieldReference(field_id=title, name="title"),
                 BlockFieldReference(field_id=caption, name="caption"),
@@ -542,6 +409,7 @@ def test_the_same_name_resolves_differently_across_majors(repo) -> None:
         BlockVersion(
             block_id=block_id,
             major=1,
+            status=VersionStatus.ACTIVE,
             fields=[BlockFieldReference(field_id=old_id, name="bitrate")],
         ),
     )
@@ -550,6 +418,7 @@ def test_the_same_name_resolves_differently_across_majors(repo) -> None:
         BlockVersion(
             block_id=block_id,
             major=2,
+            status=VersionStatus.ACTIVE,
             fields=[BlockFieldReference(field_id=new_id, name="bitrate")],
         ),
     )
@@ -630,7 +499,7 @@ class TestASystemBlocksMajorsAreVisibleToATenant:
         )
         repo.put_block(TENANT, own)
         repo.put_block_version(
-            TENANT, BlockVersion(block_id=own.block_id, major=7, status=VersionStatus.DRAFT)
+            TENANT, BlockVersion(block_id=own.block_id, major=7, status=VersionStatus.ACTIVE)
         )
 
         assert [v.major for v in repo.list_block_versions(TENANT, own.block_id)] == [7]
@@ -726,13 +595,14 @@ class TestATenantMayNotClaimAPlatformNamespace:
 
     def test_the_refusal_names_the_owning_block_and_the_way_forward(self, repo) -> None:
         """ "Already claimed" leaves an author with nowhere to go. The message names the platform
-        block and the two supported routes: mount it, or extend it through its slot."""
+        block and the two supported routes: copy it, or add an extension block."""
         block = _system_block(repo, "technical.audio")
         with pytest.raises(BlockNamespaceCollisionError) as exc:
             repo.claim_namespace(TENANT, "technical.audio", mint_id(BLOCK_PREFIX))
         message = str(exc.value)
         assert block.block_id in message
-        assert "Mount" in message
+        assert "Copy" in message
+        assert "extension block" in message
 
     def test_an_unclaimed_namespace_is_still_available(self, repo) -> None:
         block_id = mint_id(BLOCK_PREFIX)

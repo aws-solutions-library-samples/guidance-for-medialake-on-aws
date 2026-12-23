@@ -54,9 +54,9 @@ export const batch: RouteHandler = async (event, ctx, _params) => {
         requestPayload: {
             inputs: request.inputs,
             config: request.config ?? {},
-            prompt: request.prompt ?? null,
+            prompt: null,
         },
-        prompt: (request.prompt as never) ?? null,
+        prompt: null,
         idempotencyKey:
             readIdempotencyKey(event.headers) ??
             deriveIdempotencyKey({

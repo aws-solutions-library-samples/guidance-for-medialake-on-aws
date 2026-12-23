@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import {
   AssetCard,
   CompactAssetCard,

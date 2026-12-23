@@ -2,10 +2,9 @@
 
 Tests that the DataPlaneStack correctly:
 - Creates an EventBridge event bus
-- Creates 12 DynamoDB tables with PAY_PER_REQUEST and PITR
-- Creates 6 SQS queues (3 primary + 3 DLQs)
-- Creates a CloudWatch alarm for the audit retry DLQ
-- Publishes SSM parameters for EventBridge, DynamoDB, and SQS
+- Creates DynamoDB GlobalTables with PAY_PER_REQUEST and PITR
+- Publishes SSM parameters for EventBridge
+(The audit tables and queues moved to AuditServiceStack; see test_audit_service_stack.py.)
 """
 
 import pytest
@@ -59,43 +58,25 @@ class TestEventBridge:
 
 
 class TestDynamoDbTables:
-    def test_twelve_tables_exist(self, template):
-        template.resource_count_is("AWS::DynamoDB::Table", 12)
+    """The data plane's tables are GlobalTables; every one is on-demand with PITR."""
 
     def test_tables_use_pay_per_request(self, template):
-        template.has_resource_properties(
-            "AWS::DynamoDB::Table",
-            {"BillingMode": "PAY_PER_REQUEST"},
-        )
+        tables = template.find_resources("AWS::DynamoDB::GlobalTable")
+        assert tables
+        for logical_id, table in tables.items():
+            assert table["Properties"]["BillingMode"] == "PAY_PER_REQUEST", logical_id
 
-    def test_tables_have_pitr_enabled(self, template):
-        template.has_resource_properties(
-            "AWS::DynamoDB::Table",
-            {"PointInTimeRecoverySpecification": {"PointInTimeRecoveryEnabled": True}},
-        )
-
-
-class TestSqsQueues:
-    def test_six_queues_exist(self, template):
-        """3 primary queues + 3 DLQs = 6 total."""
-        template.resource_count_is("AWS::SQS::Queue", 6)
-
-    def test_audit_ingest_queue_visibility_60s(self, template):
-        template.has_resource_properties(
-            "AWS::SQS::Queue",
-            {"VisibilityTimeout": 60},
-        )
-
-    def test_audit_retry_queue_visibility_120s(self, template):
-        template.has_resource_properties(
-            "AWS::SQS::Queue",
-            {"VisibilityTimeout": 120},
-        )
-
-
-class TestCloudWatchAlarm:
-    def test_audit_retry_dlq_alarm_exists(self, template):
-        template.resource_count_is("AWS::CloudWatch::Alarm", 1)
+    def test_tables_have_pitr_enabled_except_the_rewritten_health_snapshot(self, template):
+        """Health snapshots are overwritten every cycle, so only they run without PITR."""
+        tables = template.find_resources("AWS::DynamoDB::GlobalTable")
+        assert tables
+        for logical_id, table in tables.items():
+            enabled = [
+                r["PointInTimeRecoverySpecification"]["PointInTimeRecoveryEnabled"]
+                for r in table["Properties"]["Replicas"]
+            ]
+            expected = "HealthSnapshot" not in logical_id
+            assert all(e is expected for e in enabled), logical_id
 
 
 class TestPublishFailedAlarm:
@@ -136,23 +117,68 @@ class TestPublishFailedAlarm:
         assert "Source" in description and "DetailType" in description
 
 
+class TestReleaseFlagReadFailedAlarm:
+    """A service that cannot read release flags answers each flag's default and tells its
+    caller nothing. This alarm is the only place a broken reader shows."""
+
+    def _alarm(self, template):
+        alarms = template.find_resources(
+            "AWS::CloudWatch::Alarm",
+            {"Properties": {"MetricName": "ReadFailed"}},
+        )
+        assert len(alarms) == 1, alarms
+        return next(iter(alarms.values()))["Properties"]
+
+    def test_it_watches_the_undimensioned_series_the_reader_emits(self, template):
+        """``shared_utilities.release_flags`` writes ``[[], [Service]]``; an alarm matches
+        one exact dimension set, so it must be the empty one."""
+        props = self._alarm(template)
+        assert props["Namespace"] == "MediaLake/ReleaseFlags"
+        assert "Dimensions" not in props
+
+    def test_it_matches_the_names_the_reader_writes(self):
+        """The reader lives in the shared layer and cannot import infra constants, so the
+        two spellings are pinned to each other here."""
+        import re
+        from pathlib import Path
+
+        source = (
+            Path(__file__).resolve().parents[3]
+            / "layers/shared-utilities/python/shared_utilities/release_flags.py"
+        ).read_text()
+        namespace = re.search(r'^READ_FAILED_NAMESPACE = "([^"]+)"', source, re.MULTILINE)
+        metric = re.search(r'^READ_FAILED_METRIC = "([^"]+)"', source, re.MULTILINE)
+        assert namespace and namespace.group(1) == "MediaLake/ReleaseFlags"
+        assert metric and metric.group(1) == "ReadFailed"
+
+    def test_a_lone_failed_read_does_not_alarm_but_a_broken_reader_does(self, template):
+        """One slow answer is harmless: the reader keeps its last good values. A reader
+        that fails for ten minutes is broken. More than 3 failures in each of two
+        5-minute periods in a row."""
+        props = self._alarm(template)
+        assert props["Statistic"] == "Sum"
+        assert props["Period"] == 300
+        assert props["Threshold"] == 3
+        assert props["ComparisonOperator"] == "GreaterThanThreshold"
+        assert props["EvaluationPeriods"] == 2
+        assert props["DatapointsToAlarm"] == 2
+        assert props["TreatMissingData"] == "notBreaching"
+
+    def test_it_publishes_to_the_platform_topic(self, template):
+        assert self._alarm(template)["AlarmActions"]
+
+    def test_the_description_tells_an_operator_where_to_look(self, template):
+        description = self._alarm(template)["AlarmDescription"]
+        assert "default" in description
+        assert "Service" in description
+        assert "PLATFORM_API_BASE_URL" in description
+
+
 class TestSsmParameters:
     def test_eventbus_ssm_param_exists(self, template):
         template.has_resource_properties(
             "AWS::SSM::Parameter",
             {"Name": Match.string_like_regexp("eventbus/name")},
-        )
-
-    def test_audit_table_ssm_param_exists(self, template):
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {"Name": Match.string_like_regexp("dynamo/audit/table-name")},
-        )
-
-    def test_audit_ingest_queue_ssm_param_exists(self, template):
-        template.has_resource_properties(
-            "AWS::SSM::Parameter",
-            {"Name": Match.string_like_regexp("sqs/audit-ingest/url")},
         )
 
 

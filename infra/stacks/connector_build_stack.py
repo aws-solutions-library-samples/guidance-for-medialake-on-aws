@@ -66,7 +66,7 @@ def _builds_with_shared_utilities(source_path: Path) -> bool:
     """Whether the version's ``template.yaml`` asks for the shared-utilities source
     (``build.shared_utilities: true``). The template is the connector's one place to
     say what it needs; the platform keeps no list of types."""
-    import yaml  # type: ignore[import-untyped]
+    import yaml
 
     template_path = source_path / "template.yaml"
     if not template_path.is_file():
@@ -350,7 +350,12 @@ class ConnectorBuildStack(Stack):
                 # started before that policy is updated cannot write its logs and
                 # StartBuild fails (seen deploying the first TAMS version beside S3),
                 # so every build waits for the role's policy.
-                role_policy = project.project.role.node.try_find_child("DefaultPolicy")
+                project_role = project.project.role
+                role_policy = (
+                    project_role.node.try_find_child("DefaultPolicy")
+                    if project_role is not None
+                    else None
+                )
                 if role_policy is not None:
                     trigger.node.add_dependency(role_policy)
                 previous_trigger = trigger

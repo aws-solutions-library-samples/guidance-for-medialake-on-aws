@@ -1,4 +1,4 @@
-"""WebSocket Transport stack — the shared realtime transport (WST-3).
+"""WebSocket Transport stack — the shared realtime transport.
 
 Owns the domain-agnostic realtime WebSocket plane, extracted out of
 NotificationsStack:

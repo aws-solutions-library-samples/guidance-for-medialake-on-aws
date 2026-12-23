@@ -1,0 +1,58 @@
+{
+  "namespace": "speech.diarization",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Speech Diarization",
+  "description": "Asset-whole record of a native speech-diarization run: status, language, speaker and sentence counts, the caption and transcript representations it registered and the speaker-turns lane version.",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "language", "show": "card" },
+      { "name": "speakerCount", "show": "card" },
+      { "name": "status", "show": "more" },
+      { "name": "sentenceCount", "show": "more" },
+      { "name": "captionRepresentationId", "show": "hidden" },
+      { "name": "captionRepresentationVersion", "show": "hidden" },
+      { "name": "transcriptRepresentationId", "show": "hidden" },
+      { "name": "transcriptRepresentationVersion", "show": "hidden" },
+      { "name": "speakerTurnsVersion", "show": "hidden" }
+    ]
+  },
+  "fields": [
+    {
+      "fieldId": "fld-9b261080-57c7-4dda-a256-d8dd630b25b2",
+      "name": "status"
+    },
+    {
+      "fieldId": "fld-b52752d1-e7b6-43f2-bd69-a2515d4c74d9",
+      "name": "language"
+    },
+    {
+      "fieldId": "fld-f6a8b0c2-4d5e-4f9a-b13c-5e7a9c1d3f4b",
+      "name": "speakerCount"
+    },
+    {
+      "fieldId": "fld-67ec3cdf-2a70-4db6-9a01-61f9293ee109",
+      "name": "sentenceCount"
+    },
+    {
+      "fieldId": "fld-20e6e9b6-44ef-450f-a60d-4249dd35370b",
+      "name": "captionRepresentationId"
+    },
+    {
+      "fieldId": "fld-ddb60d07-da47-4efe-8495-21ffd1c8220b",
+      "name": "captionRepresentationVersion"
+    },
+    {
+      "fieldId": "fld-2f8fd07b-a236-4430-8acb-c94577759d7e",
+      "name": "transcriptRepresentationId"
+    },
+    {
+      "fieldId": "fld-99a8953f-2d55-4e8b-9854-5103283be28d",
+      "name": "transcriptRepresentationVersion"
+    },
+    {
+      "fieldId": "fld-f2e7a411-ec4e-4695-9384-f6adec7774d3",
+      "name": "speakerTurnsVersion"
+    }
+  ]
+}

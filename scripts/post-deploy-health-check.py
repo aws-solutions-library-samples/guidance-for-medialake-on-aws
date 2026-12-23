@@ -117,9 +117,9 @@ MAX_CONCURRENCY = 6
 
 def _ssm_value(session: Any, name: str, region: str | None = None) -> str | None:
     try:
-        return session.client("ssm", region_name=region).get_parameter(Name=name)[
-            "Parameter"
-        ]["Value"]
+        return session.client("ssm", region_name=region).get_parameter(Name=name)["Parameter"][
+            "Value"
+        ]
     except Exception:  # noqa: BLE001 - absence is a normal answer here
         return None
 
@@ -161,9 +161,7 @@ def resolve_api_url(
     """
     endpoint = _ssm_value(
         session,
-        API_ENDPOINT_SSM_PATH.format(
-            resource_prefix=resource_prefix, environment=environment
-        ),
+        API_ENDPOINT_SSM_PATH.format(resource_prefix=resource_prefix, environment=environment),
         region,
     )
     if endpoint:
@@ -171,9 +169,7 @@ def resolve_api_url(
 
     api_id = _ssm_value(
         session,
-        API_ID_SSM_PATH.format(
-            resource_prefix=resource_prefix, environment=environment
-        ),
+        API_ID_SSM_PATH.format(resource_prefix=resource_prefix, environment=environment),
         region,
     )
     if api_id:
@@ -181,9 +177,7 @@ def resolve_api_url(
     return None
 
 
-def signed_post(
-    session: Any, url: str, region: str, tenant_id: str
-) -> tuple[int, dict[str, Any]]:
+def signed_post(session: Any, url: str, region: str, tenant_id: str) -> tuple[int, dict[str, Any]]:
     """POST ``url`` with SigV4, returning ``(status, body)``.
 
     A non-2xx is returned rather than raised: an HTTP status is part of the result
@@ -213,9 +207,7 @@ def signed_post(
         url, data=b"{}", headers=dict(request.headers), method="POST"
     )
     try:
-        with urllib.request.urlopen(
-            http_request, timeout=REQUEST_TIMEOUT_SECONDS
-        ) as response:  # noqa: S310
+        with urllib.request.urlopen(http_request, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # noqa: S310
             return response.status, json.loads(response.read().decode() or "{}")
     except urllib.error.HTTPError as exc:
         body: dict[str, Any] = {}
@@ -235,8 +227,9 @@ def check_session(session: Any, resource_prefix: str, environment: str, region: 
     operator's own credentials (an SSO or admin role) act as nothing. The
     deployment provides ``{prefix}-{env}-post-deploy-check``, tagged
     ``platform-observability``; assume it. Falls back to the operator's session
-    (whose calls the authorizer will refuse once it enforces) only when the role
-    cannot be assumed, and says why.
+    only when the role cannot be assumed, and says why. The authorizer always
+    enforces the signed identity, so the operator's calls are then refused and the
+    self-tests report that, rather than passing on a header alone.
     """
     account = session.client("sts", region_name=region).get_caller_identity()["Account"]
     role_arn = f"arn:aws:iam::{account}:role/{resource_prefix}-{environment}-post-deploy-check"
@@ -298,12 +291,9 @@ def report(results: list[dict[str, Any]], failing: frozenset[str]) -> int:
 
     for result in results:
         marks = " ".join(
-            f"{check.get('id')}={check.get('band')}"
-            for check in result.get("checks", [])
+            f"{check.get('id')}={check.get('band')}" for check in result.get("checks", [])
         )
-        latency = (
-            f" {result['latencyMs']}ms" if result.get("latencyMs") is not None else ""
-        )
+        latency = f" {result['latencyMs']}ms" if result.get("latencyMs") is not None else ""
         detail = f"  {result['reason']}" if result.get("reason") else ""
         print(f"{result['band']:<9} {result['domain']:<14}{latency} {marks}{detail}")
 
@@ -320,6 +310,18 @@ def report(results: list[dict[str, Any]], failing: frozenset[str]) -> int:
     return 0
 
 
+def _deploy_config_path() -> pathlib.Path:
+    """The deploy config the CDK app reads: ``$MEDIALAKE_DEPLOY_CONFIG`` or the default.
+
+    scripts/resolve-deploy-config.py can write the effective file elsewhere and point
+    the app at it with that variable; the check must read the same file.
+    """
+    override = os.environ.get("MEDIALAKE_DEPLOY_CONFIG")
+    if override:
+        return pathlib.Path(override)
+    return pathlib.Path(__file__).resolve().parent.parent / "infra" / "deploy-config.yaml"
+
+
 def _configured_prefix(default: str = "ml2") -> str:
     """The prefix this repo is actually configured to deploy, from `infra/deploy-config.yaml`.
 
@@ -331,9 +333,7 @@ def _configured_prefix(default: str = "ml2") -> str:
     Parsed textually rather than with a YAML dependency: this script only needs one scalar,
     and it must not become unrunnable because a parser is missing.
     """
-    config = (
-        pathlib.Path(__file__).resolve().parent.parent / "infra" / "deploy-config.yaml"
-    )
+    config = _deploy_config_path()
     try:
         for line in config.read_text().splitlines():
             stripped = line.strip()
@@ -355,9 +355,7 @@ def _configured_region(environment: str, config: pathlib.Path | None = None) -> 
     :func:`_configured_prefix`: the environment is a two-space-indented key under
     ``environments:`` and ``aws_region`` sits inside its block.
     """
-    config = config or (
-        pathlib.Path(__file__).resolve().parent.parent / "infra" / "deploy-config.yaml"
-    )
+    config = config or _deploy_config_path()
     try:
         lines = config.read_text().splitlines()
     except OSError:
@@ -385,9 +383,7 @@ def main() -> int:
     parser.add_argument("--region", default=None)
     parser.add_argument("--environment", default="dev")
     parser.add_argument("--resource-prefix", default=_configured_prefix())
-    parser.add_argument(
-        "--api-url", help="REST API base URL; resolved from SSM when omitted"
-    )
+    parser.add_argument("--api-url", help="REST API base URL; resolved from SSM when omitted")
     parser.add_argument(
         "--domains",
         help="Comma-separated domains to check. Defaults to every domain in the layer list.",
@@ -407,9 +403,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    session = (
-        boto3.Session(profile_name=args.profile) if args.profile else boto3.Session()
-    )
+    session = boto3.Session(profile_name=args.profile) if args.profile else boto3.Session()
     region = (
         args.region
         or os.environ.get("AWS_REGION")

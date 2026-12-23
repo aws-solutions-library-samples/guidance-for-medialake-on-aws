@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 os.environ.setdefault("ENTITIES_DATA_TABLE_NAME", "test-entities-table")
 
@@ -101,7 +101,7 @@ def _merge(art_repo, entities=None, user_id="user-1"):
         loser_entity_id="loser",
         winner_entity_id="winner",
         user_id=user_id,
-        ctx=test_ctx(user_id),
+        ctx=make_test_ctx(user_id),
         entities=entities or _entities_repo(),
         art=art_repo,
     )

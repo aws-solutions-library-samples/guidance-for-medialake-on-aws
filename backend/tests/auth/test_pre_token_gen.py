@@ -1591,6 +1591,37 @@ class TestEmailClaim:
         ]
         assert "email" not in access
 
+    @mock_aws
+    def test_display_name_added_to_access_token(self):
+        """The Activity log names people, not addresses: the access token carries ``name``."""
+        os.environ["USERS_TABLE_NAME"] = USERS_TABLE_NAME
+        os.environ["PERMISSIONS_TABLE_NAME"] = PERMISSIONS_TABLE_NAME
+        users_table = _create_users_table()
+        _create_permissions_table()
+        _seed_active_tenant(users_table, USER_SUB, "t-abc")
+
+        event = _build_event(groups=[])
+        event["request"]["userAttributes"].update({"given_name": "Ann", "family_name": "Smith"})
+        result = _get_handler()(event, MagicMock())
+        access = result["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"][
+            "claimsToAddOrOverride"
+        ]
+        assert access["name"] == "Ann Smith"
+
+    @mock_aws
+    def test_no_name_attributes_emits_no_name_claim(self):
+        os.environ["USERS_TABLE_NAME"] = USERS_TABLE_NAME
+        os.environ["PERMISSIONS_TABLE_NAME"] = PERMISSIONS_TABLE_NAME
+        users_table = _create_users_table()
+        _create_permissions_table()
+        _seed_active_tenant(users_table, USER_SUB, "t-abc")
+
+        result = _get_handler()(_build_event(groups=[]), MagicMock())
+        access = result["response"]["claimsAndScopeOverrideDetails"]["accessTokenGeneration"][
+            "claimsToAddOrOverride"
+        ]
+        assert "name" not in access
+
 
 # ---------------------------------------------------------------------------
 # Only an ACTIVE membership earns tenant claims

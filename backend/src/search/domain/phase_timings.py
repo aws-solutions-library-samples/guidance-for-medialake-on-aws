@@ -32,6 +32,8 @@ class PhaseTimings:
     def __init__(self) -> None:
         self._started = time.perf_counter()
         self._lock = threading.Lock()
+        # Raw seconds. Rounding happens once, when reported, so a phase never reads higher than
+        # the total only because each of its additions was rounded up on its own.
         self._phases: dict[str, float] = {}
         self._lanes: dict[str, dict[str, float]] = {}
         self._facts: dict[str, Any] = {}
@@ -47,7 +49,7 @@ class PhaseTimings:
 
     def add(self, name: str, seconds: float) -> None:
         with self._lock:
-            self._phases[name] = round(self._phases.get(name, 0.0) + _ms(seconds), 1)
+            self._phases[name] = self._phases.get(name, 0.0) + seconds
 
     @contextmanager
     def lane(self, channel_id: str, name: str) -> Iterator[None]:
@@ -56,10 +58,10 @@ class PhaseTimings:
         try:
             yield
         finally:
-            elapsed = _ms(time.perf_counter() - started)
+            elapsed = time.perf_counter() - started
             with self._lock:
                 lane = self._lanes.setdefault(channel_id, {})
-                lane[name] = round(lane.get(name, 0.0) + elapsed, 1)
+                lane[name] = lane.get(name, 0.0) + elapsed
                 count = f"{name}Calls"
                 lane[count] = lane.get(count, 0) + 1
 
@@ -72,13 +74,21 @@ class PhaseTimings:
         return _ms(time.perf_counter() - self._started)
 
     def as_dict(self) -> dict[str, Any]:
-        """``{totalMs, phasesMs, lanesMs, ...facts}``; total is the time so far."""
+        """``{totalMs, phasesMs, lanesMs, ...facts}``; total is the time so far.
+
+        Each figure is rounded once, from raw seconds. A phase timed by this collector is a
+        part of the time since it started, and rounding is monotonic, so such a phase never
+        reads higher than ``totalMs``.
+        """
         with self._lock:
             out: dict[str, Any] = {
                 "totalMs": self.elapsed_ms(),
-                "phasesMs": dict(self._phases),
+                "phasesMs": {k: _ms(v) for k, v in self._phases.items()},
             }
             if self._lanes:
-                out["lanesMs"] = {k: dict(v) for k, v in self._lanes.items()}
+                out["lanesMs"] = {
+                    k: {n: (v if n.endswith("Calls") else _ms(v)) for n, v in lane.items()}
+                    for k, lane in self._lanes.items()
+                }
             out.update(self._facts)
         return out

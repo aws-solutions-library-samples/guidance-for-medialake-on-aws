@@ -7,10 +7,10 @@ an outbox table, so what is asserted is what DynamoDB holds:
   ``TransactWriteItems``, and answers ``200``;
 * a refused ``PutEvents`` leaves that row for the relay and still answers ``200``;
 * an accepted publish clears the row;
-* a lost race (the major is no longer a draft) writes neither the version nor the row;
+* a lost race (the block moved since the route read it) writes neither the version nor the row;
 * an unmappable major is a ``422`` and writes nothing at all.
 
-The repository half (profile commits, status updates, re-announcements) is pinned by
+The repository half (status updates, re-announcements) is pinned by
 ``tests/schema/infra/test_record_repository_outbox.py``.
 """
 
@@ -88,7 +88,6 @@ def repo(monkeypatch):
         repository = RecordRepository(table_name=TABLE, dynamodb_resource=dynamodb)
         with (
             patch("api.routes.block_versions._repository", repository),
-            patch("api.routes.profiles._repository", repository),
         ):
             yield repository
 
@@ -100,7 +99,6 @@ def context():
     ctx.user_id = "u-1"
     with (
         patch("api.routes.block_versions.get_current_context", return_value=ctx),
-        patch("api.routes.profiles.get_current_context", return_value=ctx),
     ):
         yield ctx
 
@@ -129,11 +127,11 @@ def _seed(repo: RecordRepository, *, field_type: str = "string", items: str | No
             latest_major=0,
         ),
     )
-    repo.put_block_version(
+    repo.put_draft(
         TENANT,
         BlockVersion(
             block_id=_BLOCK,
-            major=1,
+            major=0,
             status=VersionStatus.DRAFT,
             fields=[BlockFieldReference(field_id=_FIELD, name="title")],
         ),
@@ -142,7 +140,7 @@ def _seed(repo: RecordRepository, *, field_type: str = "string", items: str | No
 
 
 def _publish() -> tuple[int, dict]:
-    path = f"/schemas/blocks/{_BLOCK}/versions/1/publish"
+    path = f"/schemas/blocks/{_BLOCK}/draft/publish"
     event = {
         "httpMethod": "POST",
         "path": path,
@@ -165,7 +163,11 @@ def _outbox_rows() -> list[dict]:
 
 
 def _status(repo: RecordRepository) -> str:
-    return str(repo.get_block_version(TENANT, _BLOCK, 1).status)
+    """``active`` once 1.0.0 is published, ``draft`` while only the draft exists."""
+    version = repo.get_block_version(TENANT, _BLOCK, 1)
+    if version is not None:
+        return str(version.status)
+    return str(repo.get_draft(TENANT, _BLOCK).status)
 
 
 def _spy_transactions(repo: RecordRepository) -> list[list[dict]]:
@@ -191,8 +193,11 @@ def test_the_version_and_its_outbox_entry_commit_in_one_transaction(repo, contex
 
     publishes = [c for c in calls if any(i.get("Put", {}).get("TableName") == OUTBOX for i in c)]
     assert len(publishes) == 1
-    tables = sorted(i["Put"]["TableName"] for i in publishes[0])
-    assert tables == sorted([TABLE, OUTBOX])
+    puts = sorted(i["Put"]["TableName"] for i in publishes[0] if "Put" in i)
+    assert puts == sorted([TABLE, OUTBOX])
+    # The draft goes and the block's counters move in the same transaction.
+    assert any("Delete" in i for i in publishes[0])
+    assert any("Update" in i for i in publishes[0])
 
 
 def test_a_refused_put_events_leaves_the_intent_for_the_relay(repo, context) -> None:
@@ -228,20 +233,21 @@ def test_an_accepted_publish_clears_its_row(repo, context) -> None:
 
 
 def test_a_lost_race_writes_neither_the_version_nor_the_intent(repo, context) -> None:
-    """The draft became active between the route's read and its write (SCHEMA-063)."""
+    """Another publish moved the block between this route's read and its write (SCHEMA-063)."""
     _seed(repo)
-    stale_draft = repo.get_block_version(TENANT, _BLOCK, 1)
-    repo.put_block_version(
-        TENANT, stale_draft.model_copy(update={"status": VersionStatus.DEPRECATED})
-    )
+    block = repo.get_block(TENANT, _BLOCK)
+    # A concurrent publish already advanced the counter this route will condition on.
+    repo.put_block(TENANT, block.model_copy(update={"publish_seq": 1}))
     with (
-        patch.object(repo, "get_block_version", return_value=stale_draft),
+        patch.object(repo, "get_block", return_value=block),
         patch("shared_utilities.outbox.publish_prepared", return_value=[True]) as send,
     ):
         status, body = _publish()
     assert status == 409, body
     assert "SCHEMA-063" in json.dumps(body)
     assert _outbox_rows() == []
+    assert repo.get_block_version(TENANT, _BLOCK, 1) is None
+    assert repo.get_draft(TENANT, _BLOCK) is not None
     send.assert_not_called()
 
 

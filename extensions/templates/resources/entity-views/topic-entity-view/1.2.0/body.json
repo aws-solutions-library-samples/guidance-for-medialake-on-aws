@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "topic",
+  "scope": "tenant",
+  "arrangement": "stacked",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "category"
+    ],
+    "badgeBindings": [
+      "category"
+    ],
+    "keyArt": false,
+    "aspect": "16:10",
+    "breadcrumb": false
+  },
+  "sections": [
+    {
+      "id": "about",
+      "component": "relationship-list",
+      "label": "About this topic",
+      "placement": {
+        "zone": "a",
+        "span": 2
+      },
+      "relationshipProfile": {
+        "relationshipType": "about-topic",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 8
+      }
+    },
+    {
+      "id": "key-stories",
+      "component": "relationship-list",
+      "label": "Key stories",
+      "hideWhenEmpty": true,
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "list",
+        "counterpartTypes": [
+          "story"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "mentions",
+      "component": "relationship-list",
+      "label": "Mentioned in",
+      "hideWhenEmpty": true,
+      "placement": {
+        "zone": "a"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    }
+  ],
+  "graph": {
+    "enabled": false
+  },
+  "actions": []
+}

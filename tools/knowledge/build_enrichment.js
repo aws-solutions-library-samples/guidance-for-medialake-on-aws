@@ -8,9 +8,9 @@
  * These are EXTRACTED facts: class definitions, CDK rule patterns, resolved graph edges.
  * Docstrings are never read.
  */
-const fs = require("fs");
-const path = require("path");
-const REPO = path.resolve(__dirname, "../..");
+import fs from "fs";
+import path from "path"; import { fileURLToPath } from "url";
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 const CANON = ["assets","audit","nodes","indexes","connectors","pipelines","permissions","teams",
   "users","tenants","integrations","config","me","agents","entities","prompts","templates","schema",

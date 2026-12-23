@@ -13,11 +13,17 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/context/AuthContext';
+import { getAuthSession, subscribeToAuthSession } from '@/features/auth/store/authStore';
 import { api } from '@/shared/api';
 import type { ApiResponse } from '@/shared/api';
 import type { ActiveTenant } from '../types/config.types';
 import { logger } from '@/utils/logger';
-import { drainInFlightWork } from '@/shared/utils/inFlightWork';
+import {
+  beginTenantChange,
+  drainInFlightWork,
+  noteSessionTenant,
+} from '@/shared/utils/inFlightWork';
+import { getChatState } from '@/features/chat/store/chatStore';
 
 interface UseTenantSwitchResult {
   /** Trigger the tenant switch */
@@ -35,7 +41,8 @@ interface UseTenantSwitchResult {
  * 0. Wait (bounded) for in-flight tenant-bound work such as uploads
  * 1. PUT /me/active-tenant to update the active tenant on the backend
  * 2. Force-refresh the Cognito JWT to get updated claims
- * 3. Clear cached tenant data, then invalidate active queries for the new tenant
+ * 3. Clear cached tenant data and the active chat session, then invalidate active queries
+ *    for the new tenant
  */
 export function useTenantSwitch(): UseTenantSwitchResult {
   const queryClient = useQueryClient();
@@ -62,15 +69,37 @@ export function useTenantSwitch(): UseTenantSwitchResult {
       logger.info('[useTenantSwitch] Refreshing auth session');
       await forceTokenRefreshAndUpdate();
 
-      // Step 3: Evict old-tenant data synchronously before any observer can
-      // refetch under the refreshed token. Invalidation then applies only to
-      // observers recreated for the new tenant.
-      logger.info('[useTenantSwitch] Clearing and invalidating query caches');
-      queryClient.clear();
-      await queryClient.invalidateQueries();
+      // Step 3: Evict old-tenant data and refetch what is on screen under the refreshed token.
+      // `resetQueries` cancels fetches still running under the old token, empties every query
+      // and refetches the active ones. `clear()` removed the queries instead: the token refresh
+      // re-keys the frame, whose new readers had already fetched under the old token, and a
+      // reader left on a removed query kept that answer (the old tenant's name) with nothing
+      // to refetch it.
+      logger.info('[useTenantSwitch] Resetting query caches');
+      const reset = queryClient.resetQueries();
+      // The active chat session belongs to the old tenant.
+      getChatState().actions.clearActiveSession();
+      await reset;
 
       logger.info('[useTenantSwitch] Tenant switch complete', { tenantId });
       return response.data;
+    },
+    // A tenant change, from before the drain to the end of the switch. Work that must never be
+    // sent under the next tenant's token (the Agents tab layout) holds back while it runs. It
+    // counts as a change when the session store first carries the new tenant, inside the token
+    // refresh: the same update that remounts the tenant-keyed frame. A refresh that throws
+    // stores no tokens, so nothing counts and that work may go on. Each call keeps its own mark
+    // in the mutation's context, so overlapping calls each end their own.
+    onMutate: () => {
+      const end = beginTenantChange(getAuthSession().user?.tenantId);
+      const unsubscribe = subscribeToAuthSession((session) =>
+        noteSessionTenant(session.user?.tenantId)
+      );
+      return { end, unsubscribe };
+    },
+    onSettled: (_data, _error, _tenantId, context) => {
+      context?.unsubscribe();
+      context?.end();
     },
   });
 

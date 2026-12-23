@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   hydrated: {} as Record<string, HydratedItem>,
   restoreMutate: vi.fn(),
   type: { data: { name: 'Campaign' } as { name: string } | undefined },
+  typeCall: vi.fn(),
   coverGet: vi.fn(),
 }));
 
@@ -26,7 +27,10 @@ vi.mock('../../api', () => ({
   useExcludedItems: h.excluded,
   useHydratedItems: () => ({ map: h.hydrated, isLoading: false }),
   useRestoreItem: () => ({ mutate: h.restoreMutate, isPending: false }),
-  useCollectionType: () => h.type,
+  useCollectionType: (id: string, options?: unknown) => {
+    h.typeCall(id, options);
+    return h.type;
+  },
 }));
 
 import { makeCollection } from '../../__tests__/fixtures';
@@ -135,6 +139,19 @@ describe('CollectionHeader', () => {
     expect(screen.getByTestId('counts-as-of')).toBeInTheDocument();
     expect(screen.getByTestId('header-counts')).toHaveTextContent('45');
     expect(within(screen.getByTestId('cover-slots')).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('names a 403 as expected on the type read, and shows the type id when it is refused', () => {
+    h.type.data = undefined;
+    render(
+      <CollectionHeader
+        collection={makeCollection({ name: 'Finals', typeId: 'default' })}
+        ancestors={[]}
+        isShared={false}
+      />
+    );
+    expect(h.typeCall).toHaveBeenCalledWith('default', { expectedStatuses: [403] });
+    expect(screen.getByTestId('collection-type')).toHaveTextContent('default');
   });
 
   it('names the ancestor an inherited permission comes from', () => {

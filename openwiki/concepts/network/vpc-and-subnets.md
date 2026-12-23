@@ -317,4 +317,4 @@ cross-stack references. Lists are comma-separated and index-aligned.
 | `/<prefix>/<env>/core/model-route-table-ids` | Their route tables, same order |
 | `/<prefix>/<env>/core/model-sg-id` | `ModelSg` id |
 | `/<prefix>/<env>/core/network/mode` | `existing`, written only in existing-VPC mode |
-| `/<prefix>/<env>/core/network/model-subnets` | `created` or `existing`, written only in existing-VPC mode |
+| `/<prefix>/<env>/core/network/model-subnets` | `created`, `existing` or `shared` (`models_use_private_subnets`: the model lists name the private subnets), written only in existing-VPC mode |

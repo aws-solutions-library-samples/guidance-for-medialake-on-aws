@@ -27,6 +27,8 @@ them here; this module never learns where they came from.
 
 from __future__ import annotations
 
+import ast
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -39,10 +41,14 @@ __all__ = [
     "NamespaceValidation",
     "CAPABILITIES_KEY",
     "capabilities_of",
+    "capabilities_by_field_name",
     "field_capability",
     "validate_value",
     "validate_patch",
 ]
+
+#: Rules that name keys a closed object refuses.
+_CLOSURE_RULES = frozenset({"unevaluatedProperties", "additionalProperties"})
 
 #: The capability block key embedded in every compiled artifact by the compiler
 #: (``x-`` prefixed so a strict Draft 2020-12 validator ignores it).
@@ -97,6 +103,22 @@ def capabilities_of(compiled_schema: dict[str, Any]) -> dict[str, dict]:
     return caps if isinstance(caps, dict) else {}
 
 
+def capabilities_by_field_name(compiled_schema: dict[str, Any]) -> dict[str, dict]:
+    """The capability block keyed by PAYLOAD field name.
+
+    Block artifacts key ``x-medialake-capabilities`` by ``blockId:fieldId`` and carry the
+    property name in ``name``; the editability check looks fields up by property name. An
+    entry with no ``name`` keeps its own key (an artifact that is already name-keyed).
+    """
+    out: dict[str, dict] = {}
+    for key, caps in capabilities_of(compiled_schema).items():
+        if not isinstance(caps, dict):
+            continue
+        name = caps.get("name")
+        out[name if isinstance(name, str) and name else key] = caps
+    return out
+
+
 def field_capability(compiled_schema: dict[str, Any], field_name: str) -> dict[str, Any]:
     """Return one field's capability facts (editable/sortable/…), or ``{}``.
 
@@ -124,15 +146,51 @@ def _error_field_path(error: Any) -> str:
     return ".".join(str(p) for p in path)
 
 
+_UNEXPECTED = re.compile(r"\((.*) (?:was|were) unexpected\)\s*$")
+
+
+def _unexpected_keys(error: Any) -> list[str]:
+    """The keys a closure error (``unevaluatedProperties`` / ``additionalProperties``) names.
+
+    jsonschema words the error ``Unevaluated properties are not allowed ('a', 'b' were
+    unexpected)``; the names are a ``repr`` list, so they parse back with ``literal_eval``.
+    Returns ``[]`` when the message has another shape, and the caller reports the error whole.
+    """
+    match = _UNEXPECTED.search(str(error.message))
+    if match is None:
+        return []
+    try:
+        parsed = ast.literal_eval(f"({match.group(1)},)")
+    except (ValueError, SyntaxError):
+        return []
+    return [k for k in parsed if isinstance(k, str)]
+
+
 def _validate_against_compiled(payload: Any, compiled_schema: dict[str, Any]) -> list[dict]:
     """Run jsonschema Draft 2020-12 and map failures to field-level errors.
 
     The ``x-medialake-capabilities`` block is an ``x-`` extension keyword and is
     ignored by the Draft 2020-12 meta-schema, so it never affects validation.
+
+    A closed object that is given a key it does not name yields ONE error per key (field = the
+    key, rule ``unevaluatedProperties``), so the caller can name each refused key.
     """
     validator = Draft202012Validator(compiled_schema)
     errors: list[dict] = []
     for err in sorted(validator.iter_errors(payload), key=lambda e: list(e.absolute_path)):
+        if err.validator in _CLOSURE_RULES:
+            keys = _unexpected_keys(err)
+            if keys:
+                prefix = [str(p) for p in err.absolute_path]
+                for key in keys:
+                    errors.append(
+                        {
+                            "field": ".".join([*prefix, key]),
+                            "rule": str(err.validator),
+                            "message": f"'{key}' is not a field of this block (the block is closed)",
+                        }
+                    )
+                continue
         errors.append(
             {
                 "field": _error_field_path(err),
@@ -147,24 +205,21 @@ def validate_value(
     artifact: CompiledArtifact,
     namespace: str,
     value: Any,
-    *,
-    is_new_assignment: bool,
 ) -> NamespaceValidation:
     """Validate one namespace value against its compiled artifact.
 
     Status semantics (consumer-enforced):
 
     * **archived** → reject the write (a field-level error, nothing persists);
-    * **deprecated** → reject only a **new** assignment; an **existing**
-      assignment validates normally but carries a ``SCHEMA-017`` warning;
+    * **deprecated** → validate normally and carry a ``SCHEMA-017`` warning (an archived or
+      draft-only block never reaches here: the namespace rule refuses it first);
     * **active** → validate normally.
 
     Args:
-        artifact: The compiled artifact for the namespace's pinned schema.
-        namespace: The namespace / schema id being written.
-        value: The payload value for this namespace.
-        is_new_assignment: ``True`` when this schema is being assigned to the
-            resource for the first time (drives the deprecated-schema rule).
+        artifact: The compiled artifact for the namespace's block, at the major the
+            namespace config resolved.
+        namespace: The namespace being written.
+        value: The value to check (the value that will be stored).
     """
     result = NamespaceValidation(namespace=namespace)
 
@@ -181,25 +236,13 @@ def validate_value(
         return result
 
     if artifact.schema_status == SchemaStatus.DEPRECATED:
-        if is_new_assignment:
-            result.errors.append(
-                {
-                    "field": namespace,
-                    "rule": "schema_status",
-                    "message": (
-                        f"Schema '{namespace}' is deprecated; new assignments are "
-                        f"not allowed (SCHEMA-017)."
-                    ),
-                }
-            )
-            return result
         result.warnings.append(
             {
                 "field": namespace,
                 "rule": "schema_status",
                 "message": (
-                    f"Schema '{namespace}' is deprecated; existing assignments "
-                    f"keep working (SCHEMA-017)."
+                    f"Schema '{namespace}' is deprecated; writes keep working until a "
+                    f"newer major is published (SCHEMA-017)."
                 ),
             }
         )
@@ -208,17 +251,22 @@ def validate_value(
     return result
 
 
+def _top_level(field_path: str) -> str:
+    """The first segment of a dotted error path (``a.b.0`` -> ``a``)."""
+    return field_path.split(".", 1)[0]
+
+
 def validate_patch(
     artifacts: dict[str, CompiledArtifact],
     patch: dict[str, Any],
     *,
-    existing_namespaces: set[str] | None = None,
+    sent_keys: dict[str, frozenset[str]] | None = None,
 ) -> tuple[ComplianceStatus, list[dict], list[dict]]:
-    """Validate a schema-scoped patch against resolved artifacts.
+    """Validate namespace values against resolved artifacts.
 
-    Each top-level key of ``patch`` is a namespace / schema id. A namespace with
-    no resolved artifact is **unvalidated** (contributes no error and no
-    compliance signal — the asset simply has no pinned compiled schema for it).
+    Each top-level key of ``patch`` is a namespace, its value the value to be STORED (the
+    caller merges a patch into the current value first). A namespace with no resolved
+    artifact is **unvalidated** (contributes no error and no compliance signal).
 
     Returns ``(compliance_status, errors, warnings)``:
 
@@ -229,13 +277,13 @@ def validate_patch(
     * else (no artifacts at all) → ``UNVALIDATED``.
 
     Args:
-        artifacts: Resolved compiled artifacts keyed by namespace/schema id.
-        patch: The schema-scoped patch body.
-        existing_namespaces: Namespaces already assigned to the resource; a
-            namespace NOT in this set is a *new assignment* for the deprecated
-            schema rule. Defaults to empty (all treated as new).
+        artifacts: Resolved compiled artifacts keyed by namespace.
+        patch: Namespace → the merged value to check.
+        sent_keys: For a namespace that already holds a value, the keys the write sent. An error
+            whose top-level field is a key the write did NOT send is dropped: a stored value
+            that no longer fits a field named later (or a required field the write leaves
+            alone) is not this write's failure. A namespace absent here is checked whole.
     """
-    existing = existing_namespaces or set()
     errors: list[dict] = []
     warnings: list[dict] = []
     validated_any = False
@@ -243,16 +291,20 @@ def validate_patch(
     for namespace, value in patch.items():
         artifact = artifacts.get(namespace)
         if artifact is None:
-            # No pinned compiled schema for this namespace — unvalidated.
             continue
         validated_any = True
-        outcome = validate_value(
-            artifact,
-            namespace,
-            value,
-            is_new_assignment=namespace not in existing,
-        )
-        errors.extend(outcome.errors)
+        outcome = validate_value(artifact, namespace, value)
+        sent = (sent_keys or {}).get(namespace)
+        if sent is None:
+            errors.extend(outcome.errors)
+        else:
+            errors.extend(
+                e
+                for e in outcome.errors
+                if e["rule"] == "schema_status"
+                or e["field"] == "<root>"
+                or _top_level(e["field"]) in sent
+            )
         warnings.extend(outcome.warnings)
 
     if errors:

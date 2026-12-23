@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-14
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Moves an item within a collection, or gives a segment item a new range.

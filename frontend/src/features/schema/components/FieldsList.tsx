@@ -27,6 +27,7 @@ import {
   useDataGrid,
   serverSortParams,
   useInfiniteListAdapter,
+  type RowAction,
 } from '@/shared/components/ui/data-grid';
 
 import { toSortParam, useSchemaFieldsInfinite } from '../api';
@@ -38,9 +39,11 @@ const FIELD_ROW_ESTIMATE = 44;
 
 interface FieldsListProps {
   onLoadedChange?: (state: { loaded: number; hasMore: boolean }) => void;
+  /** Open a field's detail (where it is used, its display text, delete). */
+  onOpen?: (field: SchemaField) => void;
 }
 
-export function FieldsList({ onLoadedChange }: FieldsListProps) {
+export function FieldsList({ onLoadedChange, onOpen }: FieldsListProps) {
   const { t } = useI18n(['schema', 'common']);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string[]>([]);
@@ -107,11 +110,19 @@ export function FieldsList({ onLoadedChange }: FieldsListProps) {
     [t, isFiltered]
   );
 
+  const rowActions = useMemo<RowAction<SchemaField>[]>(
+    () => (onOpen ? [{ id: 'open', label: t('FIELDS.OPEN_DETAIL'), onAction: onOpen }] : []),
+    [t, onOpen]
+  );
+
   const grid = useDataGrid<SchemaField>({
     gridId: 'schema.fields',
     columns,
     getRowId: (field) => field.fieldId,
     server,
+    rowActions,
+    rowActionsVariant: 'menu',
+    onRowClick: onOpen,
     onSortingChange: setSorting,
     initialSorting: sorting,
     features,

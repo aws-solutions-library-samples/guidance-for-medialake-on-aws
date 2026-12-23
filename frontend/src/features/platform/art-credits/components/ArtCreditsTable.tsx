@@ -188,7 +188,7 @@ export function ArtCreditsTable() {
            Credit / Licence / Source was to drag the entire page horizontally —
            no scrollbar, no affordance, and those three columns are exactly the
            ones the licence obligation lives in. `overflow-x-auto` is the pattern
-           the other dense tables here already use (AuditLogViewer,
+           the other dense tables here already use (ActivityView,
            ConnectorExplorer, ServiceRoutingTab). */
         <div className="overflow-x-auto">
           <table className="w-full min-w-[46rem] text-sm" data-testid="art-credits-table">

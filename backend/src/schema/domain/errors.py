@@ -131,30 +131,6 @@ class DeprecatedArchivedAssignmentError(UnprocessableEntityError):
         self.error_code = "SCHEMA-017"
 
 
-class UnknownCompositionTargetError(NotFoundError):
-    """Composition target not found (SCHEMA-016)."""
-
-    def __init__(self, message: str = "Composition target not found") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-016"
-
-
-class CompositionCycleError(UnprocessableEntityError):
-    """Composition cycle detected (SCHEMA-019)."""
-
-    def __init__(self, message: str = "Composition cycle detected") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-019"
-
-
-class CompositionDepthExceededError(UnprocessableEntityError):
-    """Composition depth exceeds 5 (SCHEMA-020)."""
-
-    def __init__(self, message: str = "Composition depth exceeds 5") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-020"
-
-
 class SecondDraftError(ConflictError):
     """Only one draft per schema at a time (SCHEMA-021)."""
 
@@ -202,10 +178,13 @@ class InvalidTemporalSpatialConfigError(UnprocessableEntityError):
         self.error_code = "SCHEMA-027"
 
 
-# SCHEMA-022, SCHEMA-024 and SCHEMA-028 are RETIRED with the legacy schema model
-#: the two composition errors, the cardinality
-# error and ``ArchiveScheduleError`` (the deleted ``infra/scheduler.py``). The entity
-# service keeps raising its own SCHEMA-024 for link cardinality.
+# SCHEMA-022, SCHEMA-024 and SCHEMA-028 are RETIRED with the legacy schema model: the two
+# composition errors, the cardinality error and ``ArchiveScheduleError`` (the deleted
+# ``infra/scheduler.py``). The entity service keeps raising its own SCHEMA-024 for link
+# cardinality.
+#
+# SCHEMA-016, 019, 020, 049, 051 to 058 and 070 are RETIRED with profiles, mounts, axes and
+# compositions. A retired number is not recycled.
 #
 # SCHEMA-013/014/018/029/030 are RETIRED, not free. They belonged to the retired model
 # migration orchestration, whose entry point was
@@ -216,7 +195,7 @@ class InvalidTemporalSpatialConfigError(UnprocessableEntityError):
 
 
 # ---------------------------------------------------------------------------
-# blocks, mounts, profiles and axes (SCHEMA-040 … SCHEMA-062)
+# blocks and fields (SCHEMA-040 … SCHEMA-062)
 # ---------------------------------------------------------------------------
 # The normative catalog is ``docs/api/schema.yaml``; the lifecycle edges that
 # raise these are in ``contracts/schema/lifecycle.json``.
@@ -279,8 +258,8 @@ class FieldIdCollisionError(ConflictError):
 class BlockNamespaceCollisionError(ConflictError):
     """The block namespace is already claimed (SCHEMA-043).
 
-    Two rules, one code, because a client can act on both the same way — pick another namespace
-    or mount what already holds it:
+    Two rules, one code, because a client can act on both the same way — pick another namespace,
+    or copy or extend the block that already holds it:
 
     * another block **in this tenant** holds it (the claim row's conditional put), or
     * the **platform catalog** holds it, which is checked explicitly because the claim row's key
@@ -360,17 +339,25 @@ class MajorNotDraftError(UnprocessableEntityError):
         self.error_code = "SCHEMA-048"
 
 
-class MountsStillPinMajorError(ConflictError):
-    """Live mounts still pin this major, so it cannot be archived (SCHEMA-049).
+class LastLiveMajorError(ConflictError):
+    """Archiving the block's last live major needs ``confirm: true`` (SCHEMA-073).
 
-    The refusal names the pinning mounts. Archiving out from under a live
-    mount would leave instances validating against a major that can no longer
-    be resolved.
+    Nothing else resolves once the last live major is gone, so the block can no longer
+    validate a write. The impact route lists what still uses the major; the caller reads it
+    and repeats the request with the confirmation.
     """
 
-    def __init__(self, message: str = "Live mounts still pin this major") -> None:
+    def __init__(self, message: str = "This is the last live major of the block") -> None:
         super().__init__(message)
-        self.error_code = "SCHEMA-049"
+        self.error_code = "SCHEMA-073"
+
+
+class BaseVersionNotLiveError(ConflictError):
+    """A draft's base major has no ``active`` row to build a minor or patch on (SCHEMA-074)."""
+
+    def __init__(self, message: str = "The base major is not active") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-074"
 
 
 class MajorNotDeprecatedError(UnprocessableEntityError):
@@ -379,87 +366,6 @@ class MajorNotDeprecatedError(UnprocessableEntityError):
     def __init__(self, message: str = "Major is not deprecated") -> None:
         super().__init__(message)
         self.error_code = "SCHEMA-050"
-
-
-class CoOccurringProfileConflictError(ConflictError):
-    """The profile edit collides with a co-occurring profile (SCHEMA-051).
-
-    The declared owner of a documented response: ``docs/api/schema.yaml`` specifies
-    this as the ``409`` on the profile ``PATCH`` and on mount create/update, naming both
-    sources and the contested path. Raised through
-    ``domain.co_occurrence.assert_edit_accepted``.
-    """
-
-    def __init__(self, message: str = "Edit collides with a co-occurring profile") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-051"
-
-
-class TwoBlocksAtOnePathError(ConflictError):
-    """Conflict class 4 — two different blocks at one path (SCHEMA-052)."""
-
-    def __init__(self, message: str = "Two different blocks at one path") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-052"
-
-
-class OneBlockTwoMajorsError(ConflictError):
-    """Conflict class 5 — one block resolved at two majors (SCHEMA-053)."""
-
-    def __init__(self, message: str = "One block at two majors") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-053"
-
-
-class EmptyConstraintMeetError(ConflictError):
-    """Conflict class 3 — two tightenings meet in the empty set (SCHEMA-054)."""
-
-    def __init__(self, message: str = "Constraint meet is empty") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-054"
-
-
-class PlaneTargetMismatchError(ConflictError):
-    """Conflict class 7 — a segment-plane block at an asset-plane target (SCHEMA-055)."""
-
-    def __init__(self, message: str = "Segment-plane block at an asset-plane target") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-055"
-
-
-class DuplicateBlockMountError(ConflictError):
-    """Conflict class 9 — one asset-plane block mounted at two paths for one target (SCHEMA-056).
-
-    Asset metadata is keyed by namespace, never by path, so one block at two paths has a
-    single storage row for two intended value sets: they overwrite or mirror depending on
-    write order. Representation mounts whose purposes do not overlap are unaffected, because
-    no rendition receives both; segment-plane multi-lane mounting is unaffected because
-    segment rows carry ``mount_path``.
-    """
-
-    def __init__(self, message: str = "Block already mounted for this target") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-056"
-
-
-class MountShapeUndeclaredError(UnprocessableEntityError):
-    """A mount declared neither ``cardinality`` nor ``required`` (SCHEMA-057).
-
-    A block cannot declare its own cardinality because the wrapper differs per
-    mount, so silence here is not a default — it is a missing decision.
-    """
-
-    def __init__(self, message: str = "Mount must declare cardinality and required") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-057"
-
-
-class ExclusiveAxisConflictError(ConflictError):
-    """Conflict class 6 — two profiles drawn from one exclusive axis (SCHEMA-058)."""
-
-    def __init__(self, message: str = "Two profiles from one exclusive axis") -> None:
-        super().__init__(message)
-        self.error_code = "SCHEMA-058"
 
 
 class IllegalTransitionError(UnprocessableEntityError):
@@ -484,9 +390,8 @@ class StalePreconditionError(SchemaError):
 class PreconditionRequiredError(SchemaError):
     """``If-Match`` is required on this operation and was absent (SCHEMA-061, HTTP 428).
 
-    Required on every mutating profile, mount and block-config operation: a
-    lost update on a mount table is a silent correctness bug, not a merge
-    conflict a caller can see.
+    Required on every mutating block-config operation: a lost update is a silent
+    correctness bug, not a merge conflict a caller can see.
     """
 
     def __init__(self, message: str = "If-Match is required on this operation") -> None:
@@ -503,15 +408,14 @@ class TenantFieldInSystemBlockError(UnprocessableEntityError):
 
     Its own code rather than the generic validation one, because the remedy is
     specific and not guessable from a generic message: the field belongs in the
-    block's **extension slot**, not in its field list. "Invalid field" would send
-    an author looking for a malformed definition.
+    tenant's own **extension block**, not in the system block's field list. "Invalid
+    field" would send an author looking for a malformed definition.
 
-    The harm is cross-tenant and structural, not cosmetic. A system block is
-    mounted by every profile that carries it — the core three are mounted nine
-    times each — so one tenant-origin field inside one system block
-    appears in every tenant's compiled artifact: the field *name* leaks (it is
-    the JSON property, the mapping path and the query key) and every other
-    tenant gains a governed path it cannot write and never asked for.
+    The harm is cross-tenant and structural, not cosmetic. A system block is shared
+    by every tenant, so one tenant-origin field inside one system block appears in
+    every tenant's compiled artifact: the field *name* leaks (it is the JSON
+    property, the mapping path and the query key) and every other tenant gains a
+    governed path it cannot write and never asked for.
 
     Numbering: -062, the next free code. -041 reads like the natural choice and
     is already ``ReferencedFieldImmutableError`` above, which is the collision
@@ -536,6 +440,28 @@ class BlockVersionWriteConflictError(ConflictError):
     def __init__(self, message: str = "Block version was written concurrently") -> None:
         super().__init__(message)
         self.error_code = "SCHEMA-063"
+
+
+class UnclassifiedChangeError(UnprocessableEntityError):
+    """A draft differs from its base in a way the bump table does not name (SCHEMA-071, 422).
+
+    The classifier refuses to guess a bump. A new attribute of the version model must be
+    given a row in the table before a change to it can publish.
+    """
+
+    def __init__(
+        self, message: str = "The draft changes something the bump table does not name"
+    ) -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-071"
+
+
+class NoChangeError(UnprocessableEntityError):
+    """A draft equals its base, so there is nothing to publish (SCHEMA-072, 422)."""
+
+    def __init__(self, message: str = "The draft has no change from its base") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-072"
 
 
 class BlockAcceptsNoNewVersionsError(ConflictError):
@@ -625,14 +551,129 @@ class OntologyNamespaceFormatError(UnprocessableEntityError):
         self.field = "namespace"
 
 
-class ScopeIncompatibleMountError(UnprocessableEntityError):
-    """A profile mounts a block of a scope it may not compose (SCHEMA-070, 422).
+class NotDeletableError(ConflictError):
+    """The record was published or is pinned, so it cannot be deleted (SCHEMA-075, 409).
 
-    An asset profile composes asset and representation blocks; every other profile composes
-    only its own scope (``vocabulary.SCOPE_COMPATIBILITY``). The spec named SCHEMA-063 for
-    this, which was already taken by the block-version write race.
+    Only what was never published can be deleted: a block with no published version, and a
+    field no published version references. Everything else is retired with deprecate and
+    archive, because instances validated against it must stay explainable.
     """
 
-    def __init__(self, message: str = "Profile cannot mount a block of this scope") -> None:
+    def __init__(
+        self, message: str = "This record has been published and cannot be deleted"
+    ) -> None:
         super().__init__(message)
-        self.error_code = "SCHEMA-070"
+        self.error_code = "SCHEMA-075"
+
+
+class SourceTagError(UnprocessableEntityError):
+    """A field's ``source_tag`` is malformed, or sits on a block that is not per-file (SCHEMA-076, 422).
+
+    The tag is ``<standard>:<path>``: it names the raw tag that fills a named field on a
+    per-file block, so it is only meaningful on a ``representation``-scope block.
+    """
+
+    def __init__(self, message: str = "The source tag is not valid") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-076"
+        self.field = "fields"
+
+
+class IndexingFieldUnknownError(UnprocessableEntityError):
+    """An ``indexing`` entry names a field the block's live version does not have (SCHEMA-077, 422).
+
+    Index flags are set per field NAME and only for a field of the live version: a flag on a
+    name nothing declares would map a path no document can fill.
+    """
+
+    def __init__(self, message: str = "The indexing setting names an unknown field") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-077"
+        self.field = "indexing"
+
+
+class IndexingNotAllowedError(UnprocessableEntityError):
+    """A flag asks for an index capability the field's type or index level cannot give
+    (SCHEMA-078, 422).
+
+    A field's type and its index level are the ceiling: a number is never free-text searchable and
+    a loose or structural field has no typed path to filter or sort on.
+    """
+
+    def __init__(self, message: str = "The field's type does not allow this index flag") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-078"
+        self.field = "indexing"
+
+
+class IndexingTurnOffRefusedError(UnprocessableEntityError):
+    """A flag that is on was set to off in place (SCHEMA-079, 422).
+
+    A mapping only grows, so a path that is indexed stays indexed. To stop indexing a field, a new
+    major leaves it out or names a new field.
+    """
+
+    def __init__(self, message: str = "An index flag cannot be turned off in place") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-079"
+        self.field = "indexing"
+
+
+class LooseBlobOnClosedBlockError(UnprocessableEntityError):
+    """The loose-blob switch was turned on for a block that is not open (SCHEMA-080, 422).
+
+    A closed block holds no loose keys, so the switch would index nothing. It is refused rather
+    than ignored, so a stored switch always means what it says.
+    """
+
+    def __init__(
+        self, message: str = "The loose-blob switch needs an open block with a live version"
+    ) -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-080"
+        self.field = "looseBlobIndex"
+
+
+class DisplayFieldUnknownError(UnprocessableEntityError):
+    """A display list names a field the block does not have (SCHEMA-081, 422).
+
+    ``fieldDisplay`` is display only, so a name that matches nothing would sit there doing
+    nothing. It is refused, naming the names.
+    """
+
+    def __init__(
+        self, message: str = "The display list names a field the block does not have"
+    ) -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-081"
+        self.field = "presentation.fieldDisplay"
+
+
+class FieldJobConflictError(UnprocessableEntityError):
+    """A display list gives one job to two fields (SCHEMA-082, 422).
+
+    A job is what a field is FOR on a screen, so a block holds each on one field.
+    """
+
+    def __init__(self, message: str = "A job is held by two fields of the block") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-082"
+        self.field = "presentation.fieldDisplay"
+
+
+class FieldJobTypeError(UnprocessableEntityError):
+    """A display list gives a job to a field whose type the job does not accept (SCHEMA-083, 422)."""
+
+    def __init__(self, message: str = "The job does not accept the type of this field") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-083"
+        self.field = "presentation.fieldDisplay"
+
+
+class FieldUnitInvalidError(UnprocessableEntityError):
+    """A field's unit is outside the closed set or sits on a type that takes none (SCHEMA-084, 422)."""
+
+    def __init__(self, message: str = "The unit is not valid for this field") -> None:
+        super().__init__(message)
+        self.error_code = "SCHEMA-084"
+        self.field = "unit"

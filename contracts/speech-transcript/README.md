@@ -56,4 +56,3 @@ The schema (shape) and `validate.py` (invariants JSON Schema cannot express) are
 - `fixtures/invalid/*.json` — one per invariant: negative start, end before start, `words`
   while `word_timestamps` is false, `speakers` while `diarization` is false, and a missing
   `status`. Each is rejected by the schema, the semantic validator, or both.
-

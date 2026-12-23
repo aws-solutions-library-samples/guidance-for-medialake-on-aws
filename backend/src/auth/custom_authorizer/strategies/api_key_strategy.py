@@ -20,6 +20,8 @@ from models import (
     PrincipalType,
 )
 from strategies.base import BaseAuthStrategy
+from tenant_setting_gates import tenant_setting_enabled
+from tenant_settings import API_KEYS_SETTING
 
 logger = Logger(child=True)
 
@@ -199,6 +201,18 @@ class APIKeyStrategy(BaseAuthStrategy):
         # sweep flips it, but the key is denied here the instant grace passes.
         if self._is_grace_expired(api_key_record.grace_expires_at):
             raise InvalidAPIKeyError("API key rotation grace period has elapsed")
+
+        # The tenant setting ``api_keys_enabled``: when a tenant turns API keys off, its
+        # existing keys stop working too. Read for the tenant ON THE KEY RECORD (never a value
+        # from the request), after the key has proven valid, so a flood of bad keys never reads
+        # the tenants table. Fail closed: an unreadable setting refuses (the answer is cached
+        # for 60 seconds, 5 on a failure; see ``tenant_settings.py``).
+        if not tenant_setting_enabled(API_KEYS_SETTING, api_key_record.tenant_id):
+            logger.warning(
+                "API keys are turned off for the tenant (or the setting is unreadable)",
+                extra={"key_id": api_key_record.key_id, "tenant_id": api_key_record.tenant_id},
+            )
+            raise InvalidAPIKeyError("API keys are turned off for this tenant")
 
         # Validate source IP if an allowlist is configured. Missing source identity
         # must deny: treating it as "nothing to check" turns an observability or

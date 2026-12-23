@@ -1,7 +1,16 @@
 /**
- * The library pane — eight draggables, and the copy that explains the canvas.
+ * The library pane — one draggable row per registered widget, grouped under headings, each
+ * with a schematic preview and a one-line description.
  *
- * ## Eight rows, not the mock's nine
+ * ## Why a preview and a description
+ *
+ * `relationship-list` and `relationship-table` are different widgets that a label alone does
+ * not tell apart. Each row therefore carries a wireframe (`LibraryPreview`, theme tokens
+ * only) and one line of copy, both inside the button so the whole card is the drag source and
+ * the click target. The preview is `aria-hidden`; the description is part of the row's
+ * accessible name.
+ *
+ * ## The header is not a row
  *
  * The mock lists `▤ Header` first. The header is NOT a section: it is a single object on
  * the definition body, never placed, never counted against the budget, and there is
@@ -25,8 +34,14 @@ import { useDraggable } from '@dnd-kit/core';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { AUTHORING_GAP_CLASS } from '@/features/entities/view-renderer';
-import { LIBRARY_ITEMS, libraryDragId, type LibraryItem } from '../model/libraryItems';
-import { componentLabelKey } from '../model/labelKeys';
+import {
+  LIBRARY_GROUPS,
+  libraryDragId,
+  libraryItemsIn,
+  type LibraryItem,
+} from '../model/libraryItems';
+import { componentLabelKey, libraryDescriptionKey, libraryGroupKey } from '../model/labelKeys';
+import { LibraryPreview } from './LibraryPreview';
 
 /** The decorative drag grip. Not copy: never translated, never announced. */
 const GRIP_GLYPH = '\u28FF';
@@ -79,17 +94,32 @@ export function LibraryPane({ onAdd, canAdd, blockedReason = null }: LibraryPane
         ) : (
           <p className="text-micro-1 text-ev-micro-muted">{t('VIEW_BUILDER.LIBRARY.HINT')}</p>
         )}
-        <ul className="space-y-1.5">
-          {LIBRARY_ITEMS.map((item) => (
-            <LibraryRow
-              key={item.id}
-              item={item}
-              onAdd={onAdd}
-              canAdd={canAdd}
-              describedBy={blockedReason !== null ? LIBRARY_BLOCKED_ID : undefined}
-            />
-          ))}
-        </ul>
+        {LIBRARY_GROUPS.map((group) => (
+          <section
+            key={group}
+            aria-labelledby={`builder-library-group-${group}`}
+            data-testid={`library-group-${group}`}
+            className="space-y-1.5"
+          >
+            <h3
+              id={`builder-library-group-${group}`}
+              className="pt-1 text-[10px] font-extrabold uppercase tracking-[0.08em] text-text-secondary"
+            >
+              {t(libraryGroupKey(group))}
+            </h3>
+            <ul className="space-y-1.5">
+              {libraryItemsIn(group).map((item) => (
+                <LibraryRow
+                  key={item.id}
+                  item={item}
+                  onAdd={onAdd}
+                  canAdd={canAdd}
+                  describedBy={blockedReason !== null ? LIBRARY_BLOCKED_ID : undefined}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
         <p className={clsx(AUTHORING_GAP_CLASS, 'text-micro-1 text-ev-micro-muted')}>
           {t('VIEW_BUILDER.LIBRARY.TIP')}
         </p>
@@ -131,7 +161,7 @@ function LibraryRow({
         onClick={() => onAdd(item)}
         disabled={!canAdd}
         className={clsx(
-          'flex w-full items-center gap-2 rounded-[10px] border px-2 py-1.5 text-left',
+          'flex w-full flex-col gap-1.5 rounded-[10px] border px-2 py-1.5 text-left',
           'border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs text-text',
           canAdd
             ? 'cursor-grab hover:border-[var(--ev-selection)]'
@@ -149,19 +179,28 @@ function LibraryRow({
         */
         {...(describedBy !== undefined ? { 'aria-describedby': describedBy } : {})}
       >
-        <span
-          aria-hidden="true"
-          className="flex h-6 w-6 items-center justify-center rounded border border-[var(--surface-border)] text-[11px]"
-        >
-          {item.glyph}
+        <span className="flex w-full items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 items-center justify-center rounded border border-[var(--surface-border)] text-[11px]"
+          >
+            {item.glyph}
+          </span>
+          <span className="flex-1 font-semibold">{label}</span>
+          {/*
+            The drag grip. `aria-hidden` and decorative — it is not copy, so it is not
+            translated; the row's accessible name is the component label beside it.
+          */}
+          <span aria-hidden="true" className="text-ev-micro-muted">
+            {GRIP_GLYPH}
+          </span>
         </span>
-        <span className="flex-1">{label}</span>
-        {/*
-          The drag grip. `aria-hidden` and decorative — it is not copy, so it is not
-          translated; the row's accessible name is the component label beside it.
-        */}
-        <span aria-hidden="true" className="text-ev-micro-muted">
-          {GRIP_GLYPH}
+        <LibraryPreview component={item.component} testId={`library-preview-${item.id}`} />
+        <span
+          className="block text-micro-1 leading-snug text-ev-micro-muted"
+          data-testid={`library-description-${item.id}`}
+        >
+          {t(libraryDescriptionKey(item.component))}
         </span>
       </button>
     </li>

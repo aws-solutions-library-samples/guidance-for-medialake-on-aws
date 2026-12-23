@@ -56,6 +56,18 @@ class TestPolicyGenerator:
         assert response.context["teams"] == "team_a,team_b"
         assert "groups" not in response.context
 
+    def test_context_forwards_the_display_name(self, sample_principal, method_arn):
+        """Downstream activity labels read ``displayName``; empty when the token had none."""
+        named = sample_principal.model_copy(update={"display_name": "Ann Smith"})
+        response = PolicyGenerator.generate(
+            principal=named, method_arn=method_arn, decision=Decision.ALLOW
+        )
+        assert response.context["displayName"] == "Ann Smith"
+        unnamed = PolicyGenerator.generate(
+            principal=sample_principal, method_arn=method_arn, decision=Decision.ALLOW
+        )
+        assert unnamed.context["displayName"] == ""
+
     def test_generate_deny_policy(self, sample_principal, method_arn):
         """Test generating Deny policy."""
         response = PolicyGenerator.generate(
@@ -168,3 +180,15 @@ class TestTenantlessRouteFlag:
     def test_not_stamped_by_default(self, sample_principal, method_arn):
         ctx = PolicyGenerator.generate(sample_principal, method_arn, Decision.ALLOW).context
         assert ctx["tenantlessRoute"] == ""
+
+
+def test_decision_actor_label_prefers_the_display_name(sample_principal):
+    """AuthorizationDecision rows name the person; the email is the fallback."""
+    from handler import _actor_label
+
+    assert _actor_label(sample_principal) == "user@example.com"
+    assert (
+        _actor_label(sample_principal.model_copy(update={"display_name": "Ann Smith"}))
+        == "Ann Smith"
+    )
+    assert _actor_label(None) == ""

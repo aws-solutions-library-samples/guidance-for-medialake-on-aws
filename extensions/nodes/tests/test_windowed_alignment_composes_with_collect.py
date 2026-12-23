@@ -273,14 +273,20 @@ def test_the_collector_output_is_align_words_shaped(
 
     # The windowed collector adds the fan-out bookkeeping, and also counts the words the
     # decoder never scored (`asr_probability_unavailable`), which it leaves out of the
-    # coverage check. Align Words has no such count. Every key Align Words emits must
-    # still be there, so a downstream reference written against it resolves unchanged.
+    # coverage check. Align Words has no such count. It also says whether the file had too
+    # little speech to align (`no_speech`, with a `note`), which the pipeline routes on. Every
+    # key Align Words emits must still be there, so a downstream reference written against it
+    # resolves unchanged.
     assert set(whole) <= set(windowed)
     assert set(windowed) - set(whole) == {
         "job_ids",
         "window_count",
         "asr_probability_unavailable",
+        "no_speech",
+        "note",
     }
+    assert windowed["no_speech"] is False
+    assert windowed["note"] is None
     assert set(windowed["output"]) - set(whole["output"]) == {"asr_probability_unavailable"}
     assert set(whole["output"]) <= set(windowed["output"])
     assert windowed["output"]["audio_uri"] == AUDIO

@@ -15,12 +15,7 @@ import type { CardSize } from './types';
 
 export interface CardSkeletonProps {
   variant:
-    | 'asset'
-    | 'compact-asset'
-    | 'collection'
-    | 'compact-collection'
-    | 'entity'
-    | 'compact-entity';
+    'asset' | 'compact-asset' | 'collection' | 'compact-collection' | 'entity' | 'compact-entity';
   size?: CardSize;
   count?: number;
 }

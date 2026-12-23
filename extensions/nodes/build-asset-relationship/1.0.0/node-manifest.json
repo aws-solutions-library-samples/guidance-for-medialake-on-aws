@@ -103,7 +103,7 @@
       "name": "metadata",
       "type": "json",
       "label": "Edge Metadata",
-      "description": "Typed edge metadata carried on the relationship (e.g. {\"confidence\": 0.9}).",
+      "description": "Typed edge metadata carried on the relationship (e.g. {\"confidence\": 0.9}). Only keys the relationship type declares are accepted, plus startTime, endTime, startDate, endDate, parts, guestStartTime, positionIdentity, sourceAssetId, hourAssetId, live, confidence and evidenceModality; any other key is refused (ENT_EDGE_METADATA_INVALID).",
       "face": false
     }
   ],

@@ -17,11 +17,14 @@ Behaviour:
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 from botocore.exceptions import ClientError
+
+from medialake_node_core.errors import NodePermanentError
+from medialake_node_core.service_errors import ServiceRefusedError, error_for_response
 
 __all__ = [
     "AssetAccessor",
@@ -30,6 +33,7 @@ __all__ = [
     "PurposeForbidden",
     "ResolvedComponent",
     "ResolvedSubject",
+    "ShareLinkCreation",
     "StorageTierRefusedError",
     "SubjectAmbiguousError",
     "SubjectArchivedError",
@@ -37,11 +41,19 @@ __all__ = [
     "SubjectServiceError",
     "SubjectUnavailableError",
     "SubjectUnresolvedError",
+    "duration_seconds_of",
 ]
 
 #: Default chunk size used by :meth:`AssetAccessor.stream_asset`.  Matches
 #: the AWS SDK default for range reads.
 _DEFAULT_CHUNK_SIZE = 8 * 1024
+
+_T = TypeVar("_T")
+
+#: 409 codes the layer retries once: a share-link write that lost its race twice,
+#: and a hold placed against a rev another writer moved on.
+_WRITE_CONFLICT = "CONFLICT"
+_REVISION_CONFLICT = "REVISION_CONFLICT"
 
 logger = logging.getLogger("node_middleware.assets")
 
@@ -339,6 +351,18 @@ class AssetNotFoundError(LookupError):
         self.tenant_id = tenant_id
         self.asset_id = asset_id
         super().__init__(f"Asset {asset_id!r} not found for tenant {tenant_id!r}")
+
+
+@dataclass(frozen=True)
+class ShareLinkCreation:
+    """What :meth:`AssetAccessor.create_share_link` made.
+
+    ``link`` is the route's link (camelCase keys); ``created`` is ``False`` when the
+    idempotency key replayed an existing link (200) and ``True`` for a new one (201).
+    """
+
+    link: dict[str, Any]
+    created: bool
 
 
 class AssetAccessor:
@@ -1243,7 +1267,6 @@ class AssetAccessor:
         representation_id: str | None = None,
         tier: str | None = None,
         storage_class: str | None = None,
-        include_derived: bool = False,
         dry_run: bool = False,
     ) -> dict[str, Any]:
         """Move an asset's (or one representation's) bytes to a storage tier or class.
@@ -1256,7 +1279,7 @@ class AssetAccessor:
         """
         if bool(tier) == bool(storage_class):
             raise ValueError("name exactly one of tier or storage_class")
-        body: dict[str, Any] = {"includeDerived": include_derived, "dryRun": dry_run}
+        body: dict[str, Any] = {"dryRun": dry_run}
         if tier:
             body["tier"] = tier
         else:
@@ -1273,7 +1296,6 @@ class AssetAccessor:
         items: list[dict[str, Any]],
         tier: str | None = None,
         storage_class: str | None = None,
-        include_derived: bool = False,
         dry_run: bool = False,
     ) -> dict[str, Any]:
         """``POST /v1/assets/bulk/tier``: many assets or representations in one request.
@@ -1285,7 +1307,6 @@ class AssetAccessor:
         body: dict[str, Any] = {
             "requestId": request_id,
             "items": items,
-            "includeDerived": include_derived,
             "dryRun": dry_run,
         }
         if tier:
@@ -1523,33 +1544,453 @@ class AssetAccessor:
         four questions; :meth:`find_representation` answers only the purpose one.
 
         Raises:
-            RuntimeError: No client / base URL, or a non-200 from the service. A
-                lookup failure is not "no representations".
+            RuntimeError: No client / base URL.
+            ServiceCallError: A non-2xx from the service (typed, see
+                :mod:`medialake_node_core.service_errors`). A lookup failure is not
+                "no representations".
+        """
+        data = self._call("GET", f"/v1/assets/{asset_id}", action="list_representations") or {}
+        reps = data.get("representations") or []
+        return [rep for rep in reps if isinstance(rep, dict)]
+
+    # ------------------------------------------------------------------
+    # Service calls with typed errors, and the asset state, lookup and comment calls
+    # ------------------------------------------------------------------
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        *,
+        action: str,
+        body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        none_on_404: bool = False,
+    ) -> dict[str, Any] | None:
+        """One JSON call to the Asset Service; the ``data`` object back.
+
+        A non-2xx answer raises a :class:`~medialake_node_core.service_errors.ServiceCallError`
+        subclass carrying ``status_code``, ``code`` and ``details``; the runtime retries
+        only a 5xx, a 408 or a 429. With ``none_on_404`` a 404 returns ``None`` instead.
+        """
+        status, data = self._request(
+            method, path, action=action, body=body, params=params, none_on_404=none_on_404
+        )
+        if status == 404 and none_on_404:
+            return None
+        return data if isinstance(data, dict) else {}
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        action: str,
+        body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        none_on_404: bool = False,
+    ) -> tuple[int, Any]:
+        """:meth:`_call` with the status kept and ``data`` returned whatever its shape.
+
+        Returns ``(status, data)``; ``(404, None)`` on a 404 with ``none_on_404``.
         """
         import os
 
         if self._http_client is None:
             msg = (
-                "AssetAccessor.list_representations requires an http_client; "
+                f"AssetAccessor.{action} requires an http_client; "
                 "pass one via http_client= or ensure the decorator wires it in."
             )
             raise RuntimeError(msg)
-
         base_url = self._asset_service_url or os.environ.get("ASSET_SERVICE_URL", "")
         if not base_url:
             msg = (
-                "AssetAccessor.list_representations requires an asset_service_url; "
-                "pass one via asset_service_url= or set the ASSET_SERVICE_URL environment variable."
+                f"AssetAccessor.{action} requires an asset_service_url; pass one via "
+                "asset_service_url= or set the ASSET_SERVICE_URL environment variable."
             )
             raise RuntimeError(msg)
+        send = getattr(self._http_client, method.lower())
+        kwargs: dict[str, Any] = {}
+        if body is not None:
+            kwargs["json"] = body
+        if params:
+            kwargs["params"] = params
+        response = send(f"{base_url.rstrip('/')}{path}", **kwargs)
+        status = int(getattr(response, "status_code", 0) or 0)
+        if 200 <= status < 300:
+            payload = response.json()
+            return status, payload.get("data") if isinstance(payload, dict) else None
+        if status == 404 and none_on_404:
+            return status, None
+        raise error_for_response(response, service="Asset Service", action=action)
 
-        response = self._http_client.get(f"{base_url.rstrip('/')}/v1/assets/{asset_id}")
-        if response.status_code != 200:
-            msg = f"Asset lookup failed for {asset_id!r} with status {response.status_code}."
-            raise RuntimeError(msg)
-        data = (response.json() or {}).get("data") or {}
-        reps = data.get("representations") or []
-        return [rep for rep in reps if isinstance(rep, dict)]
+    def read_asset(self, asset_id: str) -> dict[str, Any]:
+        """The full asset (``GET /v1/assets/{id}``): lifecycle, ``rev`` and representations.
+
+        Not ``?fields=core``: that read answers 404 for a trashed asset, and ``restore``
+        needs the ``rev`` of a trashed asset. Raises ``ServiceRefusedError`` (404) when
+        the asset does not exist.
+        """
+        return self._call("GET", f"/v1/assets/{asset_id}", action="read_asset") or {}
+
+    def read_asset_metadata(self, asset_id: str) -> dict[str, Any]:
+        """Every namespace of the asset's metadata (``GET /v1/assets/{id}/metadata``).
+
+        Values are returned as stored (keys inside ``metadata`` are not camelCased).
+        """
+        return (
+            self._call("GET", f"/v1/assets/{asset_id}/metadata", action="read_asset_metadata") or {}
+        )
+
+    def archive_asset(
+        self, asset_id: str, *, expected_rev: int, reason: str | None = None
+    ) -> dict[str, Any]:
+        """``POST /v1/assets/{id}/archive``. A stale rev is ``REVISION_CONFLICT`` (409)."""
+        body: dict[str, Any] = {"expectedRev": expected_rev}
+        if reason:
+            body["reason"] = reason
+        return (
+            self._call("POST", f"/v1/assets/{asset_id}/archive", action="archive_asset", body=body)
+            or {}
+        )
+
+    def unarchive_asset(self, asset_id: str, *, expected_rev: int) -> dict[str, Any]:
+        """``POST /v1/assets/{id}/unarchive``."""
+        return (
+            self._call(
+                "POST",
+                f"/v1/assets/{asset_id}/unarchive",
+                action="unarchive_asset",
+                body={"expectedRev": expected_rev},
+            )
+            or {}
+        )
+
+    def restore_asset(self, asset_id: str, *, expected_rev: int) -> dict[str, Any]:
+        """``POST /v1/assets/{id}/restore``: bring a trashed asset back."""
+        return (
+            self._call(
+                "POST",
+                f"/v1/assets/{asset_id}/restore",
+                action="restore_asset",
+                body={"expectedRev": expected_rev},
+            )
+            or {}
+        )
+
+    def bulk_trash(
+        self, items: list[dict[str, Any]], *, reason: str | None = None
+    ) -> dict[str, Any]:
+        """``POST /v1/assets/bulk/trash``: ``items`` is ``[{"assetId", "expectedRev"}]``.
+
+        The service takes at most 500 and answers 200 with ``results[]`` (``result`` is
+        ``deleted``, ``notFound``, ``rejected`` or ``notAttempted``, with a ``code``) and
+        the totals. A refused item is a result, not an exception.
+        """
+        body: dict[str, Any] = {"items": items}
+        if reason:
+            body["reason"] = reason
+        return self._call("POST", "/v1/assets/bulk/trash", action="bulk_trash", body=body) or {}
+
+    def remove_representation(
+        self,
+        asset_id: str,
+        representation_id: str,
+        *,
+        expected_rev: int,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Remove a representation for good (wire contract C3).
+
+        ``POST /v1/assets/{id}/representations/{rep}/remove``; answers
+        ``{assetId, representationId, rev}``. A refusal is 409 ``REPRESENTATION_NOT_REMOVABLE``
+        with ``details["reason"]`` one of ``source_original``, ``connector_storage``,
+        ``asset_state``.
+        """
+        body: dict[str, Any] = {"expectedRev": expected_rev}
+        if reason:
+            body["reason"] = reason
+        return (
+            self._call(
+                "POST",
+                f"/v1/assets/{asset_id}/representations/{representation_id}/remove",
+                action="remove_representation",
+                body=body,
+            )
+            or {}
+        )
+
+    def find_by_checksum(
+        self, value: str, *, algorithm: str = "CRC64NVME"
+    ) -> dict[str, Any] | None:
+        """``GET /v1/assets/by-checksum``: ``{assetId, representationId, componentId}`` or ``None``."""
+        return self._call(
+            "GET",
+            "/v1/assets/by-checksum",
+            action="find_by_checksum",
+            params={"algorithm": algorithm, "value": value},
+            none_on_404=True,
+        )
+
+    def find_by_location(self, root_id: str, key: str) -> dict[str, Any] | None:
+        """``GET /v1/assets/by-location``: the asset at a storage root and key, or ``None``.
+
+        A quarantined duplicate answers ``{"assetId": None, "pendingReview": True, ...}``.
+        An unknown root is a 422 (``ServiceRefusedError``).
+        """
+        return self._call(
+            "GET",
+            "/v1/assets/by-location",
+            action="find_by_location",
+            params={"rootId": root_id, "key": key},
+            none_on_404=True,
+        )
+
+    def find_by_identifier(self, scope: str, value: str) -> list[str] | None:
+        """Asset ids that carry ``value`` in identifier ``scope``, or ``None`` on a 404.
+
+        One value of ``POST /v1/assets/identifiers/lookup``; for many values use
+        :meth:`lookup_identifiers`. ``[]`` means the route answered and nothing carries it.
+        """
+        data = self._call(
+            "POST",
+            "/v1/assets/identifiers/lookup",
+            action="find_by_identifier",
+            body={"scope": scope, "values": [value]},
+            none_on_404=True,
+        )
+        if data is None:
+            return None
+        for result in data.get("results") or []:
+            if isinstance(result, dict):
+                return [str(a) for a in result.get("assetIds") or []]
+        return []
+
+    def create_comment(
+        self,
+        asset_id: str,
+        *,
+        body: str,
+        subject: dict[str, Any] | None = None,
+        parent_comment_id: str | None = None,
+        mentions: list[dict[str, str]] | None = None,
+        idempotency_key: str | None = None,
+        author_label: str | None = None,
+    ) -> dict[str, Any]:
+        """``POST /v1/assets/{id}/comments`` (wire contract C4); the comment back (201).
+
+        ``idempotency_key`` (at most 128 characters) makes a retry return the first
+        comment. ``author_label`` (at most 120, service callers only) is shown as the
+        author. ``mentions`` is ``[{"kind": "user" | "team", "id": ...}]``.
+        """
+        payload: dict[str, Any] = {"body": body}
+        if subject:
+            payload["subject"] = subject
+        if parent_comment_id:
+            payload["parentCommentId"] = parent_comment_id
+        if mentions:
+            payload["mentions"] = mentions
+        if idempotency_key:
+            payload["idempotencyKey"] = idempotency_key
+        if author_label:
+            payload["authorLabel"] = author_label
+        return (
+            self._call(
+                "POST", f"/v1/assets/{asset_id}/comments", action="create_comment", body=payload
+            )
+            or {}
+        )
+
+    # ------------------------------------------------------------------
+    # Holds, share links and relationship removal (pipeline service nodes, phase 3)
+    # ------------------------------------------------------------------
+
+    def list_holds(self, asset_id: str) -> dict[str, Any]:
+        """``GET /v1/assets/{id}/holds``: ``{assetId, rev, holds[], history[]?}``.
+
+        ``rev`` is the ``expectedRev`` :meth:`place_hold` needs. ``history`` and each hold's
+        ``reason`` and ``reference`` are returned only to a caller holding ``assets:hold``.
+        """
+        return self._call("GET", f"/v1/assets/{asset_id}/holds", action="list_holds") or {}
+
+    def place_hold(
+        self,
+        asset_id: str,
+        *,
+        hold_id: str,
+        kind: str,
+        reason: str,
+        expected_rev: int,
+        reference: str | None = None,
+    ) -> dict[str, Any]:
+        """``POST /v1/assets/{id}/holds``; the lifecycle view back with ``changed``.
+
+        ``hold_id`` (1 to 64 letters, digits, ``_`` or ``-``) is the idempotency key: the
+        same hold twice answers ``changed: false``. ``reason`` is 1 to 1024 characters and
+        ``reference`` at most 512 (checked by the route). A stale ``expected_rev`` (409
+        ``REVISION_CONFLICT``) is retried once with the ``rev`` :meth:`list_holds` reads;
+        a second conflict raises.
+        """
+        payload: dict[str, Any] = {
+            "holdId": hold_id,
+            "kind": kind,
+            "reason": reason,
+            "expectedRev": expected_rev,
+        }
+        if reference:
+            payload["reference"] = reference
+        try:
+            data = self._call(
+                "POST", f"/v1/assets/{asset_id}/holds", action="place_hold", body=payload
+            )
+        except ServiceRefusedError as exc:
+            if exc.status_code != 409 or exc.code != _REVISION_CONFLICT:
+                raise
+            # Another writer moved the asset on: read the new rev and try once more.
+            payload = {**payload, "expectedRev": self.list_holds(asset_id).get("rev")}
+            data = self._call(
+                "POST", f"/v1/assets/{asset_id}/holds", action="place_hold", body=payload
+            )
+        return data or {}
+
+    def list_share_links(self, asset_id: str) -> list[dict[str, Any]]:
+        """``GET /v1/assets/{id}/share-links``: the links marked active.
+
+        An expired link is still listed as active; read ``expiresAt`` (epoch seconds).
+        """
+        _, data = self._request(
+            "GET", f"/v1/assets/{asset_id}/share-links", action="list_share_links"
+        )
+        # json_response wraps a list as {"items": [...]}.
+        items = data.get("items") if isinstance(data, dict) else None
+        return [link for link in items or [] if isinstance(link, dict)]
+
+    def create_share_link(
+        self,
+        asset_id: str,
+        *,
+        expires_in_hours: int,
+        idempotency_key: str,
+        pipeline_id: str,
+        allow_download: bool = False,
+        subject: dict[str, Any] | None = None,
+    ) -> ShareLinkCreation:
+        """``POST /v1/assets/{id}/share-links`` as a pipeline (a service caller).
+
+        Expiry is required, download is off unless asked, and ``idempotency_key`` (1 to
+        128 characters) makes a retry return the first link: 200 is that replay
+        (``created=False``), 201 a new link. A lost write race (409 ``CONFLICT``) is
+        tried once more with the same key. ``pipeline_id`` is stored on the link, which
+        is how a pipeline finds its own links again. ``subject`` is this asset by default,
+        or a segment of it in the canonical ref shape.
+
+        Raises:
+            NodePermanentError: a bad expiry, key or pipeline id (nothing is sent).
+            ServiceCallError: the route refused or failed.
+        """
+        if (
+            isinstance(expires_in_hours, bool)
+            or not isinstance(expires_in_hours, int)
+            or expires_in_hours < 1
+        ):
+            raise NodePermanentError("A share link needs expires_in_hours of at least 1.")
+        if not idempotency_key or len(idempotency_key) > 128:
+            raise NodePermanentError(
+                "A share link needs an idempotency key of 1 to 128 characters."
+            )
+        if not pipeline_id:
+            raise NodePermanentError("A share link made by a pipeline needs its pipeline id.")
+        payload: dict[str, Any] = {
+            "expiresInHours": expires_in_hours,
+            "allowDownload": bool(allow_download),
+            "idempotencyKey": idempotency_key,
+            "pipelineId": pipeline_id,
+        }
+        if subject:
+            payload["subject"] = subject
+        status, data = self._once_more_on_lost_race(
+            lambda: self._request(
+                "POST",
+                f"/v1/assets/{asset_id}/share-links",
+                action="create_share_link",
+                body=payload,
+            )
+        )
+        return ShareLinkCreation(link=data if isinstance(data, dict) else {}, created=status == 201)
+
+    def revoke_share_link(self, asset_id: str, link_id: str) -> bool:
+        """``DELETE /v1/assets/{id}/share-links/{link}``: ``True`` when revoked, ``False``
+        on a 404 (the link, or the asset, is gone). A lost write race (409 ``CONFLICT``)
+        is tried once more."""
+        data = self._once_more_on_lost_race(
+            lambda: self._call(
+                "DELETE",
+                f"/v1/assets/{asset_id}/share-links/{link_id}",
+                action="revoke_share_link",
+                none_on_404=True,
+            )
+        )
+        return data is not None
+
+    @staticmethod
+    def _once_more_on_lost_race(send: Callable[[], _T]) -> _T:
+        """Run ``send``; on 409 ``CONFLICT`` (the route lost its write race twice) run it
+        once more. The route re-reads the links each time, so a repeat is safe."""
+        try:
+            return send()
+        except ServiceRefusedError as exc:
+            if exc.status_code != 409 or exc.code != _WRITE_CONFLICT:
+                raise
+            return send()
+
+    def list_relationships(
+        self, asset_id: str, *, relationship_type: str | None = None
+    ) -> list[dict[str, Any]]:
+        """The asset's outgoing edges (``GET /v1/assets/{id}/relationships``).
+
+        Each edge is ``{relationshipId, sourceAssetId, targetAssetId, type, metadata}``
+        plus ``producer`` when a producer-owned set wrote it (absent on a hand-made edge).
+        """
+        params = {"type": relationship_type} if relationship_type else None
+        data = self._call(
+            "GET",
+            f"/v1/assets/{asset_id}/relationships",
+            action="list_relationships",
+            params=params,
+        )
+        return [r for r in (data or {}).get("relationships") or [] if isinstance(r, dict)]
+
+    def remove_relationship(
+        self,
+        asset_id: str,
+        target_asset_id: str,
+        *,
+        relationship_type: str,
+        relationship_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """``DELETE /v1/assets/{id}/relationships/{target}?type=[&relationshipId=]``.
+
+        Returns ``{sourceAssetId, targetAssetId, type, relationshipId}``, or ``None`` on a
+        404 (no such edge). Several edges of the type to the target with no
+        ``relationship_id`` is a 400 with no code: list the edges first
+        (:meth:`list_relationships`) and pass the id.
+
+        Raises:
+            NodePermanentError: no ``relationship_type`` (nothing is sent).
+            ServiceCallError: any other non-2xx answer.
+        """
+        if not relationship_type:
+            raise NodePermanentError("Removing an asset relationship needs its type.")
+        params = {"type": relationship_type}
+        if relationship_id:
+            params["relationshipId"] = relationship_id
+        return self._call(
+            "DELETE",
+            f"/v1/assets/{asset_id}/relationships/{target_asset_id}",
+            action="remove_relationship",
+            params=params,
+            none_on_404=True,
+        )
 
     # ------------------------------------------------------------------
     # Asset identifiers and producer-owned relationship sets
@@ -1636,6 +2077,56 @@ class AssetAccessor:
         )
         return dict(data.get("identifiers") or {})
 
+    def _asset_service_get(self, path: str, action: str) -> dict[str, Any]:
+        """One ``GET`` to the Asset Service; ``data`` back, or ``RuntimeError``.
+
+        A non-200 is a lookup failure and is never read as an empty answer.
+        """
+        import os
+
+        if self._http_client is None:
+            msg = (
+                f"AssetAccessor.{action} requires an http_client; "
+                "pass one via http_client= or ensure the decorator wires it in."
+            )
+            raise RuntimeError(msg)
+        base_url = self._asset_service_url or os.environ.get("ASSET_SERVICE_URL", "")
+        if not base_url:
+            msg = (
+                f"AssetAccessor.{action} requires an asset_service_url; pass one via "
+                "asset_service_url= or set the ASSET_SERVICE_URL environment variable."
+            )
+            raise RuntimeError(msg)
+        response = self._http_client.get(f"{base_url.rstrip('/')}/v1/{path.lstrip('/')}")
+        if response.status_code != 200:
+            msg = f"{action} failed for {path!r} with status {response.status_code}."
+            raise RuntimeError(msg)
+        data = (response.json() or {}).get("data")
+        return data if isinstance(data, dict) else {}
+
+    def get_identifiers(self, asset_id: str) -> dict[str, list[str]]:
+        """Every identifier the asset carries, by scope (``GET /assets/{id}/identifiers``).
+
+        ``{"clip-name": ["A001C003"], "filename": ["A001C003.MOV"], "reel": ["A001"]}``, the
+        values as they were written. A scope the asset does not carry is absent.
+        """
+        data = self._asset_service_get(f"assets/{asset_id}/identifiers", "get_identifiers")
+        found = data.get("identifiers")
+        if not isinstance(found, dict):
+            return {}
+        return {
+            str(scope): [str(v) for v in values if str(v).strip()]
+            for scope, values in found.items()
+            if isinstance(values, list)
+        }
+
+    def get_asset_detail(self, asset_id: str) -> dict[str, Any]:
+        """The asset as ``GET /assets/{id}`` returns it: title, type, metadata by namespace
+        and its representations. One call for a node that needs several of these;
+        :func:`duration_seconds_of` reads the duration out of the answer.
+        """
+        return self._asset_service_get(f"assets/{asset_id}", "get_asset_detail")
+
     def put_relationship_set(
         self,
         asset_id: str,
@@ -1660,9 +2151,10 @@ class AssetAccessor:
     def get_duration_seconds(self, asset_id: str) -> float | None:
         """Return the asset's probed media duration in seconds, if known.
 
-        Calls ``GET /v1/assets/{asset_id}`` and reads the probed
-        ``technical.general.duration_seconds`` off the asset's metadata — the
-        SAME value the Asset Service validates segment time ranges against.
+        Calls ``GET /v1/assets/{asset_id}`` and reads the ``duration`` field of the
+        ``technical.general`` namespace off the asset's metadata (the block's own field name:
+        the source file's MediaInfo ``general.duration_seconds`` fills it) — the SAME value
+        the Asset Service validates segment time ranges against.
 
         Segment producers need it because model-reported timings routinely
         overshoot the media by a few hundredths of a second (Whisper-family
@@ -1727,22 +2219,7 @@ class AssetAccessor:
             raise RuntimeError(msg)
 
         payload = response.json()
-        data = payload.get("data") or {}
-        general = ((data.get("metadata") or {}).get("technical") or {}).get("general") or {}
-        # Namespace payloads are free-form dicts, so they are NOT run through the
-        # Asset Service's camelCase alias generator — the stored key is
-        # snake_case. The camelCase read is a tolerance for producers that
-        # wrote the other spelling.
-        raw = general.get("duration_seconds")
-        if raw is None:
-            raw = general.get("durationSeconds")
-        if raw is None:
-            return _duration_from_representations(data.get("representations"))
-        try:
-            duration = float(raw)
-        except (TypeError, ValueError):
-            return None
-        return duration if duration > 0 else None
+        return duration_seconds_of(payload.get("data") or {})
 
     def get_metadata(self, asset_id: str, namespace: str | None = None) -> dict[str, Any]:
         """Return the asset's resolved metadata, or a single namespace subset.
@@ -2215,6 +2692,27 @@ def _optional_int(raw: Any) -> int | None:
         return int(raw)
     except (TypeError, ValueError):
         return None
+
+
+def duration_seconds_of(detail: dict[str, Any]) -> float | None:
+    """The media duration in an asset detail (``AssetAccessor.get_asset_detail``).
+
+    The ``technical.general`` block's ``duration`` first, then the representations' own
+    technical blocks: the rule :meth:`AssetAccessor.get_duration_seconds` documents, for
+    a caller that already holds the detail and should not fetch it twice.
+    """
+    metadata = detail.get("metadata")
+    # A namespace is a flat key of the metadata map (``"technical.general"``), and its
+    # value is keyed by the block's field names, which are not re-cased.
+    general = metadata.get("technical.general") if isinstance(metadata, dict) else None
+    raw = general.get("duration") if isinstance(general, dict) else None
+    if raw is None:
+        return _duration_from_representations(detail.get("representations"))
+    try:
+        duration = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return duration if duration > 0 else None
 
 
 def _positive_float(raw: Any) -> float | None:

@@ -1,0 +1,5 @@
+{
+  "fieldDisplay": [
+    { "name": "name", "show": "card", "job": "banner" }
+  ]
+}

@@ -25,7 +25,7 @@ from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_ssm as ssm
 
-from constants import LambdaLayers
+from constants import BuildPlaceholders, LambdaLayers
 from repo_paths import repo_path
 
 from .._cdk import Construct
@@ -158,7 +158,7 @@ class OpenSearchProvisionerLayerConstruct(Construct):
                             architecture=architecture,
                             environment=self._props.environment,
                         ),
-                        string_value="arn:aws:lambda:REGION:PLACEHOLDER:layer:pending:1",
+                        string_value=BuildPlaceholders.LAYER_ARN,
                         description=f"OpenSearch Provisioner Layer ARN (Python {python_version}, {architecture})",
                     )
                 )

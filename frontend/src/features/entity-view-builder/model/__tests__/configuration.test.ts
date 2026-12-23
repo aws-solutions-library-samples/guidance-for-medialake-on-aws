@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ViewDefinitionBody } from '@/features/entities/view-renderer';
+import type { ViewColumns, ViewDefinitionBody } from '@/features/entities/view-renderer';
 import { resolveArrangement } from '@/features/entities/view-renderer';
 import {
   actionsOf,
@@ -35,10 +35,18 @@ import {
   setHeaderBindingList,
   setHeaderFlag,
   setRelationshipProfile,
+  laneColumnsOf,
+  nudgeSection,
+  setGroupColumns,
+  setPageColumns,
   setSectionBinding,
+  setSectionDefault,
+  setSectionEmptyFlag,
   setSectionHelpText,
   setSectionInlineEditing,
   setSectionLinking,
+  setSectionSpan,
+  setSectionZone,
   setSectionStyle,
   sectionById,
   sectionsOf,
@@ -357,6 +365,50 @@ describe('setSectionLinking — defaulted ON in code, so OFF is the only written
   });
 });
 
+describe('setSectionEmptyFlag — "Page default" is the key being absent', () => {
+  it('writes true and false explicitly and null deletes the key', () => {
+    const on = setSectionEmptyFlag(body(), 'credits', 'hideWhenEmpty', true);
+    expect(section(on, 'credits').hideWhenEmpty).toBe(true);
+    const off = setSectionEmptyFlag(on, 'credits', 'hideWhenEmpty', false);
+    expect(section(off, 'credits').hideWhenEmpty).toBe(false);
+    expect(
+      section(setSectionEmptyFlag(off, 'credits', 'hideWhenEmpty', null), 'credits')
+    ).not.toHaveProperty('hideWhenEmpty');
+  });
+
+  it('writes the two flags independently and returns the SAME body for a no-op', () => {
+    const base = body();
+    expect(setSectionEmptyFlag(base, 'credits', 'hideEmptyFields', null)).toBe(base);
+    const off = setSectionEmptyFlag(base, 'credits', 'hideEmptyFields', false);
+    expect(section(off, 'credits')).toEqual({
+      id: 'credits',
+      component: 'relationship-table',
+      hideEmptyFields: false,
+    });
+    expect(setSectionEmptyFlag(off, 'credits', 'hideEmptyFields', false)).toBe(off);
+  });
+});
+
+describe('setSectionDefault — the page-wide defaults', () => {
+  it('writes body.sectionDefaults and drops the object with its last key', () => {
+    const one = setSectionDefault(body(), 'hideEmptyFields', false);
+    expect(one.sectionDefaults).toEqual({ hideEmptyFields: false });
+    const two = setSectionDefault(one, 'hideWhenEmpty', true);
+    expect(two.sectionDefaults).toEqual({ hideEmptyFields: false, hideWhenEmpty: true });
+    const cleared = setSectionDefault(
+      setSectionDefault(two, 'hideEmptyFields', null),
+      'hideWhenEmpty',
+      null
+    );
+    expect(cleared).not.toHaveProperty('sectionDefaults');
+  });
+
+  it('returns the SAME body for a no-op', () => {
+    const base = body();
+    expect(setSectionDefault(base, 'hideWhenEmpty', null)).toBe(base);
+  });
+});
+
 describe('the header block', () => {
   it('writes and clears a single binding, dropping the block with the last key', () => {
     const titled = setHeaderBinding(body(), 'titleBinding', 'fullName');
@@ -617,5 +669,75 @@ describe('deleting a section takes its action slots — and the undo brings them
     expect(actionsOf(restored).map((slot) => slot.workflowId)).toEqual(['wf-header', 'wf-owned']);
     // And the section itself is back where it was.
     expect(restored.sections?.map((s) => s.id)).toEqual(next.sections?.map((s) => s.id));
+  });
+});
+
+describe('region column presets', () => {
+  const grouped = (columns?: ViewColumns): ViewDefinitionBody =>
+    ({
+      schemaVersion: '1',
+      entityTypeId: 'person',
+      arrangement: 'stacked',
+      groups: [{ id: 'g', label: 'G', ...(columns ? { columns } : {}) }],
+      sections: [
+        { id: 'a1', component: 'map', placement: { group: 'g', zone: 'a' } },
+        { id: 'b1', component: 'timeline', placement: { group: 'g', zone: 'b' } },
+        { id: 'a2', component: 'help-block', placement: { group: 'g', zone: 'a' } },
+      ],
+    }) as ViewDefinitionBody;
+
+  it('resolves a lane the way the page does: stacked defaults to two, rail to one', () => {
+    expect(laneColumnsOf(grouped(), 'g')).toBe('two');
+    expect(laneColumnsOf(grouped('three'), 'g')).toBe('three');
+    const rail = { ...body(), sections: [{ id: 'x', component: 'map' }] } as ViewDefinitionBody;
+    expect(laneColumnsOf(rail, null)).toBe('one');
+    expect(laneColumnsOf({ ...rail, columns: 'two' }, null)).toBe('two');
+  });
+
+  it('setGroupColumns writes the preset and null clears it', () => {
+    const three = setGroupColumns(grouped(), 'g', 'three');
+    expect(three.groups?.[0].columns).toBe('three');
+    expect(setGroupColumns(three, 'g', null).groups?.[0]).not.toHaveProperty('columns');
+  });
+
+  it('setGroupColumns changes the preset and nothing else: no section is moved or rewritten', () => {
+    const before = grouped();
+    const after = setGroupColumns(before, 'g', 'one');
+    expect(after.sections).toBe(before.sections);
+  });
+
+  it('setGroupColumns is a no-op for a preset the group already resolves to', () => {
+    const base = grouped();
+    expect(setGroupColumns(base, 'g', 'two')).toBe(base);
+    expect(setGroupColumns(base, 'g', null)).toBe(base);
+    expect(setGroupColumns(base, 'missing', 'three')).toBe(base);
+    const three = grouped('three');
+    expect(setGroupColumns(three, 'g', 'three')).toBe(three);
+  });
+
+  it('setPageColumns writes body.columns; choosing the rail default two is real, not a no-op', () => {
+    const rail = { ...body(), sections: [{ id: 'x', component: 'map' }] } as ViewDefinitionBody;
+    const two = setPageColumns(rail, 'two');
+    expect(two.columns).toBe('two');
+    expect(setPageColumns(two, null)).not.toHaveProperty('columns');
+    const stacked = { ...rail, arrangement: 'stacked' } as ViewDefinitionBody;
+    expect(setPageColumns(stacked, 'two')).toBe(stacked);
+  });
+
+  it('writes zone c and span 3', () => {
+    const next = setSectionSpan(setSectionZone(grouped('three'), 'a1', 'c'), 'a1', 3);
+    expect(section(next, 'a1').placement).toEqual({ group: 'g', zone: 'c', span: 3 });
+  });
+
+  it('nudges within the column the author sees, not across columns', () => {
+    const down = nudgeSection(grouped(), 'a1', 1);
+    expect(sectionsOf(down).map((s) => s.id)).toEqual(['b1', 'a2', 'a1']);
+    // `a1` is last in column a now; nothing below it in its column.
+    expect(nudgeSection(down, 'a1', 1)).toBe(down);
+  });
+
+  it('nudges across the whole lane when the preset has one column', () => {
+    const one = grouped('one');
+    expect(sectionsOf(nudgeSection(one, 'a1', 1)).map((s) => s.id)).toEqual(['b1', 'a1', 'a2']);
   });
 });

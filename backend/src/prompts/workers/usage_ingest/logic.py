@@ -1,11 +1,8 @@
 """Usage-ingest normalization — pure-ish logic (no module-level AWS clients).
 
-Normalizes the two inbound event shapes into one execution-record dict:
-
-  * ``PromptExecuted`` (source ``media-lake.pipelines``) — full pipeline context,
-    snake_case detail.
-  * ``ModelInvoked`` (source ``media-lake.models``, only when it carries a
-    ``prompt_id``) — the Models Service invocation event.
+Normalizes ``ModelInvoked`` (source ``media-lake.models``, only when it carries a
+``prompt_id``) into one execution-record dict. The dead ``PromptExecuted`` shape is
+gone: no code ever published it.
 
 The worker writes records idempotently on ``execution_id``; an unparseable or
 prompt-less event is skipped (returns ``None``).
@@ -35,6 +32,32 @@ def parse_sqs_body(body: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+_SOURCES = {"pipeline", "models_service", "agent", "chat", "test"}
+
+
+def normalize_source(raw: Any, *, caller_context: dict[str, Any] | None = None) -> str:
+    """Map the Models service's execution source onto ``ExecutionSource``.
+
+    An unknown or missing value becomes ``pipeline`` when the caller context names a
+    pipeline execution and ``models_service`` otherwise, never a value outside the enum.
+    """
+    value = str(raw or "").strip().lower()
+    if value in _SOURCES:
+        return value
+    ctx = (
+        (caller_context or {}).get("callerContext")
+        or (caller_context or {}).get("caller_context")
+        or {}
+    )
+    if isinstance(ctx, dict) and (ctx.get("executionId") or ctx.get("execution_id")):
+        return "pipeline"
+    if (caller_context or {}).get("pipelineExecutionId") or (caller_context or {}).get(
+        "pipeline_execution_id"
+    ):
+        return "pipeline"
+    return "models_service"
+
+
 def normalize_event(event: dict[str, Any]) -> dict[str, Any] | None:
     """Normalize an EventBridge envelope into an execution record, or ``None``."""
     source = event.get("source", "")
@@ -51,11 +74,13 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any] | None:
     if not tenant_id:
         return None
 
-    if source == "media-lake.pipelines":
-        record_source = _get(detail, "source", default="pipeline")
-        execution_id = _get(detail, "execution_id", "executionId")
-    elif source == "media-lake.models":
-        record_source = _get(detail, "source", default="ai_model_service")
+    if source == "media-lake.models":
+        # The publisher strips a top-level ``source`` from every detail (it is the
+        # EventBridge envelope's field), so the execution source travels as
+        # ``executionSource``. Pipeline runs carry a pipeline execution id.
+        record_source = normalize_source(
+            _get(detail, "execution_source", "executionSource"), caller_context=detail
+        )
         execution_id = _get(detail, "execution_id", "executionId", "invocation_id", "invocationId")
     else:
         return None
@@ -96,7 +121,9 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any] | None:
         "execution_id": execution_id,
         "prompt_id": prompt_id,
         "prompt_version": _get(detail, "prompt_version", "promptVersion"),
-        "alias": _get(detail, "alias", "promptAlias"),
+        "label": _get(detail, "label", "promptLabel"),
+        "range": _get(detail, "range", "promptRange"),
+        "draft_digest": _get(detail, "draft_digest", "draftDigest"),
         "user_id": _get(detail, "user_id", "userId"),
         "source": record_source,
         "pipeline_execution_id": _get(detail, "pipeline_execution_id", "pipelineExecutionId")
@@ -125,8 +152,13 @@ def normalize_event(event: dict[str, Any]) -> dict[str, Any] | None:
         # this only carries it through. `user_id` above is the caller, this is the
         # prompt — together they answer "who ran what text".
         "compiled_prompt": _get(detail, "compiled_prompt", "compiledPrompt"),
-        "prompt_slot_names": _get(detail, "prompt_slot_names", "promptSlotNames"),
-        "redacted_slots": _get(detail, "redacted_slots", "redactedSlots"),
+        # The variable values the run used (asset refs, never bytes) and the payload
+        # pointer when the Models service offloaded the snapshot.
+        "variables": _get(detail, "variables", "promptVariables"),
+        "payload_ref": _get(detail, "payload_ref", "payloadRef"),
+        "content_digest": _get(detail, "content_digest", "contentDigest"),
+        "adaptations": _get(detail, "adaptations"),
+        "dropped_settings": _get(detail, "dropped_settings", "droppedSettings"),
         "enforcement_mode": _get(
             detail,
             "enforcement_mode",

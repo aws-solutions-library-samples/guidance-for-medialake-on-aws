@@ -1043,3 +1043,37 @@ class TestRealtime:
         assert classify(record(None, core())).signals == {rt.SIGNAL_TENANT}
         assert classify(record(None, rule())).signals == {rt.SIGNAL_RULE_STATE}
         assert classify(record(core(), core(version=2, updated_at=LATER))).signals == frozenset()
+
+
+class TestActivity:
+    """Each user act carries the semantic activity block the Activity log lists by.
+
+    The relay publishes dicts, so no class declaration can attach it: found live, every
+    collection row of the Activity page had no actor, action or name.
+    """
+
+    def test_create_names_the_collection_and_the_actor(self):
+        out = events_of(record(None, core(name="Spring Campaign")))
+        block = out[ev.COLLECTION_CREATED].detail["activity"]
+        assert block["action"] == "created"
+        assert block["resource"] == {"type": "collection", "id": "c1", "label": "Spring Campaign"}
+        assert block["actor"]["id"] == "user:u1"
+        assert block["severity"] == "info"
+        assert_valid(out[ev.COLLECTION_CREATED])
+
+    def test_delete_is_a_labelled_delete(self):
+        old = core(name="Spring Campaign")
+        new = core(name="Spring Campaign", status="deleted", deleted_at=T0, version=2)
+        block = events_of(record(old, new))[ev.COLLECTION_DELETED].detail["activity"]
+        assert block["action"] == "deleted"
+        assert block["resource"]["label"] == "Spring Campaign"
+
+    def test_an_added_item_names_who_added_it(self):
+        detail = events_of(record(None, item(version=1)))[ev.COLLECTION_ITEM_ADDED].detail
+        assert detail["activity"]["action"] == "added"
+        assert detail["activity"]["resource"]["type"] == "collection"
+        assert_valid(events_of(record(None, item(version=1)))[ev.COLLECTION_ITEM_ADDED])
+
+    def test_derived_access_facts_are_not_activity(self):
+        out = events_of(record(None, core()))
+        assert "activity" not in out[ev.COLLECTION_ACCESS_CHANGED].detail

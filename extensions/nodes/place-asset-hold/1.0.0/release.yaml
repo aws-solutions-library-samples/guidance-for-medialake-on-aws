@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Places retention or investigation holds on assets, with a tenant item cap, a dry run, a stable hold id and per-item results.

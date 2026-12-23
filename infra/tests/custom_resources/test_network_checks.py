@@ -193,6 +193,16 @@ def messages(report) -> str:
     return "\n".join(f"{f.level} {f.check} {f.subject}: {f.message}" for f in report.findings)
 
 
+def full_vpc() -> Vpc:
+    """A /22 whose four /24s are all taken: no room for model subnets."""
+    vpc = Vpc(cidr="10.60.0.0/22")
+    vpc.facts.subnets = [s for s in vpc.facts.subnets if s["SubnetId"] != PUBLIC]
+    for i, s in enumerate(vpc.facts.subnets):
+        s["CidrBlock"] = f"10.60.{i}.0/24"
+    vpc.subnet(PUBLIC, AZ_NAMES[0], "10.60.3.0/24")
+    return vpc
+
+
 class TestHappyPath:
     def test_nat_vpc_passes_and_resolves_subnets_in_config_order(self):
         report = evaluate(inputs(), Vpc().facts)
@@ -487,6 +497,61 @@ FULL = {
     "Version": "2008-10-17",
     "Statement": [{"Effect": "Allow", "Principal": "*", "Action": "*", "Resource": "*"}],
 }
+
+
+class TestSharedSubnetSize:
+    def test_constant_matches_the_infra_constant(self):
+        from constants import VPC
+
+        assert checks.SHARED_SUBNET_SMALLEST_MASK == VPC.SHARED_SUBNET_SMALLEST_MASK
+
+    def test_supplied_model_subnet_of_28_passes(self):
+        vpc = Vpc()
+        vpc.isolated_model_subnets()
+        vpc.facts.subnets[-1]["CidrBlock"] = "10.60.22.0/28"
+        assert evaluate(inputs(model_subnet_ids=MODEL), vpc.facts).ok
+
+    def test_shared_private_subnet_of_26_passes(self):
+        vpc = Vpc()
+        vpc.facts.subnets[2]["CidrBlock"] = "10.60.11.0/26"
+        assert evaluate(inputs(models_use_private_subnets=True), vpc.facts).ok
+
+
+class TestModelsUsePrivateSubnets:
+    def test_passes_with_no_model_subnets_or_cidrs(self):
+        report = evaluate(inputs(models_use_private_subnets=True), Vpc().facts)
+        assert report.ok, messages(report)
+        assert report.model == []
+        assert report.model_cidrs == []
+        assert levels(report, "model-cidr") == []
+        assert levels(report, "model-subnet") == [PASS, PASS, PASS, WARN]
+
+    def test_warning_says_what_is_lost(self):
+        report = evaluate(inputs(models_use_private_subnets=True), Vpc().facts)
+        warning = next(f for f in report.warnings if f.check == "model-subnet")
+        assert "no restricted model S3 endpoint" in warning.message
+
+    def test_full_vpc_is_not_a_failure(self):
+        """The reason for the flag: no free space for model subnets."""
+        report = evaluate(inputs(models_use_private_subnets=True), full_vpc().facts)
+        assert report.ok, messages(report)
+
+    def test_private_subnet_smaller_than_26_fails(self):
+        vpc = Vpc()
+        vpc.facts.subnets[2]["CidrBlock"] = "10.60.11.0/27"
+        report = evaluate(inputs(models_use_private_subnets=True), vpc.facts)
+        assert [f.subject for f in report.failed] == [PRIVATE[1]]
+        assert "/26 or larger" in report.failed[0].message
+
+    def test_existing_s3_gateway_endpoint_on_private_route_tables_is_used(self):
+        vpc = Vpc()
+        vpc.endpoint(
+            "s3", "Gateway", route_tables=[f"rtb-private-{i}" for i in range(3)], policy=FULL
+        )
+        report = evaluate(
+            inputs(models_use_private_subnets=True, endpoints=ALL_BUT("s3")), vpc.facts
+        )
+        assert report.ok, messages(report)
 
 
 class TestCustomerEndpoints:
@@ -793,6 +858,12 @@ class TestModelCidrAllocation:
     def test_smaller_mask(self):
         report = evaluate(inputs(model_subnet_mask=28), Vpc().facts)
         assert report.model_cidrs == ["10.60.1.0/28", "10.60.1.16/28", "10.60.1.32/28"]
+
+    def test_full_vpc_fix_names_the_shared_option(self):
+        report = evaluate(inputs(), full_vpc().facts)
+        cidr = next(f for f in report.failed if f.check == "model-cidr")
+        assert "up to 28" in cidr.fix
+        assert "models_use_private_subnets" in cidr.fix
 
     def test_existing_own_subnets_keep_their_cidrs(self):
         vpc = Vpc()

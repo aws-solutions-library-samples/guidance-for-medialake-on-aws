@@ -1,0 +1,10 @@
+{
+  "icon": "film",
+  "fieldDisplay": [
+    { "name": "name", "show": "card", "job": "title" },
+    { "name": "role", "show": "card", "job": null },
+    { "name": "nameSource", "show": "more" },
+    { "name": "personId", "show": "hidden" }
+  ],
+  "unnamedKeys": "hidden"
+}

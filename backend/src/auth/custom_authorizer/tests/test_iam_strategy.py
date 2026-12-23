@@ -76,14 +76,6 @@ class _Bindings:
         return self.satellite
 
 
-class _Mode:
-    def __init__(self, enforcing: bool = True):
-        self._enforcing = enforcing
-
-    def enforcing(self) -> bool:
-        return self._enforcing
-
-
 def _service_binding(*ids: str) -> CallerBinding:
     return CallerBinding(role_name="ml2-dev-ReviewsServiceStack-ApiFnRole-XYZ", service_ids=ids)
 
@@ -101,7 +93,6 @@ def _strategy(
     binding: CallerBinding,
     verifier: _Verifier | None = None,
     *,
-    enforcing: bool = True,
     bindings: _Bindings | None = None,
     run_lookup=None,
 ) -> IAMStrategy:
@@ -110,7 +101,6 @@ def _strategy(
             return IAMStrategy(
                 verifier=verifier or _Verifier(),
                 bindings=bindings or _Bindings(binding),
-                mode=_Mode(enforcing),
                 run_lookup=run_lookup,
             )
 
@@ -594,12 +584,11 @@ from strategies.gateway_client_strategy import DependencyError  # noqa: E402
 _C2_ARN = "arn:aws:execute-api:us-east-1:123456789012:api123/v1/POST/agents/runs/r1/events"
 
 
-def _run_contract(lookup, *, enforcing=True):
+def _run_contract(lookup):
     """A strategy whose verified role is the AgentCore runtimes' (bound by its tags to
     ``agents-run-contract``, and to ``agents-api`` for the last case below)."""
     strategy = _strategy(
         _service_binding("agents-run-contract", "agents-api"),
-        enforcing=enforcing,
         run_lookup=lookup,
     )
     strategy._validate_rate_limit = lambda *_a, **_k: None
@@ -700,13 +689,9 @@ class TestRunContractTenant:
         with pytest.raises(InvalidSignatureError, match="not bound"):
             _authenticate(strategy)
 
-    def test_a_proof_less_run_contract_call_is_refused_once_enforcing(self):
+    def test_a_proof_less_run_contract_call_is_refused(self):
         with pytest.raises(InvalidSignatureError, match="signed identity"):
             _authenticate(_run_contract(lambda _r: dict(_RUN)), proof=False)
-
-    def test_a_proof_less_run_contract_call_takes_the_run_tenant_while_migrating(self):
-        strategy = _run_contract(lambda _r: dict(_RUN), enforcing=False)
-        assert _authenticate(strategy, proof=False).tenant_id == "t1"
 
 
 class TestBothProofsNameOneRole:
@@ -747,12 +732,12 @@ class TestBothProofsNameOneRole:
 
 
 # ---------------------------------------------------------------------------
-# The migration window (enforcement.py)
+# A service call is always held to a verified identity
 # ---------------------------------------------------------------------------
 
 
-class TestMigrationWindow:
-    """Until the deploy's migration enforces, a proof-less call keeps its old path."""
+class TestIdentityIsAlwaysEnforced:
+    """Nothing the deployment stores or configures lets a header name a service."""
 
     _HEADER_ONLY = {
         "authorization": "AWS4-HMAC-SHA256 Credential=AKIA.../...",
@@ -761,38 +746,78 @@ class TestMigrationWindow:
         "host": API_HOST,
     }
 
-    def test_a_header_only_caller_is_served_while_migrating(self):
-        strategy = _strategy(_service_binding("reviews-service"), enforcing=False)
-        principal = _run(strategy, dict(self._HEADER_ONLY))
-        assert principal.principal_id == "reviews-service"
-        assert principal.tenant_id == "tenant-abc"
-
-    def test_a_header_only_caller_is_refused_once_enforcing(self):
-        strategy = _strategy(_service_binding("reviews-service"), enforcing=True)
+    def test_a_header_only_caller_is_refused(self):
+        strategy = _strategy(_service_binding("reviews-service"))
         with pytest.raises(InvalidSignatureError, match="signed identity"):
             _run(strategy, dict(self._HEADER_ONLY))
 
-    def test_a_proof_is_always_verified_even_while_migrating(self):
-        """An invalid proof is never retried on the header path."""
+    def test_a_header_only_caller_is_refused_whatever_the_auth_table_holds(self):
+        """A stored ``migrating`` (or any other) record no longer opens a path."""
+        table = MagicMock()
+        table.get_item.return_value = {"Item": {"mode": "migrating"}}
+        with patch.dict("os.environ", {"AUTH_TABLE_NAME": "auth-table"}, clear=False):
+            with patch("strategies.iam_strategy.boto3.resource") as resource:
+                resource.return_value.Table.return_value = table
+                strategy = IAMStrategy(
+                    verifier=_Verifier(), bindings=_Bindings(_service_binding("reviews-service"))
+                )
+        with pytest.raises(InvalidSignatureError, match="signed identity"):
+            _run(strategy, dict(self._HEADER_ONLY))
+        table.get_item.assert_not_called()
+
+    def test_a_header_only_caller_without_a_service_name_is_refused(self):
+        strategy = _strategy(_service_binding("reviews-service"))
+        headers = {k: v for k, v in self._HEADER_ONLY.items() if k != "x-source-service"}
+        with pytest.raises(InvalidSignatureError, match="signed identity"):
+            _run(strategy, headers)
+
+    def test_a_proof_from_an_unbound_role_is_refused(self):
+        bindings = MagicMock()
+        bindings.resolve.side_effect = UnboundRoleError("role carries no service identity")
+        strategy = _strategy(_service_binding("reviews-service"), bindings=bindings)
+        with pytest.raises(InvalidSignatureError, match="no service identity"):
+            _run(strategy, _headers(**{"x-source-service": "reviews-service"}))
+
+    def test_a_proof_from_a_role_bound_to_another_service_is_refused(self):
+        strategy = _strategy(_service_binding("reviews-service"))
+        with pytest.raises(InvalidSignatureError, match="not bound to service identity"):
+            _run(
+                strategy,
+                _headers(**{"x-source-service": "templates-service", "x-tenant-id": "t-1"}),
+            )
+
+    def test_a_header_replayed_for_another_service_id_is_refused(self):
+        """A role bound to two services acts as neither a third nor a case variant."""
+        strategy = _strategy(_service_binding("reviews-service", "search-service"))
+        for named in ("agents-run-contract", "pipeline-node", "connector-worker"):
+            with pytest.raises(InvalidSignatureError, match="not bound to service identity"):
+                _run(strategy, _headers(**{"x-source-service": named, "x-tenant-id": "t-1"}))
+
+    def test_a_pipeline_role_cannot_replay_a_platform_service_id(self):
+        strategy = _strategy(_pipeline_binding(tenant="tenant-7"))
+        with pytest.raises(InvalidSignatureError, match="not bound to service identity"):
+            _run(
+                strategy,
+                _headers(**{"x-source-service": "reviews-service", "x-tenant-id": "tenant-7"}),
+            )
+
+    def test_an_invalid_proof_is_never_retried_on_the_header_path(self):
         strategy = _strategy(
             _service_binding("reviews-service"),
             _Verifier(error=InvalidSignatureError("identity proof was rejected")),
-            enforcing=False,
         )
         with pytest.raises(InvalidSignatureError, match="rejected"):
             _run(strategy, _headers(**{"x-tenant-id": "t-1"}))
 
-    def test_a_proof_bound_caller_is_held_to_its_binding_while_migrating(self):
-        """Migrating does not loosen a caller that DID send a proof."""
-        strategy = _strategy(_pipeline_binding(tenant="tenant-7"), enforcing=False)
+    def test_a_proof_bound_caller_is_held_to_its_binding(self):
+        strategy = _strategy(_pipeline_binding(tenant="tenant-7"))
         with pytest.raises(InvalidSignatureError, match="tenant"):
             _run(strategy, _headers(**{"x-tenant-id": "tenant-other"}))
 
-    def test_a_header_only_caller_still_needs_a_service_name(self):
-        strategy = _strategy(_service_binding("reviews-service"), enforcing=False)
-        headers = {k: v for k, v in self._HEADER_ONLY.items() if k != "x-source-service"}
-        with pytest.raises(InvalidSignatureError, match="X-Source-Service"):
-            _run(strategy, headers)
+    def test_the_strategy_has_no_legacy_path(self):
+        assert not hasattr(IAMStrategy, "_legacy_caller")
+        assert not hasattr(IAMStrategy, "_emit_legacy_metric")
+        assert "mode" not in IAMStrategy.__init__.__code__.co_varnames
 
 
 # ---------------------------------------------------------------------------

@@ -3,10 +3,10 @@
 Two tiers of the same node (the evaluated configuration). The wording — rubric,
 decision rules, frame and sheet layout, and the answer's shape — is a Prompt Service prompt
 referenced by ``prompt`` (``content-routing-first-pass-prompt`` /
-``content-routing-second-tier-prompt``). This node only fills the prompt's slots and reads the
+``content-routing-second-tier-prompt``). This node only fills the prompt's variables and reads the
 contracted answer:
 
-* ``first_pass`` — up to 16 evidence frames (``frame_NN_url`` / ``_seconds`` / ``_position``) and
+* ``first_pass`` — up to 16 evidence frames (a ``frames`` list of ``{seconds, position, image}``) and
   the technical facts; reasoning ``low``. Confident when BOTH the content-type and programme-form
   confidence reach ``escalationThreshold`` (default 0.95) and the answer conforms to the
   contract; otherwise ``routed_to = "escalate"``.
@@ -15,7 +15,7 @@ contracted answer:
   audio-transcript excerpts from the upstream transcription; reasoning ``medium``. Always final.
 
 The model is called through the Models Service (``ctx.models.invoke``, chat mode, prompt
-reference + slots); frames and sheets travel as presigned URLs in slots. Output ``routing`` is the
+reference + variables); frames and sheets travel as presigned URLs in media variables. Output ``routing`` is the
 ``analysis.content-routing`` namespace value that ``update-asset-metadata`` writes
 (``sourcePath: routing``); ``routed_to`` drives the ``conditional-branch`` after the first pass.
 """
@@ -61,14 +61,27 @@ def _presign(client: Any, uri: str) -> str:
                                          ExpiresIn=URL_TTL_SECONDS)
 
 
+#: The default binding: every version of the prompt's current major.
+DEFAULT_RANGE = "^1"
+
+
 def _prompt_ref(cfg: dict[str, Any]) -> dict[str, str]:
+    """``promptRef``: the id plus ONE of version, label, range (default the current major)."""
     p = cfg.get("prompt")
     if not isinstance(p, dict) or not p.get("promptId"):
         raise ClassifyError("content-routing-classify: 'prompt' must reference a prompt by promptId")
     ref = {"promptId": str(p["promptId"])}
-    if p.get("alias"):
-        ref["alias"] = str(p["alias"])
+    for key in ("version", "label", "range"):
+        value = p.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            return ref
+    ref["range"] = DEFAULT_RANGE
     return ref
+
+
+def _binding(ref: dict[str, str]) -> str:
+    return ref.get("version") or ref.get("label") or ref.get("range") or ""
 
 
 def _evidence(ctx: NodeContext, data: dict[str, Any]) -> dict[str, Any]:
@@ -119,14 +132,17 @@ def _transcript_excerpts(data: dict[str, Any], regions: list[dict[str, float]]) 
     return rendered, str(data.get("language") or "")
 
 
-def _first_pass_slots(evidence: dict[str, Any], sign) -> dict[str, Any]:
-    slots: dict[str, Any] = {"technical_facts": evidence.get("technical_facts") or "unknown"}
-    for i, f in enumerate((evidence.get("frames") or [])[:MAX_FRAMES], start=1):
-        n = f"{i:02d}"
-        slots[f"frame_{n}_url"] = sign(f["uri"])
-        slots[f"frame_{n}_seconds"] = int(f.get("timestampSeconds") or 0)
-        slots[f"frame_{n}_position"] = f"{float(f.get('target') or 0):.0%}"
-    return slots
+def _first_pass_variables(evidence: dict[str, Any], sign) -> dict[str, Any]:
+    """The v3 prompt's variables: a ``frames`` list of ``{seconds, position, image}``."""
+    frames = [
+        {
+            "seconds": int(f.get("timestampSeconds") or 0),
+            "position": f"{float(f.get('target') or 0):.0%}",
+            "image": sign(f["uri"]),
+        }
+        for f in (evidence.get("frames") or [])[:MAX_FRAMES]
+    ]
+    return {"technical_facts": evidence.get("technical_facts") or "unknown", "frames": frames}
 
 
 def _sheet_uris(ctx: NodeContext, data: dict[str, Any]) -> list[str]:
@@ -152,18 +168,18 @@ def _transcript(ctx: NodeContext, data: dict[str, Any]) -> dict[str, Any]:
     return ctx.node_output(alias) or data
 
 
-def _second_tier_slots(ctx: NodeContext, evidence: dict[str, Any], data: dict[str, Any], sign) -> tuple[dict[str, Any], int]:
+def _second_tier_variables(ctx: NodeContext, evidence: dict[str, Any], data: dict[str, Any], sign) -> tuple[dict[str, Any], int]:
     sheet_uris = _sheet_uris(ctx, data)
-    slots: dict[str, Any] = {"technical_facts": evidence.get("technical_facts") or "unknown"}
+    variables: dict[str, Any] = {"technical_facts": evidence.get("technical_facts") or "unknown"}
     for i, uri in enumerate(sheet_uris[:MAX_SHEETS], start=1):
-        slots[f"sheet_{i}_url"] = sign(uri)
+        variables[f"sheet_{i}"] = sign(uri)
     has_audio = bool(evidence.get("has_audio"))
-    slots["has_audio"] = has_audio
+    variables["has_audio"] = has_audio
     if has_audio:
         excerpts, language = _transcript_excerpts(_transcript(ctx, data), evidence.get("audio_regions") or [])
-        slots["transcript_excerpts"] = excerpts
-        slots["audio_language"] = language
-    return slots, len(sheet_uris)
+        variables["transcript_excerpts"] = excerpts
+        variables["audio_language"] = language
+    return variables, len(sheet_uris)
 
 
 def _facets(obj: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -179,7 +195,7 @@ def _facets(obj: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def _prompt_version(result: dict[str, Any], ref: dict[str, str]) -> str:
     p = ((result.get("generation") or {}).get("prompt")) or {}
-    return f"{p.get('slug') or p.get('promptId') or ref['promptId']}@{p.get('version', ref.get('alias', '?'))}"
+    return f"{p.get('slug') or p.get('promptId') or ref['promptId']}@{p.get('version', _binding(ref) or '?')}"
 
 
 def _routing_value(facets: dict[str, dict[str, Any]], *, tier: str, status: str, model: Any,
@@ -220,21 +236,22 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     sign = lambda uri: _presign(signer, uri)  # noqa: E731
 
     if tier == "first_pass":
-        slots = _first_pass_slots(evidence, sign)
-        frames_used = sum(1 for k in slots if k.endswith("_url"))
+        variables = _first_pass_variables(evidence, sign)
+        frames_used = len(variables["frames"])
     else:
-        slots, frames_used = _second_tier_slots(ctx, evidence, data, sign)
+        variables, frames_used = _second_tier_variables(ctx, evidence, data, sign)
 
     request_input: dict[str, Any] = {"temperature": 0, "maxTokens": ANSWER_TOKENS}
     if effort and effort != "none":
         request_input["reasoning"] = {"effort": effort}
         request_input["maxTokens"] = REASONING_TOKENS
     result = ctx.models.invoke(model=model, input=request_input, mode="chat",
-                               prompt={"type": "prompt_service", "promptRef": prompt_ref, "slots": slots},
-                               metadata={"purpose": "content-routing", "tier": tier})
+                               prompt={"type": "prompt_service", "promptRef": prompt_ref, "variables": variables},
+                               metadata={"purpose": "content-routing", "tier": tier,
+                                         **({"safetyChecker": False} if cfg.get("safetyChecker") is False else {})})
     try:
         ctx.record_model_invocation_from_result(result, prompt_id=prompt_ref["promptId"],
-                                                prompt_alias=prompt_ref.get("alias"))
+                                                prompt_alias=_binding(prompt_ref))
     except Exception:  # attribution must never fail the routing decision
         ctx.logger.warning("content-routing-classify: could not record model invocation")
 
@@ -259,7 +276,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
 
     routing = _routing_value(facets, tier=tier, status=status, model=model, evidence=evidence,
                              prompt_version=_prompt_version(result, prompt_ref),
-                             language=slots.get("audio_language") or None)
+                             language=variables.get("audio_language") or None)
     ctx.logger.info("content-routing-classify: decision",
                     extra={"tier": tier, "routed_to": routed_to, "domain": routing["editorialDomain"],
                            "form": routing["programForm"], "confidence": round(confidence, 3),

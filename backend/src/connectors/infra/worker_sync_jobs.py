@@ -26,9 +26,17 @@ def _now() -> str:
 
 
 def create_job(
-    table: Any, *, job_id: str, connector_id: str, tenant_id: str, scope: str | None
+    table: Any,
+    *,
+    job_id: str,
+    connector_id: str,
+    tenant_id: str,
+    scope: str | None,
+    mode: str | None = None,
 ) -> dict[str, Any]:
-    """The worker sync's ``JOB#`` row, ``processing`` from the start."""
+    """The worker sync's ``JOB#`` row, ``processing`` from the start.
+
+    ``mode`` (``count`` or ``copy``) is kept on the row so history shows what ran."""
     now = _now()
     item: dict[str, Any] = {
         "PK": f"JOB#{job_id}",
@@ -54,6 +62,8 @@ def create_job(
     }
     if scope:
         item["scope"] = scope
+    if mode:
+        item["mode"] = mode
     table.put_item(Item=item, ConditionExpression="attribute_not_exists(PK)")
     return item
 

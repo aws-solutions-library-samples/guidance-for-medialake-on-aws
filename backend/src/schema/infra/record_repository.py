@@ -1,11 +1,11 @@
-"""DynamoDB repository for the six records.
+"""DynamoDB repository for the schema records.
 
 One table, one partition per tenant, and — the correction made here — **the
 id is the key**. The retired model's identity was ``(scope, grain, name)``, none of which a
 caller holds when it has an id, so it maintained a ``SCHEMAID#{id}`` lookup row
 and spent two to three ``GetItem`` calls resolving a definition by id, plus an
-extra write on every create and update to keep that row in step. Here a block,
-profile, axis or field resolves in **one** ``GetItem`` and there is no lookup row
+extra write on every create and update to keep that row in step. Here a block
+or field resolves in **one** ``GetItem`` and there is no lookup row
 to fall out of date.
 
 Three things this module does deliberately, each because the obvious alternative
@@ -41,57 +41,47 @@ from domain.errors import (
     BlockVersionWriteConflictError,
     CatalogTooLargeError,
     FieldIdCollisionError,
+    NotDeletableError,
+    SecondDraftError,
     StalePreconditionError,
 )
 from domain.records import (
-    Axis,
     Block,
     BlockConfig,
     BlockVersion,
     Field,
-    Mount,
-    SchemaProfile,
+    Presentation,
 )
-from domain.semver import padded_major
-from domain.vocabulary import MountKind
+from domain.semver import padded_major, padded_version
+from domain.vocabulary import VersionStatus
 from infra.constants import (
     GSI1,
-    GSI1_NAME_BLOCK_MAJOR,
+    GSI1_NAME_BLOCK_DRAFT,
+    GSI1_NAME_BLOCK_VERSION,
     GSI1PK_RECORDS,
     GSI1SK_STATUS_NAME,
     GSI2,
     GSI2PK_NAMESPACE,
     GSI2SK_BLOCK,
-    GSI2SK_MAJOR,
+    GSI2SK_BLOCK_VERSION,
+    GSI2SK_DRAFT,
     MAX_SYSTEM_CATALOG_SIZE,
     MAX_TENANT_CATALOG_SIZE,
-    SK_AXIS,
     SK_BLOCK,
     SK_BLOCK_CONFIG,
+    SK_BLOCK_DRAFT,
+    SK_BLOCK_MAJOR_PREFIX,
     SK_BLOCK_VERSION,
     SK_BLOCK_VERSION_PREFIX,
-    SK_DEPENDENT,
-    SK_DEPENDENT_PREFIX,
     SK_FIELD,
-    SK_MOUNT,
-    SK_MOUNT_PREFIX,
     SK_NAMESPACE_CLAIM,
-    SK_PATH_REMOVAL,
-    SK_PROFILE,
-    SK_SLOT_MOUNT,
-    SK_SLOT_MOUNT_PREFIX,
     SYSTEM_TENANT_ID,
     TABLE_NAME_ENV_VAR,
-    TYPE_AXIS,
     TYPE_BLOCK,
     TYPE_BLOCK_CONFIG,
     TYPE_BLOCK_VERSION,
-    TYPE_DEPENDENT,
     TYPE_FIELD,
-    TYPE_MOUNT,
     TYPE_NAMESPACE_CLAIM,
-    TYPE_PATH_REMOVAL,
-    TYPE_PROFILE,
 )
 
 from shared_utilities import build_tenant_pk, name_history
@@ -102,7 +92,7 @@ from shared_utilities.time_utils import utc_iso
 logger = Logger(child=True)
 _dynamodb = boto3.resource("dynamodb")
 
-__all__ = ["RecordRepository", "mount_sort_key"]
+__all__ = ["RecordRepository"]
 
 
 def _tenant_pk(tenant_id: str) -> str:
@@ -120,11 +110,11 @@ def _tenant_of_pk(partition_key: object, *, default: str) -> str:
 
     The inverse of :func:`_tenant_pk`, and needed because a merged listing spans two
     partitions: a caller cannot tell which tenant a row belongs to from the caller's own id,
-    and assuming its own is how a system profile's mounts get looked for under the tenant.
+    and assuming its own is how a system block's rows get looked for under the tenant.
 
     Falls back to ``default`` rather than raising. A row whose ``PK`` does not parse is a row
     this code did not write; the caller's own partition is the safe guess because it can only
-    under-report (mounts come back empty, as before) and can never read another tenant's rows.
+    under-report and can never read another tenant's rows.
     """
     if not isinstance(partition_key, str):
         return default
@@ -132,29 +122,6 @@ def _tenant_of_pk(partition_key: object, *, default: str) -> str:
     if not partition_key.startswith(prefix):
         return default
     return partition_key[len(prefix) :] or default
-
-
-def mount_sort_key(profile_id: str, mount: Mount) -> str:
-    """The sort key for ``mount`` within ``profile_id``.
-
-    A **path** mount keys on ``(profileId, path)`` — the path, not the block id,
-    because "which block sits here" is the question a path answers, and two
-    blocks at one path is conflict class 4 (``SCHEMA-052``). Keying on the block
-    id instead would make that collision representable in storage.
-
-    A **slot** mount has no authored path: its absolute path is derived per
-    parent mount, so it keys on the tuple that *is* its identity,
-    ``(profileId, parentBlockId, slotName, blockId)``. Storing a path for it
-    would be a second, stale answer to a question the parent already answers.
-    """
-    if mount.kind is MountKind.SLOT:
-        return SK_SLOT_MOUNT.format(
-            profile_id=profile_id,
-            parent_block_id=mount.parent_block_id,
-            slot_name=mount.slot_name,
-            block_id=mount.block_id,
-        )
-    return SK_MOUNT.format(profile_id=profile_id, path=mount.path)
 
 
 #: The stored attribute every guarded write conditions on. See ``Block.revision``.
@@ -165,7 +132,7 @@ def revision_condition(expected: int) -> tuple[str, dict[str, str], dict[str, An
     """``(ConditionExpression, names, values)`` for "the row exists at ``expected``".
 
     An existing row with no ``revision`` attribute was written before the attribute existed
-    and reads as revision 0 (or 1 for a profile, whose model has always defaulted to 1), so
+    and reads as revision 0 , so
     the condition accepts "absent" exactly when the caller read that default. Any other
     concurrent write has stored a number, and then only equality passes.
     """
@@ -389,8 +356,8 @@ class RecordRepository:
     # The seeded catalog lives ONCE, in the ``SYSTEM`` sentinel partition — that is the
     # whole point of the redesign: one declaration of `duration`, not one per tenant. But
     # every read addresses the caller's own partition, so without a merge a tenant sees an
-    # EMPTY catalog: `GET /schemas/profiles` answers `items: 0` and
-    # `POST /compositions/resolve` refuses with SCHEMA-001 because no profile resolved.
+    # EMPTY catalog: `GET /schemas/blocks` answers `items: 0` and no seeded block
+    # resolves.
     #
     # The retired repository already solved this (`list_definitions(include_system=...)`), and these
     # helpers apply the same three rules to the records:
@@ -591,24 +558,8 @@ class RecordRepository:
         brand-new platform namespace, and the tenant block that wins is then visible to exactly
         one tenant and refused for the rest — recoverable, unlike a silently shared mapping path.
         """
-        if tenant_id != SYSTEM_TENANT_ID:
-            platform_owner = self._namespace_claim_in(SYSTEM_TENANT_ID, namespace)
-            if platform_owner is not None and platform_owner != block_id:
-                raise BlockNamespaceCollisionError(
-                    f"Namespace {namespace!r} belongs to the platform catalog (block "
-                    f"{platform_owner!r}) and is shared by every tenant, so it cannot be claimed "
-                    "here. A namespace is the _block stamp, the grant vocabulary and the storage "
-                    "key: two blocks at one namespace generate into the same mapping path. Mount "
-                    "the platform block instead, or extend it through its declared extension "
-                    "slot (SCHEMA-043)."
-                )
-
-        item = self._item(
-            tenant_id,
-            SK_NAMESPACE_CLAIM.format(namespace=namespace),
-            TYPE_NAMESPACE_CLAIM,
-            {"namespace": namespace, "block_id": block_id},
-        )
+        self._refuse_platform_owned(tenant_id, namespace, block_id)
+        item = self._claim_item(tenant_id, namespace, block_id)
         try:
             self.table.put_item(
                 Item=item,
@@ -621,6 +572,29 @@ class RecordRepository:
                 "tenant. A namespace is the _block stamp, the grant vocabulary and the "
                 "storage key, so it cannot be shared (SCHEMA-043)."
             ) from exc
+
+    def _refuse_platform_owned(self, tenant_id: str, namespace: str, block_id: str) -> None:
+        """Refuse a tenant claim on a namespace the platform catalog already owns."""
+        if tenant_id == SYSTEM_TENANT_ID:
+            return
+        platform_owner = self._namespace_claim_in(SYSTEM_TENANT_ID, namespace)
+        if platform_owner is not None and platform_owner != block_id:
+            raise BlockNamespaceCollisionError(
+                f"Namespace {namespace!r} belongs to the platform catalog (block "
+                f"{platform_owner!r}) and is shared by every tenant, so it cannot be claimed "
+                "here. A namespace is the _block stamp, the grant vocabulary and the storage "
+                "key: two blocks at one namespace generate into the same mapping path. Copy "
+                "the platform block into a tenant fork instead, or add an extension block "
+                "that extends it (SCHEMA-043)."
+            )
+
+    def _claim_item(self, tenant_id: str, namespace: str, block_id: str) -> dict[str, Any]:
+        return self._item(
+            tenant_id,
+            SK_NAMESPACE_CLAIM.format(namespace=namespace),
+            TYPE_NAMESPACE_CLAIM,
+            {"namespace": namespace, "block_id": block_id},
+        )
 
     def _namespace_claim_in(self, tenant_id: str, namespace: str) -> str | None:
         """The block id holding ``namespace`` in ONE partition, without any fallback.
@@ -699,6 +673,7 @@ class RecordRepository:
         block: Block,
         *,
         expected_revision: int | None = None,
+        expect_new: bool = False,
         outbox: Sequence[OutboxEntry] = (),
     ) -> Block:
         """Write a block, keeping its GSI1 listing key and GSI2 namespace key in step.
@@ -709,10 +684,27 @@ class RecordRepository:
 
         ``expected_revision`` (a ``PATCH`` carrying ``If-Match``) conditions the put on the
         stored row still being at the revision the caller read; a lost race is ``SCHEMA-060``.
-        Absent, the put is unconditional, which is what callers without a precondition (the
-        templates destination driver, the seeder) have always had.
+        Absent, the put is unconditional. That is a whole-item write, so from a stale read it can
+        LOWER ``publish_seq`` or ``latest_major``: a caller that has no precondition and may race a
+        publish uses ``expect_new`` (the put only creates) or :meth:`advance_seeded_major`.
+
+        ``expect_new`` conditions the put on no row existing, and a lost race raises
+        ``SCHEMA-060``.
         """
         block = block.model_copy(update={"revision": block.revision + 1})
+        if expect_new:
+            try:
+                self._write(
+                    "Put",
+                    {
+                        "Item": self._block_item(tenant_id, block),
+                        "ConditionExpression": "attribute_not_exists(SK)",
+                    },
+                    outbox,
+                )
+            except self._conflict_exc as exc:
+                raise _stale(f"Block {block.block_id!r}") from exc
+            return block
         if expected_revision is None:
             self._write("Put", {"Item": self._block_item(tenant_id, block)}, outbox)
             return block
@@ -734,6 +726,69 @@ class RecordRepository:
 
     def create_block(self, tenant_id: str, block: Block) -> Block:
         """Write a new block and revision 1 of its display-name timeline, atomically."""
+        block, items = self._create_block_items(tenant_id, block)
+        self.table.meta.client.transact_write_items(TransactItems=items)
+        return block
+
+    def create_block_with_claim(
+        self,
+        claim_tenant_id: str,
+        block_tenant_id: str,
+        block: Block,
+        *,
+        applies_to: Sequence[str] = (),
+    ) -> Block:
+        """Claim the namespace, write the block and its first config row in ONE transaction.
+
+        Creating an extension block used to be three writes (claim, block, config), and a failure
+        after the block left an extension block with no ``applies_to``, which reads as a type. A
+        failure now leaves nothing: no block row, no claim, no config. The platform-owned check
+        stays a read before the transaction (see :meth:`claim_namespace`); the claim's own
+        condition is inside it, so a namespace another block holds cancels the whole write as
+        :class:`BlockNamespaceCollisionError`.
+        """
+        self._refuse_platform_owned(claim_tenant_id, block.namespace, block.block_id)
+        block, items = self._create_block_items(block_tenant_id, block)
+        claim = {
+            "Put": {
+                "TableName": self.table.table_name,
+                "Item": self._claim_item(claim_tenant_id, block.namespace, block.block_id),
+                "ConditionExpression": "attribute_not_exists(SK) OR block_id = :block_id",
+                "ExpressionAttributeValues": {":block_id": block.block_id},
+            }
+        }
+        transaction = [claim, *items]
+        if applies_to:
+            config = BlockConfig(applies_to=list(applies_to), revision=1)
+            transaction.append(
+                {
+                    "Put": {
+                        "TableName": self.table.table_name,
+                        "Item": self._block_config_item(block_tenant_id, block.block_id, config),
+                        "ConditionExpression": "attribute_not_exists(SK)",
+                    }
+                }
+            )
+        client = self.table.meta.client
+        try:
+            client.transact_write_items(TransactItems=transaction)
+        except client.exceptions.TransactionCanceledException as exc:
+            reasons = getattr(exc, "response", {}).get("CancellationReasons") or []
+            claim_failed = (
+                bool(reasons) and str(reasons[0].get("Code", "")) == "ConditionalCheckFailed"
+            )
+            if claim_failed:
+                raise BlockNamespaceCollisionError(
+                    f"Namespace {block.namespace!r} is already claimed by another block in this "
+                    "tenant. A namespace is the _block stamp, the grant vocabulary and the "
+                    "storage key, so it cannot be shared (SCHEMA-043)."
+                ) from exc
+            raise
+        return block
+
+    def _create_block_items(
+        self, tenant_id: str, block: Block
+    ) -> tuple[Block, list[dict[str, Any]]]:
         block = block.model_copy(update={"name_revision": 1, "revision": block.revision + 1})
         history = self._block_name_revision(
             tenant_id,
@@ -745,19 +800,16 @@ class RecordRepository:
             changed_by=block.created_by or None,
             reason=name_history.REASON_CREATED,
         )
-        self.table.meta.client.transact_write_items(
-            TransactItems=[
-                {
-                    "Put": {
-                        "TableName": self.table.table_name,
-                        "Item": self._block_item(tenant_id, block),
-                        "ConditionExpression": "attribute_not_exists(SK)",
-                    }
-                },
-                name_history.transact_put(self.table.table_name, history, lambda item: item),
-            ]
-        )
-        return block
+        return block, [
+            {
+                "Put": {
+                    "TableName": self.table.table_name,
+                    "Item": self._block_item(tenant_id, block),
+                    "ConditionExpression": "attribute_not_exists(SK)",
+                }
+            },
+            name_history.transact_put(self.table.table_name, history, lambda item: item),
+        ]
 
     def rename_block(
         self,
@@ -1001,22 +1053,30 @@ class RecordRepository:
     def list_block_version_statuses(self, tenant_id: str) -> dict[str, list[tuple[int, str]]]:
         """``{block_id: [(major, status), ...]}`` for every block visible to ``tenant_id``.
 
-        Two paged GSI1 reads (tenant, then system) instead of one base-table query per block,
-        so a list route can derive every block's ``resolvableMajor`` without N+1 reads. The
-        majors of a block come from ONE partition, the tenant's when it holds any and the
-        system's otherwise, matching :meth:`_query_prefix_with_system_fallback`. GSI1 is
-        eventually consistent, which is acceptable for a listing; the single-block route reads
-        the base table.
+        One status per major: the status of the major's newest published row, which is its
+        live row. Drafts are not versions and are left out. Two paged GSI1 reads (tenant,
+        then system) instead of one base-table query per block, so a list route can derive
+        every block's live major without N+1 reads. The majors of a block come from ONE
+        partition, the tenant's when it holds any and the system's otherwise, matching
+        :meth:`_query_prefix_with_system_fallback`. GSI1 is eventually consistent, which is
+        acceptable for a listing; the single-block route reads the base table.
         """
 
         def _by_block(rows: list[dict[str, Any]]) -> dict[str, list[tuple[int, str]]]:
-            grouped: dict[str, list[tuple[int, str]]] = {}
+            newest: dict[tuple[str, int], tuple[tuple[int, int], str]] = {}
             for row in rows:
                 block_id = row.get("block_id")
                 major = row.get("major")
-                if not block_id or major is None:
+                status = str(row.get("status"))
+                if not block_id or major is None or status == "draft":
                     continue
-                grouped.setdefault(str(block_id), []).append((int(major), str(row.get("status"))))
+                rank = (int(row.get("minor", 0)), int(row.get("patch", 0)))
+                key = (str(block_id), int(major))
+                if key not in newest or rank > newest[key][0]:
+                    newest[key] = (rank, status)
+            grouped: dict[str, list[tuple[int, str]]] = {}
+            for (block_id, major), (_rank, status) in sorted(newest.items()):
+                grouped.setdefault(block_id, []).append((major, status))
             return grouped
 
         # Majors accumulate (every block has one or more), so both reads use the larger
@@ -1038,6 +1098,47 @@ class RecordRepository:
     # BlockVersion
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _version_keys(version: BlockVersion) -> dict[str, str]:
+        """The base-table sort key and both index keys of a version row or a block's draft."""
+        if version.status is VersionStatus.DRAFT:
+            return {
+                "SK": SK_BLOCK_DRAFT.format(block_id=version.block_id),
+                "GSI1SK": GSI1SK_STATUS_NAME.format(
+                    status=version.status,
+                    name=GSI1_NAME_BLOCK_DRAFT.format(block_id=version.block_id),
+                ),
+                "GSI2SK": GSI2SK_DRAFT,
+            }
+        padded = padded_version(version.major, version.minor, version.patch)
+        return {
+            "SK": SK_BLOCK_VERSION.format(block_id=version.block_id, padded_version=padded),
+            "GSI1SK": GSI1SK_STATUS_NAME.format(
+                status=version.status,
+                name=GSI1_NAME_BLOCK_VERSION.format(
+                    block_id=version.block_id, padded_version=padded
+                ),
+            ),
+            "GSI2SK": GSI2SK_BLOCK_VERSION.format(padded_version=padded),
+        }
+
+    def _version_item(self, tenant_id: str, version: BlockVersion) -> dict[str, Any]:
+        keys = self._version_keys(version)
+        return self._item(
+            tenant_id,
+            keys["SK"],
+            TYPE_BLOCK_VERSION,
+            {
+                **version.model_dump(mode="json"),
+                "GSI1PK": GSI1PK_RECORDS.format(
+                    tenant_id=tenant_id, record_type=TYPE_BLOCK_VERSION
+                ),
+                "GSI1SK": keys["GSI1SK"],
+                "GSI2PK": GSI2PK_NAMESPACE.format(tenant_id=tenant_id, namespace=version.block_id),
+                "GSI2SK": keys["GSI2SK"],
+            },
+        )
+
     def put_block_version(
         self,
         tenant_id: str,
@@ -1045,62 +1146,264 @@ class RecordRepository:
         *,
         expect_new: bool = False,
         expected_status: str | None = None,
+        expected_hash: str | None = None,
         outbox: Sequence[OutboxEntry] = (),
     ) -> BlockVersion:
-        """Write one major of a block, conditionally when asked.
+        """Write one version row, conditionally when asked.
 
-        The major is zero-padded in the sort key so lexical order equals numeric
-        order — unpadded, ``MAJOR#10`` sorts before ``MAJOR#2`` and
-        "latest major" reads the wrong row.
+        Each published version has its own row, keyed by the zero-padded
+        ``major.minor.patch`` so lexical order equals version order. ``expect_new``
+        conditions the put on the row not existing yet; ``expected_status`` (and
+        ``expected_hash``) condition it on the stored row still being the one the caller
+        read (lifecycle transitions). A failed condition raises
+        :class:`BlockVersionWriteConflictError` instead of silently replacing the winner.
 
-        ``expect_new`` conditions the put on the major not existing yet (create);
-        ``expected_status`` conditions it on the stored status being the one the
-        caller read (lifecycle transitions). A failed condition raises
-        :class:`BlockVersionWriteConflictError` instead of silently replacing the
-        winner — which is how a published major used to be overwritten.
+        Publishing goes through :meth:`publish_version`, which writes several rows at once.
         """
-        item = self._item(
-            tenant_id,
-            SK_BLOCK_VERSION.format(
-                block_id=version.block_id, padded_major=padded_major(version.major)
-            ),
-            TYPE_BLOCK_VERSION,
-            {
-                **version.model_dump(mode="json"),
-                "GSI1PK": GSI1PK_RECORDS.format(
-                    tenant_id=tenant_id, record_type=TYPE_BLOCK_VERSION
-                ),
-                "GSI1SK": GSI1SK_STATUS_NAME.format(
-                    status=version.status,
-                    name=GSI1_NAME_BLOCK_MAJOR.format(
-                        block_id=version.block_id, padded_major=padded_major(version.major)
-                    ),
-                ),
-                "GSI2PK": GSI2PK_NAMESPACE.format(tenant_id=tenant_id, namespace=version.block_id),
-                "GSI2SK": GSI2SK_MAJOR.format(padded_major=padded_major(version.major)),
-            },
-        )
+        item = self._version_item(tenant_id, version)
         kwargs: dict[str, Any] = {"Item": item}
         if expect_new and expected_status is not None:
             raise ValueError("expect_new and expected_status are mutually exclusive")
         if expect_new:
             kwargs["ConditionExpression"] = "attribute_not_exists(SK)"
         elif expected_status is not None:
-            kwargs["ConditionExpression"] = "#status = :expected"
+            condition = "#status = :expected"
+            values: dict[str, Any] = {":expected": expected_status}
+            if expected_hash is not None:
+                condition += " AND content_hash = :hash"
+                values[":hash"] = expected_hash
+            kwargs["ConditionExpression"] = condition
             kwargs["ExpressionAttributeNames"] = {"#status": "status"}
-            kwargs["ExpressionAttributeValues"] = {":expected": expected_status}
+            kwargs["ExpressionAttributeValues"] = values
+        label = f"{version.block_id}@{version.major}.{version.minor}.{version.patch}"
         try:
             self._write("Put", kwargs, outbox)
         except self._conflict_exc as exc:
             if expect_new:
                 raise BlockVersionWriteConflictError(
-                    f"{version.block_id}@{version.major} was created concurrently (SCHEMA-063)."
+                    f"{label} was created concurrently (SCHEMA-063)."
                 ) from exc
             raise BlockVersionWriteConflictError(
-                f"{version.block_id}@{version.major} is no longer {expected_status}; another "
-                "request changed it first (SCHEMA-063)."
+                f"{label} is no longer {expected_status}; another request changed it first "
+                "(SCHEMA-063)."
             ) from exc
         return version
+
+    def publish_version(
+        self,
+        tenant_id: str,
+        block: Block,
+        published: BlockVersion,
+        *,
+        supersedes: BlockVersion | None,
+        publish_seq: int,
+        outbox: Sequence[OutboxEntry] = (),
+        pruned_presentation: Presentation | None = None,
+    ) -> BlockVersion:
+        """Publish ``published`` in ONE transaction.
+
+        1. Put the new immutable row (it must not exist).
+        2. Mark the previous live row of the same major ``superseded``, conditional on its
+           hash and status, so two publishes of one major cannot both win.
+        3. Delete the block's draft.
+        4. Move the block's counters: ``publish_seq`` to ``publish_seq`` (conditional on the
+           value the caller read, which serializes publishes of one block) and
+           ``latest_major`` forward when this is a new major.
+        5. Write the outbox entry.
+
+        ``pruned_presentation`` (set only when the new version dropped a field the block's
+        display list named) is written to the block in the same Update, conditioned on the
+        block's revision still being the one ``block`` carries, so it cannot overwrite a
+        presentation PATCH that landed after the caller read the block.
+
+        A lost condition anywhere cancels the whole transaction and raises
+        :class:`BlockVersionWriteConflictError` (SCHEMA-063).
+        """
+        client = self.table.meta.client
+        table_name = self.table.table_name
+        pk = _tenant_pk(tenant_id)
+        items: list[dict[str, Any]] = [
+            {
+                "Put": {
+                    "TableName": table_name,
+                    "Item": self._version_item(tenant_id, published),
+                    "ConditionExpression": "attribute_not_exists(SK)",
+                }
+            }
+        ]
+        if supersedes is not None:
+            old_keys = self._version_keys(
+                supersedes.model_copy(update={"status": VersionStatus.SUPERSEDED})
+            )
+            old_sk = self._version_keys(supersedes)["SK"]
+            items.append(
+                {
+                    "Update": {
+                        "TableName": table_name,
+                        "Key": {"PK": pk, "SK": old_sk},
+                        "UpdateExpression": "SET #status = :superseded, GSI1SK = :gsi1sk",
+                        "ConditionExpression": "#status = :expected AND content_hash = :hash",
+                        "ExpressionAttributeNames": {"#status": "status"},
+                        "ExpressionAttributeValues": {
+                            ":superseded": str(VersionStatus.SUPERSEDED),
+                            ":expected": str(supersedes.status),
+                            ":hash": supersedes.content_hash,
+                            ":gsi1sk": old_keys["GSI1SK"],
+                        },
+                    }
+                }
+            )
+        items.append(
+            {
+                "Delete": {
+                    "TableName": table_name,
+                    "Key": {"PK": pk, "SK": SK_BLOCK_DRAFT.format(block_id=block.block_id)},
+                    "ConditionExpression": "attribute_exists(SK)",
+                }
+            }
+        )
+        values = {
+            ":seq": publish_seq,
+            ":prev": publish_seq - 1,
+            ":zero": 0,
+            ":one": 1,
+        }
+        names = {"#rev": REVISION_ATTR}
+        update = "SET publish_seq = :seq, #rev = if_not_exists(#rev, :zero) + :one"
+        condition = "attribute_exists(SK) AND (publish_seq = :prev"
+        if publish_seq - 1 == 0:
+            condition += " OR attribute_not_exists(publish_seq)"
+        condition += ")"
+        if published.major > block.latest_major:
+            update += ", latest_major = :major"
+            condition += " AND (attribute_not_exists(latest_major) OR latest_major < :major)"
+            values[":major"] = published.major
+        if pruned_presentation is not None:
+            update += ", presentation = :presentation, updated_at = :updated_at"
+            values[":presentation"] = floats_to_decimal(pruned_presentation.model_dump(mode="json"))
+            values[":updated_at"] = published.published_at
+            if block.revision:
+                condition += " AND #rev = :read_rev"
+                values[":read_rev"] = block.revision
+            else:
+                condition += " AND (attribute_not_exists(#rev) OR #rev = :zero)"
+        items.append(
+            {
+                "Update": {
+                    "TableName": table_name,
+                    "Key": {"PK": pk, "SK": SK_BLOCK.format(block_id=block.block_id)},
+                    "UpdateExpression": update,
+                    "ConditionExpression": condition,
+                    "ExpressionAttributeNames": names,
+                    "ExpressionAttributeValues": values,
+                }
+            }
+        )
+        items.extend(_outbox_puts(outbox))
+        label = f"{published.block_id}@{published.major}.{published.minor}.{published.patch}"
+        try:
+            client.transact_write_items(TransactItems=items)
+        except client.exceptions.TransactionCanceledException as exc:
+            if _transaction_lost_a_race(exc):
+                raise BlockVersionWriteConflictError(
+                    f"Publishing {label} lost a race: the block or its live row of this major "
+                    "changed after the draft was read. Re-read the block and publish again "
+                    "(SCHEMA-063)."
+                ) from exc
+            raise
+        return published
+
+    # -- the draft -----------------------------------------------------------------
+
+    def get_draft(self, tenant_id: str, block_id: str) -> BlockVersion | None:
+        """The block's one draft, or ``None``. A strongly consistent read of one row."""
+        result = self.table.get_item(
+            Key={"PK": _tenant_pk(tenant_id), "SK": SK_BLOCK_DRAFT.format(block_id=block_id)},
+            ConsistentRead=True,
+        )
+        item = result.get("Item")
+        return BlockVersion.model_validate(strip_dynamo_keys(item)) if item else None
+
+    def put_draft(
+        self,
+        tenant_id: str,
+        draft: BlockVersion,
+        *,
+        expect_new: bool = False,
+        expected_revision: int | None = None,
+    ) -> BlockVersion:
+        """Write the draft. A create conditions on no draft existing (SCHEMA-021); a replace on
+        the stored revision still being the one the caller read (SCHEMA-060).
+
+        Every write stores ``draft.revision + 1``, which is the draft's ETag.
+        """
+        if draft.status is not VersionStatus.DRAFT:
+            raise ValueError("put_draft writes a draft; use put_block_version for a published row")
+        stored = draft.model_copy(update={"revision": draft.revision + 1})
+        item = self._version_item(tenant_id, stored)
+        if expect_new:
+            try:
+                self.table.put_item(Item=item, ConditionExpression="attribute_not_exists(SK)")
+            except self._conflict_exc as exc:
+                raise SecondDraftError(
+                    f"Block {draft.block_id!r} already has a draft. Edit or drop it before "
+                    "starting another (SCHEMA-021)."
+                ) from exc
+            return stored
+        if expected_revision is None:
+            raise ValueError("a draft replace needs expected_revision")
+        condition, names, values = revision_condition(expected_revision)
+        try:
+            self.table.put_item(
+                Item=item,
+                ConditionExpression=condition,
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues=values,
+            )
+        except self._conflict_exc as exc:
+            raise _stale(f"The draft of {draft.block_id!r}") from exc
+        return stored
+
+    def delete_draft(self, tenant_id: str, block_id: str) -> bool:
+        """Drop the block's draft. ``True`` when one existed."""
+        try:
+            self.table.delete_item(
+                Key={"PK": _tenant_pk(tenant_id), "SK": SK_BLOCK_DRAFT.format(block_id=block_id)},
+                ConditionExpression="attribute_exists(SK)",
+            )
+        except self._conflict_exc:
+            return False
+        return True
+
+    def advance_seeded_major(
+        self, tenant_id: str, block_id: str, major: int, *, updated_at: str
+    ) -> bool:
+        """Record that the catalog seeded ``major``: raise ``latest_major`` and ``publish_seq``.
+
+        One update that can only raise: ``latest_major`` is set when it is below ``major`` and
+        ``publish_seq`` is incremented in the same write (an atomic ``ADD``, never a ``SET`` from
+        a value read earlier). Unlike a whole-item put from a stale read, a tenant publish that
+        landed in between keeps its counters. Returns ``False`` when ``latest_major`` was already
+        at or past ``major``, in which case nothing changed.
+        """
+        try:
+            self.table.update_item(
+                Key={"PK": _tenant_pk(tenant_id), "SK": SK_BLOCK.format(block_id=block_id)},
+                UpdateExpression=(
+                    "SET latest_major = :m, updated_at = :now, "
+                    "#rev = if_not_exists(#rev, :zero) + :one "
+                    "ADD publish_seq :one"
+                ),
+                ConditionExpression=(
+                    "attribute_exists(SK) AND "
+                    "(attribute_not_exists(latest_major) OR latest_major < :m)"
+                ),
+                ExpressionAttributeNames={"#rev": REVISION_ATTR},
+                ExpressionAttributeValues={":m": major, ":now": updated_at, ":zero": 0, ":one": 1},
+            )
+        except self._conflict_exc:
+            return False
+        return True
 
     def advance_latest_major(self, tenant_id: str, block_id: str, major: int) -> None:
         """Move ``latest_major`` forward to ``major`` — never backward.
@@ -1108,7 +1411,8 @@ class RecordRepository:
         A targeted conditional update rather than a whole-record put, so two
         publishes of different majors cannot regress the counter: the one whose
         major is lower simply finds the condition false and leaves the higher
-        value in place.
+        value in place. Publishing moves the counter inside its own transaction; this is
+        for a writer that stores a row outside a publish (the catalog seeder).
         """
         try:
             self.table.update_item(
@@ -1129,27 +1433,52 @@ class RecordRepository:
                 extra={"block_id": block_id, "major": major},
             )
 
-    def get_block_version(self, tenant_id: str, block_id: str, major: int) -> BlockVersion | None:
-        """``(blockId, major)`` is the key — one ``GetItem``, no indirection."""
-        item = self._get_with_system_fallback(
+    def get_block_version(
+        self,
+        tenant_id: str,
+        block_id: str,
+        major: int,
+        minor: int | None = None,
+        patch: int | None = None,
+    ) -> BlockVersion | None:
+        """One published row.
+
+        With only ``major``: the major's newest row, which is its live row (an older row of
+        the same major is ``superseded``). With all three: that exact row, one ``GetItem``.
+        """
+        if minor is not None and patch is not None:
+            item = self._get_with_system_fallback(
+                tenant_id,
+                SK_BLOCK_VERSION.format(
+                    block_id=block_id, padded_version=padded_version(major, minor, patch)
+                ),
+            )
+            return BlockVersion.model_validate(strip_dynamo_keys(item)) if item else None
+        rows = self._query_prefix_with_system_fallback(
             tenant_id,
-            SK_BLOCK_VERSION.format(block_id=block_id, padded_major=padded_major(major)),
+            SK_BLOCK_MAJOR_PREFIX.format(block_id=block_id, padded_major=padded_major(major)),
         )
-        return BlockVersion.model_validate(strip_dynamo_keys(item)) if item else None
+        if not rows:
+            return None
+        newest = max(
+            (BlockVersion.model_validate(strip_dynamo_keys(row)) for row in rows),
+            key=lambda version: (version.minor, version.patch),
+        )
+        return newest
 
     def list_block_versions(self, tenant_id: str, block_id: str) -> list[BlockVersion]:
-        """Every major of one block, ascending, from the partition that owns the block.
+        """Every published row of one block, ascending by version, from the partition that owns it.
 
-        A base-table query on the block's own prefix, not a GSI: the majors sort
-        beneath their block by construction, so the answer needs no index and is
-        strongly consistent — which matters when the caller is about to publish
-        the next major.
+        The draft is not a version and is not returned; read it with :meth:`get_draft`.
 
-        **The system fallback is what makes a seeded block mountable.** Without it this read
-        addressed the caller's partition only, so ``GET /schemas/blocks/{id}/versions`` answered
-        ``0`` for every one of the fourteen catalog blocks while their fourteen ACTIVE majors sat
-        in the system partition — verified live on ``technical.video``. An author choosing which
-        major to mount saw none, and a UI could only conclude the block had never been published.
+        A base-table query on the block's own prefix, not a GSI: the rows sort beneath
+        their block by construction, so the answer needs no index and is strongly
+        consistent — which matters when the caller is about to publish the next version.
+
+        **The system fallback is what makes a seeded block resolvable.** Without it this read
+        addressed the caller's partition only, so ``GET /schemas/blocks/{id}/versions``
+        answered ``0`` for every catalog block while their ACTIVE rows sat in the system
+        partition.
         """
         return sorted(
             (
@@ -1158,7 +1487,7 @@ class RecordRepository:
                     tenant_id, SK_BLOCK_VERSION_PREFIX.format(block_id=block_id)
                 )
             ),
-            key=lambda version: version.major,
+            key=lambda version: (version.major, version.minor, version.patch),
         )
 
     def resolve_field_id_by_name(
@@ -1190,6 +1519,91 @@ class RecordRepository:
     # BlockConfig — the instance plane
     # ------------------------------------------------------------------
 
+    def _block_config_item(
+        self, tenant_id: str, block_id: str, config: BlockConfig
+    ) -> dict[str, Any]:
+        return self._item(
+            tenant_id,
+            SK_BLOCK_CONFIG.format(block_id=block_id),
+            TYPE_BLOCK_CONFIG,
+            {
+                "block_id": block_id,
+                **config.model_dump(mode="json"),
+                "GSI1PK": GSI1PK_RECORDS.format(tenant_id=tenant_id, record_type=TYPE_BLOCK_CONFIG),
+                "GSI1SK": GSI1SK_STATUS_NAME.format(status="config", name=block_id),
+            },
+        )
+
+    def put_block_config_and_bump_publish_seq(
+        self,
+        tenant_id: str,
+        block: Block,
+        config: BlockConfig,
+        *,
+        expected_revision: int,
+        outbox: Sequence[OutboxEntry] = (),
+    ) -> tuple[BlockConfig, int]:
+        """Write a block's settings and raise its ``publish_seq`` by one, in ONE transaction.
+
+        For a settings change that affects an index (``indexing``, ``loose_blob_index``,
+        ``applies_to``). The config put is conditioned on the revision the caller read
+        (``If-Match``); the block row's ``publish_seq`` is conditioned on the value ``block``
+        was read with, so a concurrent publish or settings change cancels the whole write
+        (``SCHEMA-060``). The outbox rows (``BlockSettingsUpdated``) join the transaction.
+
+        Returns ``(stored config, the new publish_seq)``.
+        """
+        publish_seq = block.publish_seq + 1
+        stored = config.model_copy(update={"revision": expected_revision + 1})
+        if expected_revision == 0:
+            cond = "attribute_not_exists(SK) OR attribute_not_exists(#rev) OR #rev = :zero"
+            cond_names: dict[str, str] = {"#rev": REVISION_ATTR}
+            cond_values: dict[str, Any] = {":zero": 0}
+        else:
+            cond, cond_names, cond_values = revision_condition(expected_revision)
+        pk = _tenant_pk(tenant_id)
+        seq_condition = "attribute_exists(SK) AND (publish_seq = :prev"
+        if block.publish_seq == 0:
+            seq_condition += " OR attribute_not_exists(publish_seq)"
+        seq_condition += ")"
+        items: list[dict[str, Any]] = [
+            {
+                "Put": {
+                    "TableName": self.table.table_name,
+                    "Item": self._block_config_item(tenant_id, block.block_id, stored),
+                    "ConditionExpression": cond,
+                    "ExpressionAttributeNames": cond_names,
+                    "ExpressionAttributeValues": cond_values,
+                }
+            },
+            {
+                "Update": {
+                    "TableName": self.table.table_name,
+                    "Key": {"PK": pk, "SK": SK_BLOCK.format(block_id=block.block_id)},
+                    "UpdateExpression": (
+                        "SET publish_seq = :seq, #rev = if_not_exists(#rev, :zero) + :one"
+                    ),
+                    "ConditionExpression": seq_condition,
+                    "ExpressionAttributeNames": {"#rev": REVISION_ATTR},
+                    "ExpressionAttributeValues": {
+                        ":seq": publish_seq,
+                        ":prev": block.publish_seq,
+                        ":zero": 0,
+                        ":one": 1,
+                    },
+                }
+            },
+            *_outbox_puts(outbox),
+        ]
+        client = self.table.meta.client
+        try:
+            client.transact_write_items(TransactItems=items)
+        except client.exceptions.TransactionCanceledException as exc:
+            if _transaction_lost_a_race(exc):
+                raise _stale(f"The settings of block {block.block_id!r}") from exc
+            raise
+        return stored, publish_seq
+
     def put_block_config(
         self,
         tenant_id: str,
@@ -1210,12 +1624,7 @@ class RecordRepository:
         """
         base = config.revision if expected_revision is None else expected_revision
         config = config.model_copy(update={"revision": base + 1})
-        item = self._item(
-            tenant_id,
-            SK_BLOCK_CONFIG.format(block_id=block_id),
-            TYPE_BLOCK_CONFIG,
-            {"block_id": block_id, **config.model_dump(mode="json")},
-        )
+        item = self._block_config_item(tenant_id, block_id, config)
         if expected_revision is None:
             self.table.put_item(Item=item)
             return config
@@ -1237,6 +1646,89 @@ class RecordRepository:
             raise _stale(f"The config of block {block_id!r}") from exc
         return config
 
+    def delete_block(self, tenant_id: str, block: Block) -> None:
+        """Remove a never-published block: its row, its draft, its config and its namespace claim.
+
+        One transaction, conditioned on the block row still having no publish. The route reads
+        "never published" before it calls this, and a publish moves ``publish_seq`` on the block
+        row inside its own transaction, so a publish that lands between that read and this
+        write fails the condition and nothing is removed (``SCHEMA-075``). Without the condition
+        the published row would outlive its block and its namespace claim.
+
+        The claim goes with the block so the namespace is free again; the display-name timeline
+        is left to the name history relay, which records the deletion from the table stream.
+        """
+        pk = _tenant_pk(tenant_id)
+        client = self.table.meta.client
+
+        def _delete(sort_key: str) -> dict[str, Any]:
+            return {"Delete": {"TableName": self._table_name, "Key": {"PK": pk, "SK": sort_key}}}
+
+        guarded = _delete(SK_BLOCK.format(block_id=block.block_id))
+        guarded["Delete"].update(
+            {
+                "ConditionExpression": (
+                    "attribute_exists(SK) AND "
+                    "(attribute_not_exists(publish_seq) OR publish_seq = :zero)"
+                ),
+                "ExpressionAttributeValues": {":zero": 0},
+            }
+        )
+        items = [
+            guarded,
+            # A never-published block has at most one version row: its draft.
+            _delete(SK_BLOCK_DRAFT.format(block_id=block.block_id)),
+            _delete(SK_BLOCK_CONFIG.format(block_id=block.block_id)),
+            _delete(SK_NAMESPACE_CLAIM.format(namespace=block.namespace)),
+        ]
+        try:
+            client.transact_write_items(TransactItems=items)
+        except client.exceptions.TransactionCanceledException as exc:
+            if _transaction_lost_a_race(exc):
+                raise NotDeletableError(
+                    f"Block {block.block_id!r} was published or removed while it was being "
+                    "deleted, so nothing was deleted. Re-read it; a published block is "
+                    "deprecated and archived instead (SCHEMA-075)."
+                ) from exc
+            raise
+
+    def published_versions_using_field(self, tenant_id: str, field_id: str) -> list[str]:
+        """``blockId@MAJOR.MINOR.PATCH`` of every published row in ``tenant_id`` that uses a field.
+
+        Read from the version rows themselves, one paged GSI1 listing, because a publish does
+        not stamp the field record. Drafts are left out: a draft is not a version. Only the
+        named partition is read, so a system field is checked against the system catalog.
+        """
+        used: list[str] = []
+        for row in self._query_listing(tenant_id, TYPE_BLOCK_VERSION, cap=MAX_TENANT_CATALOG_SIZE):
+            if str(row.get("status")) == str(VersionStatus.DRAFT):
+                continue
+            refs = row.get("fields") or []
+            if any(isinstance(r, dict) and r.get("field_id") == field_id for r in refs):
+                used.append(
+                    f"{row.get('block_id')}@{row.get('major')}."
+                    f"{row.get('minor', 0)}.{row.get('patch', 0)}"
+                )
+        return sorted(used)
+
+    def delete_field(self, tenant_id: str, field_id: str) -> None:
+        """Remove a field. The caller has established that no published version references it."""
+        self.table.delete_item(
+            Key={"PK": _tenant_pk(tenant_id), "SK": SK_FIELD.format(field_id=field_id)}
+        )
+
+    def list_block_configs(self, tenant_id: str) -> dict[str, BlockConfig]:
+        """Every stored block config visible to ``tenant_id``, keyed by block id.
+
+        The tenant's own rows shadow the system catalog's, as for blocks. A block with no
+        row is absent from the map; callers read that as the default config.
+        """
+        items = self._list_with_system(tenant_id, TYPE_BLOCK_CONFIG, id_key="block_id")
+        return {
+            str(item["block_id"]): BlockConfig.model_validate(strip_dynamo_keys(item))
+            for item in items
+        }
+
     def get_block_config(
         self, tenant_id: str, block_id: str, *, consistent: bool = False
     ) -> BlockConfig | None:
@@ -1254,404 +1746,3 @@ class RecordRepository:
             tenant_id, SK_BLOCK_CONFIG.format(block_id=block_id), consistent=consistent
         )
         return BlockConfig.model_validate(strip_dynamo_keys(item)) if item else None
-
-    # ------------------------------------------------------------------
-    # SchemaProfile and its Mounts
-    # ------------------------------------------------------------------
-
-    def put_profile(self, tenant_id: str, profile: SchemaProfile) -> SchemaProfile:
-        """Write the profile record itself. Its mounts are separate rows.
-
-        Separate because a mount table grows and a profile item has a 400 KB
-        ceiling, and because a mount is individually addressable by path — which
-        is what lets ``If-Match`` guard a single mount edit rather than the whole
-        table.
-
-        Unconditional: for a create and for the seeder. An edit of an existing profile or of
-        its mounts goes through :meth:`commit_profile_change`, which is conditional.
-        """
-        self.table.put_item(Item=self._profile_item(tenant_id, profile))
-        return profile
-
-    def _profile_item(self, tenant_id: str, profile: SchemaProfile) -> dict[str, Any]:
-        return self._item(
-            tenant_id,
-            SK_PROFILE.format(profile_id=profile.profile_id),
-            TYPE_PROFILE,
-            {
-                **profile.model_dump(mode="json", exclude={"mounts"}),
-                "GSI1PK": GSI1PK_RECORDS.format(tenant_id=tenant_id, record_type=TYPE_PROFILE),
-                "GSI1SK": GSI1SK_STATUS_NAME.format(
-                    status=profile.assignment, name=profile.profile_id
-                ),
-            },
-        )
-
-    def commit_profile_change(
-        self,
-        tenant_id: str,
-        profile: SchemaProfile,
-        *,
-        expected_revision: int,
-        create_mounts: list[Mount] | tuple[Mount, ...] = (),
-        update_mounts: list[Mount] | tuple[Mount, ...] = (),
-        delete_mounts: list[Mount] | tuple[Mount, ...] = (),
-        outbox: Sequence[OutboxEntry] = (),
-    ) -> SchemaProfile:
-        """Write a profile edit and its mount changes in ONE transaction, or not at all.
-
-        ``profile`` is the profile AFTER the edit (its ``revision`` already bumped by the
-        route); ``expected_revision`` is the revision the route read, checked ``If-Match``
-        against, and validated the mount set at. The profile put is conditioned on that
-        revision, so the transaction commits only if the table the route validated is still
-        the table being replaced.
-
-        This replaced two unconditional writes (``put_mount`` then ``put_profile``). Two
-        writers holding the same ETag both passed the route's compare and both wrote, which
-        persisted two mounts of one block at one position (conflict class 9) and left the
-        profile failing every compile with ``SCHEMA-056``.
-
-        A created mount's row is also conditioned on not existing yet, so a path a stale
-        mount row already occupies is refused rather than overwritten.
-
-        Raises:
-            StalePreconditionError: ``SCHEMA-060``, when another writer changed the profile
-                or one of its mounts first.
-        """
-        condition, names, values = revision_condition(expected_revision)
-        items: list[dict[str, Any]] = [
-            {
-                "Put": {
-                    "TableName": self.table.table_name,
-                    "Item": self._profile_item(tenant_id, profile),
-                    "ConditionExpression": condition,
-                    "ExpressionAttributeNames": names,
-                    "ExpressionAttributeValues": values,
-                }
-            }
-        ]
-        for mount in create_mounts:
-            items.append(
-                {
-                    "Put": {
-                        "TableName": self.table.table_name,
-                        "Item": self._mount_item(tenant_id, profile.profile_id, mount),
-                        "ConditionExpression": "attribute_not_exists(SK)",
-                    }
-                }
-            )
-        for mount in update_mounts:
-            items.append(
-                {
-                    "Put": {
-                        "TableName": self.table.table_name,
-                        "Item": self._mount_item(tenant_id, profile.profile_id, mount),
-                        "ConditionExpression": "attribute_exists(SK)",
-                    }
-                }
-            )
-        for mount in delete_mounts:
-            items.append(
-                {
-                    "Delete": {
-                        "TableName": self.table.table_name,
-                        "Key": {
-                            "PK": _tenant_pk(tenant_id),
-                            "SK": mount_sort_key(profile.profile_id, mount),
-                        },
-                        "ConditionExpression": "attribute_exists(SK)",
-                    }
-                }
-            )
-        items.extend(_outbox_puts(outbox))
-        client = self.table.meta.client
-        try:
-            client.transact_write_items(TransactItems=items)
-        except client.exceptions.TransactionCanceledException as exc:
-            if _transaction_lost_a_race(exc):
-                raise _stale(f"Profile {profile.profile_id!r}") from exc
-            raise
-        return profile
-
-    def get_profile(
-        self, tenant_id: str, profile_id: str, *, consistent: bool = False
-    ) -> SchemaProfile | None:
-        """The profile with its mounts attached, so a caller cannot forget them.
-
-        A profile without its mounts is not a partial answer — it is a profile
-        that composes to nothing, and returning one would make an empty
-        compilation look like a valid result.
-
-        ``consistent=True`` is for a mutation: the profile row is read FIRST and the mounts
-        after it, both strongly consistent. That order is what makes the revision a safe
-        guard for the mount set. A write that lands between the two reads moves the stored
-        revision past the one read, so the conditional commit fails; reading mounts first
-        could pair an old mount set with a new revision and validate the wrong table.
-        """
-        sort_key = SK_PROFILE.format(profile_id=profile_id)
-        item = self.table.get_item(
-            Key={"PK": _tenant_pk(tenant_id), "SK": sort_key}, ConsistentRead=consistent
-        ).get("Item")
-        # The mounts must come from the SAME partition the profile did. Reading a system
-        # profile's mounts under the caller's tenant returns none, and a profile with no mounts
-        # compiles to nothing — which would make an empty artifact look like a valid answer.
-        owning_tenant = tenant_id
-        if item is None and tenant_id != SYSTEM_TENANT_ID:
-            item = self.table.get_item(
-                Key={"PK": _tenant_pk(SYSTEM_TENANT_ID), "SK": sort_key},
-                ConsistentRead=consistent,
-            ).get("Item")
-            owning_tenant = SYSTEM_TENANT_ID
-        if not item:
-            return None
-        profile = SchemaProfile.model_validate(strip_dynamo_keys(item))
-        object.__setattr__(
-            profile,
-            "mounts",
-            self.list_mounts(owning_tenant, profile_id, consistent=consistent),
-        )
-        return profile
-
-    def list_profiles(self, tenant_id: str) -> list[SchemaProfile]:
-        """Every profile visible to ``tenant_id``, each with its mounts attached.
-
-        Mounts are hydrated HERE, from each profile's OWN partition, for the same reason
-        :meth:`get_profile` does it: a system profile's mounts live under ``TENANT#SYSTEM``, so
-        a caller that queries them under its own tenant gets none — and a profile with no
-        mounts composes to nothing, which makes an empty compilation look like a valid result.
-
-        That is not hypothetical. It shipped: `GET /schemas/profiles` and
-        `GET /schemas/profiles/{id}` both called `list_mounts(context.tenant_id, …)` and
-        returned `"mounts": []` for all nine seeded system profiles on a fresh deployment,
-        while the 42 mount rows sat correctly in the SYSTEM partition. `get_profile` already
-        had the guard and its docstring already stated the rule; the routes re-queried and
-        discarded it. Attaching mounts on the way out of the repository removes the option:
-        there is no longer a profile-shaped value in the system that a route could serialize
-        with the wrong mounts, because the only way to obtain one carries them.
-        """
-        items = self._list_with_system(tenant_id, TYPE_PROFILE, id_key="profile_id")
-        profiles: list[SchemaProfile] = []
-        for item in items:
-            profile = SchemaProfile.model_validate(strip_dynamo_keys(item))
-            # The partition the ROW came from, not the caller's. `_list_with_system` merges two
-            # partitions, so the owner has to be read off each item rather than assumed.
-            owning_tenant = _tenant_of_pk(item.get("PK"), default=tenant_id)
-            object.__setattr__(
-                profile, "mounts", self.list_mounts(owning_tenant, profile.profile_id)
-            )
-            profiles.append(profile)
-        return profiles
-
-    def put_mount(self, tenant_id: str, profile_id: str, mount: Mount) -> Mount:
-        """Write one mount of a profile, keyed by :func:`mount_sort_key`.
-
-        Unconditional and outside any transaction, so it is for the seeder only. The mount
-        routes go through :meth:`commit_profile_change`.
-        """
-        self.table.put_item(Item=self._mount_item(tenant_id, profile_id, mount))
-        return mount
-
-    def _mount_item(self, tenant_id: str, profile_id: str, mount: Mount) -> dict[str, Any]:
-        return self._item(
-            tenant_id,
-            mount_sort_key(profile_id, mount),
-            TYPE_MOUNT,
-            {
-                "profile_id": profile_id,
-                **mount.model_dump(mode="json"),
-                "GSI1PK": GSI1PK_RECORDS.format(tenant_id=tenant_id, record_type=TYPE_MOUNT),
-                "GSI1SK": GSI1SK_STATUS_NAME.format(status=mount.kind, name=mount.mount_id),
-            },
-        )
-
-    def get_mount(self, tenant_id: str, profile_id: str, path: str) -> Mount | None:
-        """A path mount, by the ``(profileId, path)`` key the design specifies."""
-        item = self.table.get_item(
-            Key={
-                "PK": _tenant_pk(tenant_id),
-                "SK": SK_MOUNT.format(profile_id=profile_id, path=path),
-            }
-        ).get("Item")
-        return Mount.model_validate(strip_dynamo_keys(item)) if item else None
-
-    def list_mounts(
-        self, tenant_id: str, profile_id: str, *, consistent: bool = False
-    ) -> list[Mount]:
-        """Every mount of a profile — path mounts and slot mounts both.
-
-        Two queries rather than one prefix, because slot mounts key on a
-        different tuple entirely. A single ``PROFILE#{id}#`` prefix would
-        also sweep in the profile's own row, and filtering by ``Type`` after the
-        fact is how a listing quietly starts depending on the discriminator.
-        """
-        mounts: list[Mount] = []
-        for prefix in (
-            SK_MOUNT_PREFIX.format(profile_id=profile_id),
-            SK_SLOT_MOUNT_PREFIX.format(profile_id=profile_id),
-        ):
-            start_key: dict[str, Any] | None = None
-            while True:
-                params: dict[str, Any] = {
-                    "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
-                    "ExpressionAttributeValues": {
-                        ":pk": _tenant_pk(tenant_id),
-                        ":prefix": prefix,
-                    },
-                }
-                if consistent:
-                    params["ConsistentRead"] = True
-                if start_key:
-                    params["ExclusiveStartKey"] = start_key
-                result = self.table.query(**params)
-                mounts.extend(
-                    Mount.model_validate(strip_dynamo_keys(i)) for i in result.get("Items", [])
-                )
-                start_key = result.get("LastEvaluatedKey")
-                if not start_key:
-                    break
-        return mounts
-
-    def delete_mount(self, tenant_id: str, profile_id: str, mount: Mount) -> None:
-        """Unconditional single-row delete, for :meth:`delete_profile` (seeder retirement).
-
-        The mount routes delete through :meth:`commit_profile_change` instead.
-        """
-        self.table.delete_item(
-            Key={"PK": _tenant_pk(tenant_id), "SK": mount_sort_key(profile_id, mount)}
-        )
-
-    # ------------------------------------------------------------------
-    # Axis
-    # ------------------------------------------------------------------
-
-    def delete_profile(self, tenant_id: str, profile_id: str) -> int:
-        """Delete a profile AND every mount under it, in the partition named. Returns the
-        number of mounts removed.
-
-        Together, never the row alone: a mount whose profile is gone is still found by
-        :meth:`list_mounts` on its prefix, so a later profile reusing the id would inherit
-        it — which is also why retired ids are reserved in the catalog. Mounts first, so an
-        interruption leaves a profile with fewer mounts (visible, retried on the next run)
-        rather than orphaned mounts with no profile (invisible).
-
-        Idempotent: deleting a profile that is not there removes nothing and returns 0.
-        """
-        mounts = self.list_mounts(tenant_id, profile_id)
-        for mount in mounts:
-            self.delete_mount(tenant_id, profile_id, mount)
-        self.table.delete_item(
-            Key={"PK": _tenant_pk(tenant_id), "SK": SK_PROFILE.format(profile_id=profile_id)}
-        )
-        return len(mounts)
-
-    def put_axis(self, tenant_id: str, axis: Axis) -> Axis:
-        item = self._item(
-            tenant_id,
-            SK_AXIS.format(axis_id=axis.axis_id),
-            TYPE_AXIS,
-            {
-                **axis.model_dump(mode="json"),
-                "GSI1PK": GSI1PK_RECORDS.format(tenant_id=tenant_id, record_type=TYPE_AXIS),
-                "GSI1SK": GSI1SK_STATUS_NAME.format(
-                    status="exclusive" if axis.exclusive else "inclusive", name=axis.axis_id
-                ),
-            },
-        )
-        self.table.put_item(Item=item)
-        return axis
-
-    def get_axis(self, tenant_id: str, axis_id: str) -> Axis | None:
-        item = self._get_with_system_fallback(tenant_id, SK_AXIS.format(axis_id=axis_id))
-        return Axis.model_validate(strip_dynamo_keys(item)) if item else None
-
-    def list_axes(self, tenant_id: str) -> list[Axis]:
-        items = self._list_with_system(tenant_id, TYPE_AXIS, id_key="axis_id")
-        return [Axis.model_validate(strip_dynamo_keys(i)) for i in items]
-
-    def record_path_removal(
-        self,
-        tenant_id: str,
-        *,
-        profile_id: str,
-        mount_id: str,
-        profile_revision: int,
-        attributes: dict[str, Any],
-    ) -> bool:
-        """Record one mount removal's path-removal plan. Idempotent.
-
-        A conditional put on the key that names the removal exactly, so an at-least-once
-        redelivery of the same ``PathRemovalRequested`` writes nothing and reports
-        ``False`` rather than failing the batch. ``True`` when this call wrote the row.
-        """
-        item = self._item(
-            tenant_id,
-            SK_PATH_REMOVAL.format(
-                profile_id=profile_id, mount_id=mount_id, profile_revision=profile_revision
-            ),
-            TYPE_PATH_REMOVAL,
-            {
-                **attributes,
-                "profile_id": profile_id,
-                "mount_id": mount_id,
-                "profile_revision": profile_revision,
-                "recorded_at": utc_iso(),
-            },
-        )
-        try:
-            self.table.put_item(Item=item, ConditionExpression="attribute_not_exists(SK)")
-        except self._conflict_exc:
-            return False
-        return True
-
-    def put_dependent(
-        self, tenant_id: str, target: str, dependent: str, attributes: dict[str, Any] | None = None
-    ) -> None:
-        """Record that ``dependent`` depends on ``target``.
-
-        Storage only. **The impact traversal owns the key semantics** — what a target is,
-        what a dependent is, and what the two-hop ``dependents`` report means.
-        It lives here so the key model is settled in one place rather than
-        appearing later with a different partition convention
-        from everything around it.
-        """
-        self.table.put_item(
-            Item=self._item(
-                tenant_id,
-                SK_DEPENDENT.format(target=target, dependent=dependent),
-                TYPE_DEPENDENT,
-                {"target": target, "dependent": dependent, **(attributes or {})},
-            )
-        )
-
-    def list_dependents(self, tenant_id: str, target: str) -> list[dict[str, Any]]:
-        """Everything depending on ``target``, one hop. Paged to exhaustion.
-
-        A 1 MB truncation here would under-report dependents, and an archive
-        refusal that under-reports is worse than none: it would let a major be
-        archived out from under a mount that the truncated page did not name.
-        """
-        rows: list[dict[str, Any]] = []
-        start_key: dict[str, Any] | None = None
-        while True:
-            params: dict[str, Any] = {
-                "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
-                "ExpressionAttributeValues": {
-                    ":pk": _tenant_pk(tenant_id),
-                    ":prefix": SK_DEPENDENT_PREFIX.format(target=target),
-                },
-            }
-            if start_key:
-                params["ExclusiveStartKey"] = start_key
-            result = self.table.query(**params)
-            rows.extend(strip_dynamo_keys(i) for i in result.get("Items", []))
-            start_key = result.get("LastEvaluatedKey")
-            if not start_key:
-                return rows
-
-    def delete_dependent(self, tenant_id: str, target: str, dependent: str) -> None:
-        self.table.delete_item(
-            Key={
-                "PK": _tenant_pk(tenant_id),
-                "SK": SK_DEPENDENT.format(target=target, dependent=dependent),
-            }
-        )

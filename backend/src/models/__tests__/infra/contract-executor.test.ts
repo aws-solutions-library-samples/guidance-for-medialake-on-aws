@@ -13,7 +13,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { jsonSchema, type ModelMessage } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { ResolvedEnforcement } from '../../domain/destination-profile.js';
-import type { OutputContract } from '../../domain/prompt-ir.js';
 import {
     buildSchemaInstruction,
     executeWithContract,
@@ -30,18 +29,6 @@ const SCHEMA: Record<string, unknown> = {
 };
 
 const MESSAGES: ModelMessage[] = [{ role: 'user', content: 'Summarize.' }];
-
-function makeContract(overrides: Partial<OutputContract> = {}): OutputContract {
-    return {
-        schemaRef: null,
-        jsonSchema: SCHEMA,
-        enforcementMode: 'native_structured_output',
-        onUnsupported: 'reject_destination',
-        passCount: 1,
-        segmentDefinitions: [],
-        ...overrides,
-    };
-}
 
 function makeEnforcement(overrides: Partial<ResolvedEnforcement> = {}): ResolvedEnforcement {
     return {
@@ -154,7 +141,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(result.object).toEqual({ title: 'A', count: 2 });
@@ -172,7 +158,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         // This is what separates this mode from `prompt_instructed`.
@@ -189,7 +174,6 @@ describe('native_structured_output', () => {
                 messages: MESSAGES,
                 schema: SCHEMA,
                 enforcement: makeEnforcement(),
-                contract: makeContract(),
             }),
         ).rejects.toThrow(/schema-conformant object \(finishReason: stop\)/);
     });
@@ -206,7 +190,6 @@ describe('native_structured_output', () => {
                 messages: MESSAGES,
                 schema: SCHEMA,
                 enforcement: makeEnforcement(),
-                contract: makeContract(),
             }),
         ).rejects.toThrow('connection reset');
     });
@@ -220,7 +203,6 @@ describe('native_structured_output', () => {
             messages: [{ role: 'system', content: 'You are terse.' }, ...MESSAGES],
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
         expect(seen[0]!.prompt[0]).toEqual({ role: 'system', content: 'You are terse.' });
     });
@@ -232,7 +214,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
         expect(doGenerate).toHaveBeenCalledTimes(1);
         expect(result.attempts).toBe(1);
@@ -249,7 +230,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(doGenerate).toHaveBeenCalledTimes(2);
@@ -280,7 +260,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(doGenerate).toHaveBeenCalledTimes(2);
@@ -306,7 +285,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema,
             enforcement: makeEnforcement(),
-            contract: makeContract({ jsonSchema: schema }),
         });
 
         // The missing `count` is caught; the lowercase title is not — the pattern
@@ -330,7 +308,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema,
             enforcement: makeEnforcement(),
-            contract: makeContract({ jsonSchema: schema }),
         });
 
         expect(doGenerate).toHaveBeenCalledTimes(1);
@@ -345,7 +322,6 @@ describe('native_structured_output', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(result.object).toEqual({ title: 'A' });
@@ -375,7 +351,6 @@ describe('native_structured_output', () => {
                 messages: MESSAGES,
                 schema: SCHEMA,
                 enforcement: makeEnforcement(),
-                contract: makeContract(),
             }),
         ).rejects.toThrow('connection reset');
     });
@@ -433,7 +408,6 @@ describe('nullable fields on the native wire', () => {
             messages: MESSAGES,
             schema: NULLABLE_SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract({ jsonSchema: NULLABLE_SCHEMA }),
         });
 
         const format = seen[0]!.responseFormat as { type: 'json'; schema?: unknown };
@@ -452,7 +426,6 @@ describe('nullable fields on the native wire', () => {
             messages: MESSAGES,
             schema: NULLABLE_SCHEMA,
             enforcement: makeEnforcement({ mode: 'native_tool_schema', requestedMode: 'native_tool_schema' }),
-            contract: makeContract({ jsonSchema: NULLABLE_SCHEMA, enforcementMode: 'native_tool_schema' }),
         });
 
         const tool = seen[0]!.tools!.find((t) => t.name === STRUCTURED_TOOL_NAME) as { inputSchema: unknown };
@@ -475,7 +448,6 @@ describe('native_tool_schema', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'native_tool_schema' }),
         });
 
         expect(result.object).toEqual({ title: 'A', count: 2 });
@@ -490,7 +462,6 @@ describe('native_tool_schema', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'native_tool_schema' }),
         });
         expect(result.violations.map((v) => v.path)).toContain('count');
     });
@@ -509,7 +480,6 @@ describe('native_tool_schema', () => {
             messages: MESSAGES,
             schema,
             enforcement,
-            contract: makeContract({ enforcementMode: 'native_tool_schema', jsonSchema: schema }),
         });
         expect(result.violations.map((v) => v.path)).toEqual(['count']);
     });
@@ -528,7 +498,6 @@ describe('native_tool_schema', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'native_tool_schema' }),
             providerOptions,
         });
         expect(seen[0]!.providerOptions).toEqual(providerOptions);
@@ -541,7 +510,6 @@ describe('native_tool_schema', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'native_tool_schema' }),
         });
 
         // Without a forced choice the model may answer in prose and never call it.
@@ -555,7 +523,6 @@ describe('native_tool_schema', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'native_tool_schema' }),
             // A second callable tool gives the model somewhere else to go, and the
             // point of this mode is that the only available action is the contract.
             tools: { other: promptTool('something else') },
@@ -575,7 +542,6 @@ describe('native_tool_schema', () => {
                 messages: MESSAGES,
                 schema: SCHEMA,
                 enforcement,
-                contract: makeContract({ enforcementMode: 'native_tool_schema' }),
             }),
         ).rejects.toThrow(/did not call the structured-output tool/);
     });
@@ -597,7 +563,6 @@ describe('prompt_instructed', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'prompt_instructed' }),
         });
 
         expect(result.object).toEqual({ title: 'A', count: 2 });
@@ -614,7 +579,6 @@ describe('prompt_instructed', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'prompt_instructed' }),
         });
 
         expect(result.object).toBeNull();
@@ -629,7 +593,6 @@ describe('prompt_instructed', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'prompt_instructed' }),
         });
 
         expect(result.violations).toEqual([]);
@@ -643,7 +606,6 @@ describe('prompt_instructed', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'prompt_instructed' }),
             tools: { lookup: promptTool('look up') },
             toolChoice: 'auto',
         });
@@ -658,7 +620,6 @@ describe('prompt_instructed', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract: makeContract({ enforcementMode: 'prompt_instructed' }),
             tools: { lookup: promptTool('l') },
         });
 
@@ -676,7 +637,6 @@ describe('post_hoc_validate', () => {
         requestedMode: 'post_hoc_validate',
         retryOnViolation: true,
     });
-    const contract = makeContract({ enforcementMode: 'post_hoc_validate' });
 
     it('accepts a conformant first answer without a retry', async () => {
         const { model, doGenerate } = textModel('{"title":"A","count":2}');
@@ -685,7 +645,6 @@ describe('post_hoc_validate', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract,
         });
 
         expect(result.violations).toEqual([]);
@@ -700,7 +659,6 @@ describe('post_hoc_validate', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract,
         });
 
         expect(result.attempts).toBe(2);
@@ -722,7 +680,6 @@ describe('post_hoc_validate', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract,
         });
         expect(result.usage).toEqual({ promptTokens: 20, completionTokens: 8, totalTokens: 28 });
     });
@@ -736,7 +693,6 @@ describe('post_hoc_validate', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract,
         });
 
         expect(doGenerate).toHaveBeenCalledTimes(2);
@@ -752,7 +708,6 @@ describe('post_hoc_validate', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement,
-            contract,
         });
         expect(result.attempts).toBe(2);
         expect(result.object).toEqual({ title: 'A', count: 1 });
@@ -771,7 +726,6 @@ describe('post_hoc_validate', () => {
             messages: MESSAGES,
             schema: unsupported,
             enforcement,
-            contract: makeContract({ enforcementMode: 'post_hoc_validate', jsonSchema: unsupported }),
         });
 
         expect(result.violations).toHaveLength(1);
@@ -795,7 +749,6 @@ describe('post_hoc_validate', () => {
                 degraded: true,
                 retryOnViolation: true,
             }),
-            contract: makeContract({ onUnsupported: 'validate_and_retry' }),
         });
 
         expect(doGenerate).toHaveBeenCalledTimes(2);
@@ -814,7 +767,6 @@ describe('unsupported modes', () => {
                 messages: MESSAGES,
                 schema: SCHEMA,
                 enforcement: makeEnforcement({ mode: 'segment_definition_array' }),
-                contract: makeContract({ enforcementMode: 'segment_definition_array' }),
             }),
         ).rejects.toThrow(/requires a TwelveLabs Pegasus destination/);
     });
@@ -829,7 +781,6 @@ describe('unsupported modes', () => {
                 enforcement: makeEnforcement({
                     mode: 'made_up_mode' as ResolvedEnforcement['mode'],
                 }),
-                contract: makeContract(),
             }),
         ).rejects.toThrow(/Unsupported enforcement mode: made_up_mode/);
     });
@@ -864,7 +815,6 @@ describe('usage — cache tokens', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(result.usage).toEqual({
@@ -889,7 +839,6 @@ describe('usage — cache tokens', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(result.attempts).toBe(2);
@@ -909,7 +858,6 @@ describe('usage — cache tokens', () => {
             messages: MESSAGES,
             schema: SCHEMA,
             enforcement: makeEnforcement(),
-            contract: makeContract(),
         });
 
         expect(result.usage).not.toHaveProperty('cacheReadTokens');

@@ -27,7 +27,9 @@ import {
 } from '../../../api/segment-write';
 import type { MarkerSelection } from '../../../store/assetDetailStore';
 import { useSegmentEditorGuard } from '../../../context/SegmentEditorGuardContext';
-import { FIELD_LABEL_KEYS, fmtMs, humanizeFieldKey } from './segment-model';
+import { fieldLabel, fmtMs, humanizeFieldKey, type RowDisplay } from './segment-model';
+import { useNamespaceFieldDisplay } from '../../../api/namespace-catalog';
+import { useAssetTimeFormat } from '../../../hooks/useAssetTimeFormat';
 import { useMarkerEditorSession, type MarkerEditorSession } from './useMarkerEditorSession';
 
 const SUPPORTED_TYPES = new Set([
@@ -48,7 +50,9 @@ function compatibilityDescriptors(bar: MarkerBar): MarkerFieldDescriptor[] {
     displayName: humanizeFieldKey(name),
     type: 'string',
     required: false,
-    multiline: name === 'notes',
+    // No descriptor names the field's catalog type here, so no field is drawn multiline: the
+    // service marks `text` fields multiline in the descriptors it sends.
+    multiline: false,
     constraints: {},
   }));
 }
@@ -90,6 +94,7 @@ export function MarkerInspection({
   onEdit: () => void;
 }) {
   const { t } = useI18n(['assets']);
+  const formatTime = useAssetTimeFormat(selection.assetId, fmtMs);
   const descriptors = markerFieldDescriptors(bar);
   const projectedState = markerEditabilityState(bar);
   const state =
@@ -105,7 +110,7 @@ export function MarkerInspection({
     >
       <div className="min-w-0">
         <p className="truncate text-[10px] font-semibold text-text">
-          {t('DETAIL.SHELL.SEGMENTS.INSPECTING_SEGMENT', { time: fmtMs(selection.startMs) })}
+          {t('DETAIL.SHELL.SEGMENTS.INSPECTING_SEGMENT', { time: formatTime(selection.startMs) })}
         </p>
         <p className="text-[9px] text-text-tertiary">
           {bar.alias === 'candidate'
@@ -230,7 +235,10 @@ function SegmentEditorFields({
   errors,
   disabled,
   onChange,
+  display,
 }: {
+  /** The lane block's labels, in the user's language. */
+  display?: RowDisplay;
   fields: MarkerFieldDescriptor[];
   row: SegmentItem;
   draft: Draft;
@@ -243,11 +251,12 @@ function SegmentEditorFields({
   return (
     <div className="flex flex-col gap-2" data-testid="segment-editor-fields">
       {fields.map((field, index) => {
+        // The catalog name in the user's language, as the row labels it; the descriptor's own
+        // name, then a humanized key, when the block does not name the field.
         const label =
+          display?.labels.get(field.name)?.displayName ||
           field.displayName ||
-          (FIELD_LABEL_KEYS[field.name]
-            ? t(FIELD_LABEL_KEYS[field.name])
-            : humanizeFieldKey(field.name));
+          fieldLabel(field.name, display);
         const value = field.name in draft ? draft[field.name] : originalValue(row, field);
         const localError = validateField(field, value);
         const error = errors[field.name] ?? localError;
@@ -385,7 +394,9 @@ export const MarkerEditor = memo(function MarkerEditor({
 }: MarkerEditorProps) {
   const { t } = useI18n(['assets']);
   const { setDirty, requestTransition } = useSegmentEditorGuard();
+  const formatTime = useAssetTimeFormat(assetId, fmtMs);
   const fields = useMemo(() => markerFieldDescriptors(bar), [bar]);
+  const display = useNamespaceFieldDisplay(bar.namespace);
   const localSession = useMarkerEditorSession();
   const session = controlledSession ?? localSession;
   const { draft, outcome, stale, errors, confirming, dirty } = session.state;
@@ -505,7 +516,7 @@ export const MarkerEditor = memo(function MarkerEditor({
             <Pencil size={11} aria-hidden="true" />
             <span className="truncate">{bar.label}</span>
             <span className="font-mono text-[10px] font-normal text-text-tertiary">
-              {fmtMs(selection.startMs)}
+              {formatTime(selection.startMs)}
             </span>
           </div>
           <p className="mt-0.5 text-[10px] text-text-tertiary">
@@ -533,6 +544,7 @@ export const MarkerEditor = memo(function MarkerEditor({
         errors={errors}
         disabled={save.isPending}
         onChange={changeField}
+        display={display}
       />
 
       {writeMode !== 'direct' && bar.alias === 'production' && (

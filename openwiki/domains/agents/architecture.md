@@ -33,7 +33,7 @@ provenance:
   - '0 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: boto3_put_events.'
   - 'DynamoDB table_name values declared in the service stack: ColdTier.AGENT_INVOCATIONS_TABLE, ColdTier.COST_FACTS_TABLE, DynamoConst.AGENTS_TABLE, auth_table_name, self._agents_table.table_name.'
-  - '19 worker directory/directories with handler.py.'
+  - '18 worker directory/directories with handler.py.'
   inferred:
   - The components, triggers and stores of the Agents service.
 ---
@@ -100,7 +100,6 @@ because the agents stack is close to CloudFormation's resource limit.
 | `deployment_health` | Schedule, every 5 minutes, and a direct invoke from the MCP server routes |
 | `task_callback` | Event rule on `AgentTaskCompleted` |
 | `sync_to_agentcore` | Event rule on `AgentCreated`, `AgentUpdated` and `AgentDeleted` |
-| `prompt_projection` | Buffered subscription to the prompts events |
 | `tenant_deprovision` | Buffered subscription to `TenantDeletionRequested`, and the final-pass queue |
 | `gateway_interceptor` | Both gateways |
 | Platform seeder | A CloudFormation custom resource at deploy time |
@@ -145,17 +144,17 @@ No direct `publish_event(Class(...))` call was found.
 
 ## Consumed events (registry)
 
-`contracts/consumers.json` registers this domain as consuming: `agent-task-completed`, `prompt-archived`, `prompt-restored`, `prompt-version-deprecated`, `prompt-version-published`. Corroborate with the domain CDK rule before treating as live.
+`contracts/consumers.json` registers this domain as consuming: `agent-task-completed`. Corroborate with the domain CDK rule before treating as live.
 
-## Worker directories with handler.py (19)
+## Worker directories with handler.py (18)
 
-`cost_fact_archiver`, `delegation_worker`, `deployment_health`, `expiry_job`, `gateway_interceptor`, `index_agents`, `invocations_archiver`, `invocations_indexer`, `invocations_projector`, `live_check_mcp`, `outbox_relay`, `pricing_worker`, `prompt_projection`, `resume_worker`, `run_archiver`, `stream_dispatcher`, `sync_to_agentcore`, `task_callback`, `tenant_deprovision`
+`cost_fact_archiver`, `delegation_worker`, `deployment_health`, `expiry_job`, `gateway_interceptor`, `index_agents`, `invocations_archiver`, `invocations_indexer`, `invocations_projector`, `live_check_mcp`, `outbox_relay`, `pricing_worker`, `resume_worker`, `run_archiver`, `stream_dispatcher`, `sync_to_agentcore`, `task_callback`, `tenant_deprovision`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (36)
+## Python domain modules (35)
 
-`actions`, `agents_registry`, `audit`, `audit_records`, `chat_capabilities`, `chat_capabilities_seed`, `cost`, `delegation`, `effective_tools`, `errors`, `external_runs`, `health`, `ingest_effects`, `interceptor`, `interrupts`, `metrics`, `models`, `models_registry`, `oauth`, `policy`, `prompt_projection`, `reconciliation`, `redactor`, `router`, `run_facts`, `runs`, `sessions`, `skill_md`, `skill_provisioning`, `skills_registry`, `state_machines`, `target_auth`, `tool_selection`, `tools_registry`, `update_availability`, `versioning`
+`actions`, `agents_registry`, `audit`, `audit_records`, `chat_capabilities`, `chat_capabilities_seed`, `cost`, `delegation`, `effective_tools`, `errors`, `external_runs`, `health`, `ingest_effects`, `interceptor`, `interrupts`, `metrics`, `models`, `models_registry`, `oauth`, `policy`, `reconciliation`, `redactor`, `router`, `run_facts`, `runs`, `sessions`, `skill_md`, `skill_provisioning`, `skills_registry`, `state_machines`, `target_auth`, `tool_selection`, `tools_registry`, `update_availability`, `versioning`
 
 ## DynamoDB tables (declared in service stack)
 
@@ -163,5 +162,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `access`, `api_helpers`, `archival`, `caller_proof`, `cold_store`, `cost`, `dynamo_utils`, `events`, `exceptions`, `health_route`, `http_client`, `invocation`, `invocation_cold`, `invocation_index`, `models`, `pagination`, `permissions`, `rates`, `request_context`, `runtime_registry`, `service_signing`, `tenant_keys`, `time_utils`, `update_availability`
+`(root)`, `api_helpers`, `archival`, `caller_proof`, `cold_store`, `cost`, `dynamo_utils`, `events`, `exceptions`, `health_route`, `http_client`, `invocation`, `invocation_cold`, `invocation_index`, `models`, `pagination`, `permissions`, `rates`, `request_context`, `runtime_registry`, `service_signing`, `sqs_send`, `tenant_erasure`, `tenant_keys`, `time_utils`, `update_availability`
 <!-- generated:facts:end -->

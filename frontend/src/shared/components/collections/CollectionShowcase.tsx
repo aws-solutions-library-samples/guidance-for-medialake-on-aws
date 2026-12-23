@@ -31,7 +31,7 @@
  */
 
 import { useMemo } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import { FolderOpen, Share2 } from 'lucide-react';
 import {

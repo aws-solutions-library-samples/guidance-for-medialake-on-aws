@@ -32,6 +32,8 @@ export interface Comment {
    * `users:list` scope and therefore degraded to raw UUIDs for ordinary roles.
    */
   authorDisplayName?: string;
+  /** Label a service author carries (e.g. "Pipeline: Proxy"). Shown instead of any name. */
+  authorLabel?: string;
   body: string;
   parentCommentId?: string | null;
   depth: number;

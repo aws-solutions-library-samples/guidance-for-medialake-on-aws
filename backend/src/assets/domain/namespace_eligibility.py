@@ -95,6 +95,12 @@ class NamespaceEligibility:
     text_fields: tuple[str, ...] = ()
     #: Monotonic ordering key for last-writer-wins. The schema's resolved version.
     revision: int = 0
+    #: ``{field name: declared type}`` of every field the live version names, and whether the
+    #: version is open and the block's loose-blob switch is on. The asset indexer splits a stored
+    #: value into named and loose keys with them (``shared_utilities.loose_index``).
+    field_types: dict[str, str] = field(default_factory=dict)
+    open: bool = False
+    loose_blob_index: bool = False
 
     @property
     def is_segment_lane(self) -> bool:
@@ -195,6 +201,9 @@ def eligibility_from_block_publish(
     mapping: dict | None,
     queryable_fields: object,
     status: str = _ACTIVE,
+    field_types: object = None,
+    open: bool = False,  # noqa: A002 - the block's own word for it
+    loose_blob_index: bool = False,
 ) -> NamespaceEligibility:
     """Build one entry from a V2 ``BlockVersionPublished`` payload.
 
@@ -232,6 +241,9 @@ def eligibility_from_block_publish(
         queryable_fields=_names(queryable_fields),
         text_fields=analyzed_leaves(mapping),
         revision=revision,
+        field_types=_types(field_types),
+        open=bool(open),
+        loose_blob_index=bool(loose_blob_index),
     )
 
 
@@ -273,6 +285,17 @@ def _names(raw: object) -> tuple[str, ...]:
     return tuple(sorted({str(name) for name in raw if isinstance(name, str) and name}))
 
 
+def _types(raw: object) -> dict[str, str]:
+    """Coerce a wire ``{name: type}`` map, dropping anything unusable."""
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(name): str(declared)
+        for name, declared in raw.items()
+        if isinstance(name, str) and name and isinstance(declared, str)
+    }
+
+
 def load_eligibility(rows: list[dict]) -> NamespaceEligibilityProjection:
     """Build a projection from stored rows.
 
@@ -297,6 +320,9 @@ def load_eligibility(rows: list[dict]) -> NamespaceEligibilityProjection:
             queryable_fields=_names(list(row.get("queryable_fields") or [])),
             text_fields=_names(list(row.get("text_fields") or [])),
             revision=int(row.get("revision") or 0),
+            field_types=_types(row.get("field_types")),
+            open=bool(row.get("open")),
+            loose_blob_index=bool(row.get("loose_blob_index")),
         )
     return NamespaceEligibilityProjection(entries=entries)
 
@@ -318,6 +344,9 @@ def eligibility_row(entry: NamespaceEligibility) -> dict:
         "queryable_fields": list(entry.queryable_fields),
         "text_fields": list(entry.text_fields),
         "revision": entry.revision,
+        "field_types": dict(entry.field_types),
+        "open": entry.open,
+        "loose_blob_index": entry.loose_blob_index,
         "is_eligible": entry.is_eligible,
         "is_indexed": entry.is_indexed,
         "not_indexed_reason": entry.why_not_indexed(),

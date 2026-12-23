@@ -120,11 +120,11 @@
       "name": "prompt",
       "type": "prompt_reference",
       "label": "Prompt",
-      "description": "Prompt template that instructs the model. Referenced by its stable id (the picker shows the friendly name + alias); the Models Service compiles it via the Prompt Service.",
+      "description": "The prompt the model runs, from the Prompt Service, bound to a major range (default ^1: every compatible version), a label such as production, or an exact version. An inline prompt is content this node carries (standard type only; not allowed in shipped pipeline templates). Variables the node supplies itself are listed in the node's supplied variables; the rest are mapped in Variables.",
       "required": true,
       "default": {
         "promptId": "",
-        "alias": "production"
+        "range": "^1"
       },
       "face": true,
       "value_schema": {
@@ -134,23 +134,40 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "inline": {
+            "type": "object"
           }
-        },
-        "required": [
-          "promptId"
-        ]
+        }
       },
       "source": "prompts-service"
     },
     {
-      "name": "slots",
+      "name": "variables",
       "type": "prompt_slots",
-      "label": "Prompt Slots",
-      "description": "Values for the slots the selected prompt declares. Each value may reference upstream data with {{path.to.value}}. Rows come from the prompt; a slot the prompt does not declare, or a required slot left unmapped, is refused when the pipeline is saved.",
+      "label": "Prompt Variables",
+      "description": "Values for the variables the selected prompt declares, by name. Each value may reference upstream data with {{path.to.value}}; a media variable takes an asset reference. Rows come from the prompt; a variable the prompt does not declare, or a required one left unmapped, is refused when the pipeline is saved. Variables the node supplies itself need no row.",
       "default": {},
+      "face": false
+    },
+    {
+      "name": "safetyChecker",
+      "type": "boolean",
+      "label": "Safety Checker",
+      "description": "Keep the provider's content safety checks on (default). Turning them off needs the models:disable_safety permission and is recorded on the invocation.",
+      "default": true,
       "face": false
     }
   ],

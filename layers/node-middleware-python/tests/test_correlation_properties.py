@@ -45,7 +45,10 @@ from .conftest import (
 #: function-scoped; we suppress the function_scoped_fixture health
 #: check because each example seeds its own input.
 _PBT_SETTINGS = settings(
-    max_examples=50,
+    # shortcut: 20 examples. Each one stands up a moto S3 bucket (about 0.7 s), so 50 made
+    # two tests take 34 s each. test_correlation.py pins the same rules by example; raise
+    # this only if a correlation bug gets past it.
+    max_examples=20,
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )

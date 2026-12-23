@@ -27,10 +27,10 @@ from domain.catalog import (
     SEGMENT_BLOCK_IDS,
     SYSTEM_BLOCKS,
     CatalogBlock,
+    CatalogFieldRef,
     block_by_namespace,
     field_by_id,
     field_by_name,
-    profile_by_name,
 )
 from domain.records import RelationshipSpec
 from domain.vocabulary import ONTOLOGY_NAMESPACE_PATTERN
@@ -82,20 +82,14 @@ class TestTheOntologyBlocksExist:
         assert not set(ONTOLOGY_BLOCK_IDS) & set(EMBEDDED_BLOCK_IDS)
         assert not set(ONTOLOGY_BLOCK_IDS) & set(SEGMENT_BLOCK_IDS)
 
-    def test_no_media_profile_mounts_an_ontology_block(self):
-        """Ontology blocks describe entities and edges, not media; a profile mounting one
-        would put person fields on every video."""
-        for name in ("video", "image", "audio", "document"):
-            try:
-                profile = profile_by_name(name)
-            except KeyError:
-                continue
-            mounted = {m.block_id for m in profile.mounts}
-            assert not mounted & set(ONTOLOGY_BLOCK_IDS), name
-
-    def test_every_ontology_block_keeps_the_default_extension_slot(self):
+    def test_no_ontology_block_applies_to_a_media_type(self):
+        """Ontology blocks describe entities and edges, not media. An entity block with a
+        non-empty `applies_to` is an extension and defines no type, so a shipped type block
+        keeps it empty."""
         for block_id in ONTOLOGY_BLOCK_IDS:
-            assert next(b for b in SYSTEM_BLOCKS if b.block_id == block_id).extension_slot == "ext"
+            block = next(b for b in SYSTEM_BLOCKS if b.block_id == block_id)
+            assert block.applies_to == (), block.namespace
+            assert block.open is False, block.namespace
 
 
 class TestTheEntityTypesMatchTheBaseline:
@@ -115,9 +109,10 @@ class TestTheEntityTypesMatchTheBaseline:
         names = _field_names(block)
         presentation = block.presentation
         assert presentation is not None
-        assert presentation.title_field in names
-        assert presentation.subtitle_field in names
-        assert presentation.thumbnail_field in names
+        pointers = presentation.derived_pointers()
+        assert pointers["title_field"] in names
+        assert pointers["subtitle_field"] in names
+        assert pointers["thumbnail_field"] in names
         assert set(presentation.list_columns) <= names
         assert set(presentation.facet_order) <= names
         assert block.display_name and presentation.plural_display_name
@@ -224,7 +219,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="relationship",
-                field_ids=(),
+                field_refs=(),
                 relationship=self._spec(),
             )
 
@@ -236,7 +231,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="segment",
                 scope="entity",
-                field_ids=(),
+                field_refs=(),
             )
 
     def test_a_relationship_block_needs_a_complete_contract(self):
@@ -247,7 +242,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="relationship",
-                field_ids=(),
+                field_refs=(),
             )
         with pytest.raises(Exception, match="targetType"):
             CatalogBlock(
@@ -256,7 +251,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="relationship",
-                field_ids=(),
+                field_refs=(),
                 relationship=self._spec(target_types=[]),
             )
 
@@ -267,7 +262,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 namespace="acme.thing",
                 major=1,
                 plane="asset",
-                field_ids=(),
+                field_refs=(),
                 key_policy=("name",),
             )
 
@@ -279,7 +274,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="entity",
-                field_ids=(),
+                field_refs=(),
                 relationship=self._spec(),
             )
 
@@ -291,7 +286,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="entity",
-                field_ids=(),
+                field_refs=(),
                 presentation_group="Embedded",
             )
 
@@ -303,7 +298,7 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="media",
-                field_ids=(),
+                field_refs=(),
             )
 
     def test_a_required_field_outside_the_block_is_refused(self):
@@ -314,6 +309,6 @@ class TestTheOntologyInvariantsAreEnforced:
                 major=1,
                 plane="asset",
                 scope="entity",
-                field_ids=(field_by_name("name").field_id,),
+                field_refs=(CatalogFieldRef(field_by_name("name").field_id),),
                 required=("slug",),
             )

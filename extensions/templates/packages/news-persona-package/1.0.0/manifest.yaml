@@ -74,13 +74,14 @@
 #
 # CARRIES CONTENT ROUTING, SHARED
 #
-# The routed consumer waits for `{{ref:schema.content.routing}}`, the token the Content
-# Routing Pipeline writes with. A ref resolves only against resources the same import
-# created or adopted, so this package carries Content Routing itself: the schema, both
-# prompts and `content-routing-pipeline`, under the logical ids and ranges the Content
-# Routing Suite uses. Routing always runs, so the consumer always has its input.
+# The routed consumer waits for `analysis.content-routing`, the namespace the Content
+# Routing schema's block claims and the Content Routing Pipeline writes. Both name it
+# literally, so they match on any deployment. Nothing writes there unless routing is
+# installed, so this package carries Content Routing itself: the schema, both prompts and
+# `content-routing-pipeline`, under the logical ids and ranges the Content Routing Suite
+# uses. Routing always runs, so the consumer always has its input.
 #   - Content Routing Suite already installed: the import ADOPTS its schema, prompts and
-#     pipeline (one copy each), and the consumer gets the block id the producer writes.
+#     pipeline (one copy each).
 #   - Content Routing Suite installed later: it adopts this package's copies.
 #   - Uninstalling either package keeps a shared resource while the other still uses it.
 # The routing model (Content Routing Pipeline's, see its README) must be available in the
@@ -137,6 +138,11 @@ spec:
     mode: whole-package-only
     activation: require-bindings
   resources:
+  - logical_id: schema.speech.diarization
+    kind: schema
+    resource_ref: speech-diarization-schema
+    version_range: "^1.0.0"
+
   - logical_id: schema.interview.entity
     kind: schema
     resource_ref: interview-entity-type

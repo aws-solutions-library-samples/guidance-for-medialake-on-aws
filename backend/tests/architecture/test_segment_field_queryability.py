@@ -80,8 +80,9 @@ def seeded_segment_blocks() -> list:
 
 
 @pytest.fixture(scope="module")
-def generated_mappings(seeded_segment_blocks) -> dict[str, tuple[dict, list[str]]]:
-    """namespace -> (generated ``metadata.{ns}`` mapping, queryable field names), derived
+def generated_mappings(seeded_segment_blocks) -> dict[str, tuple[dict, list[str], set[str]]]:
+    """namespace -> (generated ``metadata.{ns}`` mapping, queryable field names, the names of
+    the fields that carry an index flag), derived
     the way the seeder derives them before emitting ``BlockVersionPublished``: a
     ``BlockFieldReference`` per catalog field and a ``Field`` record built by the seeder's
     own ``_capability_floor``, through the one shared ``mapping_for_block_major``."""
@@ -94,7 +95,7 @@ def generated_mappings(seeded_segment_blocks) -> dict[str, tuple[dict, list[str]
         from workers.seed_catalog.handler import _capability_floor  # noqa: PLC0415
 
         by_id = {f.field_id: f for f in CANONICAL_FIELDS}
-        out: dict[str, tuple[dict, list[str]]] = {}
+        out: dict[str, tuple[dict, list[str], set[str]]] = {}
         for block in seeded_segment_blocks:
             references = [
                 BlockFieldReference(field_id=fid, name=by_id[fid].name, required=False)
@@ -118,11 +119,19 @@ def generated_mappings(seeded_segment_blocks) -> dict[str, tuple[dict, list[str]
                 if fid in by_id
             ]
             mapping, queryable, _ = mapping_for_block_major(
-                namespace_extension_slot=block.extension_slot,
                 references=references,
                 resolved_fields=records,
             )
-            out[block.namespace] = (mapping, queryable)
+            flagged = {
+                record_name
+                for record_name, floor in (
+                    (by_id[fid].name, _capability_floor(by_id[fid]))
+                    for fid in block.field_ids
+                    if fid in by_id
+                )
+                if floor.searchable or floor.filterable or floor.sortable
+            }
+            out[block.namespace] = (mapping, queryable, flagged)
         return out
     finally:
         _restore(original)
@@ -146,24 +155,45 @@ def test_seeded_segment_blocks_exist(seeded_segment_blocks):
     assert seeded_segment_blocks, "no seeded plane=segment blocks were found"
 
 
-def test_every_seeded_segment_field_gets_a_generated_mapping(
+def test_every_flagged_seeded_segment_field_gets_a_generated_mapping(
     seeded_segment_blocks, generated_mappings
 ):
-    """The one derivation produces a ``metadata.{ns}.{field}`` entry for every
-    declared field, so the field has a path a binding can point at."""
+    """The one derivation produces a ``metadata.{ns}.{field}`` entry for every declared field
+    that carries an index flag, so the field has a path a binding can point at."""
     missing: list[str] = []
     for block in seeded_segment_blocks:
-        mapping, _ = generated_mappings[block.namespace]
+        mapping, _, flagged = generated_mappings[block.namespace]
         properties = (mapping or {}).get("properties") or {}
         for field in block.fields:
-            if field.name in _HANDLED_OUTSIDE_PAYLOAD:
+            if field.name in _HANDLED_OUTSIDE_PAYLOAD or field.name not in flagged:
                 continue
             if field.name not in properties:
                 missing.append(f"{block.namespace}.{field.name}")
     assert not missing, (
-        "seeded segment fields produce no generated mapping entry, so no binding can ever "
-        f"address them: {missing}"
+        "flagged seeded segment fields produce no generated mapping entry, so no binding can "
+        f"ever address them: {missing}"
     )
+
+
+def test_an_unflagged_seeded_segment_field_is_stored_only(
+    seeded_segment_blocks, generated_mappings
+):
+    """Only a named field with an index flag is indexed. A field with none (the crop
+    rectangle of a reframe lane) is stored and gets no path, so the index does not grow a
+    column nothing can search, filter or sort on."""
+    typed: list[str] = []
+    unflagged = 0
+    for block in seeded_segment_blocks:
+        mapping, _, flagged = generated_mappings[block.namespace]
+        properties = (mapping or {}).get("properties") or {}
+        for field in block.fields:
+            if field.name in _HANDLED_OUTSIDE_PAYLOAD or field.name in flagged:
+                continue
+            unflagged += 1
+            if field.name in properties:
+                typed.append(f"{block.namespace}.{field.name}")
+    assert unflagged, "no unflagged seeded segment field was found; this guard is vacuous"
+    assert not typed, f"unflagged seeded segment fields were given an index path: {typed}"
 
 
 def test_indexer_has_no_per_lane_promotion_list(indexer_models):
@@ -254,7 +284,7 @@ _EXACT_VALUED_LEAVES = (
 def test_keyed_on_lane_leaves_are_exact_valued_in_the_generated_mapping(
     generated_mappings, namespace, field, expected
 ):
-    mapping, queryable = generated_mappings[namespace]
+    mapping, queryable, _flagged = generated_mappings[namespace]
     props = (mapping or {}).get("properties") or {}
     assert field in props, f"{namespace}.{field} has no generated mapping"
     assert props[field]["type"] == expected, (namespace, field, props[field])
@@ -262,5 +292,5 @@ def test_keyed_on_lane_leaves_are_exact_valued_in_the_generated_mapping(
 
 
 def test_shot_type_is_not_analyzed(generated_mappings):
-    mapping, _ = generated_mappings["video.shots"]
+    mapping, _, _flagged = generated_mappings["video.shots"]
     assert "fields" not in mapping["properties"]["shotType"]

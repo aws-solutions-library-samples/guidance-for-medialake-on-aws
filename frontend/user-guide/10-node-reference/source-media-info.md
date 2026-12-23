@@ -17,7 +17,7 @@ so the node reads the upload's first part with S3 GetPart instead.
   `technical.available_bytes` (the first part's size). MediaInfo saw only that part, so
   file size, duration and bit rate may be estimates or missing; a container whose index
   sits at the end (non-fast-start MP4) may report little.
-- A partial result is never written back to the asset and never promotes the source
+- A partial result never promotes the source
   representation. Probe again after **Wait for Ingest** for the authoritative result.
 - The pipeline's role needs `s3:GetIncompleteUpload` on the source bucket (granted by
   the platform).
@@ -45,8 +45,6 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `max_head_bytes` | Max Head Bytes | `number (integer)` | config | `4194304` |  | Maximum number of bytes to read from the start of the file in a single ranged request while MediaInfo parses the container header. |
 | `enable_trailer_fetch` | Enable Trailer Fetch | `boolean` | config | `true` |  | Allow reading from the end of the file when the container index/metadata lives in the trailer (e.g. non-fast-start MP4 with a trailing moov). Still never downloads the whole file. |
 | `max_total_bytes` | Max Total Bytes | `number (integer)` | config | `16777216` |  | Hard cap on the total number of bytes read across all ranged requests. Acts as a safety budget so a pathological file can never be fully downloaded. |
-| `write_back` | Write Back To Asset | `boolean` | config | `true` |  | Publish a SourceMediaInfoExtracted event so the extracted info is persisted onto the asset's metadata under the configured namespace. |
-| `metadata_namespace` | Metadata Namespace | `text` | config | `technical` |  | Asset metadata namespace the extracted info is written to when Write Back is enabled. |
 | `include_raw` | Include Raw MediaInfo | `boolean` | config | `false` |  | Include the full, unflattened MediaInfo track objects in the output (verbose). |
 | `promote_source_original` | Promote Source Original | `boolean` | config | `true` |  | Add the "original" purpose to the asset's source_original representation and write the probed technical metadata onto it. Skipped when the Asset Service URL is unset or the asset id cannot be resolved. |
 

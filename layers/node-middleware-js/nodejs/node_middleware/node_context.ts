@@ -47,6 +47,10 @@ export interface InputSource {
  */
 export interface SfnContextBlock {
     pipeline_id?: string;
+    /** The pipeline's name, from the start input. */
+    pipeline_name?: string;
+    /** User id of the person who started the run; "" when no person did. */
+    triggered_by?: string;
     execution_id?: string;
     tenant_id?: string;
     node_id?: string;
@@ -82,6 +86,7 @@ export interface SfnContextBlock {
     state_group?: string;
     parent_pipeline_id?: string;
     parent_execution_id?: string;
+    root_execution_id?: string;
     manifest_digest?: string;
     pipeline_version?: string | number;
     draft_id?: string;
@@ -319,6 +324,10 @@ export interface NodeContext {
     node_id: string;
     instance_id: string;
     version: string;
+    /** The pipeline's name, from the start input. */
+    pipeline_name: string;
+    /** User id of the person who started the run; "" when an event or a schedule did. */
+    triggered_by: string;
     /** SFN state name this run executes (`$$.State.Name`) — the step-row key. */
     step_name: string;
     /** The execution's ARN (`$$.Execution.Id`), for reading its own history. */
@@ -329,6 +338,9 @@ export interface NodeContext {
     retry_attempt: number;
     parent_pipeline_id: string | null;
     parent_execution_id: string | null;
+    /** The run at the top of an invoke-pipeline chain (a top-level run's own id). The JS
+     * layer has no generation verbs, so it is carried for parity only. */
+    root_execution_id: string | null;
     /** Lineage identity of this invocation — one UUID per run. */
     node_run_id: string;
 
@@ -599,14 +611,25 @@ export function buildNodeContext(
         node_id: nodeId,
         instance_id: String(block.instance_id ?? ""),
         version: String(block.version ?? ""),
+        pipeline_name: String(block.pipeline_name ?? ""),
+        triggered_by: String(block.triggered_by ?? ""),
         step_name: String(block.step_name ?? ""),
         execution_arn: String(block.execution_arn ?? ""),
         redrive_epoch: toNonNegativeInt(block.redrive_epoch) ?? 0,
         retry_attempt: toNonNegativeInt(block.retry_attempt) ?? 0,
+        // "" (a top-level run: every start path writes the keys) reads as null.
         parent_pipeline_id:
-            typeof block.parent_pipeline_id === "string" ? block.parent_pipeline_id : null,
+            typeof block.parent_pipeline_id === "string" && block.parent_pipeline_id
+                ? block.parent_pipeline_id
+                : null,
         parent_execution_id:
-            typeof block.parent_execution_id === "string" ? block.parent_execution_id : null,
+            typeof block.parent_execution_id === "string" && block.parent_execution_id
+                ? block.parent_execution_id
+                : null,
+        root_execution_id:
+            typeof block.root_execution_id === "string" && block.root_execution_id
+                ? block.root_execution_id
+                : null,
         node_run_id: opts.nodeRunId,
         // Normalised from the compiler's [{assetId}] list. A malformed or absent
         // entry is skipped rather than throwing: an empty subject is legitimate

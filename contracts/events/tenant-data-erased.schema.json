@@ -2,11 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/tenant-data-erased.schema.json",
   "title": "TenantDataErased",
-  "description": "One domain finished erasing a deleted tenant's data. Audit's erasure verification waits for an acknowledgement from every expected `domain`. Published by the templates deprovision worker (`media-lake.templates`, with `items_deleted`), by the Auth tenant-erasure worker (`media-lake.auth`, `domain: authz-projection`, with `rows_deleted`), by the indexes content-index reconciler once per family (`media-lake.indexes`, `domain: indexes`, with `family`, `erased` and `erased_at`), by the Collections erasure sweeper (`media-lake.collections`, `domain: collections`, with `counts` and `erased_at`), by the Tenants delete route (`media-lake.tenants`, `domain: tenants`, with `postures_deleted`), by the Search tenant-erasure worker (`media-lake.search`, `domain: search-saved-matches`, with `counts` and `erased_at`), by the agents deprovision worker (`media-lake.agents`, `domain: agents`) and by the permissions and config erasure workers (`domain` equal to the service, with `items_deleted`) and by the assets, connectors and notifications erasure workers (`domain` equal to the service). `items_deleted` counts the rows deleted by the invocation that finished the erasure. Open-content.",
+  "description": "One domain finished erasing a deleted tenant's data. Audit's erasure verification waits for an acknowledgement from every expected `domain`. Published by the templates deprovision worker (`media-lake.templates`, with `items_deleted`), by the Auth tenant-erasure worker (`media-lake.auth`, `domain: authz-projection`, with `rows_deleted`), by the indexes content-index reconciler once per family (`media-lake.indexes`, `domain: indexes`, with `family`, `erased` and `erased_at`), by the Collections erasure sweeper (`media-lake.collections`, `domain: collections`, with `counts` and `erased_at`), by the Tenants delete route (`media-lake.tenants`, `domain: tenants`, with `postures_deleted`), by the Search tenant-erasure worker (`media-lake.search`, `domain: search-saved-matches`, with `counts` and `erased_at`), by the agents deprovision worker (`media-lake.agents`, `domain: agents`) and by the permissions and config erasure workers (`domain` equal to the service, with `items_deleted`) by the assets, connectors and notifications erasure workers (`domain` equal to the service), and by the audit deprovision worker itself (`media-lake.audit`, `domain: audit`, with `action` erased|retained and `records_deleted`). `items_deleted` counts the rows deleted by the invocation that finished the erasure. Open-content.",
   "type": "object",
-  "required": ["detail-type", "source", "detail"],
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
   "properties": {
-    "detail-type": { "const": "TenantDataErased" },
+    "detail-type": {
+      "const": "TenantDataErased"
+    },
     "source": {
       "enum": [
         "media-lake.templates",
@@ -20,33 +26,74 @@
         "media-lake.connectors",
         "media-lake.notifications",
         "media-lake.permissions",
-        "media-lake.config"
+        "media-lake.config",
+        "media-lake.audit"
       ]
     },
     "detail": {
       "type": "object",
-      "required": ["tenant_id", "domain"],
+      "required": [
+        "tenant_id",
+        "domain"
+      ],
       "properties": {
-        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
-        "event_id": { "type": "string", "description": "Producer-minted uuid. Dedup key for consumers." },
-        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
-        "correlation_id": { "type": "string" },
-        "performed_by": { "type": "string" },
-        "domain": { "type": "string", "minLength": 1 },
-        "family": { "enum": ["assets", "entities", "vectors"] },
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 1
+        },
+        "family": {
+          "enum": [
+            "assets",
+            "entities",
+            "vectors"
+          ]
+        },
         "erased": {
           "type": "array",
           "description": "The physical index names deleted.",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "erased_at": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
-        "items_deleted": { "type": "integer", "minimum": 0 },
-        "rows_deleted": { "type": "integer", "minimum": 0 },
-        "postures_deleted": { "type": "integer", "minimum": 0 },
+        "erased_at": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "items_deleted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rows_deleted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "postures_deleted": {
+          "type": "integer",
+          "minimum": 0
+        },
         "counts": {
           "type": "object",
           "description": "Rows and documents erased, by kind. Collections: collections, items, grant_rows, types, favorites, index_documents, covers_tagged. Search: saved_match_rows, match_state_rows, search_config_rows, percolator_index_deleted (1 when this run deleted the index, 0 when there was none).",
-          "additionalProperties": { "type": "integer", "minimum": 0 }
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
         },
         "objects_deleted": {
           "type": "integer",
@@ -58,7 +105,22 @@
           "minimum": 0,
           "description": "Connectors only: connectors whose runtime resources were torn down."
         },
-        "erasure_contract_version": { "type": "string" }
+        "erasure_contract_version": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "erased",
+            "retained"
+          ],
+          "description": "Audit only: whether records were erased or retained per the compliance retention policy."
+        },
+        "records_deleted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Audit only: audit records deleted by this erasure."
+        }
       }
     }
   }

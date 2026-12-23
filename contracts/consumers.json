@@ -21,6 +21,7 @@
     "contracts/auth/**",
     "docs/api/schema.yaml",
     "docs/api/agents.yaml",
+    "docs/api/indexes.yaml",
     "layers/shared-utilities/python/shared_utilities/tams/**",
     "layers/shared-utilities/tests/fixtures/tams-client.json",
     "layers/shared-utilities/tests/fixtures/tams-http-client.json",
@@ -34,7 +35,13 @@
     "extensions/connectors/tams/*/src/notify.py",
     "extensions/connectors/tams/*/src/handler.py",
     "extensions/connectors/*/*/tests/contract/**",
-    "contracts/node-conditions/**"
+    "contracts/node-conditions/**",
+    "contracts/release-flags/**",
+    "layers/shared-utilities/python/shared_utilities/release_flags.py",
+    "frontend/src/features/release-flags/catalog.ts",
+    "contracts/entity-view-definition/**",
+    "backend/src/entities/domain/view_definition_schema.json",
+    "contracts/tests/**"
   ],
   "consumers": [
     {
@@ -79,10 +86,10 @@
         "errors": true
       },
       "role": "producer+consumer",
-      "notes": "Emits NodeRunStarted/NodeRunCompleted from exactly one path — the nodeHandler wrapper, which every nodejs pipeline node runs inside. Conformance runs the whole JS suite, which validates REAL emissions against these schemas and additionally pins the JS middleware against the Python one field-for-field (runtime_parity.test.mjs parses the Python source and compares). An earlier command only ran contracts/tests/schema-validation.test.mjs, which never exercises the JS emitter at all, so a malformed JS emission could not fail this gate.",
+      "notes": "Emits NodeRunStarted/NodeRunCompleted from exactly one path — the nodeHandler wrapper, which every nodejs pipeline node runs inside. Conformance runs the whole JS suite, which validates REAL emissions against these schemas and additionally pins the JS middleware against the Python one field-for-field (runtime_parity.test.mjs parses the Python source and compares). An earlier command only ran contracts/tests/schema-validation.test.mjs, which never exercises the JS emitter at all, so a malformed JS emission could not fail this gate. It now runs both: the whole JS suite, then contracts/tests/schema-validation.test.mjs (the Ajv side of the schemas, which no other command ran).",
       "conformance": {
         "cwd": "layers/node-middleware-js/nodejs/node_middleware",
-        "command": "(cd ../../../../contracts && npm install --no-audit --no-fund --silent) && node --experimental-strip-types --test *.test.mjs"
+        "command": "(cd ../../../../contracts && npm install --no-audit --no-fund --silent) && node --experimental-strip-types --test *.test.mjs && (cd ../../../../contracts && node --test tests/schema-validation.test.mjs)"
       }
     },
     {
@@ -186,7 +193,7 @@
     {
       "id": "interface-agent-runtime",
       "name": "Interface agent runtime (context-payload consumer)",
-      "path": "extensions/agents/interface-agent/1.0.0",
+      "path": "extensions/agents/interface-agent/1.1.0",
       "runtime": "python",
       "validator": "jsonschema>=4,<5 (Draft 2020-12)",
       "consumes": {
@@ -197,7 +204,7 @@
       "role": "consumer",
       "notes": "Renders the frontend's context payload into the agent prompt (server._summarize_context). Registered because its conformance suite validated BOTH fixtures with pytest.importorskip('jsonschema'), which skipped silently wherever jsonschema was absent — a contract test that cannot fail is not a gate. The command below supplies the validator explicitly, matching entities-projector.",
       "conformance": {
-        "cwd": "extensions/agents/interface-agent/1.0.0",
+        "cwd": "extensions/agents/interface-agent/1.1.0",
         "command": "uv run --no-project --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' --with 'boto3>=1.34' --with 'httpx>=0.27.1,<1.0.0' python -m pytest tests/ -q"
       }
     },
@@ -229,7 +236,7 @@
         "diarizationTranscript": true
       },
       "role": "producer+consumer",
-      "notes": "Producer: build-diarization-output transcript.py (every version), which emits the shape read off a real Media2Cloud V6 run so the native subgraph is a drop-in. Readers: load-output's diarization-json preset (every version) and every shipped body that configures load-output against the diarization or speech.diarization namespace; the parity scorer's REQUIRED fields. Conformance validates both reference artefacts, the producer's builder output, and every reader's field mapping against the one schema.",
+      "notes": "Producer: build-diarization-output transcript.py (every version), which emits the shape read off a real Media2Cloud V6 run so the native subgraph is a drop-in. Readers: load-output's diarization-json preset (every version) and every shipped body that configures load-output against the speech.diarization-output or speech.diarization namespace; the parity scorer's REQUIRED fields. Conformance validates both reference artefacts, the producer's builder output, and every reader's field mapping against the one schema.",
       "conformance": {
         "cwd": "contracts",
         "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_diarization_transcript.py -q"
@@ -391,28 +398,6 @@
       }
     },
     {
-      "id": "agents-prompt-projection",
-      "name": "Agents SkillRegistry prompt projection",
-      "path": "backend/src/agents",
-      "runtime": "python",
-      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
-      "consumes": {
-        "events": [
-          "prompt-version-published",
-          "prompt-version-deprecated",
-          "prompt-archived",
-          "prompt-restored"
-        ],
-        "errors": false
-      },
-      "role": "consumer",
-      "notes": "The prompt_projection worker folds the four events into PromptTemplateRef rows (domain.prompt_projection.apply_event), deduplicated on event_id. It reads tenant_id, prompt_id, event_id, version, name, content_digest, category and timestamp, and ignores unknown fields. Publish copies a selectable version's content after checking content_digest.",
-      "conformance": {
-        "cwd": "backend",
-        "command": "uv run --extra dev python -m pytest tests/agents/unit/test_prompt_projection.py -q -p no:cacheprovider --no-cov"
-      }
-    },
-    {
       "id": "stitch-diarized-windows",
       "name": "Stitch Diarized Windows node",
       "path": "extensions/nodes/stitch-diarized-windows",
@@ -445,25 +430,6 @@
       }
     },
     {
-      "id": "schema-path-removal",
-      "name": "Schema path_removal worker",
-      "path": "backend/src/schema/workers/path_removal",
-      "runtime": "python",
-      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
-      "consumes": {
-        "events": [
-          "path-removal-requested"
-        ],
-        "errors": false
-      },
-      "role": "consumer",
-      "notes": "Records one PATHREMOVAL# row per mount removal from tenant_id, profile_id, mount_id, profile_revision (the idempotency key), block_id, major, removed_paths[] and reindex_required. Does not edit an index; the content-index reconciler owns path withdrawal. Must tolerate unknown fields (open-content).",
-      "conformance": {
-        "cwd": "contracts",
-        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
-      }
-    },
-    {
       "id": "entities-project-schema-types",
       "name": "Entities project_schema_types worker (entity and relationship type catalogs)",
       "path": "backend/src/entities/workers/project_schema_types",
@@ -473,6 +439,7 @@
         "events": [
           "block-version-published",
           "block-presentation-updated",
+          "block-settings-updated",
           "block-deprecated",
           "block-archived",
           "block-version-deprecated",
@@ -481,10 +448,51 @@
         "errors": false
       },
       "role": "consumer",
-      "notes": "Projects entity- and relationship-scope blocks into the type catalogs: BlockVersionPublished writes the type row and resolvable_major, BlockPresentationUpdated re-labels it conditionally on updated_at, the deprecate/archive events withdraw or demote it. Keys on tenant_id (SYSTEM for the platform catalog) and namespace. Must tolerate unknown fields (open-content).",
+      "notes": "Projects entity- and relationship-scope blocks into the type catalogs: BlockVersionPublished writes the type row and resolvable_major, BlockPresentationUpdated re-labels it conditionally on updated_at, the deprecate/archive events withdraw or demote it, and BlockSettingsUpdated moves the row's loose-blob switch in place (BlockVersionPublished also carries open and loose_blob_index). Keys on tenant_id (SYSTEM for the platform catalog) and namespace. Must tolerate unknown fields (open-content).",
       "conformance": {
         "cwd": "contracts",
         "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "assets-project-namespace-eligibility",
+      "name": "Assets project_namespace_eligibility worker (segment lane search eligibility)",
+      "path": "backend/src/assets/workers/project_namespace_eligibility",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "block-version-published",
+          "block-settings-updated"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Reads tenant_id, namespace, plane, scope, publish_seq, mapping, queryable_fields, field_types, open and loose_blob_index of BlockVersionPublished. An asset-scope block writes the namespace's row: a segment-plane row is the lane's eligibility, an asset-plane row carries field_types, open and loose_blob_index for the asset indexer; every other scope writes nothing. BlockSettingsUpdated (asset scope) moves loose_blob_index in place, ordered on publish_seq. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/workers/test_project_namespace_eligibility.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "entities-revalidate-views",
+      "name": "Entities revalidate_views worker (view definition drift plane)",
+      "path": "backend/src/entities/workers/revalidate_views",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "block-version-published",
+          "block-deprecated",
+          "block-archived"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Re-checks the published entity views of a tenant when a block publish may have retired a bound field, or a deprecate or archive retires the bound type. Reads tenant_id, block_id, namespace and scope of BlockVersionPublished. Must tolerate unknown fields (open-content).",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/entities/workers/test_revalidate_views_handler.py -q -p no:cacheprovider --no-cov"
       }
     },
     {
@@ -640,6 +648,42 @@
       "conformance": {
         "cwd": "contracts",
         "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_box_notification.py -q"
+      }
+    },
+    {
+      "id": "gcs-notification-contract",
+      "name": "Google connector hooks-queue message contract",
+      "path": "contracts/webhooks",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "gcsNotification": true
+      },
+      "role": "producer+consumer",
+      "notes": "The gcs.notification message on a Google connector's hooks FIFO queue, sent by the webhooks ingress after it verified Google's signed push token (issuer, audience, sender, email_verified) on a connector endpoint with the gcs_pubsub profile (tenant and connector from the endpoint record). The suite validates the schema's draft and open content, one valid example per Cloud Storage event type, an invalid example per rule, and that no field carries a key, token, header or body. Its producer (backend/tests/webhooks/test_contracts.py) drives each valid example through the real ingress; the Google worker consumes it from the connector package.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_object_store_notifications.py -q"
+      }
+    },
+    {
+      "id": "azure-notification-contract",
+      "name": "Azure connector hooks-queue message contract",
+      "path": "contracts/webhooks",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12) with the format checker",
+      "consumes": {
+        "events": [],
+        "errors": false,
+        "azureNotification": true
+      },
+      "role": "producer+consumer",
+      "notes": "The azure.notification message on an Azure connector's hooks FIFO queue, sent by the webhooks ingress after it verified the connector's key in x-medialake-key on a connector endpoint with the azure_event_grid profile (tenant and connector from the endpoint record). Event Grid's validation event is answered and never queued. The suite validates the schema's draft and open content, one valid example per storage event type, an invalid example per rule, and that no field carries a key, token, header or body. Its producer (backend/tests/webhooks/test_contracts.py) drives each valid example through the real ingress; the Azure worker consumes it from the connector package.",
+      "conformance": {
+        "cwd": "contracts",
+        "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/test_object_store_notifications.py -q"
       }
     },
     {
@@ -883,12 +927,16 @@
           "entity-trashed",
           "entity-restored",
           "entity-purging",
-          "entity-merged"
+          "entity-merged",
+          "block-version-published",
+          "block-presentation-updated",
+          "block-settings-updated",
+          "content-index-reconciled"
         ],
         "errors": false
       },
       "role": "consumer",
-      "notes": "Stamps the counterpart's lifecycle on link displays: trashed reads 'In trash', purging or absent reads gone, restored clears it, all without Activity. Conformance feeds each fixture through process_event.",
+      "notes": "Stamps the counterpart's lifecycle on link displays: trashed reads 'In trash', purging or absent reads gone, restored clears it, all without Activity. Conformance feeds each fixture through process_event. BlockVersionPublished and BlockPresentationUpdated refresh a type's relationship display values from display_name, presentation, name and updated_at. ContentIndexReconciled with trigger platform-publish (families assets and entities, state active) runs the tenant's asset-predicate refresh or its per-type display sweep, which is how a tenant catches up after a SYSTEM block publish; every other trigger is ignored. BlockSettingsUpdated of an asset-scope block refreshes the tenant's asset-predicate set, because turning on a filter flag changes which asset fields a link predicate may read; a SYSTEM block's change reaches a tenant through the ContentIndexReconciled it causes, and other scopes change nothing this projector keeps.",
       "conformance": {
         "cwd": "backend",
         "command": "uv run --extra dev python -m pytest tests/entities/workers/test_contract_lifecycle_read_plane.py -q -p no:cacheprovider --no-cov"
@@ -999,6 +1047,25 @@
       }
     },
     {
+      "id": "assets-representation-removal",
+      "name": "Assets representation removal",
+      "path": "backend/src/assets",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "representation-removed"
+        ],
+        "errors": false
+      },
+      "role": "producer+consumer",
+      "notes": "POST /assets/{assetId}/representations/{representationId}/remove publishes RepresentationRemoved (backend/src/assets/domain/events.py) in the same transaction that deletes the representation's rows; the asset indexer (index_assets) rebuilds the document on it so search drops the representation. Conformance: the dataclass the route publishes is validated against the schema, the fixture against the schema, and the indexer's rule list and rebuild are pinned.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/assets/domain/test_representation_removed_contract.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
       "id": "assets-tenant-erasure",
       "name": "Assets tenant erasure worker",
       "path": "backend/src/assets/workers/tenant_erasure",
@@ -1064,13 +1131,14 @@
       "consumes": {
         "events": [
           "block-version-published",
+          "block-settings-updated",
           "tenant-created",
           "tenant-deletion-requested"
         ],
         "errors": false
       },
       "role": "consumer",
-      "notes": "The router reads tenant_id, scope and plane of BlockVersionPublished (asset scope maps onto asset or segment documents by plane, entity scope onto entity documents, every other scope maps nothing; tenant_id SYSTEM fans out over the family's CONTENTINDEX rows) and tenant_id of TenantCreated, TenantReactivated and TenantDeletionRequested. Produces content-index-reconciled and tenant-data-erased. Creates every index from contracts/indexes/{family}.baseline.json, which tests/test_index_baselines.py validates against mapping.schema.json and the family BASELINE_RESERVE. Must tolerate unknown fields (open-content).",
+      "notes": "The router reads tenant_id, scope and plane of BlockVersionPublished and tenant_id and scope of BlockSettingsUpdated (asset scope maps onto asset or segment documents by plane, entity scope onto entity documents, every other scope maps nothing; tenant_id SYSTEM fans out over the family's CONTENTINDEX rows) and tenant_id of TenantCreated, TenantReactivated and TenantDeletionRequested. Produces content-index-reconciled and tenant-data-erased. Creates every index from contracts/indexes/{family}.baseline.json, which tests/test_index_baselines.py validates against mapping.schema.json and the family BASELINE_RESERVE. Must tolerate unknown fields (open-content). Every FIFO message carries a trigger (publish, platform-publish, lifecycle, sweep, deploy) that ContentIndexReconciled repeats.",
       "conformance": {
         "cwd": "contracts",
         "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
@@ -1110,6 +1178,57 @@
       "conformance": {
         "cwd": "layers/shared-utilities",
         "command": "uv run --extra dev python -m pytest tests/test_source_copy_tags.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "release-flags-python",
+      "name": "Release flag catalog (Python mirror in the shared layer)",
+      "path": "layers/shared-utilities/python/shared_utilities/release_flags.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "RELEASE_FLAGS mirrors contracts/release-flags/flags.json (parity test), the JSON validates against flags.schema.json, keys are unique, and no flag is past its removeBy date. The same suite covers the resolve and ETag functions, the 60 second reader and the OpenFeature provider. The TypeScript mirror (frontend/src/features/release-flags/catalog.ts) registers its own consumer entry.",
+      "conformance": {
+        "cwd": "layers/shared-utilities",
+        "command": "uv run --extra dev python -m pytest tests/test_release_flags.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "release-flags-frontend",
+      "name": "Release flag catalog (TypeScript mirror in the frontend)",
+      "path": "frontend/src/features/release-flags/catalog.ts",
+      "runtime": "node",
+      "validator": "ajv@8 (Ajv2020) for schemas; vitest for the catalog parity diff",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "RELEASE_FLAGS mirrors contracts/release-flags/flags.json so a flag key is a type. The suite reads the JSON from disk and fails when the mirror differs, a key repeats, or a flag is past its removeBy date.",
+      "conformance": {
+        "cwd": "frontend",
+        "command": "pnpm vitest run src/features/release-flags/__tests__/catalog.test.ts"
+      }
+    },
+    {
+      "id": "config-release-flags",
+      "name": "Config service release flag routes",
+      "path": "backend/src/config/api/routes/release_flags.py",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "The three routes (OFREP bulk evaluation, admin list, admin write) answer from the catalog mirror in shared_utilities.release_flags. Conformance runs the repository and route suites: raw OFREP body, ETag and 304, 400 on a key outside the catalog, 403 for a tenant admin, one event per changed key.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/config/api/test_release_flags_routes.py tests/config/test_release_flags_repository.py -q -p no:cacheprovider --no-cov"
       }
     },
     {
@@ -1618,6 +1737,45 @@
       "conformance": {
         "cwd": "contracts",
         "command": "uv run --with 'jsonschema[format-nongpl]>=4,<5' --with 'pytest>=8' python -m pytest tests/ -q"
+      }
+    },
+    {
+      "id": "templates-prompt-lineage",
+      "name": "Templates lineage consumer (PromptArchived, PromptRestored)",
+      "path": "backend/src/templates/workers/lineage_events",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "prompt-archived",
+          "prompt-restored"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "domain.lineage.LIFECYCLE_SIGNALS maps PromptArchived (live=false) and PromptRestored (live=true) onto the imported prompt's lineage row by prompt_id. Reads tenant_id, prompt_id and event_id; ignores unknown fields.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/templates/workers/test_lineage_events.py -q -p no:cacheprovider --no-cov"
+      }
+    },
+    {
+      "id": "prompts-bindings-projection",
+      "name": "Prompts bindings projection (PipelinePromptBindingsChanged)",
+      "path": "backend/src/prompts/workers/bindings_projection",
+      "runtime": "python",
+      "validator": "jsonschema>=4,<5 (Draft 2020-12)",
+      "consumes": {
+        "events": [
+          "pipeline-prompt-bindings-changed"
+        ],
+        "errors": false
+      },
+      "role": "consumer",
+      "notes": "Replaces the pipeline's BINDING# rows on every prompt it binds; slugs are resolved through the Prompts service so a prompt created after the pipeline still projects. Reads tenant_id, pipeline_id, pipeline_name and bindings[].{node_id, prompt_ref, range, label, version}; ignores unknown fields.",
+      "conformance": {
+        "cwd": "backend",
+        "command": "uv run --extra dev python -m pytest tests/prompts/test_workers.py -q -p no:cacheprovider --no-cov -k Bindings"
       }
     }
   ]

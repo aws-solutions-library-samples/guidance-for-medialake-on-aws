@@ -45,7 +45,7 @@ update_history:
 - **Emitted by:** node middlewares as Python/JS/Java/Rust exception classes whose *names* are the
   wire value Step Functions matches (`medialake_node_core/errors.py` defines all six).
 - **Consumed by:** the ASL generator (`pipelines/infra/sfn_generator.py` via
-  `domain/retry_taxonomy.py`) for per-class `Retry` and `Catch`; the step dead-letter disposition
+  `domain/retry_taxonomy.py`) for per-class `Retry`; the step dead-letter disposition
   (`domain/step_dlq.py`); execution/failure projections and the UI's failure attribution.
 - **Parity:** `backend/tests/pipelines/test_retry_taxonomy_parity.py` asserts the Python
   embedding equals the JSON byte-for-byte (the deploy worker cannot read `contracts/` at runtime).
@@ -63,15 +63,14 @@ update_history:
 
 Aliases are **inbound classification only** — the middleware maps a foreign exception carrying one
 of those names into the class; the emitted `errorType` is always the class name. (`NodeTimeout` is
-an alias, never an emitted name; the SFN Catch list that once matched on it was replaced by
-`catch_error_equals()`, which enumerates the class names.)
+an alias, never an emitted name.)
 
 ## How the generator uses it
 
 - One `Retry` entry per retryable class, `ErrorEquals` = class name + its Lambda-native aliases,
   ordered most-specific-first; non-retryable classes get `MaxAttempts: 1` semantics by omission.
-- `Catch` on every Task / task-token state routes `NodeExecutionError` plus **all six** class names
-  to the per-node failure handler, so post-retry failures surface node-scoped.
+- A Task / task-token state has no `Catch`: a post-retry failure fails the run at that state, so the
+  failure is node-scoped and Resume restarts the node (see `domains/pipelines/step-failures.md`).
 - The same class drives the step-DLQ disposition (`domain/step_dlq.py`): capacity classes may be
   auto-redriven by `workers/step_dlq_redrive` after cooldown and within the 14-day SFN redrive
   window; everything else is marked for human review.

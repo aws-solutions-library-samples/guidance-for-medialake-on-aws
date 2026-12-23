@@ -2,9 +2,9 @@
 
 import type { ItemKind } from './items';
 
+/** A type binds a block by namespace; writes are checked against its newest live major. */
 export interface TypeBlockRef {
   namespace: string;
-  major: number;
 }
 
 export type ActionSlot = 'toolbar' | 'itemMenu' | 'bulkBar';
@@ -96,6 +96,7 @@ export interface CollectionTypeSchema {
   typeId: string;
   /** Absent, with `schema: null`, for a type that has no block. */
   namespace?: string;
+  /** The newest live major the schema was compiled from. */
   major?: number;
   contentHash?: string;
   schema: Record<string, unknown> | null;

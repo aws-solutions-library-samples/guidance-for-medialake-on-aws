@@ -195,6 +195,28 @@ different payload fails with `IDEMPOTENCY_KEY_REUSED`. Every first-time mutation
 deployment ids. Responses are explicit projections: no ARN, role, external id, bucket policy,
 driver configuration or physical name leaves the table.
 
+### Model requirements of an import
+
+`POST /models/runtime/requirements` answers, for up to 50 models in one call, what it takes to
+have an installation of each `modelId` inside its `versionRange`, and starts that work unless
+`dryRun` is set. It accepts the Templates Service only, signed on behalf of the importing user
+(route capability `templates:import`); a person's token, even a platform administrator's, is
+refused. It uses the same preview, install and upgrade calls a person does, so every check and
+audit event applies, and the audit names the importing user.
+
+| Installation | Importer | With `platform.models:manage` |
+|---|---|---|
+| Ready, in range | `met` | `met` |
+| Installing or upgrading | `pending` | `pending` |
+| Removing, degraded or unavailable | `waiting` | `waiting` |
+| Ready, out of range, a shipped release in range | `admin_required` | `upgrade` |
+| None, the package has `lambda-container` | `install` on that driver | `install` on that driver |
+| None, the package has no `lambda-container` | `admin_required` | `install` on its first driver |
+| No shipped release in range | `unavailable` | `unavailable` |
+
+The placement is one member at `home`. A refused placement preview is `refused`. A met or pending
+requirement writes nothing, and the install it starts carries its own key.
+
 ### Invocation of a runtime model
 
 A call that names an `internal` provider model resolves the installation's deployments, chooses

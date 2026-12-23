@@ -13,7 +13,7 @@ import api.handler  # noqa: F401 — triggers route registration
 import pytest
 
 from shared_utilities.exceptions import ForbiddenError
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 TENANT = "tenant-1"
 A1 = "a" * 24
@@ -28,7 +28,7 @@ def routes(face_registry, monkeypatch):
     repo, rekognition = face_registry
     monkeypatch.setenv("FACES_ENABLED", "true")
     monkeypatch.setenv("FACES_ENROLLMENT_ENABLED", "true")
-    monkeypatch.setattr(fr_routes, "activity_context", lambda _ctx: test_ctx())
+    monkeypatch.setattr(fr_routes, "activity_context", lambda _ctx: make_test_ctx())
     monkeypatch.setattr(fr_routes, "_sleep", lambda _s: None)
     monkeypatch.setattr(
         fr_routes.face_enrollment, "enroll_cluster", lambda *a, **k: {"enrolled": 0}

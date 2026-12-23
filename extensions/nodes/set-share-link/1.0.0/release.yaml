@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Creates a share link on the run's assets as the pipeline, reuses the
+  pipeline's own live link when enough time is left, or revokes links. Off until the tenant
+  switch is on, with a required and capped expiry, download off by default, a dry run and
+  per-item results. No route serves a link yet.

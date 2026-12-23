@@ -27,6 +27,12 @@ Mirrors the explicit-allowlist + test-of-the-test style of
   ``ctx.user_id`` and re-authorize where needed (e.g. ``set_active_tenant``
   checks membership; ``change-password`` validates the current password).
   No coarse capability applies. (Active-tenant binding.)
+* ``GET /tenants/member-settings`` — a signed-in member reads the on/off settings of their
+  OWN tenant (``tenantId`` and ``apiKeysEnabled``), so a screen can hide an entry point. It
+  takes no tenant id: the handler answers for ``get_current_context().tenant_id`` (built by the
+  authorizer), never for a value from the path, query or headers, and builds the body field by
+  field. It is an exact key, so it does not fall through to ``tenants/*``
+  (``platform.tenants:read``).
 * ``POST /invitations/accept`` — the authenticated invitee accepts
   their OWN invitation via its token. They are not yet a member of the tenant, so
   no tenant capability applies; the handler validates the token + branch
@@ -46,6 +52,15 @@ Mirrors the explicit-allowlist + test-of-the-test style of
   inherits. Gated **in-code** on ``platform.config:update`` (platform operators).
   It used to be edge-gated on ``config:update`` with an in-code ``ctx.is_admin``
   check, both of which every tenant admin passes.
+* ``POST /config/ofrep/v1/evaluate/flags`` — OFREP bulk evaluation of the release flags.
+  The answer is the same for every caller and holds no tenant data (a feature name, its
+  default, its owner and removal date, and an on/off value), so any signed-in user and any
+  service (SigV4) may read it. The handler never looks at the caller; there is no gate to
+  move downstream.
+* ``GET`` / ``PATCH /config/release-flags`` — the platform admin's list and write of the
+  release flags. Gated **in-code** on ``platform.config:update``, the same
+  ``_require_platform_admin`` as ``PATCH /config/system``; a tenant admin's ``*:*`` is
+  refused (``backend/tests/config/api/test_release_flags_routes.py`` pins both directions).
 * ``GET /config/onboarding/tenant`` — the caller's OWN tenant's onboarding policy
   (whether the app greets new users). Read by every user's app shell on load to
   decide whether to show the welcome dialog and tour offers, so it cannot require
@@ -76,6 +91,14 @@ Mirrors the explicit-allowlist + test-of-the-test style of
   when it is not the caller's). Sending to OTHERS
   (``POST /notifications/send``) and subscription management stay
   capability-gated on ``notifications:*`` and are NOT on this allowlist.
+
+* ``GET /config/policy`` — the caller's OWN tenant's feature policy: the reference-
+  library flags (voice, character, style) resolved over the platform defaults, and the
+  cost-confirmation setting. A feature flag is for
+  the tenant's users, and the only other home for a per-tenant flag is the Tenants
+  record behind ``platform.tenants:read`` — so an ordinary user read 403 and every flag
+  resolved to off. Read-only and scoped in-handler to the token's tenant; the write is
+  ``PUT /config/policy`` under ``config:update``.
 
   ``PUT /notifications/*`` is deliberately absent. It was mapped to ``None``
   while nothing served PUT — read is ``@app.patch``, dismiss is ``@app.delete``,
@@ -144,11 +167,20 @@ _PERMISSIONLESS_ROUTES_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("GET", "me/saved-searches"),
         ("POST", "me/saved-searches"),
         ("DELETE", "me/saved-searches/*"),
+        # Per-user, per-Space preference items — self-scoped to ctx.tenant_id and
+        # ctx.user_id by the handler (Space preferences).
+        ("GET", "me/spaces/*/prefs"),
+        ("GET", "me/spaces/*/prefs/*"),
+        ("PUT", "me/spaces/*/prefs/*"),
+        ("DELETE", "me/spaces/*/prefs/*"),
         ("GET", "me/tenants"),
         ("GET", "me/active-tenant"),
         ("PUT", "me/active-tenant"),
         ("GET", "me/account"),
         ("POST", "me/account/change-password"),
+        # The member's own tenant's on/off settings. Takes no tenant id: the handler reads
+        # the ACTIVE tenant from the authorizer-built context and returns two fields.
+        ("GET", "tenants/member-settings"),
         # Invitation accept — the authenticated invitee acts on their
         # OWN invite via its token; they're not yet a member so no tenant
         # capability applies. The handler validates the token + branch and scopes
@@ -163,8 +195,16 @@ _PERMISSIONLESS_ROUTES_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("POST", "config/onboarding/reset"),
         # Tenant onboarding policy — read by every user's shell; write is gated.
         ("GET", "config/onboarding/tenant"),
+        # Tenant feature policy (library flags, cost confirmation) — read by every
+        # user's client to gate features; write is gated on config:update.
+        ("GET", "config/policy"),
         # Tenant-default catalog write (in-code platform.config:update gate).
         ("PATCH", "config/system"),
+        # Release flags: OFREP read for every caller (same answer for all, no tenant
+        # data); the admin list and write are gated in-code on platform.config:update.
+        ("POST", "config/ofrep/v1/evaluate/flags"),
+        ("GET", "config/release-flags"),
+        ("PATCH", "config/release-flags"),
         # NOTE: ("GET", "health") was removed — see the docstring. It is not an
         # omission; a None entry for a route nobody serves is a pre-authorized hole.
         # Media session minting — self-service, strictly tenant-scoped in-handler.

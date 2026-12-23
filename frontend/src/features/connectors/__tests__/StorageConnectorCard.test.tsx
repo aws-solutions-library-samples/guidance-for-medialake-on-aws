@@ -704,3 +704,61 @@ describe('StorageConnectorCard — a connector being created', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
   });
 });
+
+describe('StorageConnectorCard — a connector waiting for its setup', () => {
+  const waiting = () => makeConnector({ status: 'awaiting_setup' });
+
+  const renderWaiting = () =>
+    render(
+      <StorageConnectorCard
+        connector={waiting()}
+        onSync={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onUpgrade={vi.fn()}
+        onToggleActive={vi.fn()}
+      />
+    );
+
+  it('is labelled "waiting for setup" and says what to do', () => {
+    renderWaiting();
+
+    expect(screen.getByText('CONNECTORS.STATUS_AWAITING_SETUP')).toBeInTheDocument();
+    expect(screen.getByTestId('connector-card-awaiting-setup')).toHaveTextContent(
+      'CONNECTORS.SETUP.CARD_NOTE'
+    );
+  });
+
+  it('offers no sync, pause or resume, which the API refuses with 409', () => {
+    renderWaiting();
+
+    for (const name of ['Sync', 'Pause', 'Resume']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+  });
+
+  it('still lets the connector be edited, opened and deleted', () => {
+    renderWaiting();
+
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
+  });
+
+  it('an active connector of the same shape keeps all three controls', () => {
+    render(
+      <StorageConnectorCard
+        connector={makeConnector({ status: 'active' })}
+        onSync={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onUpgrade={vi.fn()}
+        onToggleActive={vi.fn()}
+      />
+    );
+
+    for (const name of ['Sync', 'Pause']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+  });
+});

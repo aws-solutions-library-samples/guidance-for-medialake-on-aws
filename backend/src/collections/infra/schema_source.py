@@ -5,13 +5,10 @@ SigV4-signed calls to the Schema service as ``collections-service`` (registry ce
 ``schemas:read``). The client holds the answers for 60 seconds, so a hot collection costs no
 repeat call.
 
-Deviation from the design's wording: the design names ``POST /schemas/compositions/resolve``, but
-that route takes a *profile* set (``profileIds``), not a block, and the profile model that would
-let a type bind one is deferred (design, Types: Later). A collection type binds a block, so the
-two read routes the Assets and Entities validators already use answer the question exactly:
-``GET /schemas/blocks/by-namespace/{namespace}`` (the block and its scope) and
-``GET /schemas/blocks/{blockId}/versions/{major}/artifact`` (the compiled schema and its content
-hash). When the profile model lands, only this adapter changes.
+A collection type binds a block by namespace. The newest live major is read from the
+namespace's config (``resolvableMajor``: the highest ``active`` major, else the highest
+``deprecated`` one), then its artifact from
+``GET /schemas/blocks/{blockId}/versions/{major}/artifact``.
 """
 
 from __future__ import annotations
@@ -31,20 +28,23 @@ def _invalid(message: str) -> CollectionValidationError:
 
 
 class SchemaBlockSource:
-    """Resolves ``(namespace, major)`` to the compiled schema of a collection-scoped block."""
+    """Resolves a namespace to the compiled schema of its newest live major."""
 
     def __init__(self, client: SchemaClient | None = None) -> None:
         self._client = client or SchemaClient(source_service=SOURCE_SERVICE)
 
-    def block_schema(self, tenant_id: str, namespace: str, major: int) -> BlockSchema:
-        block = self._client.block_by_namespace(tenant_id, namespace)
-        if block is None or not block.get("blockId"):
+    def block_schema(self, tenant_id: str, namespace: str) -> BlockSchema:
+        config = self._client.namespace_config(tenant_id, namespace)
+        if config is None or not config.get("blockId"):
             raise _invalid(f"No schema block claims the namespace {namespace!r}")
-        if str(block.get("scope") or "") != COLLECTION_SCOPE:
+        if str(config.get("scope") or "") != COLLECTION_SCOPE:
             raise _invalid(
-                f"Block {namespace!r} is not a collection block (scope {block.get('scope')!r})"
+                f"Block {namespace!r} is not a collection block (scope {config.get('scope')!r})"
             )
-        artifact = self._client.block_artifact(tenant_id, str(block["blockId"]), int(major))
+        major = config.get("resolvableMajor")
+        if not isinstance(major, int) or isinstance(major, bool) or major < 1:
+            raise _invalid(f"Block {namespace!r} has no live major")
+        artifact = self._client.block_artifact(tenant_id, str(config["blockId"]), major)
         if artifact is None:
             raise _invalid(f"Block {namespace!r} has no published major {major}")
         return BlockSchema(
@@ -52,4 +52,5 @@ class SchemaBlockSource:
             major=int(major),
             content_hash=artifact.content_hash,
             schema=artifact.compiled_schema,
+            version=artifact.resolved_version,
         )

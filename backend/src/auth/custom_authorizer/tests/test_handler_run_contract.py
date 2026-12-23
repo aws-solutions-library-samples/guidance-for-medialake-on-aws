@@ -18,13 +18,22 @@ import handler as handler_mod
 from strategies.gateway_client_strategy import DependencyError
 from strategies.iam_strategy import IAMStrategy
 
+from .signed_identity import CONTEXT, IDENTITY_HEADERS, identified
 from .test_handler_api_key_resource_scope import _effect, _FakeLambdaContext
 
 _BASE = "arn:aws:execute-api:us-east-1:123456789012:api123/v1"
+#: The role the verified caller runs as; bound to every service the suite names.
+_ROLE = "m2-dev-AgentsService-WorkflowRuntimeRole-ABC"
 _CEILINGS = {
     "agents-run-contract": ["agents.runs:write"],
     "pipeline-node": ["assets:read", "agents.tasks:create"],
-    "agents-api": ["models:read", "prompts:read", "teams:list", "teams.members:list"],
+    "agents-api": [
+        "models:read",
+        "prompts:read",
+        "teams:list",
+        "teams:read",
+        "teams.members:list",
+    ],
 }
 
 
@@ -34,6 +43,7 @@ def _strategy() -> IAMStrategy:
             strategy = IAMStrategy(
                 run_lookup=lambda _r: {"PK": "TENANT#t1#RUN#r1", "tenant_id": "t1"}
             )
+    identified(strategy, _ROLE, tuple(_CEILINGS))
     strategy._validate_rate_limit = lambda *_a, **_k: None
 
     def identity(service_id):
@@ -53,6 +63,7 @@ def _invoke(service: str, method_path: str, tenant: str | None = None) -> dict:
     headers = {
         "Authorization": "AWS4-HMAC-SHA256 Credential=AKIA.../..., SignedHeaders=host, Signature=x",
         "X-Source-Service": service,
+        **IDENTITY_HEADERS,
     }
     if tenant:
         headers["X-Tenant-ID"] = tenant
@@ -60,7 +71,7 @@ def _invoke(service: str, method_path: str, tenant: str | None = None) -> dict:
         "type": "REQUEST",
         "methodArn": f"{_BASE}/{method_path}",
         "headers": headers,
-        "requestContext": {"identity": {"sourceIp": "10.0.0.1"}},
+        "requestContext": {**CONTEXT, "identity": {"sourceIp": "10.0.0.1"}},
     }
     with (
         patch.object(handler_mod, "STRATEGIES", [_strategy()]),
@@ -98,7 +109,14 @@ def test_the_pipeline_node_may_start_a_task():
     assert _effect(_invoke("pipeline-node", "POST/agents/tasks", tenant="t1")) == "Allow"
 
 
-def test_the_agents_api_may_call_the_two_teams_lookups_but_not_admin_check():
+def test_the_agents_api_may_call_the_three_teams_service_routes():
     assert _effect(_invoke("agents-api", "POST/teams/keep-existing", tenant="t1")) == "Allow"
     assert _effect(_invoke("agents-api", "GET/teams/tm1/member-ids", tenant="t1")) == "Allow"
-    assert _effect(_invoke("agents-api", "GET/teams/tm1/admin-check", tenant="t1")) == "Deny"
+    assert _effect(_invoke("agents-api", "GET/teams/tm1/admin-check", tenant="t1")) == "Allow"
+
+
+def test_the_agents_api_holds_no_teams_write():
+    # teams:read is the only capability added for admin-check: no create, update or delete.
+    assert _effect(_invoke("agents-api", "PATCH/teams/tm1", tenant="t1")) == "Deny"
+    assert _effect(_invoke("agents-api", "POST/teams/tm1/admins", tenant="t1")) == "Deny"
+    assert _effect(_invoke("agents-api", "DELETE/teams/tm1", tenant="t1")) == "Deny"

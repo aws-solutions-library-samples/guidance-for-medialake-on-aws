@@ -1,7 +1,7 @@
 """SFN ``GetExecutionHistory`` → normalized step lifecycle entries.
 
-Production wiring for :class:`SfnHistorySource` (see the execution_reconciler /
-execution_event_processor terminal step-ingest path). Used ON DEMAND at terminal
+The history source for the ``execution_event_processor`` terminal step-ingest
+path. Used ON DEMAND at terminal
 time (never on the hot ingest path): given an execution ARN, fetch the full SFN
 execution history and reduce it to one normalized entry per state — the same
 canonical shape the CloudWatch-Logs ingest (``sfn_events_ingest``) produces:
@@ -12,7 +12,7 @@ canonical shape the CloudWatch-Logs ingest (``sfn_events_ingest``) produces:
 
 ``status`` is left as the raw SFN event-type token (e.g. ``"TaskSucceeded"``) so
 the caller normalizes it via :func:`domain.models.normalize_node_status` at its
-boundary — matching the reconciler's contract and its unit tests.
+boundary.
 
 State-name resolution: SFN history entries carry the state name inside a
 type-specific ``*EventDetails`` object (``stateEnteredEventDetails``,
@@ -64,8 +64,8 @@ _EPOCH_BOUNDARY_EVENT_TYPES: frozenset[str] = frozenset({"ExecutionRedriven", "E
 LATEST_EPOCH = -1
 
 # SFN history event types that carry a load-bearing lifecycle transition. The
-# value is the raw token handed to normalize_node_status (kept raw per the
-# SfnHistorySource contract). Scheduling/heartbeat noise is intentionally absent.
+# value is the raw token handed to normalize_node_status (kept raw for the
+# caller to normalize). Scheduling/heartbeat noise is intentionally absent.
 _LIFECYCLE_EVENT_TYPES: dict[str, str] = {
     "TaskStateEntered": "TaskStateEntered",
     "TaskSucceeded": "TaskSucceeded",
@@ -169,7 +169,7 @@ def _find_details(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 class SfnGetHistorySource:
-    """``SfnHistorySource`` backed by Step Functions ``GetExecutionHistory``."""
+    """A step-history source backed by Step Functions ``GetExecutionHistory``."""
 
     def __init__(self, client: Any | None = None) -> None:
         self._client = client or boto3.client("stepfunctions")

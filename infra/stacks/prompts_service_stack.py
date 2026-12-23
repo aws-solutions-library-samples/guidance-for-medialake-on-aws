@@ -36,6 +36,10 @@ class PromptsServiceStackProps:
     environment: str
     resource_prefix: str
     event_bus_name: str
+    #: ``cost_retention.invocations_warm_total_days`` and ``prompt_usage_rollup_days``
+    #:: the execution records' and rollups' TTLs.
+    execution_retention_days: int = 90
+    usage_rollup_days: int = 400
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
 
 
@@ -81,6 +85,15 @@ class PromptsServiceStack(Stack):
             environment=props.environment,
         )
 
+        # Resolved from SSM at deploy time so a bucket NAME does not create a cross-stack
+        # dependency on DataPlaneStack.
+        runtime_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.runtime_data_bucket_name(props.resource_prefix, props.environment)
+        )
+        core_kms_key_arn = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.core_kms_key_arn(props.resource_prefix, props.environment)
+        )
+
         # --- Prompts Service construct ---
         self._service = PromptsService(
             self,
@@ -97,6 +110,10 @@ class PromptsServiceStack(Stack):
                 executions_table=self._executions_table,
                 executions_table_name=self._executions_table.table_name,
                 prompts_domain_layer=prompts_domain_layer,
+                runtime_data_bucket_name=runtime_data_bucket_name,
+                core_kms_key_arn=core_kms_key_arn,
+                execution_retention_days=props.execution_retention_days,
+                usage_rollup_days=props.usage_rollup_days,
                 removal_policy=props.removal_policy,
             ),
         )

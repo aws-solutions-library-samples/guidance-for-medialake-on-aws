@@ -102,6 +102,7 @@ ignore = [
 # Test files can have unused arguments for fixtures and mock signatures
 "tests/**/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
 "../backend/src/*/tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
+"constructs/data/opensearch/provisioner/tests/*.py" = ["ARG001", "ARG002", "ARG005", "SIM105", "SIM117", "SIM102", "B007"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["stacks", "constructs", "constants"]
@@ -174,4 +175,3 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = ["aws_cdk", "aws_cdk.*"]
 ignore_missing_imports = true
-

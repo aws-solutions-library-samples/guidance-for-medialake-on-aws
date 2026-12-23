@@ -17,7 +17,7 @@
  * credits page — has exactly one case to handle.
  */
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Heading } from 'react-aria-components';
 import { Button, Dialog } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
@@ -25,6 +25,34 @@ import { logger } from '@/utils/logger';
 import { CropSelect } from '../crop-select';
 import type { PixelRect } from '../crop-select/rect';
 import { ArtBakeError, bakeArt, SLOT_ASPECT, type ArtSlot, type BakedArt } from '../art-bake';
+
+interface ObjectUrlStore {
+  subscribe: (onChange: () => void) => () => void;
+  getSnapshot: () => string | null;
+}
+
+const NO_FILE_STORE: ObjectUrlStore = { subscribe: () => () => {}, getSnapshot: () => null };
+
+/**
+ * An object URL for `blob` that exists only while something is subscribed to it: minted on
+ * the first subscription, revoked when the last one leaves.
+ */
+function createObjectUrlStore(blob: Blob): ObjectUrlStore {
+  let url: string | null = null;
+  let subscribers = 0;
+  return {
+    subscribe: () => {
+      if (subscribers++ === 0) url = URL.createObjectURL(blob);
+      return () => {
+        if (--subscribers === 0 && url) {
+          URL.revokeObjectURL(url);
+          url = null;
+        }
+      };
+    },
+    getSnapshot: () => url,
+  };
+}
 
 export interface ArtCropDialogProps {
   isOpen: boolean;
@@ -65,21 +93,18 @@ export function ArtCropDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A File source needs an object URL to preview. It is minted in an effect —
-  // not in render or useMemo — so it can be revoked when the source changes or
-  // the dialog unmounts; minting it in render leaked one Blob per pick for the
-  // document lifetime. The URL is paired with the source it was minted for so a
-  // newly picked File never renders against the previous (revoked) URL.
-  const [fileUrl, setFileUrl] = useState<{ source: Blob; url: string } | null>(null);
-  useEffect(() => {
-    if (!source || typeof source === 'string') return;
-    const url = URL.createObjectURL(source);
-    setFileUrl({ source, url });
-    return () => URL.revokeObjectURL(url);
-  }, [source]);
+  // A File source needs an object URL to preview. It is minted when the dialog
+  // subscribes to it — not in render or useMemo — so it can be revoked when the
+  // source changes or the dialog unmounts; minting it in render leaked one Blob
+  // per pick for the document lifetime. Each File gets its own store, so a newly
+  // picked File never renders against the previous (revoked) URL.
+  const fileStore = useMemo(
+    () => (source && typeof source !== 'string' ? createObjectUrlStore(source) : NO_FILE_STORE),
+    [source]
+  );
+  const fileUrl = useSyncExternalStore(fileStore.subscribe, fileStore.getSnapshot);
 
-  const previewUrl =
-    typeof source === 'string' ? source : source && fileUrl?.source === source ? fileUrl.url : null;
+  const previewUrl = typeof source === 'string' ? source : source ? fileUrl : null;
 
   const handleConfirm = useCallback(async () => {
     if (!source || !rect) return;

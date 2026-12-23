@@ -41,6 +41,7 @@ import {
 import { useIsCreateModalOpen, useConnectorActions } from '@/features/connectors/store';
 import { hasCapability } from '@/features/connectors/model/settings';
 import { provisioningRefusalKey } from '@/features/connectors/model/provisioning';
+import { isAwaitingSetup } from '@/features/connectors/model/setup';
 import {
   fleetSortRank,
   useFleetHealth,
@@ -91,8 +92,10 @@ function ConnectorsListPage() {
 
   const filterCounts = useMemo(() => {
     const healthy = connectors.filter((c) => c.status === 'active').length;
+    // A connector waiting for its setup needs a person to act, so it counts here; it is
+    // not an alert, so it stays out of the critical count.
     const attention = connectors.filter(
-      (c) => c.status === 'error' || c.status === 'inactive'
+      (c) => c.status === 'error' || c.status === 'inactive' || isAwaitingSetup(c)
     ).length;
     // A paused connector needs attention, but pausing is an operator's choice, not an
     // alert: the critical count is connectors in error only.
@@ -100,12 +103,18 @@ function ConnectorsListPage() {
     return { all: connectors.length, healthy, attention, critical, updates: upgradable.size };
   }, [connectors, upgradable]);
 
+  // Waiting connectors are out of the health rollup (their band does not apply), so they
+  // get a count of their own beside it.
+  const awaitingSetupCount = connectors.filter((c) => isAwaitingSetup(c)).length;
+
   const filteredConnectors = useMemo(() => {
     switch (activeFilter) {
       case 'healthy':
         return connectors.filter((c) => c.status === 'active');
       case 'attention':
-        return connectors.filter((c) => c.status === 'error' || c.status === 'inactive');
+        return connectors.filter(
+          (c) => c.status === 'error' || c.status === 'inactive' || isAwaitingSetup(c)
+        );
       case 'updates':
         return connectors.filter((c) => upgradable.has(c.connectorId));
       default:
@@ -171,11 +180,14 @@ function ConnectorsListPage() {
 
   const handleSync = useCallback(
     (id: string) => {
-      syncMutation.mutate(id, {
-        onSuccess: () => toast.success(t('CONNECTORS.TOAST.SYNC_TRIGGERED')),
-        onError: (err: unknown) =>
-          toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.SYNC_FAILED'))),
-      });
+      syncMutation.mutate(
+        { connectorId: id, mode: 'copy' },
+        {
+          onSuccess: () => toast.success(t('CONNECTORS.TOAST.SYNC_TRIGGERED')),
+          onError: (err: unknown) =>
+            toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.SYNC_FAILED'))),
+        }
+      );
     },
     [syncMutation, t]
   );
@@ -293,6 +305,15 @@ function ConnectorsListPage() {
             <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
             {t('CONNECTORS.HEALTH_ROLLUP.ERROR', { count: fleet.counts.error })}
           </Chip>
+          {awaitingSetupCount > 0 && (
+            <Chip
+              size="sm"
+              className="gap-1 bg-status-neutral-bg text-status-neutral-text"
+              data-testid="health-rollup-awaiting-setup"
+            >
+              {t('CONNECTORS.HEALTH_ROLLUP.AWAITING_SETUP', { count: awaitingSetupCount })}
+            </Chip>
+          )}
           <ConnectorLiveBadge />
         </div>
       )}

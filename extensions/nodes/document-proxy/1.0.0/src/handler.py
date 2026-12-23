@@ -61,8 +61,8 @@ _layer_path = os.path.join(
 if os.path.isdir(_layer_path) and os.path.abspath(_layer_path) not in sys.path:
     sys.path.insert(0, os.path.abspath(_layer_path))
 
-from node_middleware import NodeContext, NodeInput, NodeOutput, node_handler  # noqa: E402
 from medialake_node_core.locations import derived_location  # noqa: E402
+from node_middleware import NodeContext, NodeInput, NodeOutput, node_handler  # noqa: E402
 
 __all__ = ["handler", "MissingSourceError", "resolve_source_uri", "thumb_crop_box"]
 

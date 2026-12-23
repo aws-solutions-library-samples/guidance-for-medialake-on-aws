@@ -13,6 +13,18 @@ const mockPutAlias = vi.fn();
 const mockGetProviderModel = vi.fn();
 const mockPublishEvent = vi.fn();
 
+vi.mock('../../application/alias-fit-check.js', () => ({
+    // The follower check calls the Prompt Service; the route tests assert the write.
+    checkAliasFollowers: vi.fn(async () => ({
+        checkedAt: '2026-01-01T00:00:00Z',
+        followers: 0,
+        checked: 0,
+        unchecked: 0,
+        cannotRun: 0,
+        verdicts: [],
+    })),
+}));
+
 vi.mock('../../infra/catalog-repository.js', () => ({
     getAlias: (...a: unknown[]) => mockGetAlias(...a),
     putAlias: (...a: unknown[]) => mockPutAlias(...a),
@@ -30,7 +42,7 @@ const ctx: RequestContext = {
     correlationId: 'c-1',
     isAdmin: false,
     permissions: ['models.aliases:*'],
-} as RequestContext;
+} as unknown as RequestContext;
 
 function makeEvent(body?: unknown): APIGatewayProxyEvent {
     return {
@@ -138,7 +150,7 @@ describe('POST /models/aliases (createAlias)', () => {
             correlationId: 'c-2',
             isAdmin: false,
             permissions: ['assets:read'],
-        } as RequestContext;
+        } as unknown as RequestContext;
 
         const res = await createAlias(makeEvent(passthroughBody), unauthorized, {});
 

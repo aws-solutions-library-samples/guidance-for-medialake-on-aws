@@ -347,6 +347,7 @@ class CognitoConfig(BaseModel):
     Attributes:
         initial_user: Configuration for the initial Cognito user
         federation: Optional enterprise federation (SAML/OIDC) configuration
+        password_min_length: Minimum password length for the user pool
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -360,6 +361,16 @@ class CognitoConfig(BaseModel):
         description=(
             "MFA mode for the user pool: 'optional' (default — TOTP available but "
             "not forced), 'required' (every user must set up MFA), or 'off'."
+        ),
+    )
+    password_min_length: int = Field(
+        default=14,
+        ge=8,
+        le=99,
+        description=(
+            "Minimum password length for the user pool (default 14). Cognito builds "
+            "the initial temporary password from this policy, so a higher value gives "
+            "longer temporary passwords. Cognito allows 6 to 99; 8 is the floor here."
         ),
     )
 
@@ -549,6 +560,34 @@ class MediaConvertConfig(BaseModel):
         description=(
             "Elemental Inference feeds the pipeline queue runs at once. Must not exceed the "
             "account's 'Active feeds per account' MediaConvert quota (default 2)."
+        ),
+    )
+
+
+class ConnectorsConfig(BaseModel):
+    """Account-level switches for connector types that need something turned on in AWS.
+
+    ``outbound_identity_federation`` turns on AWS IAM outbound identity federation for the
+    account, which a connector type that signs in to the customer's cloud with an AWS-issued
+    token (``sts:GetWebIdentityToken``) needs. On: a deploy-time resource turns the feature on
+    (when it is not already) and reads the account's issuer address, which the connectors API
+    serves to the customer's setup. Off (the default): nothing is created, and a connector
+    type that needs the issuer shows its setup as unavailable.
+
+    The feature is account-wide and is never turned off by Media Lake: setting this back to
+    false, deleting the stack or a rollback leaves it on, because other things in the account
+    may rely on it. Turn it off in IAM if that is wanted.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    outbound_identity_federation: bool = Field(
+        default=False,
+        description=(
+            "Turn on AWS IAM outbound identity federation for the account and give the "
+            "connectors API its issuer address (needed by connector types that sign in to "
+            "the customer's cloud with an AWS-issued token). Account-wide; never turned off "
+            "by Media Lake."
         ),
     )
 
@@ -1613,6 +1652,13 @@ class EnvironmentConfig(BaseModel):
             "the account quota floor)."
         ),
     )
+    connectors: ConnectorsConfig = Field(
+        default_factory=ConnectorsConfig,
+        description=(
+            "Connector account-level switches. outbound_identity_federation (default off) "
+            "turns on AWS outbound identity federation for connector types that need it."
+        ),
+    )
     connector_sync: ConnectorSyncConfig = Field(
         default_factory=ConnectorSyncConfig,
         description=(
@@ -1647,9 +1693,10 @@ class EnvironmentConfig(BaseModel):
         description=(
             "Free-form object in the merged-configuration shape (the keys of "
             "base-config.json plus the sections this file feeds, e.g. connector_sync, "
-            "cloudfront_edge, neptune). Deep-merged LAST over every other layer, so its "
+            "cloudfront_edge, neptune, network). Deep-merged over every other layer, so its "
             "keys win over the code defaults, base-config.json, the environment "
-            "config.json and the blocks above. Lists replace. The merged model still "
+            "config.json and the blocks above; only an external deploy config wins "
+            "over it. Lists replace. The merged model still "
             "validates the result, so an unknown key fails the synth. The pipeline "
             "template's ConfigOverrides parameter is written here."
         ),
@@ -1709,6 +1756,42 @@ class EnvironmentConfig(BaseModel):
                 f"Region '{v}' is not supported. Valid regions: {', '.join(VALID_AWS_REGIONS)}"
             )
         return v
+
+    @model_validator(mode="after")
+    def validate_private_deployment(self) -> EnvironmentConfig:
+        """Reject settings that cannot hold once the UI leaves CloudFront.
+
+        ``network.private_deployment`` replaces the distribution with an internal load
+        balancer, so everything that lives on the distribution has to be off or
+        absent, and the load balancer's certificate has to be regional.
+
+        The API and the UI go private together, under the one switch: a public UI
+        cannot reach a private API (CloudFront is outside the VPC), and a private UI
+        cannot use a public one (found by testing, 2026-12-17: the API's CORS refuses
+        the site, and the media cookies land on the API's host, not the site's).
+        """
+        private = self.network.private_deployment
+        if not private.enabled:
+            return self
+        if private.certificate_region != self.aws_region:
+            raise ValueError(
+                "network.private_deployment.certificate_arn is in "
+                f"{private.certificate_region}; a load balancer needs a certificate in "
+                f"the environment's region ({self.aws_region})"
+            )
+        if self.cloudfront.custom_domain is not None:
+            raise ValueError(
+                "network.private_deployment replaces CloudFront: remove "
+                "cloudfront.custom_domain and name the site with "
+                "network.private_deployment.domain_name"
+            )
+        if self.mcp_access.enabled:
+            raise ValueError(
+                "network.private_deployment needs mcp_access.enabled: false. MCP clients "
+                "reach /mcp and /oauth/* on the CloudFront domain, which a private "
+                "deployment does not have"
+            )
+        return self
 
 
 class DeploymentOptionsConfig(BaseModel):

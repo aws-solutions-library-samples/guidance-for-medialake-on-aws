@@ -184,7 +184,7 @@ def test_summarize_writes_story_summaries_without_caching() -> None:
         config = nodes[alias]["configuration"]
         assert config["storyPrompt"] == {
             "promptId": "{{ref:prompt.story.summary_live}}",
-            "alias": "latest",
+            "range": "^1",
         }
         assert config["storySummaries"] == "${live_story_summaries}"
         assert config["state_documents"] == {"stories": "stories"}
@@ -192,7 +192,7 @@ def test_summarize_writes_story_summaries_without_caching() -> None:
     prompt = yaml.safe_load(
         (resource_dir("story-summary-live-prompt", "1.0.0") / "body.yaml").read_text()
     )
-    assert all(seg.get("cacheable") is False for seg in prompt["draft"]["segments"])
+    assert prompt["draft"]["cache"] == "off"
 
 
 def test_classify_routes_the_stories_only_run_to_decide() -> None:

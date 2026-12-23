@@ -126,7 +126,12 @@ class TestSystemPermissionSetDefinitions:
         The platform plane is the separate platform-operators set.
         """
         assert SYSTEM_PERMISSION_SETS["tenant-administrators"]["permissions"] == {"*:*": True}
-        assert SYSTEM_PERMISSION_SETS["platform-operators"]["permissions"] == {"platform.*:*": True}
+        # The platform plane, plus Console's entry permission by name (the platform wildcard
+        # matches no ``spaces.<id>:open``).
+        assert SYSTEM_PERMISSION_SETS["platform-operators"]["permissions"] == {
+            "platform.*:*": True,
+            "spaces.console:open": True,
+        }
 
     def test_system_sets_defined(self) -> None:
         """``default`` has the three tenant sets plus platform-operators."""

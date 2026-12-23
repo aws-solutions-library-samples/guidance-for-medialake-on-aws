@@ -358,7 +358,7 @@ export function SegmentCard({
         </div>
 
         {/* Play affordance — an explicit button, not hover-to-play.
-            
+
             Hover arming a muted thumbnail is fine on an asset card; here the audio
             is the reason the row matched, so starting it on a mouse passing over the
             grid would be sound nobody asked for. The button also gives the keyboard

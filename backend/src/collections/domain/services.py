@@ -25,6 +25,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from domain.access import (
+    CALLER_SERVICE,
+    CALLER_TEAM,
+    CALLER_USER,
     Access,
     Caller,
     build_chain,
@@ -35,7 +38,7 @@ from domain.access import (
     decide,
     visible,
 )
-from domain.defaults import NoCounts, NoFavorites, NoPurgeScheduler, logger
+from domain.defaults import LIBRARY_TYPE_IDS, NoCounts, NoFavorites, NoPurgeScheduler, logger
 from domain.errors import (
     CollectionNotFoundError,
     CollectionQuotaExceededError,
@@ -57,6 +60,10 @@ from domain.models import (
     SOFT_DELETE_RETENTION_DAYS,
     Collection,
     CollectionType,
+    Grant,
+    GranteeKind,
+    GrantLevel,
+    Grants,
     Owner,
     OwnerKind,
 )
@@ -222,7 +229,9 @@ class CollectionService:
         collection_counter: CollectionCounter | None = None,
         max_collections: Callable[[], int] | None = None,
         record_metric: Callable[[str], None] | None = None,
+        library_enabled: Callable[[str], bool] | None = None,
     ) -> None:
+        self._library_enabled = library_enabled
         self._collection_counter = collection_counter
         self._max_collections = max_collections
         self._record_metric = record_metric or (lambda _name: None)
@@ -286,11 +295,20 @@ class CollectionService:
             raise CollectionNotFoundError()
         return Resolved(collection, access, ancestors)
 
-    def resolve_many(self, caller: Caller, collection_ids: list[str]) -> dict[str, Resolved]:
+    @staticmethod
+    def _listed(access: Access, include_deleted: bool) -> bool:
+        """Whether a list shows the collection: one the caller can read, or, when deleted
+        ones were asked for, a deleted one the caller may recover (nobody else sees it)."""
+        return can_read(access) or (include_deleted and access.deleted and visible(access))
+
+    def resolve_many(
+        self, caller: Caller, collection_ids: list[str], *, include_deleted: bool = False
+    ) -> dict[str, Resolved]:
         """Collections among ``collection_ids`` that exist and are readable, with their access.
 
-        Two batch reads of table rows: the candidates, then the ancestors named by their paths
-        that are not among them.
+        ``include_deleted`` also keeps a deleted one, or one under a deleted one, for a
+        caller who may recover it. Two batch reads of table rows: the candidates, then the
+        ancestors named by their paths that are not among them.
         """
         rows = self._store.get_many(collection_ids)
         missing = list({p for c in rows.values() for p in c.path} - rows.keys())
@@ -303,7 +321,7 @@ class CollectionService:
                 continue
             ancestors = build_chain(collection, known)
             access = self._decide(caller, collection, ancestors)
-            if can_read(access):
+            if self._listed(access, include_deleted):
                 out[collection_id] = Resolved(collection, access, ancestors)
         return out
 
@@ -320,14 +338,26 @@ class CollectionService:
     # --- create ---
 
     def _owner(self, caller: Caller, requested: Owner | None) -> Owner:
+        tenant_owner = Owner(kind=OwnerKind.TENANT, id=self._tenant_id)
         if requested is None:
+            # A pipeline acting as itself is nobody's: the tenant owns what it makes. One
+            # acting as its run-as team makes it for that team.
+            if caller.kind == CALLER_SERVICE:
+                return tenant_owner
+            if caller.kind == CALLER_TEAM:
+                return Owner(kind=OwnerKind.TEAM, id=caller.acting_team_id or "")
             return Owner(kind=OwnerKind.USER, id=caller.user_id)
         if requested.kind is OwnerKind.USER:
-            if requested.id != caller.user_id and not caller.is_tenant_admin:
+            # A team or service caller's id is not a user id, so it never names itself here.
+            if (
+                caller.kind != CALLER_USER or requested.id != caller.user_id
+            ) and not caller.is_tenant_admin:
                 raise ForbiddenError("Only a tenant admin can create a collection for another user")
         elif requested.kind is OwnerKind.TEAM:
             if requested.id not in caller.team_ids and not caller.is_tenant_admin:
                 raise NotTeamMemberError()
+        elif caller.kind == CALLER_SERVICE:
+            return tenant_owner
         elif not caller.is_tenant_admin:
             raise ForbiddenError("Only a tenant admin can create a tenant-owned collection")
         return requested
@@ -355,8 +385,19 @@ class CollectionService:
         collection_type = self._types.get(self._tenant_id, type_id)
         if collection_type is None:
             raise CollectionTypeNotFoundError()
-        block_major = collection_type.block.major if collection_type.block else None
-        self._metadata.validate(self._tenant_id, collection_type, block_major, metadata)
+        if (
+            self._library_enabled is not None
+            and type_id in LIBRARY_TYPE_IDS
+            and not self._library_enabled(type_id)
+        ):
+            # Hidden from the type list, and refused here with the flag named, so a stale
+            # client cannot create a library the tenant has not enabled.
+            raise CollectionValidationError(
+                f"The '{type_id}' library is not enabled for this tenant; "
+                f"turn on the {type_id} library in Settings first",
+                field="typeId",
+            )
+        block_version = self._metadata.validate(self._tenant_id, collection_type, metadata)
         owner = self._owner(caller, owner)
 
         path: list[str] = []
@@ -382,13 +423,39 @@ class CollectionService:
             parent_id=parent_id or None,
             path=path,
             type_id=collection_type.type_id,
-            block_major=block_major,
             metadata=metadata,
+            block_version=block_version,
+            grants=self._initial_grants(caller),
             created_by=caller.user_id,
             updated_by=caller.user_id,
         )
         created = self._store.create(collection)
         return Resolved(created, self._decide(caller, created, ancestors), ancestors)
+
+    def _initial_grants(self, caller: Caller) -> Grants:
+        """The grants a new collection starts with.
+
+        A pipeline acting as itself reaches only collections shared with everyone, so what it
+        creates is shared with everyone, as editor: otherwise its next step could not find the
+        collection it just made. With tenant-wide sharing turned off there is nothing such a
+        pipeline can reach, so the create is refused rather than leaving a collection nobody
+        but a tenant admin can see.
+        """
+        if caller.kind != CALLER_SERVICE:
+            return Grants()
+        if not self._tenant_wide_allowed:
+            raise CollectionValidationError(
+                "Tenant-wide sharing is turned off for this tenant, so a pipeline acting as "
+                "itself cannot create a collection. Give the pipeline a run-as user or team.",
+                error_code="TENANT_WIDE_DISABLED",
+            )
+        grant = Grant(
+            grantee_kind=GranteeKind.TENANT,
+            grantee_id=self._tenant_id,
+            level=GrantLevel.EDITOR,
+            granted_by=caller.user_id,
+        )
+        return Grants(tenant={self._tenant_id: grant})
 
     def _check_quota(self) -> None:
         """Refuse a create when the tenant is at ``collections.max_per_tenant``.
@@ -443,13 +510,12 @@ class CollectionService:
         if resolved.collection.version != expected_version:
             raise VersionConflictError()
         if metadata is not None:
-            # Against the block major the collection was written with, never a newer one.
-            self._metadata.validate(
-                self._tenant_id,
-                self._type_of(resolved.collection),
-                resolved.collection.block_major,
-                changes["metadata"],
+            # Against the newest live major of the type's block.
+            block_version = self._metadata.validate(
+                self._tenant_id, self._type_of(resolved.collection), changes["metadata"]
             )
+            if block_version:
+                changes["block_version"] = block_version
         updated = self._store.update(
             collection_id,
             expected_version=expected_version,
@@ -464,51 +530,6 @@ class CollectionService:
             raise CollectionTypeNotFoundError()
         return found
 
-    def upgrade_type(
-        self, caller: Caller, collection_id: str, *, major: int, expected_version: int | None = None
-    ) -> Resolved:
-        """Move the collection to a newer major of its type's block.
-
-        The metadata it holds must satisfy the newer major, and ``major`` may not pass the major
-        the type currently names. The collection keeps its old major until this succeeds.
-        """
-        if not isinstance(major, int) or isinstance(major, bool) or major < 1:
-            raise CollectionValidationError("major must be a positive integer", field="major")
-        resolved = self.load(caller, collection_id)
-        self._require_active(resolved)
-        self._need(can_edit(resolved.access), "edit")
-        collection = resolved.collection
-        if expected_version is not None and collection.version != expected_version:
-            raise VersionConflictError()
-        collection_type = self._type_of(collection)
-        if collection_type.block is None:
-            raise CollectionValidationError(
-                f"Type {collection_type.type_id!r} has no schema block",
-                error_code="TYPE_HAS_NO_BLOCK",
-                field="major",
-            )
-        current = collection.block_major or 0
-        if major <= current:
-            raise CollectionValidationError(
-                f"major must be newer than the collection's major ({current})",
-                error_code="TYPE_MAJOR_NOT_NEWER",
-                field="major",
-            )
-        if major > collection_type.block.major:
-            raise CollectionValidationError(
-                f"major cannot pass the type's block major ({collection_type.block.major})",
-                error_code="TYPE_MAJOR_BEYOND_TYPE",
-                field="major",
-            )
-        self._metadata.validate(self._tenant_id, collection_type, major, collection.metadata)
-        updated = self._store.update(
-            collection_id,
-            expected_version=collection.version,
-            changes={"block_major": major},
-            updated_by=caller.user_id,
-        )
-        return Resolved(updated, resolved.access, resolved.ancestors)
-
     # --- list ---
 
     def list(
@@ -521,13 +542,15 @@ class CollectionService:
         type_id: str | None = None,
         search: str | None = None,
         favorite: bool = False,
+        include_deleted: bool = False,
         sort: str = "-updatedAt",
         limit: int = 50,
         cursor: str | None = None,
     ) -> ListPage:
         """Collections the caller can read, filtered and sorted by the collections index.
 
-        The index returns candidates. Each is re-read from the table and decided by the access
+        ``include_deleted`` adds the deleted collections the caller may recover, and what is
+        under them. The index returns candidates. Each is re-read from the table and decided by the access
         rule, so a stale or forged index document can only be dropped, never trusted. When
         filtering leaves a page short, up to ``MAX_FOLLOW_UP_PAGES`` more candidate pages are read.
         There is no scan fallback: a page that stays short returns a cursor.
@@ -551,6 +574,7 @@ class CollectionService:
             search=(search or "").strip() or None,
             ids=ids,
             sort=sort,
+            include_deleted=include_deleted,
         )
         after = decode_cursor(cursor)
         size = min(CANDIDATE_PAGE_SIZE, max(limit * 2, 20))
@@ -562,7 +586,9 @@ class CollectionService:
             if not hits:
                 after, more = None, False
                 break
-            readable = self.resolve_many(caller, [h.collection_id for h in hits])
+            readable = self.resolve_many(
+                caller, [h.collection_id for h in hits], include_deleted=include_deleted
+            )
             stopped_early = False
             for position, hit in enumerate(hits):
                 after = list(hit.sort)
@@ -588,24 +614,32 @@ class CollectionService:
         *,
         limit: int = 50,
         cursor: str | None = None,
+        include_deleted: bool = False,
     ) -> ListPage:
         """Direct children by name, from the by-parent index (rows carry the grants).
 
         The caller must be able to read the parent. Each child is decided with its own grants and
-        inheritance switch, and one the caller cannot read is left out.
+        inheritance switch, and one the caller cannot read is left out. ``include_deleted``
+        also lists the deleted children the caller may recover, and the children of a deleted
+        parent the caller may recover.
         """
         parent = self.load(caller, collection_id)
-        if not can_read(parent.access):
+        if not self._listed(parent.access, include_deleted):
             raise CollectionNotFoundError()
         limit = max(1, min(limit, MAX_LIST_LIMIT))
         chain = [parent.collection, *parent.ancestors]
         items: list[Resolved] = []
         token = cursor or None
         for _ in range(MAX_CHILD_PAGES):
-            page = self._store.list_children(collection_id, limit=limit - len(items), token=token)
+            page = self._store.list_children(
+                collection_id,
+                limit=limit - len(items),
+                token=token,
+                include_deleted=include_deleted,
+            )
             for child in page.items:
                 access = self._decide(caller, child, chain)
-                if can_read(access):
+                if self._listed(access, include_deleted):
                     items.append(Resolved(child, access, chain))
             token = page.next_token
             if token is None or len(items) >= limit:

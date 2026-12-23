@@ -108,20 +108,24 @@ def test_every_seeded_capability_validates(capability: str) -> None:
     validate_permission_string(capability)
 
 
-@pytest.mark.parametrize("capability", sorted(DELIBERATELY_UNREGISTERED))
-def test_deliberately_unregistered_capabilities_stay_out_of_catalog(capability: str) -> None:
+def test_deliberately_unregistered_capabilities_stay_out_of_catalog() -> None:
     """Each deliberately-unregistered capability must (a) still be enforced by
     at least one route — otherwise the exclusion is dead and must be removed —
     and (b) still FAIL validation — if someone registers it, the exclusion is
     stale and must be removed so the superset guardrail re-covers it.
+
+    Looped, not parametrized: the set is legitimately empty, and an empty parameter
+    set made pytest skip the test.
     """
     routes = _load("route_permissions_for_exclusions", _ROUTE_PERMISSIONS)
-    assert capability in set(routes.ROUTE_PERMISSIONS.values()), (
-        f"{capability!r} is in DELIBERATELY_UNREGISTERED but no route enforces it — "
-        "remove the stale exclusion."
-    )
-    with pytest.raises(ValueError):
-        validate_permission_string(capability)
+    enforced = set(routes.ROUTE_PERMISSIONS.values())
+    for capability in sorted(DELIBERATELY_UNREGISTERED):
+        assert capability in enforced, (
+            f"{capability!r} is in DELIBERATELY_UNREGISTERED but no route enforces it — "
+            "remove the stale exclusion."
+        )
+        with pytest.raises(ValueError):
+            validate_permission_string(capability)
 
 
 @pytest.mark.parametrize("capability", _ROUTE_CAPS)

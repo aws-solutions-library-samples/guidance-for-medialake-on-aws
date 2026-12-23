@@ -181,6 +181,52 @@ def handler(event, context):
         assert len(violations) == 0
 
 
+class TestNamesAreNotSecrets:
+    """Constants that name an env var, header or regex are not secret values."""
+
+    @staticmethod
+    def _check(code: str) -> list:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+            f.write(code)
+            f.flush()
+            return check_file(Path(f.name))
+
+    def test_allows_name_only_constants(self) -> None:
+        code = (
+            'HMAC_SECRET_ARN_ENV = "API_KEY_HMAC_SECRET_ARN"\n'
+            'API_KEY_HEADER = "x-api-key"\n'
+            'TOKEN_PATTERN = r"^[a-z]{1,64}$"\n'
+            'KEY_SECRET_ARN_FIELD = "webhook_key_secret_arn"\n'
+            'KEY_SECRET_ARN_VARIABLE = "WEBHOOK_KEY_SECRET_ARN"\n'
+            'INTEGRATION_SECRETS_POLICY_NAME = "PipelineIntegrationSecrets"\n'
+        )
+        assert self._check(code) == []
+
+    def test_a_literal_secret_under_a_name_only_suffix_name_is_not_exempt_when_lower_case(
+        self,
+    ) -> None:
+        assert len(self._check('password_env = "hunter2-real-value"\n')) == 1
+
+    def test_still_detects_planted_literal_secrets(self) -> None:
+        # Values are assembled at run time so this file holds no secret-shaped literal.
+        value = "-".join(["planted", "value", "0123456789"])
+        names = ["API_KEY", "DB_PASSWORD", "CLIENT_SECRET", "auth_token"]
+        code = "".join(f'{name} = "{value}"\n' for name in names)
+        assert len(self._check(code)) == 4
+
+    def test_allow_marker_exempts_only_its_own_line(self) -> None:
+        code = (
+            'HUB_TOKEN_PK = "PLATFORM#HUBTOKEN"  # lambda-security: not-a-secret (a key)\n'
+            'API_KEY = "planted-value-0123456789"\n'
+        )
+        violations = self._check(code)
+        assert [v.line for v in violations] == [2]
+
+    def test_a_marker_on_a_continuation_line_covers_the_statement(self) -> None:
+        code = 'HUB_TOKEN_PK = (\n    "PLATFORM#HUBTOKEN"  # lambda-security: not-a-secret (a key)\n)\n'
+        assert self._check(code) == []
+
+
 class TestPropertyBasedDetection:
     """Property-based tests for security detection."""
 

@@ -1,0 +1,9 @@
+{
+  "type": "enum",
+  "displayName": "Verification",
+  "constraints": { "enum": ["unverified", "human_confirmed"] },
+  "valueNames": {
+    "unverified": { "en": "Unverified", "fr": "Non vérifié" },
+    "human_confirmed": { "en": "Confirmed", "fr": "Confirmé" }
+  }
+}

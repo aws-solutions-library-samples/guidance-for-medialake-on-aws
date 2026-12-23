@@ -14,9 +14,7 @@ Covers:
 from __future__ import annotations
 
 import sys
-from unittest.mock import MagicMock, patch
 
-import pytest
 from domain.models import EdgeConfig, NodeConfig
 from domain.validation import (
     validate_node_types_known,
@@ -72,129 +70,6 @@ class TestValidateNodeTypesKnown:
         # No catalog args — behaves exactly as before (no PIPE_014 pass).
         result = validate_pipeline_configuration([_node("anything")], [], "my-pipeline")
         assert result.is_valid
-
-
-# ---------------------------------------------------------------------------
-# Runtime profiles from catalog manifests
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.skip(
-    reason="_runtime_profile_from_catalog never shipped; the resolver is now "
-    "_resolve_node_sizing and its semantics are pinned by "
-    "test_node_profile_sizing.py::TestNodeDeclaredSizingOverrides. Kept as the "
-    "record of the original design, whose `runtime_profile` block was replaced by "
-    "flat memory_mb / ephemeral_storage_mb manifest fields to match the style of "
-    "lambda_profile and default_timeout_seconds beside them."
-)
-class TestRuntimeProfileFromCatalog:
-    def _profile(self, item):
-        from pipelines.workers.deploy_pipeline.handler import (
-            _runtime_profile_from_catalog,
-        )
-
-        return _runtime_profile_from_catalog(item)
-
-    def test_default_profile_is_background(self):
-        assert self._profile({}) == (1024, 300, 512)
-
-    def test_heavy_profile(self):
-        memory, timeout, ephemeral = self._profile({"lambda_profile": "HEAVY"})
-        assert (memory, timeout, ephemeral) == (4096, 900, 2048)
-
-    def test_api_profile(self):
-        assert self._profile({"lambda_profile": "API"}) == (256, 35, 512)
-
-    def test_manifest_timeout_overrides_profile(self):
-        _, timeout, _ = self._profile(
-            {"lambda_profile": "BACKGROUND", "default_timeout_seconds": 120}
-        )
-        assert timeout == 120
-
-    def test_explicit_runtime_profile_overrides_win(self):
-        memory, timeout, ephemeral = self._profile(
-            {
-                "lambda_profile": "BACKGROUND",
-                "default_timeout_seconds": 120,
-                "runtime_profile": {
-                    "memory_mb": 2048,
-                    "timeout_s": 600,
-                    "ephemeral_storage_mb": 4096,
-                },
-            }
-        )
-        assert (memory, timeout, ephemeral) == (2048, 600, 4096)
-
-    def test_manifest_timeout_clamped_to_lambda_max(self):
-        """A task-token node's large manifest timeout (the SFN task timeout) must
-        not exceed the Lambda 900s ceiling on CreateFunction.
-
-        Regression: wait-for-async-job declares default_timeout_seconds=7200
-        (2h), which is its Step Functions task timeout; the provisioned Lambda
-        function timeout must clamp to 900s or CreateFunction rejects the deploy.
-        """
-        _, timeout, _ = self._profile(
-            {"lambda_profile": "BACKGROUND", "default_timeout_seconds": 7200}
-        )
-        assert timeout == 900
-
-    def test_explicit_runtime_profile_timeout_also_clamped(self):
-        _, timeout, _ = self._profile(
-            {"lambda_profile": "HEAVY", "runtime_profile": {"timeout_s": 3600}}
-        )
-        assert timeout == 900
-
-
-@pytest.mark.skip(
-    reason="Deploy-handler helper _fetch_catalog_node_versions is gone: main's "
-    "merged handler resolves node truth via _batch_fetch_node_versions against "
-    "the Nodes DynamoDB table (see tests/pipelines/test_provision_lambdas_parallel.py) "
-    "rather than the CatalogClient fail-closed path. The CatalogClient itself is "
-    "covered by tests/pipelines/test_catalog_client.py. Re-enable when deploy-time "
-    "CatalogClient resolution is wired into the wave deploy handler."
-)
-class TestDeployTimeCatalogResolution:
-    def test_unreachable_catalog_fails_deploy_closed(self):
-        from infra.catalog_client import CatalogUnavailableError
-
-        from pipelines.workers.deploy_pipeline.handler import (
-            DeployError,
-            _fetch_catalog_node_versions,
-        )
-
-        client = MagicMock()
-        client.get_node.side_effect = CatalogUnavailableError("down")
-        with patch("infra.catalog_client.get_catalog_client", return_value=client):
-            with pytest.raises(DeployError) as exc_info:
-                _fetch_catalog_node_versions({"s3-copy"})
-        assert exc_info.value.code == "PIPE_CATALOG_UNAVAILABLE"
-
-    def test_unknown_node_fails_deploy_with_pipe_014(self):
-        from infra.catalog_client import NodeNotFoundError
-
-        from pipelines.workers.deploy_pipeline.handler import (
-            DeployError,
-            _fetch_catalog_node_versions,
-        )
-
-        client = MagicMock()
-        client.get_node.side_effect = NodeNotFoundError("ghost")
-        with patch("infra.catalog_client.get_catalog_client", return_value=client):
-            with pytest.raises(DeployError) as exc_info:
-                _fetch_catalog_node_versions({"ghost"})
-        assert exc_info.value.code == "PIPE_014"
-
-    def test_resolves_pinned_versions(self):
-        from pipelines.workers.deploy_pipeline.handler import (
-            _fetch_catalog_node_versions,
-        )
-
-        client = MagicMock()
-        client.get_node.return_value = {"node_id": "s3-copy", "version": "2.0.0"}
-        with patch("infra.catalog_client.get_catalog_client", return_value=client):
-            result = _fetch_catalog_node_versions({"s3-copy"}, {"s3-copy": "2.0.0"})
-        client.get_node.assert_called_once_with("s3-copy", "2.0.0")
-        assert result["s3-copy"]["version"] == "2.0.0"
 
 
 # ---------------------------------------------------------------------------

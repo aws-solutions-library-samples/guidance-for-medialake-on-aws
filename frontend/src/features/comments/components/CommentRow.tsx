@@ -73,7 +73,10 @@ export const CommentRow = memo(function CommentRow({
    * first two characters of a UUID. The server now
    * resolves the name, so every role sees a person.
    */
-  const resolved = comment.authorDisplayName?.trim() || resolveUser(comment.author.id);
+  const resolved =
+    comment.authorLabel?.trim() ||
+    comment.authorDisplayName?.trim() ||
+    resolveUser(comment.author.id);
   const looksLikeRawId = resolved === comment.author.id;
   const authorName = looksLikeRawId ? t('DETAIL.COMMENTS.UNKNOWN_AUTHOR') : resolved;
   // Never derive initials from a UUID — use a neutral glyph instead.

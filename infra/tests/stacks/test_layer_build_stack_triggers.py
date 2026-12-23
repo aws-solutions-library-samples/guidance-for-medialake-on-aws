@@ -25,43 +25,20 @@ same subprocess approach, as ``test_ssm_deploy_order.py``.
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from constants import LambdaLayers
-from tests._app_synth import inherited_env
+from tests._app_synth import shared_app_assembly
 
 
 def _synthesize_app(tmp_path: Path) -> tuple[dict[str, Any], Path]:
-    """Synthesize the real app in a subprocess and return (manifest, outdir)."""
-    infra_root = Path(__file__).resolve().parent.parent.parent
-    outdir = tmp_path / "assembly"
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        # A naming-only placeholder account, as in test_ssm_deploy_order.py: without it
-        # every account-qualified bucket name refuses to synthesize.
-        env={
-            "MEDIALAKE_SYNTH_ACCOUNT": "111122223333",
-            **inherited_env(),
-            "CDK_OUTDIR": str(outdir),
-            "JSII_DEPRECATED": "quiet",
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, (
-        f"synthesizing app.py failed (exit {result.returncode}):\n"
-        f"{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
-    )
-    manifest = outdir / "manifest.json"
-    assert manifest.exists(), f"no cloud assembly at {outdir}:\n{result.stdout[-2000:]}"
-    return json.loads(manifest.read_text()), outdir
+    """Return (manifest, outdir) of the app synth shared by the whole run."""
+    del tmp_path  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
+    return json.loads((outdir / "manifest.json").read_text()), outdir
 
 
 @pytest.fixture(scope="module")

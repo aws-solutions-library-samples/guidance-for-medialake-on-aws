@@ -52,8 +52,7 @@ _SCHEMA_SRC = _REPO / "backend" / "src" / "schema"
 _SEEDER = _SCHEMA_SRC / "workers" / "seed_catalog" / "handler.py"
 _CATALOG = _SCHEMA_SRC / "domain" / "catalog.py"
 _MANIFESTS = tuple(
-    _SCHEMA_SRC / "domain" / "catalog" / name
-    for name in ("fields.json", "blocks.json", "profiles.json")
+    _SCHEMA_SRC / "domain" / "catalog" / name for name in ("fields.json", "blocks.json")
 )
 _PRESENTATION = _SCHEMA_SRC / "domain" / "presentation.py"
 _PROJECTION = (
@@ -201,60 +200,45 @@ def _presentation_model_fields() -> set[str]:
     raise AssertionError("Presentation model not found in presentation.py")
 
 
-def _catalog_entity_presentations() -> dict[str, set[str]]:
-    """``{namespace: {Presentation keys the catalog sets}}`` for every entity catalog block."""
+def _derived_pointer_jobs() -> dict[str, str]:
+    """``{job: derived pointer key}`` read from ``_DERIVED_POINTER_KEYS`` in presentation.py."""
+    tree = ast.parse(_PRESENTATION.read_text(encoding="utf-8"))
+    for node in tree.body:
+        target = None
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            target = node.target.id
+        if target == "_DERIVED_POINTER_KEYS" and isinstance(node.value, ast.Dict):
+            # keys are `FieldJob.TITLE` attributes; the job value is the lower-cased member name
+            return {
+                key.attr.lower(): value.value
+                for key, value in zip(node.value.keys, node.value.values, strict=True)
+                if isinstance(key, ast.Attribute) and isinstance(value, ast.Constant)
+            }
+    raise AssertionError("_DERIVED_POINTER_KEYS not found in presentation.py")
+
+
+def _catalog_entity_jobs() -> dict[str, set[str]]:
+    """``{namespace: {jobs the catalog block holds}}`` for every entity catalog block."""
     blocks = json.loads((_SCHEMA_SRC / "domain" / "catalog" / "blocks.json").read_text("utf-8"))
     return {
-        block["namespace"]: set(block.get("presentation") or {})
+        block["namespace"]: {
+            entry["job"]
+            for entry in (block.get("presentation") or {}).get("field_display", [])
+            if entry.get("job")
+        }
         for block in blocks["blocks"]
         if block.get("scope") == "entity"
     }
 
 
-class TestTheProjectionReadsOnlyFieldsTheSeederSends:
-    """A consumer must not read a presentation field the producer never puts on the wire.
-
-    ``CatalogFingerprint`` guards the producer: change the catalog or the seeder and the CR
-    re-runs. It cannot guard the CONSUMER. An earlier change once taught the projection to read
-    ``list_columns`` while nothing re-emitted, and every deployed ``ENTITYTYPE#`` row
-    rendered an entity card with no summary columns. A field the seeder never sends is the
-    neighbouring mistake, and it is permanent rather than stale: the projection writes it as
-    absent forever.
-
-    The seeder announces ``presentation=block_record.presentation.model_dump(mode="json")``,
-    and ``_block_record`` copies the catalog block's ``Presentation``. So a key reaches the
-    wire with a value only when it is a ``Presentation`` field AND the catalog sets it.
-    """
-
-    def test_the_projection_reads_presentation_fields(self):
-        assert _projection_reads(), "no presentation reads found — the reader moved"
-
-    def test_the_seeder_sends_the_whole_presentation_model(self):
-        seeder = _SEEDER.read_text(encoding="utf-8")
-        assert 'presentation=block_record.presentation.model_dump(mode="json")' in seeder
-        assert re.search(r"catalog_block\.presentation\.model_copy\(", seeder), (
-            "_block_record no longer carries the catalog presentation onto the block record"
-        )
-
-    def test_every_field_the_projection_reads_is_on_the_presentation_model(self):
-        unknown = _projection_reads() - _presentation_model_fields()
-        assert not unknown, (
-            f"the entity-type projection reads {sorted(unknown)}, which Presentation does not "
-            "declare — BlockVersionPublished can never carry them"
-        )
-
-    def test_every_system_entity_type_sets_every_field_the_projection_reads(self):
-        entities = _catalog_entity_presentations()
-        assert {"entity.person", "entity.location"} <= set(entities), (
-            f"system entity types not found in catalog.py: {sorted(entities)}"
-        )
-        missing = {
-            namespace: sorted(_projection_reads() - keys)
-            for namespace, keys in entities.items()
-            if _projection_reads() - keys
-        }
-        assert not missing, (
-            "these system entity types leave presentation fields the projection reads unset, "
-            f"so their ENTITYTYPE# rows project them as absent: {missing}. Set them in "
-            "catalog.py (the fingerprint re-runs the seeder) or stop reading them."
-        )
+def _geo_point_entity_types() -> set[str]:
+    """Entity catalog blocks that reference a ``geoPoint`` field."""
+    fields = json.loads((_SCHEMA_SRC / "domain" / "catalog" / "fields.json").read_text("utf-8"))
+    geo_ids = {f["field_id"] for f in fields["fields"] if f["field_type"] == "geoPoint"}
+    blocks = json.loads((_SCHEMA_SRC / "domain" / "catalog" / "blocks.json").read_text("utf-8"))
+    return {
+        block["namespace"]
+        for block in blocks["blocks"]
+        if block.get("scope") == "entity"
+        and geo_ids & {ref["field_id"] for ref in block["field_refs"]}
+    }

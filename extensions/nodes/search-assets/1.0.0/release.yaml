@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-21
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Runs a Media Lake search with a profile, filters and sort, pages through
+  the hits up to a limit, and hands them on as items the next step can read.

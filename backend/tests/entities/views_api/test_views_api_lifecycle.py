@@ -1341,7 +1341,7 @@ class TestGrouplessZonePlacementIsAuthorable:
         assert response["statusCode"] == 201, response["body"]
 
     @pytest.mark.parametrize(
-        "placement", [{}, {"rail": True, "zone": "b"}, {"zone": "c"}, {"rail": False}]
+        "placement", [{}, {"rail": True, "zone": "b"}, {"zone": "d"}, {"rail": False}]
     )
     def test_the_relaxation_did_not_open_the_gate(
         self, tables, views_handler, lambda_context, placement
@@ -1938,3 +1938,46 @@ class TestEdgeMetadataIsCheckedOnTheWritePath:
             lambda_context,
         )
         assert response["statusCode"] == 201, response["body"]
+
+
+class TestColumnPresetsAreAcceptedAtTheStructuralStage:
+    """The new layout vocabulary passes the closed schema; a value outside it still does not."""
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"columns": "three"},
+            {"columns": "wide-left"},
+            {"groups": [{"id": "g", "label": "G", "columns": "wide-right"}]},
+        ],
+    )
+    def test_a_known_preset_is_accepted(self, tables, views_handler, lambda_context, extra):
+        definition = _definition(
+            "person",
+            arrangement="stacked",
+            sections=[{"id": "sec-map", "component": "map", "placement": {"zone": "c", "span": 3}}],
+        )
+        definition.update(extra)
+        if "groups" in extra:
+            definition["sections"][0]["placement"]["group"] = "g"
+        response = views_handler(_event("POST", "/entity-views", body=definition), lambda_context)
+        assert response["statusCode"] == 201, response["body"]
+
+    @pytest.mark.parametrize("columns", ["four", "", 3])
+    def test_an_unknown_preset_is_refused(self, tables, views_handler, lambda_context, columns):
+        definition = _definition(
+            "person",
+            arrangement="stacked",
+            sections=[{"id": "sec-map", "component": "map", "placement": {"zone": "a"}}],
+        )
+        definition["columns"] = columns
+        response = views_handler(_event("POST", "/entity-views", body=definition), lambda_context)
+        assert response["statusCode"] == 400, response["body"]
+
+    def test_span_four_is_refused(self, tables, views_handler, lambda_context):
+        definition = _definition(
+            "person",
+            sections=[{"id": "sec-map", "component": "map", "placement": {"span": 4}}],
+        )
+        response = views_handler(_event("POST", "/entity-views", body=definition), lambda_context)
+        assert response["statusCode"] == 400, response["body"]

@@ -46,8 +46,7 @@ def _schema_fields(node, path=""):
 
 
 def test_no_prompt_text_claims_cues_carry_an_id():
-    for segment in _draft()["segments"]:
-        assert not _ID_CLAIMS.search(segment["templateBody"]), segment["segmentId"]
+    assert not _ID_CLAIMS.search(_draft()["body"])
 
 
 def test_no_agentcore_node_tells_the_model_cues_carry_an_id():
@@ -67,7 +66,7 @@ def test_the_persona_spec_claims_with_the_new_evidence_field():
 
 
 def test_every_sentence_id_is_deprecated():
-    schema = _draft()["outputContract"]["jsonSchema"]
+    schema = _draft()["output"]["schema"]
     found = [(p, s) for p, name, s, _req in _schema_fields(schema) if name.endswith("sentence_id")]
     assert found
     for path, sub in found:
@@ -76,7 +75,7 @@ def test_every_sentence_id_is_deprecated():
 
 @pytest.mark.parametrize("field", ["name_evidence_start_time", "evidence_start_time"])
 def test_every_evidence_field_has_a_source_in_the_cue(field):
-    schema = _draft()["outputContract"]["jsonSchema"]
+    schema = _draft()["output"]["schema"]
     found = [(p, req) for p, name, _s, req in _schema_fields(schema) if name == field]
     assert found and all(req for _p, req in found)
     source = field.removeprefix("name_").removeprefix("evidence_")
@@ -84,9 +83,9 @@ def test_every_evidence_field_has_a_source_in_the_cue(field):
 
 
 def test_a_name_is_never_dropped_for_lack_of_evidence():
-    system = "\n".join(s["templateBody"] for s in _draft()["segments"])
+    system = _draft()["body"]
     assert "or set both to null" not in system
     assert "NEVER leave out or null a name that IS spoken because you cannot point to its cue." in (
         system
     )
-    assert json.dumps(_draft()["outputContract"]).count("name_evidence_start_time") >= 3
+    assert json.dumps(_draft()["output"]).count("name_evidence_start_time") >= 3

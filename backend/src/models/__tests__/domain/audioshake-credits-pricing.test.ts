@@ -31,7 +31,10 @@ const override = (rates: Partial<PriceOverride>): PriceOverride =>
         effectiveFrom: '2026-01-01T00:00:00Z',
         ...rates,
     }) as PriceOverride;
-const priced = (pricing?: ModelPricing) => ({ metadata: { pricing } });
+// The calculator reads only the rate fields, so the test cards leave out the provenance `region`.
+const priced = (pricing?: Omit<ModelPricing, 'region'>) => ({
+    metadata: { pricing: pricing && { ...pricing, region: '*' } },
+});
 const payload = { tenantId: 't1', jobId: 'j1', provider: 'audioshake', providerModelId: 'vocals' } as unknown as JobPayload;
 
 beforeEach(() => getProviderModel.mockReset());
@@ -44,12 +47,18 @@ describe('the perCredit rate is settable wherever an operator sets a rate', () =
     });
 
     it('resolves from an operator override with no provider rate at all', () => {
-        const pricing = resolvePricing('vocals', {}, { overrides: [override({ perCredit: '0.05' })], at: AT });
+        const pricing = resolvePricing(
+            'vocals',
+            {},
+            { region: 'us-east-1', overrides: [override({ perCredit: '0.05' })], at: AT },
+        );
         expect(pricing).toMatchObject({ perCredit: 0.05, source: 'operator-override' });
     });
 
     it('leaves an AudioShake model unpriced (null), never guessed, without an override', () => {
-        expect(resolvePricing('vocals', {}, { overrides: [], at: AT })).toBeNull();
+        expect(
+            resolvePricing('vocals', {}, { region: 'us-east-1', overrides: [], at: AT }),
+        ).toBeNull();
     });
 
     it('survives the API metadata schema instead of being stripped by Zod', () => {

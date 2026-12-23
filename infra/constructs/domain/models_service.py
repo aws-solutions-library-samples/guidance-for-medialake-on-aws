@@ -12,6 +12,7 @@ Lambdas:
 
 """
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,7 @@ from constants import (
     ModelsServiceConstants,
     NodeLambdaBuild,
     PlatformBuckets,
+    PromptsService,
     ResourceNames,
     SSMPaths,
 )
@@ -60,6 +62,7 @@ from constructs.core import (
 )
 from constructs.core.role_import import import_same_account_role
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
+from constructs.data.buffered_subscription import BufferedSubscription, BufferedSubscriptionProps
 from constructs.data.cold_tier_table import ColdTierTable
 from constructs.data.tables import DynamoDBTable
 
@@ -1291,6 +1294,9 @@ class ModelsService(Construct):
             # which then answers 503 rather than copying into the working bucket and
             # producing an asset that expires.
             "UPLOADS_BUCKET": props.uploads_bucket_name,
+            # Oversized execution payloads go under ``prompts/`` here. Empty keeps the
+            # snapshot inline and logs when it would not fit.
+            EnvVars.RUNTIME_DATA_BUCKET: self._pipeline_bucket_name,
             EnvVars.MODELS_CATALOG_TABLE_NAME: props.catalog_table.table_name,
             EnvVars.MODELS_INVOCATIONS_TABLE_NAME: props.invocations_table.table_name,
             "OPENSEARCH_ENDPOINT": self._opensearch_endpoint,
@@ -1356,6 +1362,10 @@ class ModelsService(Construct):
             environment_variables={
                 EnvVars.MODELS_CATALOG_TABLE_NAME: props.catalog_table.table_name,
                 "SYSTEM_TENANT_ID": "default",
+                # The built-in aliases seeded after a tenant's first Bedrock sync.
+                "BUILT_IN_ALIASES_JSON": json.dumps(
+                    ModelsServiceConstants.BUILT_IN_ALIASES, separators=(",", ":")
+                ),
                 # Every internal model it seeds comes from the models-runtime table
                 # (sync-internal-audio.ts, sync-internal-onnx.ts, compute pricing).
                 **self._runtime_table_env(),
@@ -1398,6 +1408,9 @@ class ModelsService(Construct):
                 # worker reads embeddings back from. Part of the invocation
                 # protocol for Marengo, which has no synchronous entry point.
                 **self._async_output_env(),
+                # Oversized prompt payloads go under ``prompts/`` of this bucket; the worker
+                # records executions too, and without it would keep only the hash.
+                EnvVars.RUNTIME_DATA_BUCKET: self._pipeline_bucket_name,
                 # Queued provider requests carry the same pseudonymous end-user id.
                 "END_USER_ID_SALT_ARN": self._end_user_salt.secret_arn,
                 # Marengo 3.0 REQUIRES s3Location.bucketOwner (confused-deputy
@@ -1748,6 +1761,56 @@ class ModelsService(Construct):
             AppBusTarget.function(self._catalog_sync_fn.function, retry_attempts=2)
         )
 
+        # Reference libraries. A Prepare is accepted by the API
+        # and run here, where every provider's credentials path already exists; the
+        # Collections events keep the prepared resources honest: an item change marks
+        # them stale, a PURGE deletes them. BUFFERED, not bare targets: a lost prepare
+        # leaves a row `preparing` forever, and a lost purge orphans a billed provider
+        # resource until teardown. The catalog-sync handler unwraps SQS batches.
+        BufferedSubscription(
+            self,
+            "LibraryPrepareSubscription",
+            BufferedSubscriptionProps(
+                name="models-library-prepare",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="models",
+                event_bus=event_bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.models"],
+                    detail_type=["LibraryPrepareRequested"],
+                ),
+                function=self._catalog_sync_fn.function,
+                observability=self._observability,
+                batch_size=1,
+                # No event-source MaximumConcurrency: its floor is 2, and the function's
+                # reserved concurrency of 1 is the bound. A throttled poll returns the
+                # message to the queue and it is retried after the visibility timeout.
+            ),
+        )
+        BufferedSubscription(
+            self,
+            "LibraryCollectionsSubscription",
+            BufferedSubscriptionProps(
+                name="models-library-collections",
+                environment=props.environment,
+                resource_prefix=props.resource_prefix,
+                domain="models",
+                event_bus=event_bus,
+                event_pattern=events.EventPattern(
+                    source=["media-lake.collections"],
+                    detail_type=[
+                        "CollectionItemAdded",
+                        "CollectionItemRemoved",
+                        "CollectionPurged",
+                    ],
+                ),
+                function=self._catalog_sync_fn.function,
+                observability=self._observability,
+                # Same bound as above: the function's reserved concurrency of 1.
+            ),
+        )
+
         # ModelInvoked event rule — feeds the durable cost aggregator
         self._model_invoked_rule = app_bus_rule(
             self,
@@ -1792,6 +1855,23 @@ class ModelsService(Construct):
         # as `storePayload` lays it out), which is also the prefix the runtime-data bucket
         # policy deliberately leaves out of its tenant-tag carve-outs.
         self._grant_async_output(self._api_fn.lambda_construct.function, write=True)
+        if self._pipeline_bucket_name:
+            # Execution payload offload: write-only, under ``prompts/`` of the runtime-data
+            # bucket (its lifecycle rule on that prefix expires them with the execution
+            # records). The bucket is encrypted with the pipeline CMK, so the write also
+            # needs a data key through S3.
+            for fn in (self._api_fn.lambda_construct.function, self._async_worker_fn.function):
+                fn.add_to_role_policy(
+                    iam.PolicyStatement(
+                        sid="ModelsPromptPayloadOffload",
+                        actions=["s3:PutObject"],
+                        resources=[
+                            f"arn:aws:s3:::{self._pipeline_bucket_name}/"
+                            f"{PromptsService.PAYLOAD_PREFIX}*"
+                        ],
+                    )
+                )
+                self._grant_pipeline_cmk(fn)
         if props.uploads_bucket_name:
             self._api_fn.lambda_construct.function.add_to_role_policy(
                 iam.PolicyStatement(

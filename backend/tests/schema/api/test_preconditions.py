@@ -1,7 +1,7 @@
 """`If-Match` enforcement, with 428 and 412 kept distinct.
 
-The AC: *"`If-Match` is enforced on every mutating profile, mount and block-config
-operation — missing is `SCHEMA-061` (428), stale is `SCHEMA-060` (412)."*
+`If-Match` is enforced on every guarded field, block and block-config write: missing is
+`SCHEMA-061` (428), stale is `SCHEMA-060` (412).
 
 **The distinction is the substance of the story, not a detail of it.** Both are "precondition
 problem", which is exactly why the shortcut of returning 412 for both is tempting — and it
@@ -17,10 +17,10 @@ Answer 412 to a missing header and you tell a caller it lost a race it never ent
 client that retries on 412 — the reasonable thing to do — then retries forever, never
 learning it must send the header. That is a livelock produced by one status code.
 
-**Why the guard is required and not optional.** The mount table is what is being protected,
-and a lost update there is silent: two admins editing one profile concurrently both succeed,
-the second discards the first's mount, and the only symptom is a compiled artifact missing a
-block — which reads as a schema modelling mistake and gets diagnosed as one. An optional
+**Why the guard is required and not optional.** A lost update is silent: two admins
+editing one block concurrently both succeed, the second discards the first's change, and the
+only symptom is a record that does not say what someone set — which reads as a modelling
+mistake and gets diagnosed as one. An optional
 precondition means the guard is present exactly when the client remembers to be careful,
 which is not a guarantee.
 
@@ -39,7 +39,7 @@ from api.preconditions import (
 )
 from domain.errors import PreconditionRequiredError, StalePreconditionError
 
-_CURRENT = compute_etag({"mounts": ["a", "b"], "revision": 3})
+_CURRENT = compute_etag({"fields": ["a", "b"], "revision": 3})
 
 
 # ---------------------------------------------------------------------------
@@ -135,8 +135,8 @@ class TestWeakValidatorsAreRefused:
     @pytest.mark.parametrize("value", ['W/"abc"', 'w/"abc"', 'W/"' + _CURRENT.strip('"') + '"'])
     def test_a_weak_validator_is_428_not_silently_strengthened(self, value):
         """`W/"…"` asserts *semantic equivalence*, which is precisely the wrong comparison
-        for a lost-update guard: two mount tables that are "equivalent" by some client's
-        notion are still two different tables. Stripping the `W/` and comparing anyway would
+        for a lost-update guard: two records that are "equivalent" by some client's
+        notion are still two different records. Stripping the `W/` and comparing anyway would
         accept a precondition the client did not actually make.
 
         428 rather than 412 because this is a malformed request, not a lost race — the same
@@ -193,16 +193,16 @@ class TestTheEtagIsDeterministic:
         assert compute_etag({"revision": 3}) != compute_etag({"revision": 4})
 
     def test_a_nested_change_moves_the_etag(self):
-        """Whole-record coverage: an ETag over only the top level would let a mount edit
+        """Whole-record coverage: an ETag over only the top level would let a nested edit
         pass unnoticed, which is the exact update this guard exists to catch."""
-        assert compute_etag({"mounts": [{"path": "a"}]}) != compute_etag(
-            {"mounts": [{"path": "b"}]}
+        assert compute_etag({"fields": [{"name": "a"}]}) != compute_etag(
+            {"fields": [{"name": "b"}]}
         )
 
     def test_list_order_moves_the_etag(self):
-        """Mount order is meaningful — it decides compilation order — so two orderings are
+        """Field order is meaningful — it decides compilation order — so two orderings are
         two different resources and must not share a validator."""
-        assert compute_etag({"mounts": ["a", "b"]}) != compute_etag({"mounts": ["b", "a"]})
+        assert compute_etag({"fields": ["a", "b"]}) != compute_etag({"fields": ["b", "a"]})
 
     def test_the_etag_is_quoted(self):
         """An unquoted validator is not a valid `If-Match` value, and some clients echo back

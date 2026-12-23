@@ -44,12 +44,20 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "synopsis", "show": "card" },
+      { "name": "releaseYear", "show": "card", "job": "subtitle" },
+      { "name": "runtimeMinutes", "show": "card" },
+      { "name": "productionCompany", "show": "card" },
+      { "name": "keyArt", "show": "card", "job": "thumbnail" },
+      { "name": "externalIds", "show": "card" }
+    ],
     "icon": "popcorn",
     "color": "amber",
     "pluralDisplayName": "Features",
-    "titleField": "name",
-    "subtitleField": "releaseYear",
-    "thumbnailField": "keyArt",
     "listColumns": [
       "name",
       "releaseYear",

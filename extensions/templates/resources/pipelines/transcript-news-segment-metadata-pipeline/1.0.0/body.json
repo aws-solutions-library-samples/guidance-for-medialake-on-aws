@@ -55,7 +55,7 @@
       "configuration": {
         "prompt": {
           "promptId": "transcript-news-segment-metadata",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -64,14 +64,14 @@
           "region": "us-east-1"
         },
         "maxTokens": 64000,
-        "slots": {
+        "async": true,
+        "temperature": 0,
+        "variables": {
           "transcript": "{{nodes.load_transcript.output.transcript}}",
           "chunk_start_time": "{{nodes.load_transcript.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_transcript.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_transcript.output.total_duration}}"
-        },
-        "async": true,
-        "temperature": 0
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0"
@@ -108,7 +108,7 @@
       "configuration": {
         "prompt": {
           "promptId": "transcript-news-segment-metadata",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -117,14 +117,14 @@
           "region": "us-east-1"
         },
         "maxTokens": 64000,
-        "slots": {
+        "async": true,
+        "temperature": 0,
+        "variables": {
           "transcript": "{{nodes.load_transcript.output.transcript}}",
           "chunk_start_time": "{{nodes.load_transcript.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_transcript.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_transcript.output.total_duration}}"
-        },
-        "async": true,
-        "temperature": 0
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0"

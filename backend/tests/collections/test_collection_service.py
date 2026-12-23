@@ -26,7 +26,16 @@ from domain.models import (
 
 from shared_utilities.exceptions import ForbiddenError
 
-from .service_support import OTHER, OWNER, caller, chain_of, grant_to, make
+from .service_support import (
+    OTHER,
+    OWNER,
+    block_source,
+    build_service,
+    caller,
+    chain_of,
+    grant_to,
+    make,
+)
 from .support import TENANT
 
 
@@ -36,7 +45,7 @@ class TestCreate:
         c = resolved.collection
         assert (c.name, c.parent_id, c.path, c.version) == ("Alpha", None, [], 1)
         assert c.owner == Owner(kind=OwnerKind.USER, id="u-owner")
-        assert c.type_id == "default" and c.block_major is None
+        assert c.type_id == "default"
         assert resolved.access.level.name == "OWNER"
 
     def test_child_path_is_the_parent_path_plus_the_parent(self, service):
@@ -221,6 +230,34 @@ class TestUpdate:
         ).collection
         assert (updated.name, updated.metadata, updated.version) == ("Renamed", {"a": 1}, 2)
 
+    def test_a_block_less_collection_records_no_block_version(self, service):
+        a = service.create(OWNER, name="A", type_id="default").collection
+        assert a.block_version is None
+
+    def test_a_write_records_the_full_version_it_was_checked_against(
+        self, repo, searcher, depth, scheduler
+    ):
+        source = block_source()
+        service = build_service(repo, searcher, depth, scheduler, source=source)
+        a = service.create(OWNER, name="A", type_id="demo", metadata={"title": "t"}).collection
+        assert a.block_version == "2.0.0"
+        source.versions[("demo_ns", 2)] = "2.3.1"
+        updated = service.update(
+            OWNER, a.collection_id, expected_version=1, metadata={"title": "u"}
+        ).collection
+        assert updated.block_version == "2.3.1"
+        # a change that does not touch metadata keeps the stamp of the metadata it describes
+        renamed = service.update(OWNER, a.collection_id, expected_version=2, name="B").collection
+        assert renamed.block_version == "2.3.1"
+
+    def test_the_view_shows_the_block_version(self, service):
+        from api.presenters import collection_view
+
+        a = service.create(OWNER, name="A", type_id="demo", metadata={"title": "t"})
+        assert collection_view(a)["block_version"] == "2.0.0"
+        b = service.create(OWNER, name="B", type_id="default")
+        assert "block_version" not in collection_view(b)
+
     def test_stale_version(self, service):
         a = make(service)
         service.update(OWNER, a.collection_id, expected_version=1, name="B")
@@ -267,6 +304,27 @@ class TestList:
         service.delete(OWNER, a.collection_id)
         searcher.ids = [a.collection_id, b.collection_id]
         assert service.list(OWNER).items == []
+
+    def test_deleted_ones_are_listed_on_request_to_who_may_recover_them(
+        self, service, repo, searcher
+    ):
+        a = make(service)
+        b = make(service, "B", a.collection_id)
+        live = make(service, "live")
+        grant_to(repo, a.collection_id, "u-other", GrantLevel.EDITOR)
+        service.delete(OWNER, a.collection_id)
+        searcher.ids = [a.collection_id, b.collection_id, live.collection_id]
+
+        page = service.list(OWNER, include_deleted=True)
+        assert [r.collection.collection_id for r in page.items] == searcher.ids
+        # The deleted root and what is under it both read as deleted.
+        assert [r.access.deleted for r in page.items] == [True, True, False]
+        # An editor by grant cannot recover it, so the request shows them nothing more.
+        assert service.list(OTHER, include_deleted=True).items == []
+        # Without the request the list is as it was.
+        assert [r.collection.collection_id for r in service.list(OWNER).items] == [
+            live.collection_id
+        ]
 
     def test_inherit_false_hides_the_child_from_a_parent_grantee(self, service, repo, searcher):
         a = make(service)
@@ -343,6 +401,33 @@ class TestChildrenAndAncestors:
         service.delete(OWNER, b.collection_id)
         names = [r.collection.name for r in service.children(OWNER, a.collection_id).items]
         assert names == ["C"]
+
+    def test_deleted_children_are_listed_on_request_to_who_may_recover_them(self, service, repo):
+        a = make(service)
+        b = make(service, "B", a.collection_id)
+        make(service, "C", a.collection_id)
+        grant_to(repo, a.collection_id, "u-other", GrantLevel.EDITOR)
+        service.delete(OWNER, b.collection_id)
+
+        mine = service.children(OWNER, a.collection_id, include_deleted=True).items
+        assert [(r.collection.name, r.access.deleted) for r in mine] == [("B", True), ("C", False)]
+        # An editor by grant cannot recover B, so it stays hidden from them.
+        theirs = service.children(OTHER, a.collection_id, include_deleted=True).items
+        assert [r.collection.name for r in theirs] == ["C"]
+
+    def test_the_children_of_a_deleted_parent_are_listed_on_request(self, service, repo):
+        a = make(service)
+        make(service, "B", a.collection_id)
+        grant_to(repo, a.collection_id, "u-other", GrantLevel.EDITOR)
+        service.delete(OWNER, a.collection_id)
+
+        # A deleted parent is not found without the request, as before.
+        with pytest.raises(CollectionNotFoundError):
+            service.children(OWNER, a.collection_id)
+        under = service.children(OWNER, a.collection_id, include_deleted=True).items
+        assert [(r.collection.name, r.access.deleted) for r in under] == [("B", True)]
+        with pytest.raises(CollectionNotFoundError):
+            service.children(OTHER, a.collection_id, include_deleted=True)
 
     def test_children_page_with_a_token(self, service):
         a = make(service)

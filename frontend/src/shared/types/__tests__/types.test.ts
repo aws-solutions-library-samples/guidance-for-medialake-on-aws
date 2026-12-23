@@ -107,11 +107,12 @@ describe('Frontend Architecture', () => {
       // lie the compiler enforces. Unlike the DLQ fields above, migrating
       // these means changing the block API's serialization, not this file.
       'plural_display_name',
-      'title_field',
-      'subtitle_field',
-      'thumbnail_field',
       'list_columns',
       'facet_order',
+      // The same record's display half: the one ordered list (state and job of each field)
+      // and the unnamed-keys pick. A block read answers in these spellings.
+      'field_display',
+      'unnamed_keys',
     ]);
 
     // Canonical health-vocabulary VALUES, which appear as lookup-table keys

@@ -20,6 +20,7 @@ in-Lambda permission check — consistent with the domain precedent — which
 
 import base64
 import json
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -378,6 +379,8 @@ class TestRowShaping:
                 "metadata": {"role": "role-0"},
                 "createdAt": "2026-01-01T00:00:00Z",
                 "createdBy": "user-1",
+                # No ``linked_by`` block on this document, so no named writer.
+                "linkedBy": None,
             }
         ]
 
@@ -424,6 +427,87 @@ class TestRowShaping:
         mock_rows.return_value = ([doc], None, 1)
 
         assert _body(_get(lambda_context))["data"]["items"][0]["createdBy"] is None
+
+    def test_the_named_writer_rides_the_row(self, tables, lambda_context, mock_rows):
+        """``createdBy`` is a bare id. ``linkedBy`` says what it names: the actor's type
+        and, for a pipeline, its name when the link was written and the run to open."""
+        _put_entity(_TENANT_A, "ent-1")
+        doc = _doc(0)
+        doc["linked_by"] = {
+            "type": "pipeline",
+            "id": "pipe-1",
+            "name": "Live interviews",
+            "execution_id": "exec-9",
+        }
+        mock_rows.return_value = ([doc], None, 1)
+
+        item = _body(_get(lambda_context))["data"]["items"][0]
+
+        assert item["linkedBy"] == {
+            "type": "pipeline",
+            "id": "pipe-1",
+            "name": "Live interviews",
+            "executionId": "exec-9",
+        }
+
+    def test_a_person_who_linked_is_named_for_every_reader(self, tables, lambda_context, mock_rows):
+        """A person's stamp carries an id, not a name. The service names them on its own
+        identity, so a reader without ``users:list`` gets the name too. One directory read
+        covers the page, however many rows the same person made."""
+        import routes.section_relationships as route_mod
+
+        _put_entity(_TENANT_A, "ent-1")
+        docs = [_doc(0), _doc(1), _doc(2)]
+        for doc, user in zip(docs, ("user-1", "user-1", "user-2"), strict=True):
+            doc["linked_by"] = {"type": "user", "id": user, "name": "", "execution_id": ""}
+        mock_rows.return_value = (docs, None, 3)
+
+        with patch.object(
+            route_mod.people_directory, "names_of", return_value={"user-1": "Ada Example"}
+        ) as names_of:
+            items = _body(_get(lambda_context))["data"]["items"]
+
+        assert [item["linkedBy"]["name"] for item in items] == ["Ada Example", "Ada Example", ""]
+        assert names_of.call_count == 1
+        tenant_id, asked = names_of.call_args.args
+        assert tenant_id == _TENANT_A
+        assert sorted(asked) == ["user-1", "user-1", "user-2"]
+
+    def test_the_directory_is_not_read_when_no_person_needs_a_name(
+        self, tables, lambda_context, mock_rows
+    ):
+        """A pipeline's name is on the link already, and a row with no author names
+        nobody: neither is worth a call to another service."""
+        import routes.section_relationships as route_mod
+
+        _put_entity(_TENANT_A, "ent-1")
+        named = _doc(0)
+        named["linked_by"] = {"type": "pipeline", "id": "p", "name": "Live", "execution_id": ""}
+        mock_rows.return_value = ([named, _doc(1)], None, 2)
+
+        with patch.object(route_mod.people_directory, "names_of") as names_of:
+            items = _body(_get(lambda_context))["data"]["items"]
+
+        names_of.assert_not_called()
+        assert items[0]["linkedBy"]["name"] == "Live"
+        assert items[1]["linkedBy"] is None
+
+    @pytest.mark.parametrize(
+        "block",
+        [None, {}, {"type": "", "id": "legacy-id", "name": "", "execution_id": ""}, "nope"],
+    )
+    def test_the_named_writer_is_none_when_the_document_cannot_say(
+        self, tables, lambda_context, mock_rows, block
+    ):
+        """A document projected before the block existed, or a link written before
+        stamping: ``None``, so the client shows no name instead of guessing from the id."""
+        _put_entity(_TENANT_A, "ent-1")
+        doc = _doc(0)
+        if block is not None:
+            doc["linked_by"] = block
+        mock_rows.return_value = ([doc], None, 1)
+
+        assert _body(_get(lambda_context))["data"]["items"][0]["linkedBy"] is None
 
     def test_tombstone_flag_passes_through_never_filtered(self, tables, lambda_context, mock_rows):
         """A dangling target renders as a tombstone row with its retained
@@ -1035,6 +1119,124 @@ class TestStoryCounterpartStatusAndPartDescriptions:
         counterpart = _body(_get(lambda_context))["data"]["items"][0]["counterpart"]
 
         assert "description" not in counterpart
+
+
+# ---------------------------------------------------------------------------
+# targetFields: the counterpart's own fields a relationship table draws as columns
+# ---------------------------------------------------------------------------
+
+
+class TestCounterpartTargetFields:
+    """A table column may read a field of the LINKED entity (``tableColumns``, sources
+    ``target`` and ``length``). The projection's display snapshot has no metadata, so the
+    route reads the named fields off the counterpart's own row."""
+
+    def _fields(self, lambda_context, names: str) -> dict | None:
+        query = {**_VALID_QUERY, "targetFields": names}
+        counterpart = _body(_get(lambda_context, query=query))["data"]["items"][0]["counterpart"]
+        return counterpart.get("fields")
+
+    def test_the_named_fields_ride_the_counterpart(self, tables, lambda_context, mock_rows):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"startTime": "00:40:48.512", "endTime": "00:44:47.681"})
+        mock_rows.return_value = ([_interview_doc(0)], None, 1)
+
+        assert self._fields(lambda_context, "startTime,endTime") == {
+            "startTime": "00:40:48.512",
+            "endTime": "00:44:47.681",
+        }
+
+    def test_a_schema_keyed_document_is_read_before_the_flat_metadata(
+        self, tables, lambda_context, mock_rows
+    ):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"sch-x": {"format": "panel"}, "format": "solo"})
+        mock_rows.return_value = ([_interview_doc(0)], None, 1)
+
+        assert self._fields(lambda_context, "format") == {"format": "panel"}
+
+    def test_only_fields_with_a_value_are_sent(self, tables, lambda_context, mock_rows):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview(
+            "ent-tgt-0",
+            {"startAt": "2026-12-11T19:00:00Z", "blank": "  ", "tags": ["a"], "shape": {"a": 1}},
+        )
+        mock_rows.return_value = ([_interview_doc(0, "story")], None, 1)
+
+        assert self._fields(lambda_context, "startAt,blank,tags,shape,absent") == {
+            "startAt": "2026-12-11T19:00:00Z"
+        }
+
+    def test_a_number_is_a_json_number(self, tables, lambda_context, mock_rows):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"durationMinutes": 4, "score": Decimal("0.5")})
+        mock_rows.return_value = ([_interview_doc(0)], None, 1)
+
+        assert self._fields(lambda_context, "durationMinutes,score") == {
+            "durationMinutes": 4,
+            "score": 0.5,
+        }
+
+    def test_a_counterpart_of_any_type_is_read(self, tables, lambda_context, mock_rows):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"startsAt": "2026-11-03T20:00:00Z"}, entity_type="event")
+        mock_rows.return_value = ([_interview_doc(0, "event")], None, 1)
+
+        assert self._fields(lambda_context, "startsAt") == {"startsAt": "2026-11-03T20:00:00Z"}
+
+    def test_no_fields_key_without_the_param_or_without_a_value(
+        self, tables, lambda_context, mock_rows
+    ):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"startTime": "00:01:00"})
+        mock_rows.return_value = ([_interview_doc(0)], None, 1)
+
+        counterpart = _body(_get(lambda_context))["data"]["items"][0]["counterpart"]
+
+        assert "fields" not in counterpart
+        assert self._fields(lambda_context, "endTime") is None
+
+    def test_the_rows_own_attributes_are_out_of_reach(self, tables, lambda_context, mock_rows):
+        """Only ``metadata`` is read: a name cannot pull a key off the entity row."""
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"startTime": "00:01:00"})
+        mock_rows.return_value = ([_interview_doc(0)], None, 1)
+
+        assert self._fields(lambda_context, "PK,entity_id,status,name") is None
+
+    def test_a_tombstoned_counterpart_is_not_read(self, tables, lambda_context, mock_rows):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"startTime": "00:01:00"})
+        doc = _interview_doc(0)
+        doc["target_display"]["tombstone"] = True
+        mock_rows.return_value = ([doc], None, 1)
+
+        assert self._fields(lambda_context, "startTime") is None
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            "metadata.startTime",
+            "start time",
+            "a/b",
+            "$where",
+            ",".join(f"f{i}" for i in range(25)),
+        ],
+    )
+    def test_a_bad_name_or_too_many_is_a_typed_400(self, tables, lambda_context, mock_rows, names):
+        _put_entity(_TENANT_A, "ent-1")
+
+        response = _get(lambda_context, query={**_VALID_QUERY, "targetFields": names})
+
+        assert response["statusCode"] == 400
+        mock_rows.assert_not_called()
+
+    def test_names_are_trimmed_and_deduplicated(self, tables, lambda_context, mock_rows):
+        _put_entity(_TENANT_A, "ent-1")
+        _put_interview("ent-tgt-0", {"startTime": "00:01:00"})
+        mock_rows.return_value = ([_interview_doc(0)], None, 1)
+
+        assert self._fields(lambda_context, " startTime , ,startTime") == {"startTime": "00:01:00"}
 
 
 # ---------------------------------------------------------------------------

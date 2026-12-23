@@ -9,7 +9,7 @@
 import { memo, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ArrowDownLeft, ArrowUpRight, Grid3x3 } from 'lucide-react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { Button } from '@/shared/components/ui/primitives';
 import { ALL_CHIP_ID, PanelSectionToolbar } from '@/shared/components/panel';

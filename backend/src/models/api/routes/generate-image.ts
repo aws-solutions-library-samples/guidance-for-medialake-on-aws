@@ -12,7 +12,14 @@
 import type { RouteHandler } from '../router.js';
 import { jsonResponse, errorResponse } from '@medialake/utilities';
 import { enqueueJob } from '../../application/enqueue-job.js';
-import { readCallerAttribution } from './invoke.js';
+import { executionSourceFrom, onBehalfOfFrom, readCallerAttribution } from './invoke.js';
+import {
+    assetIdsOf,
+    compileGenerationPrompt,
+    mediaForPurpose,
+} from '../../application/generation-prompt.js';
+
+import { permissionGranted } from '../../domain/authorization.js';
 import {
     deriveIdempotencyKey,
     readIdempotencyKey,
@@ -46,18 +53,66 @@ export const generateImage: RouteHandler = async (event, ctx, _params) => {
 
     const caller = readCallerAttribution(event.headers, body);
 
+    // Turning the provider's safety checker off is a separate capability. The
+    // worker reads the decision off the stored request and passes it to a provider
+    // that has the knob (fal `enable_safety_checker`); it is recorded with the job.
+    const safetyOff = request.metadata?.safetyChecker === false;
+    if (safetyOff && !permissionGranted(ctx.permissions ?? [], 'models:disable_safety')) {
+        return errorResponse(
+            403,
+            'SAFETY_CHECKER_REQUIRED',
+            "Turning the safety checker off needs the 'models:disable_safety' permission.",
+        );
+    }
+
+    // A prompt reference is compiled NOW and flattened into the worker's
+    // plain `input` — the text as `input.prompt`, the `source` media part as the
+    // image-to-image input, every asset it named as provenance. A bad reference or
+    // variable is a 4xx here rather than a job that fails minutes later.
+    let input = request.input as unknown as Record<string, unknown>;
+    let promptAttribution: Record<string, unknown> = {};
+    if (request.prompt) {
+        const compiled = await compileGenerationPrompt({
+            prompt: request.prompt,
+            media: request.media,
+            ctx: {
+                tenantId: ctx.tenantId,
+                onBehalfOf: onBehalfOfFrom(ctx),
+                executionSource: executionSourceFrom(caller, request.metadata),
+            },
+        });
+        const source = request.input.image ?? mediaForPurpose(compiled.media, 'source');
+        const sourceAssetIds = [...new Set([...(request.input.sourceAssetIds ?? []), ...assetIdsOf(compiled.media)])];
+        input = {
+            ...input,
+            prompt: compiled.text,
+            ...(source ? { image: source } : {}),
+            ...(sourceAssetIds.length ? { sourceAssetIds } : {}),
+        };
+        promptAttribution = {
+            promptAttribution: compiled.attribution,
+            ...(Object.keys(compiled.settings).length ? { promptSettings: compiled.settings } : {}),
+            // The parts the route did not place; the worker maps them per provider.
+            ...(compiled.media.length ? { promptMedia: compiled.media } : {}),
+        };
+    }
 
     const result = await enqueueJob({
         ctx: {
             tenantId: ctx.tenantId,
             userId: ctx.userId,
             correlationId: ctx.correlationId,
+            onBehalfOf: onBehalfOfFrom(ctx),
         },
         userId: ctx.userId,
         invocationType: 'image_generation',
         ...caller,
         model: request.model,
-        requestPayload: request.input as unknown as Record<string, unknown>,
+        requestPayload: {
+            ...input,
+            ...(safetyOff ? { safetyChecker: false } : {}),
+            ...promptAttribution,
+        },
         idempotencyKey:
             readIdempotencyKey(event.headers) ??
             deriveIdempotencyKey({

@@ -34,13 +34,14 @@ sources:
 
 ## Overview
 
-The platform ships a catalog of fields, blocks, profiles and the media-type axis. The catalog is declared as
-three JSON manifests beside `backend/src/schema/domain/catalog.py` (`fields.json`, `blocks.json` and
-`profiles.json`), which that module loads and checks at import. The seeder writes it once to the `TENANT#SYSTEM`
+The platform ships a catalog of fields and blocks. The catalog is declared as
+two JSON manifests beside `backend/src/schema/domain/catalog.py` (`fields.json` and
+`blocks.json`), which that module loads and checks at import. The seeder writes it once to the `TENANT#SYSTEM`
 partition by the catalog seeder. Every tenant reads it through the repository merge, so there is
 one definition of each shared field and no copy per tenant. The catalog includes the system fields
 and blocks for assets, technical and embedded facets, segment lanes, the entity and relationship
-types of the ontology, and the profiles that the media-type axis selects.
+types of the ontology. Each block carries `open`, `applies_to` and its field references; the
+media types a block shows for are its `applies_to`, and the segment lanes carry theirs the same way.
 
 ## Rules and behaviour
 
@@ -56,7 +57,7 @@ tenant sees the edit.
 
 The seeder is the only writer of the catalog. It runs as a custom resource of the pipeline
 hydration stack, created after the services that consume its events exist. The custom resource
-carries a `CatalogFingerprint` property, a hash of `catalog.py`, the three manifests and the seeder code, so a
+carries a `CatalogFingerprint` property, a hash of `catalog.py`, the two manifests and the seeder code, so a
 deployment re-runs the seeder when either changes. The seeder is idempotent and additive.
 
 | Record | Rule |
@@ -65,15 +66,16 @@ deployment re-runs the seeder when either changes. The seeder is idempotent and 
 | Block | Written when absent. A block whose stored `latest_major` is lower than the catalog's moves up. |
 | Namespace claim | Reserved for each catalog block. |
 | Block major | Written when absent. A published major is never rewritten. |
-| Mount | Added with an identifier derived from the profile, block and path, so a re-run adds no duplicate. When the catalog declares a higher major, the system profiles' mounts of the block move to it. A tenant's mount keeps its pin. |
-| Axis | The media-type axis has a fixed identifier. Its values equal the catalog profile values. |
-| Profile | Retired only when listed in `RETIRED_PROFILES`. The seeder deletes the profile row and its mounts and reserves the identifier for good. |
+| Block settings | `applies_to` is written with the block when the block has no config row, and never rewritten, because it is changed in place afterwards. |
 
 The seeder never removes a field or a block, because published majors pin them and stored metadata
 is keyed by the namespace. A `Delete` request of the custom resource does nothing.
 
 The seeder announces each new major with `BlockVersionPublished` and the system tenant, through
-the outbox, and records the event of an earlier run whose announcement was lost. A major that the
+the outbox, and records the event of an earlier run whose announcement was lost. The event carries
+the same fields the publish route sends, including the field summary of each entity and
+relationship type, so a fresh deploy's `ENTITYTYPE#` and `RELTYPE#` rows have their `fields` and
+`GET /entities/types` returns field formats for the shipped types. A major that the
 generator cannot map is not announced. The summary counts announcements that the bus refused as
 `announce_pending`, which the sweep publishes.
 
@@ -82,20 +84,19 @@ fault in the seeder cannot write a tenant's rows.
 
 ### What a catalog change can do
 
-Adding a field, a block, a profile or a mount is safe. Changing what a published major means is
+Adding a field or a block is safe. Changing what a published major means is
 not possible, because a field and a major are immutable once written. A change that would need a
 reindex has no seeder path. The procedure and its limits are in
 `openwiki/runbooks/runbook-schema-catalog-changes.md`.
 
-At import, the catalog checks that each profile's mounts respect the scope compatibility table,
-and that a representation-scope block is asset-plane. The four embedded facets (`embedded.exif`,
+At import, the catalog checks that a representation-scope block is asset-plane and that each block's
+ontology and presentation rules hold. The four embedded facets (`embedded.exif`,
 `embedded.iptc`, `embedded.xmp` and `embedded.id3`) have scope `representation`.
 
 ### Fields added to an existing block
 
 A published major keeps the snapshot it was written with, so a field added to a block needs a new
-major. The seeder writes the new major as `active`, advances `latest_major`, and moves the system
-profiles' mounts of that block to it. A writer validates against the highest resolvable major, so new
+major. The seeder writes the new major as `active`, and advances `latest_major`. A writer validates against the highest resolvable major, so new
 rows use the new major and older majors keep their own snapshot. The seeder widens a stored closed
 `enum` in place only when every stored value stays valid.
 
@@ -158,5 +159,4 @@ an optional plan name, and creates a tenant lane for a custom ratio or a named p
 - [Overview](overview.md)
 - [Blocks](blocks.md)
 - [Lifecycle](lifecycle.md)
-- [Profiles and composition](profiles.md)
 - `openwiki/runbooks/runbook-schema-catalog-changes.md`

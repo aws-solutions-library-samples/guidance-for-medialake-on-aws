@@ -25,16 +25,20 @@ import { Button } from '@/shared/components/ui/primitives';
 import {
   AUTHORING_GAP_CLASS,
   ViewSurfaceProvider,
+  columnCount,
+  effectiveZone,
   isGraphLauncherEnabledFor,
   partitionSections,
   resolveArrangement,
+  zonesOf,
   type SectionBand,
+  type ViewColumns,
   type ViewDefinitionBody,
   type ViewSectionDefinition,
 } from '@/features/entities/view-renderer';
 import { DEVICE_WIDTHS, type DeviceKind, type Selection } from '../store';
 import { findingsForHeader, findingsForSection, type FindingsReport } from '../model/findings';
-import { groupsOf, sectionsOf } from '../model/composition';
+import { groupsOf, laneColumnsOf, lanePresetOf, sectionsOf } from '../model/composition';
 import { dropSlotId, type DropSlot } from '../model/dropTargets';
 import { CanvasSection } from './CanvasSection';
 
@@ -111,6 +115,7 @@ export function CompositionCanvas({
         key={section.id}
         section={section}
         index={index}
+        columns={lanePresetOf(body, section)}
         selected={selection.kind === 'section' && selection.sectionId === section.id}
         findings={findingsForSection(findings, index)}
         confirmingDelete={confirmingDeleteFor === section.id}
@@ -181,16 +186,15 @@ export function CompositionCanvas({
           ) : null}
 
           <div className="mt-3 space-y-2">
-            {flow.map((section, position) => (
-              <FlowSlot
-                key={section.id}
-                section={section}
-                node={renderSection(section, flow)}
-                isFirst={position === 0}
+            {/* The groupless flow: its own column grid when its preset has several columns. */}
+            {flow.length > 0 ? (
+              <LaneSections
+                sections={flow}
+                groupId={null}
+                columns={laneColumnsOf(body, null)}
+                renderSection={renderSection}
               />
-            ))}
-            {/* The groupless flow's own tail. Absent in a grouped view, which has no such lane. */}
-            {flow.length > 0 ? <DropGap slot={{ kind: 'lane-end', groupId: null }} /> : null}
+            ) : null}
 
             {bands.map((band) => (
               <BandBlock
@@ -199,6 +203,7 @@ export function CompositionCanvas({
                 selected={selection.kind === 'group' && selection.groupId === band.group.id}
                 onSelect={() => onSelect({ kind: 'group', groupId: band.group.id })}
                 renderSection={renderSection}
+                columns={laneColumnsOf(body, band.group.id)}
               />
             ))}
 
@@ -237,16 +242,117 @@ function FlowSlot({
   );
 }
 
+/** The canvas's own literal grid templates (no safelist, so no template built from a variable). */
+const CANVAS_GRID_CLASS: Record<ViewColumns, string> = {
+  one: 'grid-cols-1',
+  two: 'grid-cols-2',
+  three: 'grid-cols-3',
+  'wide-left': 'grid-cols-[2fr_1fr]',
+  'wide-right': 'grid-cols-[1fr_2fr]',
+};
+
+/**
+ * One lane's sections: a plain list for a single-column lane, a column per zone otherwise.
+ *
+ * The columns are the region's preset as the page draws it (`effectiveZone`: a section whose
+ * zone the preset lacks sits in the last column it has), so the canvas shows where a section
+ * will land, and every column is its own drop target (`zone-end`) as well as each gap before a
+ * section (which joins that section's column). A column's move up/down steps within the column,
+ * which is the vertical list the author sees; changing a section's column is the inspector's
+ * Column control or a drag.
+ */
+function LaneSections({
+  sections,
+  groupId,
+  columns,
+  renderSection,
+  laneLabel,
+}: {
+  sections: ViewSectionDefinition[];
+  groupId: string | null;
+  columns: ViewColumns;
+  renderSection: (section: ViewSectionDefinition, lane: ViewSectionDefinition[]) => React.ReactNode;
+  /** A band's name, for the screen-reader label of its drop targets. */
+  laneLabel?: string;
+}) {
+  const { t } = useI18n('entities');
+  const key = groupId ?? 'page';
+
+  if (columnCount(columns) < 2) {
+    return (
+      <div className="space-y-2" data-testid={`canvas-lane-${key}`} data-columns={columns}>
+        {sections.map((section, position) => (
+          <FlowSlot
+            key={section.id}
+            section={section}
+            node={renderSection(section, sections)}
+            isFirst={position === 0}
+          />
+        ))}
+        {/* The groupless flow's own tail. Absent in a grouped view, which has no such lane. */}
+        <DropGap
+          slot={{ kind: 'lane-end', groupId }}
+          label={
+            laneLabel === undefined
+              ? undefined
+              : t('VIEW_BUILDER.CANVAS.DROP_IN_GROUP', { group: laneLabel })
+          }
+          empty={laneLabel !== undefined && sections.length === 0}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={clsx('grid items-start gap-2', CANVAS_GRID_CLASS[columns])}
+      data-testid={`canvas-lane-${key}`}
+      data-columns={columns}
+    >
+      {zonesOf(columns).map((zone) => {
+        const members = sections.filter((section) => effectiveZone(section, columns) === zone);
+        const name = t('VIEW_BUILDER.CANVAS.COLUMN_NAME', { zone: zone.toUpperCase() });
+        return (
+          <div
+            key={zone}
+            className="min-w-0 space-y-2"
+            data-testid={`canvas-column-${key}-${zone}`}
+            role="group"
+            aria-label={name}
+          >
+            <LaneLabel>{name}</LaneLabel>
+            {members.map((section, position) => (
+              <FlowSlot
+                key={section.id}
+                section={section}
+                node={renderSection(section, members)}
+                isFirst={position === 0}
+              />
+            ))}
+            <DropGap
+              slot={{ kind: 'zone-end', groupId, zone }}
+              label={t('VIEW_BUILDER.CANVAS.DROP_IN_COLUMN', { zone: zone.toUpperCase() })}
+              empty={members.length === 0}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function BandBlock({
   band,
   selected,
   onSelect,
   renderSection,
+  columns,
 }: {
   band: SectionBand;
   selected: boolean;
   onSelect: () => void;
   renderSection: (section: ViewSectionDefinition, lane: ViewSectionDefinition[]) => React.ReactNode;
+  columns: ViewColumns;
 }) {
   const { t } = useI18n('entities');
   // A band whose label the author has cleared still needs a name here: an empty
@@ -271,21 +377,13 @@ function BandBlock({
       >
         {label}
       </Button>
-      <div className="space-y-2">
-        {band.sections.map((section, position) => (
-          <FlowSlot
-            key={section.id}
-            section={section}
-            node={renderSection(section, band.sections)}
-            isFirst={position === 0}
-          />
-        ))}
-        <DropGap
-          slot={{ kind: 'lane-end', groupId: band.group.id }}
-          label={t('VIEW_BUILDER.CANVAS.DROP_IN_GROUP', { group: label })}
-          empty={band.sections.length === 0}
-        />
-      </div>
+      <LaneSections
+        sections={band.sections}
+        groupId={band.group.id}
+        columns={columns}
+        renderSection={renderSection}
+        laneLabel={label}
+      />
     </section>
   );
 }

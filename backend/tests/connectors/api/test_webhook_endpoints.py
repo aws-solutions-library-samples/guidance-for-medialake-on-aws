@@ -85,6 +85,42 @@ def test_create_sends_the_queue_and_secret_as_the_connectors_service(endpoints) 
     assert signed["headers"]["X-Tenant-ID"] == "tenant-a"
 
 
+def test_a_profile_without_a_secret_is_created_with_no_secret_arn(endpoints) -> None:
+    module, client, signed = endpoints
+    client.result = _answer(201, VIEW)
+    module.create_endpoint(
+        "tenant-a", connector_id="c1", queue_url="https://q", secret_arn=None, profile="p"
+    )
+    assert json.loads(client.sent["data"]) == {
+        "connectorId": "c1",
+        "queueUrl": "https://q",
+        "profile": "p",
+    }
+    assert signed["body"] == client.sent["data"]
+
+
+def test_the_profile_context_is_set_on_the_endpoint_after_the_create(endpoints) -> None:
+    module, client, signed = endpoints
+    client.result = _answer(200, VIEW)
+    updated = module.set_endpoint_profile_context(
+        "tenant-a", "ep_1", {"audience": "https://hooks.example/hooks/ep_1", "sender": "s@x"}
+    )
+    assert updated.endpoint_id == "ep_1"
+    assert client.sent["method"] == "PATCH"
+    assert signed["url"] == f"{BASE}/ep_1"
+    assert json.loads(client.sent["data"]) == {
+        "profileContext": {"audience": "https://hooks.example/hooks/ep_1", "sender": "s@x"}
+    }
+    assert signed["headers"]["X-Tenant-ID"] == "tenant-a"
+
+
+def test_a_refused_profile_context_is_a_failed_call(endpoints) -> None:
+    module, client, _ = endpoints
+    client.result = HttpServerError("boom", upstream_status_code=500)
+    with pytest.raises(module.EndpointCallFailed):
+        module.set_endpoint_profile_context("tenant-a", "ep_1", {"audience": "x"})
+
+
 def test_an_existing_endpoint_is_reported_as_such(endpoints) -> None:
     module, client, _ = endpoints
     client.result = _answer(200, VIEW)

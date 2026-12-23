@@ -550,7 +550,14 @@ def update_resource(
             job_id=job.job_id,
             resource_logical_id=resource_logical_id,
             variant=route_variant,
-            minted_version=outcome.minted_version,
+            # A destination that publishes the template's version (prompts) is
+            # given the release version it is being updated to; the rest name what
+            # their update minted.
+            minted_version=(
+                str(plan_row.get("to_version") or "")
+                if spec.activate_version_source == "template"
+                else outcome.minted_version
+            ),
         )
         activated = activation.kind == OutcomeKind.ACTIVATED.value
         if not activated:

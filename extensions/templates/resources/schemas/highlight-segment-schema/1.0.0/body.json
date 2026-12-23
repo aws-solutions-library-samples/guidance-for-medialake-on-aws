@@ -1,7 +1,17 @@
 {
   "namespace": "editorial.highlights",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "reason", "show": "card" },
+      { "name": "score", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video", "audio"],
   "displayName": "Highlight",
   "description": "Editorially notable moments, scored — the clips someone would actually cut.",
   "fields": [

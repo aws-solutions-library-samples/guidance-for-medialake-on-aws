@@ -142,6 +142,23 @@ class TestModelSubnets:
         assert _ssm(supplied_model, "/core/model-subnet-ids") == ",".join(M)
         assert _ssm(supplied_model, "/core/network/model-subnets") == "existing"
 
+    def test_shared_private_subnets_create_nothing_and_name_the_private_ones(self):
+        shared = _template(models_use_private_subnets=True)
+        shared.resource_count_is("AWS::EC2::Subnet", 0)
+        shared.resource_count_is("AWS::EC2::RouteTable", 0)
+        assert _ssm(shared, "/core/model-subnet-ids") == ",".join(P)
+        assert _ssm(shared, "/core/network/model-subnets") == "shared"
+        routes = _ssm(shared, "/core/model-route-table-ids")
+        assert {"Fn::GetAtt": ["NetworkLookup", "PrivateRouteTable2"]} in routes["Fn::Join"][1]
+        shared.has_resource_properties(
+            "Custom::MediaLakeNetworkLookup", {"ModelsUsePrivateSubnets": "true"}
+        )
+
+    def test_flag_is_off_in_the_lookup_by_default(self, created_model):
+        created_model.has_resource_properties(
+            "Custom::MediaLakeNetworkLookup", {"ModelsUsePrivateSubnets": "false"}
+        )
+
     def test_model_route_tables_come_from_the_lookup(self, supplied_model):
         value = _ssm(supplied_model, "/core/model-route-table-ids")
         assert {"Fn::GetAtt": ["NetworkLookup", "ModelRouteTable2"]} in value["Fn::Join"][1]

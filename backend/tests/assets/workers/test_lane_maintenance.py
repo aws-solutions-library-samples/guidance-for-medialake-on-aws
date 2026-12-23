@@ -225,6 +225,61 @@ class TestFinisher:
         )
         assert out["batchItemFailures"] == [{"itemIdentifier": "m-9"}]
 
+    def _finish_message(self, n):
+        return _message(
+            {
+                "type": "finish_split_commit",
+                "tenantId": T,
+                "assetId": A,
+                "namespace": NS,
+                "version": n,
+            }
+        )
+
+    def test_a_stale_stuck_write_is_rolled_back_and_ends_failed(
+        self, worker, monkeypatch, lambda_context
+    ):
+        import time
+
+        n = _crash_rerun(worker, monkeypatch)
+        # the write is older than the limit
+        real = time.time
+        monkeypatch.setattr(time, "time", lambda: real() + worker._lanes.applying_stale_seconds + 5)
+        with patch.object(worker, "publish_event") as publish:
+            out = worker.handler(self._finish_message(n), lambda_context)
+        assert out["batchItemFailures"] == []
+        record = worker._lanes.get_version(T, A, NS, n)
+        assert record["outcome"] == "failed" and record["failed_reason"]
+        publish.assert_not_called()
+        rows = worker._lanes.read_range(T, A, NS, ORIGIN_MS, ORIGIN_MS + 6 * MIN).rows
+        assert all(r["payload"]["text"].startswith("w") for r in rows)
+
+    def test_a_resume_that_breaks_is_looked_at_again_later(
+        self, worker, monkeypatch, lambda_context
+    ):
+        n = _crash_rerun(worker, monkeypatch)
+        sent: list = []
+        monkeypatch.setattr(
+            worker, "enqueue_split_finish", lambda ref, **kw: sent.append((ref, kw)) or True
+        )
+
+        def boom(*a, **k):
+            raise RuntimeError("throttled")
+
+        monkeypatch.setattr(worker._lanes, "finish_split_commit", boom)
+        out = worker.handler(self._finish_message(n), lambda_context)
+        assert out["batchItemFailures"] == []
+        assert len(sent) == 1 and sent[0][0].version == n and sent[0][1]["delay_seconds"] > 0
+        assert worker._lanes.get_version(T, A, NS, n)["outcome"] == "applying"
+
+    def test_without_a_queue_an_unfinished_write_is_redelivered(
+        self, worker, monkeypatch, lambda_context
+    ):
+        n = _crash_rerun(worker, monkeypatch)
+        monkeypatch.setattr(worker._lanes, "finish_split_commit", lambda *a, **k: "staging")
+        out = worker.handler(self._finish_message(n), lambda_context)
+        assert out["batchItemFailures"] == [{"itemIdentifier": "m-1"}]
+
 
 class TestSweep:
     def test_deletes_what_a_straggler_wrote_into_a_purged_lane(self, worker, lambda_context):

@@ -48,6 +48,7 @@ from strategies.base import BaseAuthStrategy
 from strategies.gateway_client_strategy import DependencyError, GatewayClientStrategy
 from strategies.iam_strategy import IAMStrategy
 from strategies.jwt_strategy import JWTStrategy
+from tenant_setting_gates import tenant_setting_enabled
 
 # Initialize AWS Lambda Powertools
 logger = Logger()
@@ -76,6 +77,13 @@ ENABLE_AVP_AUTHORIZATION = os.environ.get("ENABLE_AVP_AUTHORIZATION", "false").l
 # holds a request for long; one worker keeps the calls in order.
 _AUDIT_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="authz-audit")
 AUDIT_JOIN_TIMEOUT_SECONDS = 0.25
+
+
+def _actor_label(principal: Principal | None) -> str:
+    """The decision's actor label: the person's display name, else their email."""
+    if principal is None:
+        return ""
+    return (principal.display_name or principal.email or "").strip()
 
 
 @logger.inject_lambda_context
@@ -211,7 +219,11 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
         avp_reasons = []
 
         # --- Route-level permission check (JWT custom:permissions) ---
-        from route_permissions import get_required_permission
+        from route_permissions import (
+            RELEASE_FLAGS_READER_SERVICE,
+            get_required_permission,
+            release_flags_reader_may_call,
+        )
 
         _action, _resource_type, _resource_id = _parse_method_arn(auth_event.method_arn)
         # Build path from method ARN: arn:...:restapi-id/stage/METHOD/resource/path
@@ -237,6 +249,25 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
                     },
                 )
                 raise ForbiddenError("API key is not allowed to access this resource")
+
+        # ``release-flags-reader`` is bound to nearly every role of the deployment, so it
+        # is worth exactly one route. Decided before the route table: the permission-less
+        # routes below would otherwise let it through.
+        if (
+            principal.principal_type == PrincipalType.SERVICE
+            and principal.principal_id == RELEASE_FLAGS_READER_SERVICE
+            and not release_flags_reader_may_call(http_method, resource_path)
+        ):
+            logger.warning(
+                "Release flags reader denied outside the flag read",
+                extra={
+                    "principal_id": principal.principal_id,
+                    "http_method": http_method,
+                    "resource_path": resource_path,
+                    "correlation_id": correlation_id,
+                },
+            )
+            raise ForbiddenError("The release flags reader may only read release flags")
 
         required_permission = get_required_permission(http_method, resource_path)
 
@@ -294,7 +325,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
             # A few service-only routes are also opened by one other narrow
             # capability (route_permissions.ROUTE_ALTERNATIVE_PERMISSIONS); the
             # handler behind them checks that caller against what it acts on.
-            from route_permissions import get_alternative_permissions
+            from route_permissions import get_alternative_permissions, get_required_tenant_setting
 
             satisfied = _evaluate_permission(granted_permissions, required_permission) or any(
                 _evaluate_permission(granted_permissions, alternative)
@@ -312,6 +343,26 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
                     },
                 )
                 raise ForbiddenError(f"Missing required permission: {required_permission}")
+
+            # Tenant setting gate: a few routes (creating and rotating an API key) also need
+            # a tenant setting to be ON for the caller's tenant. Checked only after the
+            # permission check passed, and only for the routes in
+            # ``route_permissions.ROUTE_TENANT_SETTING_GATES``. Fails closed: a setting that
+            # cannot be read refuses.
+            required_setting = get_required_tenant_setting(http_method, resource_path)
+            if required_setting is not None and not tenant_setting_enabled(
+                required_setting, principal.tenant_id
+            ):
+                logger.warning(
+                    "Tenant setting is off or unreadable — route refused",
+                    extra={
+                        "principal_id": principal.principal_id,
+                        "tenant_id": principal.tenant_id,
+                        "setting": required_setting,
+                        "correlation_id": correlation_id,
+                    },
+                )
+                raise ForbiddenError(f"Tenant setting is turned off: {required_setting}")
 
             # Affirmative permit: the satisfied coarse capability grants ALLOW for
             # the edge RBAC tier. AVP (when on) may still overwrite it.
@@ -919,6 +970,26 @@ def _log_audit_event(
                 "resource": resource,
                 "severity": severity,
                 "duration_ms": duration_ms,
+                # The semantic activity block (shared_utilities.activity contract;
+                # built by hand here because the authorizer bundle imports no layer).
+                # The actor is omitted for a failed authentication — an unknown
+                # caller must not masquerade as a "system" action.
+                "activity": {
+                    **(
+                        {
+                            "actor": {
+                                "id": f"{principal_type}:{principal_id}",
+                                "type": principal_type,
+                                "label": _actor_label(principal),
+                            }
+                        }
+                        if principal and principal_type in ("user", "service", "api_key")
+                        else {}
+                    ),
+                    "action": "denied" if decision == Decision.DENY else "permitted",
+                    "resource": {"type": "route", "id": action, "label": action},
+                    "severity": severity,
+                },
             },
             correlation_id,
         )

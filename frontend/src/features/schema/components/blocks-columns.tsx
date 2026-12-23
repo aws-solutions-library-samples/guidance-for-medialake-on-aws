@@ -9,7 +9,7 @@
  * (`namespace`, `displayName`, `status`, `latestMajor`). Every other column derives as
  * unsortable, so no header offers an order the server cannot produce across the catalog.
  *
- * The VERSION column shows `resolvableMajor` — the major a new mount would resolve to —
+ * The VERSION column shows `resolvableMajor` — the major new records validate against —
  * rather than `latestMajor`, which reads as usable even when that major is archived or
  * still a draft. It still SORTS by `latestMajor`, the only version key the server orders by,
  * and shows the latest as a second line whenever the two differ.
@@ -58,6 +58,18 @@ export function buildBlockColumns(t: TFn): DataGridColumnDef<SchemaBlock>[] {
           </span>
         );
       },
+    },
+    {
+      id: 'scope',
+      accessorKey: 'scope',
+      header: t('BLOCKS.COLUMNS.SCOPE'),
+      enableSorting: false,
+      meta: { align: 'center', width: 130 },
+      cell: ({ row }) => (
+        <Chip size="sm" variant="soft">
+          {t(`BLOCKS.SCOPE_${(row.original.scope ?? 'asset').toUpperCase()}`)}
+        </Chip>
+      ),
     },
     {
       id: 'plane',
@@ -113,25 +125,6 @@ export function buildBlockColumns(t: TFn): DataGridColumnDef<SchemaBlock>[] {
           {t(`BLOCKS.STATUS_${row.original.status.toUpperCase()}`)}
         </Chip>
       ),
-    },
-    {
-      id: 'extensionSlot',
-      accessorKey: 'extensionSlot',
-      header: t('BLOCKS.COLUMNS.EXTENSION'),
-      meta: { align: 'center', width: 128 },
-      cell: ({ row }) => {
-        // Three states, and they are not interchangeable: a slot NAME means extensible
-        // there, explicit null means SEALED, and neither reads as "unknown".
-        const slot = row.original.extensionSlot;
-        if (slot === null) {
-          return (
-            <Chip size="sm" variant="default" title={t('BLOCKS.SEALED_HINT')}>
-              {t('BLOCKS.SEALED')}
-            </Chip>
-          );
-        }
-        return <span className="font-mono text-xs text-text-secondary">{slot}</span>;
-      },
     },
     {
       id: 'origin',

@@ -187,6 +187,9 @@ interface KeyArtProps {
  */
 type ImageLoadState = { src: string; phase: 'waiting' | 'retrying' | 'failed' };
 
+/** The entity type whose art is a portrait: cropped from the top, not the middle. */
+const isPerson = (slug: string): boolean => slug === 'person';
+
 export function KeyArt({
   media,
   src,
@@ -342,7 +345,16 @@ export function KeyArt({
           // decoding keeps a large still off the main thread during scroll.
           loading="lazy"
           decoding="async"
-          className={clsx('size-full', imageFit === 'contain' ? 'object-contain' : 'object-cover')}
+          // Never stretched: `object-cover` keeps the picture's own ratio and crops to the
+          // box, `object-contain` letterboxes it. A person's picture is anchored at the
+          // TOP centre, because a portrait or a face crop carries the face in its upper
+          // half and a centred crop of a tall box cuts the forehead or the chin.
+          className={clsx(
+            'size-full',
+            imageFit === 'contain'
+              ? 'object-contain'
+              : clsx('object-cover', isPerson(slug) && 'object-top')
+          )}
           onError={onImageError}
         />
       ) : (

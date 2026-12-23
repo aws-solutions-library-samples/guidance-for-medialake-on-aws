@@ -6,23 +6,42 @@
  * also needs the metadata write grant on that namespace; a refusal surfaces as the save
  * error. Edits gated by CASL `useAssetPermissions().canUpdate`; read-only renders the
  * values without affordances.
+ *
+ * This card is the ONE place description and tags are shown: the metadata tab leaves
+ * `descriptive.base` out of its namespace list. So the card also carries what a namespace
+ * card would: the ⚠ banner for an edit held for review (Review promotes it) and the
+ * `⧉ N versions` pill that opens the version history. The title has neither: a rename is
+ * not a metadata version.
  */
 
 import { memo, useState, type FormEvent } from 'react';
 import { clsx } from 'clsx';
-import { ChevronDown, Pencil, Plus, X } from 'lucide-react';
+import { ChevronDown, History, Pencil, Plus, TriangleAlert, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Button, toast } from '@/shared/components/ui/primitives';
 import { useDisclosureCommand, type DisclosureCommand } from '@/shared/components/panel';
 import { useAssetPermissions } from '@/authorization';
 import { logger } from '@/utils/logger';
-import { useUpdateAssetBase, useUpdateAssetCore } from '../../../api/metadata';
+import {
+  usePromoteMetadataVersion,
+  useUpdateAssetBase,
+  useUpdateAssetCore,
+  type MetadataNamespaceEntry,
+} from '../../../api/metadata';
+import { BASE_NAMESPACE } from './metadata-model';
 import type { Asset } from '../../../types';
 
 export interface IdentityCardProps {
   asset: Asset;
   /** Collapse-all / expand-all command from the section toolbar. */
   disclosure?: DisclosureCommand | null;
+  /**
+   * The `descriptive.base` entry of the metadata read: its version count and any edit held
+   * for review. Absent until the read loads, or when the asset has no description or tags.
+   */
+  baseEntry?: MetadataNamespaceEntry | null;
+  /** Open the version-history slide-over for a namespace. */
+  onOpenHistory?: (namespace: string, version?: number) => void;
 }
 
 /** Inline single-field editor: text renders until ✎, then input + save/cancel. */
@@ -125,6 +144,8 @@ function EditableField({
 export const IdentityCard = memo(function IdentityCard({
   asset,
   disclosure = null,
+  baseEntry = null,
+  onOpenHistory,
 }: IdentityCardProps) {
   const { t } = useI18n(['assets']);
   const { isOpen: open, toggle: toggleOpen } = useDisclosureCommand(disclosure, true);
@@ -134,6 +155,25 @@ export const IdentityCard = memo(function IdentityCard({
   const { canUpdate } = useAssetPermissions();
   const updateCore = useUpdateAssetCore(asset.assetId);
   const updateBase = useUpdateAssetBase(asset.assetId);
+  const promote = usePromoteMetadataVersion(asset.assetId);
+  const heldVersion = baseEntry?.candidateVersion ?? null;
+  const versionCount = baseEntry?.versionCount ?? 0;
+
+  const promoteHeld = () => {
+    if (heldVersion == null) return;
+    promote.mutate(
+      { namespace: BASE_NAMESPACE, version: heldVersion },
+      {
+        onSuccess: (data) => {
+          toast.success(t('DETAIL.SHELL.METADATA.PROMOTED_TOAST', { version: data?.version }));
+        },
+        onError: (error) => {
+          logger.error('[IdentityCard] promote failed', { error });
+          toast.error(t('DETAIL.SHELL.METADATA.PROMOTE_FAILED'));
+        },
+      }
+    );
+  };
 
   const saveFailed = (what: string) => (error: unknown) => {
     logger.error(`[IdentityCard] ${what} update failed`, { error });
@@ -176,7 +216,11 @@ export const IdentityCard = memo(function IdentityCard({
 
   return (
     <section
-      className="rounded-xl border border-border bg-surface/60 px-3 py-2.5"
+      className={clsx(
+        'relative rounded-xl border border-border bg-surface/60 px-3 pt-2.5',
+        // Room for the versions pill that sits on the bottom edge, as on a namespace card.
+        open && versionCount > 0 ? 'pb-4' : 'pb-2.5'
+      )}
       aria-label={t('DETAIL.SHELL.METADATA.IDENTITY')}
       data-testid="identity-card"
       id="am-identity"
@@ -278,6 +322,51 @@ export const IdentityCard = memo(function IdentityCard({
               )}
             </span>
           </div>
+
+          {/* ⚠ An edit to description or tags held for review. It never replaces the
+              live value shown above. */}
+          {heldVersion != null && (
+            <div
+              className={clsx(
+                'flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10',
+                'px-2.5 py-1.5 text-[11px] font-semibold text-warning'
+              )}
+              data-testid="candidate-banner"
+            >
+              <TriangleAlert size={12} aria-hidden="true" />
+              {t('DETAIL.SHELL.METADATA.CANDIDATE_BANNER', { version: heldVersion })}
+              <Button
+                variant="ghost"
+                size="sm"
+                isDisabled={promote.isPending}
+                onPress={promoteHeld}
+                className="ml-auto h-6 min-w-0 px-2 text-[10px]"
+              >
+                {t('DETAIL.SHELL.METADATA.REVIEW')}
+              </Button>
+            </div>
+          )}
+
+          {/* Versions bottom-RIGHT, as on a namespace card: the history of description and
+              tags. Absent until there is a version. */}
+          {versionCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenHistory?.(BASE_NAMESPACE)}
+              data-testid={`versions-pill-${BASE_NAMESPACE}`}
+              className={clsx(
+                'absolute -bottom-2.5 right-2.5 rounded-full border border-border bg-surface-raised-bg',
+                'px-2 py-0.5 text-[9px] font-extrabold text-text',
+                'transition-colors duration-150 hover:border-primary/60 hover:text-primary',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+              )}
+            >
+              <span className="inline-flex items-center gap-1">
+                <History size={9} aria-hidden="true" />
+                {t('DETAIL.SHELL.METADATA.VERSIONS_PILL', { count: versionCount })}
+              </span>
+            </button>
+          )}
         </div>
       )}
     </section>

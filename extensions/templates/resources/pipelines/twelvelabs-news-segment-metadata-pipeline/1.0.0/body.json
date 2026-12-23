@@ -30,13 +30,12 @@
         "model": "${pegasus_model}",
         "prompt": {
           "promptId": "news-segment-metadata",
-          "alias": "latest"
+          "range": "^1"
         },
         "async": true,
         "purpose": "proxy/viewing",
         "temperature": 0,
         "maxTokens": 98304,
-        "minSegmentDurationSec": 5,
         "payloadMapping": {},
         "labelField": "headline",
         "failOnMissing": true
@@ -77,13 +76,12 @@
         "model": "${pegasus_model}",
         "prompt": {
           "promptId": "news-segment-metadata",
-          "alias": "latest"
+          "range": "^1"
         },
         "async": true,
         "purpose": "proxy/viewing",
         "temperature": 0,
         "maxTokens": 98304,
-        "minSegmentDurationSec": 5,
         "payloadMapping": {},
         "labelField": "headline",
         "failOnMissing": true

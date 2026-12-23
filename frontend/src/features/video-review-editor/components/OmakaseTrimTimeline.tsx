@@ -58,9 +58,12 @@ export function OmakaseTrimTimeline({
   const lastTimelineSpanRef = useRef<SpanMs | null>(null);
   /** Latest values for the create effect, without re-creating the timeline. */
   const trimRef = useRef(trim);
-  trimRef.current = trim;
   const updateTrimRef = useRef(updateTrim);
-  updateTrimRef.current = updateTrim;
+  // Declared before the effects that read them, so they are current when those run.
+  useEffect(() => {
+    trimRef.current = trim;
+    updateTrimRef.current = updateTrim;
+  });
 
   const markerColor = palette.annotations.base;
 

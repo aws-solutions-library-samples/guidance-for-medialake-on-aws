@@ -95,13 +95,13 @@ class TestTypeRoutes:
             allowedItemKinds=["asset", "asset_segment"],
             allowedMediaTypes=["audio"],
             noDuplicateAssets=True,
-            block={"namespace": "demo_ns", "major": 2},
+            block={"namespace": "demo_ns"},
             actions={"toolbar": [ACTION], "itemMenu": [], "bulkBar": []},
         )
         assert made["typeId"] == "voice" and made["version"] == 1 and "tenantId" not in made
         assert made["allowedItemKinds"] == ["asset", "asset_segment"]
         assert made["noDuplicateAssets"] is True and made["versioned"] is False
-        assert made["block"] == {"namespace": "demo_ns", "major": 2}
+        assert made["block"] == {"namespace": "demo_ns"}
         assert made["isSystem"] is False
         assert made["actions"]["toolbar"][0]["target"] == {
             "kind": "pipeline",
@@ -136,7 +136,7 @@ class TestTypeRoutes:
         assert (status, payload["error"]["code"]) == (409, "VERSION_CONFLICT")
 
     def test_patch_can_remove_the_block_and_replace_actions(self, api):
-        create_type(api, block={"namespace": "open_ns", "major": 1}, actions={"toolbar": [ACTION]})
+        create_type(api, block={"namespace": "open_ns"}, actions={"toolbar": [ACTION]})
         status, updated = api(
             "PATCH",
             "/collection-types/voice",
@@ -192,7 +192,7 @@ class TestTypeRoutes:
 
 class TestCollectionsOfATypeRoute:
     def test_a_violating_write_is_refused_with_the_failing_paths(self, api):
-        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns", "major": 2})
+        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns"})
         status, payload = api(
             "POST",
             "/collections",
@@ -204,13 +204,13 @@ class TestCollectionsOfATypeRoute:
         assert {d["path"] for d in error["details"]["errors"]} == {"year", ""}
 
     def test_create_with_valid_metadata_and_update(self, api):
-        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns", "major": 2})
+        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns"})
         status, made = api(
             "POST",
             "/collections",
             body={"name": "A", "typeId": "demo2", "metadata": {"title": "t"}},
         )
-        assert (status, made["data"]["blockMajor"]) == (201, 2)
+        assert status == 201 and "blockMajor" not in made["data"]
         status, payload = api(
             "PATCH",
             f"/collections/{made['data']['id']}",
@@ -218,24 +218,20 @@ class TestCollectionsOfATypeRoute:
         )
         assert (status, payload["error"]["code"]) == (400, "METADATA_VALIDATION_FAILED")
 
-    def test_upgrade_type(self, api, repo):
-        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns", "major": 2})
+    def test_there_is_no_upgrade_type_route(self, api):
+        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns"})
         _, made = api(
             "POST",
             "/collections",
             body={"name": "A", "typeId": "demo2", "metadata": {"title": "t"}},
         )
-        cid = made["data"]["id"]
-        repo.update(cid, expected_version=1, changes={"block_major": 1}, updated_by="x")
-        status, payload = api("POST", f"/collections/{cid}/upgrade-type", body={"major": 2})
-        assert status == 200
-        assert (payload["data"]["blockMajor"], payload["data"]["version"]) == (2, 3)
-        status, payload = api("POST", f"/collections/{cid}/upgrade-type", body={"major": 2})
-        assert (status, payload["error"]["code"]) == (400, "TYPE_MAJOR_NOT_NEWER")
-        assert api("POST", f"/collections/{cid}/upgrade-type", body={})[0] == 400
+        status, _ = api(
+            "POST", f"/collections/{made['data']['id']}/upgrade-type", body={"major": 2}
+        )
+        assert status in (404, 405)
 
     def test_schema_route_returns_the_compiled_block(self, api):
-        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns", "major": 2})
+        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns"})
         status, payload = api("GET", "/collection-types/demo2/schema")
         assert status == 200
         data = payload["data"]
@@ -243,15 +239,10 @@ class TestCollectionsOfATypeRoute:
         assert data["schema"]["required"] == ["title"]
         # Property names inside the schema are left as written.
         assert set(data["schema"]["properties"]) == {"title", "year"}
-        status, older = api("GET", "/collection-types/demo2/schema", query={"major": "1"})
-        assert (status, "required" in older["data"]["schema"]) == (200, False)
 
     def test_schema_route_of_a_type_without_a_block(self, api):
         status, payload = api("GET", "/collection-types/default/schema")
         assert (status, payload["data"]["schema"]) == (200, None)
 
-    def test_schema_route_refuses_a_bad_or_newer_major_and_a_missing_type(self, api):
-        create_type(api, "demo2", name="Demo 2", block={"namespace": "demo_ns", "major": 2})
-        assert api("GET", "/collection-types/demo2/schema", query={"major": "x"})[0] == 400
-        assert api("GET", "/collection-types/demo2/schema", query={"major": "3"})[0] == 400
+    def test_schema_route_refuses_a_missing_type(self, api):
         assert api("GET", "/collection-types/nope/schema")[0] == 404

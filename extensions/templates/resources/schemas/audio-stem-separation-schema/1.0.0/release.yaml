@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Result of an external stem-separation run: its status, model and the output location of the speech, music and effects stems.

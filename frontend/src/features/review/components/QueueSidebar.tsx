@@ -10,7 +10,7 @@
  */
 
 import { clsx } from 'clsx';
-import { Filter as FilterIcon, Inbox, Send, Settings2, Users } from 'lucide-react';
+import { CopyCheck, Filter as FilterIcon, Inbox, Send, Settings2, Users } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { usePermission } from '@/authorization';
@@ -19,12 +19,25 @@ import { useI18n } from '@/i18n';
 import type { ReviewFilter, ReviewQueue } from '../types/review';
 import type { ReviewListSelection } from '../stores/reviewListStore';
 
+/**
+ * The duplicate assets waiting for a decision. They are not reviews (the Asset Service
+ * holds them and they have a page of their own), but they are review WORK, so they are
+ * listed with the queues and open that page.
+ */
+export interface DuplicatesEntry {
+  /** Pending duplicates; null while the count is unknown. */
+  count: number | null;
+  onOpen: () => void;
+}
+
 interface QueueSidebarProps {
   queues: ReviewQueue[];
   filters: ReviewFilter[];
   selection: ReviewListSelection;
   onSelect: (selection: ReviewListSelection) => void;
   isLoading?: boolean;
+  /** Present for a user who may resolve duplicates; absent hides the entry. */
+  duplicates?: DuplicatesEntry;
 }
 
 /** Advisory count label: `—` when the count is unavailable (SEARCH_UNAVAILABLE). */
@@ -114,12 +127,16 @@ export function QueueSidebar({
   selection,
   onSelect,
   isLoading,
+  duplicates,
 }: QueueSidebarProps) {
   const { t } = useI18n('review');
   // Queue admins get a route to queue settings from where they see the queues. Same gate
   // as the settings route itself (manage Review).
   const { can } = usePermission();
   const canManage = can('manage', 'Review');
+  // Same gate as the duplicates page itself (update Asset), so the entry never leads to
+  // a page the user may not open.
+  const showDuplicates = Boolean(duplicates) && can('update', 'Asset');
 
   const skeleton = (
     <div className="flex flex-col gap-2 px-1" aria-hidden="true">
@@ -146,6 +163,7 @@ export function QueueSidebar({
         {isLoading ? (
           skeleton
         ) : queues.length === 0 ? (
+          // With a duplicates entry below, "you are in no queue" still holds: it is not one.
           <p className="px-3 py-2 text-xs text-text-secondary">{t('QUEUES.NONE')}</p>
         ) : (
           <ul className="flex flex-col gap-1" role="list">
@@ -170,6 +188,21 @@ export function QueueSidebar({
             })}
           </ul>
         )}
+        {duplicates && showDuplicates && !isLoading ? (
+          <ul className="mt-1 flex flex-col gap-1" role="list">
+            <Item
+              active={false}
+              icon={<CopyCheck size={18} />}
+              title={t('QUEUES.DUPLICATES')}
+              subtitle={t('QUEUES.DUPLICATES_HINT')}
+              badge={countLabel(duplicates.count)}
+              badgeLabel={t('QUEUES.DUPLICATES_BADGE_LABEL', {
+                count: countLabel(duplicates.count),
+              })}
+              onPress={duplicates.onOpen}
+            />
+          </ul>
+        ) : null}
       </nav>
 
       <nav aria-label={t('FILTERS.SECTION_TITLE')}>

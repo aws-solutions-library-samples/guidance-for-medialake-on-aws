@@ -71,25 +71,22 @@ export function categorizeEmbeddedFields(
 }
 
 /** A concise display label for a pinned path; the full browser retains the raw path. */
-export function embeddedFieldLabel(path: string, fileSizeLabel?: string): string {
+export function embeddedFieldLabel(path: string): string {
   const leaf = path.split(/[./]/).filter(Boolean).pop() ?? path;
-  if (/^file[_-]?size([_-]?bytes)?$/i.test(leaf) && fileSizeLabel) return fileSizeLabel;
   return humanizeFieldLabel(leaf);
 }
 
 /**
- * Human-facing pinned values use the shared metadata inference. Resolution is
- * the one common compound value that is not numeric on its own, so give its
- * dimensions readable spacing while leaving the raw browser value untouched.
+ * Human-facing pinned values. A raw embedded tag has no catalog field, so its value is shown
+ * by runtime type only. Two numbers joined by `x` (`1920x1080`) are the one compound value
+ * recognised by its shape, whatever the tag is called: they get a multiplication sign and
+ * readable spacing, and the raw browser value stays untouched.
  */
-export function embeddedFieldValue(path: string, value: unknown): string {
+export function embeddedFieldValue(value: unknown): string {
   const raw = String(value ?? '').trim();
-  const key = path.split(/[./]/).filter(Boolean).pop() ?? path;
-  if (/^(resolution|dimensions?)$/i.test(key)) {
-    const dimensions = raw.match(/^(\d+)\s*[x×]\s*(\d+)$/i);
-    if (dimensions) return `${dimensions[1]} × ${dimensions[2]}`;
-  }
-  return formatFieldValue(value, key);
+  const dimensions = raw.match(/^(\d+)\s*[x×]\s*(\d+)$/i);
+  if (dimensions) return `${dimensions[1]} × ${dimensions[2]}`;
+  return formatFieldValue(value);
 }
 
 /** CSV export of loaded registry rows (RFC-4180 quoting). */

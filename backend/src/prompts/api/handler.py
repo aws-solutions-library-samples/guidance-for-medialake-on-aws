@@ -36,11 +36,12 @@ register_health_route(
 
 # Import route files to register routes with the app.
 from routes import (  # noqa: E402, F401
-    aliases,
     bindings,
     compile,
     draft,
+    labels,
     prompts,
+    transfer,
     update_availability,
     usage,
     versions,

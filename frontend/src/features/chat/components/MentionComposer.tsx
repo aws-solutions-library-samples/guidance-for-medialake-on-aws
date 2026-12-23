@@ -89,7 +89,23 @@ export interface MentionComposerProps {
   trailing?: ReactNode;
   /** Sending is in progress elsewhere: keep the text, refuse another send. */
   busy?: boolean;
+  /**
+   * `box` draws one rounded box: the text (1 to 8 lines), then a bottom row with `toolbar` on
+   * the left and send or stop on the right. `inline` is the dock's single row.
+   */
+  variant?: 'inline' | 'box';
+  /** Box variant: controls on the bottom row, left of the send button. */
+  toolbar?: ReactNode;
+  /** The text cannot be edited or sent (no model is allowed). */
+  disabled?: boolean;
+  autoFocus?: boolean;
+  /** Names for the send and stop buttons, for a host with its own wording. */
+  sendLabel?: string;
+  stopLabel?: string;
 }
+
+/** Eight lines of 24 px: where the box stops growing and scrolls. */
+const BOX_MAX_HEIGHT = 192;
 
 /** Replace `text[start..end)` with `replacement`. */
 function spliceText(text: string, start: number, end: number, replacement: string): string {
@@ -121,6 +137,12 @@ export function MentionComposer({
   inputClassName,
   trailing,
   busy = false,
+  variant = 'inline',
+  toolbar,
+  disabled = false,
+  autoFocus = false,
+  sendLabel,
+  stopLabel,
 }: MentionComposerProps) {
   const { t } = useI18n('chat');
   const { data: document } = useMentionCapabilities();
@@ -141,7 +163,15 @@ export function MentionComposer({
   const inFlightRef = useRef<Set<string>>(new Set());
   const listboxId = useId();
 
-  const active = detectActiveMention(value, cursor);
+  // Esc closes the list for THIS text. The caret is re-read on every key up, so closing by
+  // moving the caret was undone by the Esc key's own release; the dismissal is remembered
+  // against the text instead and lapses as soon as the text changes.
+  const [dismissed, setDismissed] = useState<{ start: number; value: string } | null>(null);
+  const detected = detectActiveMention(value, cursor);
+  const active =
+    detected && dismissed && dismissed.value === value && dismissed.start === detected.start
+      ? null
+      : detected;
 
   // --- Live value autocomplete (only for searchable keys) -------------
   const valueStage = active?.stage === 'value';
@@ -214,7 +244,7 @@ export function MentionComposer({
   const hasGrammarError = mentions.some(
     (m) => m.validity === 'unknown-type' || m.validity === 'unknown-key'
   );
-  const canSend = value.trim().length > 0 && !isLoading && !busy && !hasGrammarError;
+  const canSend = value.trim().length > 0 && !isLoading && !busy && !hasGrammarError && !disabled;
 
   const resolvedMentions = mentions
     .map((m) => (m.resolution?.status === 'resolved' ? m.resolution.reference : null))
@@ -294,7 +324,7 @@ export function MentionComposer({
   };
 
   const closeSuggestions = () => {
-    setCursor(-1);
+    if (active) setDismissed({ start: active.start, value });
     textareaRef.current?.focus();
   };
 
@@ -322,7 +352,9 @@ export function MentionComposer({
       onEscape();
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !active) {
+    // Enter that confirms an IME candidate (keyCode 229) is not a send.
+    const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+    if (e.key === 'Enter' && !e.shiftKey && !active && !composing) {
       e.preventDefault();
       handleSend();
     }
@@ -337,16 +369,56 @@ export function MentionComposer({
     onSend(value.trim(), resolvedMentions);
   };
 
-  // Auto-grow height is left to the parent's row styling; keep single-row base.
+  // Grows with the text: up to 160 px in the dock, 8 lines (192 px) in the box.
+  const maxHeight = variant === 'box' ? BOX_MAX_HEIGHT : 160;
   useEffect(() => {
     const el = textareaRef.current;
     if (el) {
       el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+      el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
     }
-  }, [value]);
+  }, [value, maxHeight]);
 
   const showSuggestions = Boolean(active);
+  const boxed = variant === 'box';
+
+  const actionButton =
+    isLoading && onStop ? (
+      <button
+        type="button"
+        onClick={() => {
+          // Stopping the turn also answers a waiting save/deploy/run card: declined.
+          declinePendingToolActions();
+          onStop();
+        }}
+        className={
+          boxed
+            ? 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--color-danger)] text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10'
+            : 'p-2.5 rounded-xl bg-[var(--color-danger)]/15 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 transition-all'
+        }
+        aria-label={stopLabel ?? t('ACTIONS.STOP')}
+      >
+        <Square className={boxed ? 'h-3.5 w-3.5' : 'w-5 h-5'} />
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={handleSend}
+        disabled={!canSend}
+        className={clsx(
+          boxed
+            ? 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full'
+            : 'p-2.5 rounded-xl',
+          'transition-all',
+          canSend
+            ? 'bg-[var(--color-primary)] text-text-on-primary hover:opacity-90'
+            : 'bg-[var(--color-surface-variant)] text-[var(--color-text-tertiary)]'
+        )}
+        aria-label={sendLabel ?? t('MENTIONS.SEND')}
+      >
+        <Send className={boxed ? 'h-4 w-4' : 'w-5 h-5'} />
+      </button>
+    );
 
   return (
     <div className="relative flex flex-col gap-1.5">
@@ -383,12 +455,20 @@ export function MentionComposer({
         </div>
       )}
 
-      <div className="flex items-end gap-2">
+      <div
+        className={
+          boxed
+            ? 'flex flex-col gap-1 rounded-2xl border border-[var(--surface-raised-border)] bg-[var(--surface-raised-bg)] p-2 focus-within:border-[var(--color-primary)]'
+            : 'flex items-end gap-2'
+        }
+      >
         {leading}
         <textarea
           ref={setTextareaRef}
           value={value}
           onChange={(e) => {
+            // Any edit ends a dismissal of the mention list.
+            setDismissed(null);
             onValueChange(e.target.value);
             setCursor(e.target.selectionStart ?? e.target.value.length);
           }}
@@ -399,41 +479,27 @@ export function MentionComposer({
           placeholder={placeholder ?? t('MENTIONS.PLACEHOLDER')}
           rows={1}
           id={inputId}
+          disabled={disabled}
+          autoFocus={autoFocus}
           aria-label={t('MENTIONS.INPUT_LABEL')}
           className={
             inputClassName ??
-            'flex-1 px-4 py-2.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/30 resize-none'
+            (boxed
+              ? 'w-full resize-none bg-transparent px-2 py-1.5 text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-tertiary)] disabled:opacity-60'
+              : 'flex-1 px-4 py-2.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-tertiary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/30 resize-none')
           }
         />
-        {trailing}
-        {isLoading && onStop ? (
-          <button
-            type="button"
-            onClick={() => {
-              // Stopping the turn also answers a waiting save/deploy/run card: declined.
-              declinePendingToolActions();
-              onStop();
-            }}
-            className="p-2.5 rounded-xl bg-[var(--color-danger)]/15 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/25 transition-all"
-            aria-label={t('ACTIONS.STOP')}
-          >
-            <Square className="w-5 h-5" />
-          </button>
+        {boxed ? (
+          <div className="flex items-center gap-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{toolbar}</div>
+            {trailing}
+            {actionButton}
+          </div>
         ) : (
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={!canSend}
-            className={clsx(
-              'p-2.5 rounded-xl transition-all',
-              canSend
-                ? 'bg-[var(--color-primary)] text-text-on-primary hover:opacity-90'
-                : 'bg-[var(--color-surface-variant)] text-[var(--color-text-tertiary)]'
-            )}
-            aria-label={t('MENTIONS.SEND')}
-          >
-            <Send className="w-5 h-5" />
-          </button>
+          <>
+            {trailing}
+            {actionButton}
+          </>
         )}
       </div>
 

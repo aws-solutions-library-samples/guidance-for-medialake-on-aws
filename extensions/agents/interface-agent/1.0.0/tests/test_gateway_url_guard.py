@@ -11,7 +11,6 @@ the credential in clear does not fail at all, which is why this fails closed.
 from __future__ import annotations
 
 import pytest
-
 import tools
 
 

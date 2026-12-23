@@ -102,15 +102,15 @@
         "mode": "derive",
         "assetId": "{{nodes.audio_normalize.output.asset_id}}",
         "outputStructure": "single_file",
-        "outputTechnical": "{{nodes.audio_normalize.output.normalized.technical}}",
-        "outputComponents": "{{nodes.audio_normalize.output.normalized.components}}",
+        "outputTechnical": "{{nodes.audio_normalize.output.normalized.technical ?? null}}",
+        "outputComponents": "{{nodes.audio_normalize.output.normalized.components ?? null}}",
         "outputPurposes": [
           "analysis/audio"
         ],
-        "outputRepresentationId": "{{nodes.audio_normalize.output.normalized.representation_id}}",
+        "outputRepresentationId": "{{nodes.audio_normalize.output.normalized.representation_id ?? null}}",
         "derivedFromRepresentationId": "{{nodes.resolve_audio.output.representation_id}}",
         "derivedFromRepresentationVersionId": "{{nodes.resolve_audio.output.version_id}}",
-        "outputSizeBytes": "{{nodes.audio_normalize.output.normalized.technical.size_bytes}}"
+        "outputSizeBytes": "{{nodes.audio_normalize.output.normalized.technical.size_bytes ?? null}}"
       },
       "retryPolicy": null,
       "version": "1.0.0"

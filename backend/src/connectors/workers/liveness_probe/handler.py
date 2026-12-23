@@ -764,6 +764,10 @@ def run_probe(
             # Being built: it has no route, queue or notification to verify yet, and
             # probing it would report a broken config. The run ends it, or the sweep.
             continue
+        if run_state.is_awaiting_setup(connector):
+            # Built, but the customer's side is not deployed: nothing to verify until a
+            # passing setup check makes it active.
+            continue
         if connector.get("tick_schedule_name"):
             # A poll connector: no event rule, bucket notification or queue to verify
             # or sample. Its worker records each source's health on its state rows.

@@ -16,7 +16,7 @@ verified:
   - by: agent/kiro
     at: 2026-09-25T19:40:00+00:00
   - by: openwiki/0.7.1
-    at: 2026-12-04T00:33:33.769Z
+    at: 2026-12-22T17:54:42.534Z
 sources:
   - id: layers-node-middleware-python-python-medialake-node-core
     title: layers/node-middleware-python/python/medialake_node_core
@@ -238,17 +238,80 @@ build. A deployed pipeline keeps the container image it was deployed with until 
   A 4xx raises **`StorageTierRefusedError`** (`.code`, `.details`), a `NodePermanentError` alias in
   `contracts/errors/error-classes.json` (Python and JS tables agree); a 5xx stays a `RuntimeError`
   (retryable).
-- **Nodes.** `set-storage-tier` 1.0.0 (`lambda`, `asset_operations`) calls the bulk route as the
-  service with `requestId = sst-sha256(execution|instance)` so a retried step re-presents the same
-  bulk, and reports `queued` / `already_in_class` / `refused[]` (`fail_on_refused` fails the step).
-  `retrieve-offline-media` 1.0.0 (`task_token`) reads the storage model, passes straight through
-  when the representation is readable (it writes its own output envelope and sends
-  `SendTaskSuccess` itself, since a `.waitForTaskToken` state waits regardless of the return), else
-  requests a retrieval and parks with `submit_async_job(job_type="media-lake.assets",
-  external_ref=request_id, timeout_s=<documented high wait + 60 min>)`; the async-job router
-  resumes it on `ArchiveRetrievalCompleted` and fails it on `StorageTierRequestFailed`
-  (`correlation.py`: `detail.request_id`, status read from the detail-type). Both act as the
-  service identity: `assets:tier` and `assets:restore` are in the `pipeline-node` ceiling.
+- **Nodes.** `set-storage-tier` 1.0.0 (`lambda`, `asset_operations`) takes the shared target
+  settings below (it defaults to `scope: representations` with the built-in `source/original`
+  purpose, so a plain tier move touches only the source file) and calls the bulk route as the
+  service with `requestId = sst-` + the first 24 hex characters of a SHA-256 over the execution,
+  the step instance and the Map iteration, so a retried step re-presents the same bulk. It reports
+  `item_count`, `queued`, `already_in_class`, `already_readable`, `pending`, `refused[]` and
+  `refused_count`, with `item_count` always the sum of the five counts; a real run's counts come
+  from the bulk's summary and its service refusals are a count only. `fail_on_refused` fails the
+  step. It has no
+  `include_derived` setting: that option stays on the Assets route and in the asset page only.
+  `retrieve-offline-media` 1.0.0 (`task_token`) takes the same settings, with the same default.
+  Exactly one representation must resolve; more than one fails the step and the message says to use
+  Map Items. It reads the storage model and passes straight through when the representation is
+  readable (it writes its own output envelope and sends `SendTaskSuccess` itself, since a
+  `.waitForTaskToken` state waits regardless of the return), else requests a retrieval and parks
+  with `submit_async_job(job_type="media-lake.assets", external_ref=request_id,
+  timeout_s=<documented high wait + 60 min>)`; the async-job router resumes it on
+  `ArchiveRetrievalCompleted` and fails it on `StorageTierRequestFailed` (`correlation.py`:
+  `detail.request_id`, status read from the detail-type). Both act as the service identity:
+  `assets:tier` and `assets:restore` are in the `pipeline-node` ceiling. `request-download` takes
+  the shared settings too and keeps acting for the user who started the run.
+  `fail_when_empty` is a setting of `set-asset-state`, `get-asset`, `add-asset-comment`,
+  `set-storage-tier` and `retrieve-offline-media` (default true); with it off, no targets is a
+  success that changes nothing.
+
+## Asset targets, tenant limits and run context
+
+The asset nodes (`search-assets`, `find-assets`, `get-asset`, `set-asset-state`,
+`add-asset-comment`, `send-notification`, `get-entity`, `vector-search`, and the rebuilt
+`set-storage-tier`, `request-download` and `retrieve-offline-media`) share three pieces of the
+Python layer. The node behaviours are in
+[node behaviours](../domains/pipelines/node-behaviours.md#asset-service-nodes).
+
+- **Targets** (`medialake_node_core/targets.py`). `resolve_targets(config, data, assets)`
+  (`targets.py:204`) reads `items`, `scope`, `purposes` and `representation_ids` and returns
+  `Target(asset_id, representation_ids)` rows, de-duplicated on `(asset_id, representation_id)`.
+  With scope `representations`, for each item the first that applies: the node's `representation_ids`; the node's `purposes`; the item's `representation_id`; the item's `purposes`; the node's built-in default (the `default_purposes` argument, `source/original` for the tier, download and retrieval nodes). A setting the author typed beats what an item carries; an item beats a default. The
+  built-in default is code, not a manifest default, so it cannot pass for an author's setting.
+  `to_items` (`targets.py:338`) is the one output form, `{asset_id, representation_id?, purposes?}`,
+  so nodes chain without a transform step. An `items` setting that is not given reads the upstream
+  payload (a non-empty `params.batch.produced`, then an upstream `items` that is present and not
+  `None`, in any form, then a non-empty `representations`, then the run's subject asset). An
+  upstream `items` that is present (even empty or unreadable) stops with no targets and never
+  reaches the subject asset. A `params.batch.produced` that is present decides alone: a
+  non-empty list is the answer, anything else (empty, `None`, an object, text) and a
+  `params.batch` that is not an object are nothing to act on. An
+  `items` setting that is given but empty means nothing to act on: no node falls back to the run's
+  own asset then. `scope: representations` that picks nothing raises
+  (`TargetResolutionError`), and is never read as "all".
+- **Tenant limits** (`medialake_node_core/tenant_settings.py`). `read_pipeline_limits`
+  (`tenant_settings.py:58`) reads `GET /tenants/{tenantId}/settings` as the service, with no cache and
+  no default; a missing or unreadable limit fails the step. The two limits are
+  `pipelineMaxItemsPerStateChange` (1 to 500, default 100) and `pipelineMaxNotificationRecipients`
+  (1 to 200, default 50); see the [tenants API](../domains/tenants/api.md). `set-asset-state` and
+  `add-asset-comment` use the first as a cap on items, `send-notification` the second as a cap on
+  recipients. A node's own `max_items` or `max_recipients` can only lower the tenant value. Over the
+  cap, the step fails before it changes anything.
+- **Run context** (`context.py:221-222`). `NodeContext` carries `pipeline_name` (never empty in a
+  real run) and `triggered_by` (the user id of the person who started the run; empty for an event,
+  a schedule or a parent pipeline). `add-asset-comment` uses the name as the author label
+  "Pipeline: <name>", and `send-notification` uses `triggered_by` for its run-starter option.
+- **Retry keys.** The comment key, the notification key and the tier-move key are hashes of the
+  execution id, the step instance id and the target (and the Map iteration), so a retry repeats the
+  same call and each Map iteration acts once. See [assets](../domains/assets/segments.md#comments)
+  and [notifications](../domains/notifications/delivery.md#sending-to-a-member).
+- **Boolean settings are read strictly.** The text `"false"` is false, and a value that cannot be
+  read as a boolean fails the step; it is not treated as true.
+- **Risk.** These nodes call the Assets, Search, Notifications, Entities and Indexes services as
+  the `pipeline-node` service identity, not as the person who started the run (except
+  `request-download`). `search-assets` therefore reads the whole tenant, `set-asset-state` can trash
+  assets and delete representation files for good, and a comment or notification is written as the
+  pipeline. Whoever may create or edit a pipeline can use these nodes at that reach. The tenant
+  limits, `dry_run`, hold and archive refusals and the `source/original` guard bound a run; per-user
+  run-as for these routes is not built.
 
 ## Failure evidence, classification and step reuse
 

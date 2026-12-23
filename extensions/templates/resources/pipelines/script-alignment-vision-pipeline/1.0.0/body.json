@@ -73,7 +73,7 @@
         "model": "${pegasus_model}",
         "prompt": {
           "promptId": "screenplay-scene-segments",
-          "alias": "latest"
+          "range": "^1"
         },
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "async": true,
@@ -121,7 +121,7 @@
         "model": "${pegasus_model}",
         "prompt": {
           "promptId": "screenplay-scene-segments",
-          "alias": "latest"
+          "range": "^1"
         },
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "async": true,

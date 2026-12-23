@@ -18,6 +18,12 @@ from domain.metadata_service import (
 )
 from moto import mock_aws
 
+from tests.assets.domain.metadata_fakes import (
+    AcceptingValidator,
+    BindingResolver,
+    ClosedBlockValidator,
+)
+
 T, A, TABLE = "t1", "a1", "assets-base-test"
 PK = f"TENANT#{T}#ASSET#{A}"
 
@@ -28,10 +34,14 @@ class _Direct:
 
 
 class _Unpinned:
-    def validate(self, _schemas, _patch):
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
         from domain.models import ComplianceStatus
 
-        return ComplianceStatus.UNVALIDATED, []
+        return ComplianceStatus.UNVALIDATED, [], {}
+
+
+def test_a_key_the_block_does_not_name_passes_through_for_the_block_to_refuse():
+    assert normalize_base_fields({"title": "x", "tags": ["B"]}) == {"title": "x", "tags": ["b"]}
 
 
 # -- the fixed model -------------------------------------------------------------
@@ -47,8 +57,6 @@ def test_tags_are_normalized_and_description_kept():
 @pytest.mark.parametrize(
     ("value", "rule"),
     [
-        ({"title": "x"}, "core_field"),
-        ({"externalId": "x"}, "unknown_field"),
         ({"description": 3}, "type"),
         ({"description": "x" * 4097}, "max_length"),
         ({"tags": "a"}, "type"),
@@ -142,8 +150,10 @@ def test_an_edit_based_on_an_old_version_is_refused_and_keeps_the_newer_value(re
     assert core["metadata"][BASE_NAMESPACE]["tags"] == ["alpha", "beta"]
 
 
-def test_a_pipeline_replace_must_fit_the_model(repo):
-    with pytest.raises(BaseMetadataInvalid):
+def test_a_pipeline_replace_must_fit_the_block(repo):
+    from domain.metadata_service import MetadataValidationFailed
+
+    with pytest.raises(MetadataValidationFailed) as refused:
         record_system_namespace_write(
             repo,
             tenant_id=T,
@@ -151,8 +161,12 @@ def test_a_pipeline_replace_must_fit_the_model(repo):
             namespace=BASE_NAMESPACE,
             value={"title": "two titles"},
             principal="svc",
-            write_mode_resolver=_Direct(),
+            write_mode_resolver=BindingResolver([{"schema_id": BASE_NAMESPACE}]),
+            validator=ClosedBlockValidator({"description": {"type": "string"}, "tags": {}}),
         )
+    assert [(e["field"], e["rule"]) for e in refused.value.errors] == [
+        ("title", "unevaluatedProperties")
+    ]
 
 
 def test_a_pipeline_description_keeps_the_tags(repo):
@@ -165,6 +179,7 @@ def test_a_pipeline_description_keeps_the_tags(repo):
         value={"description": "A red bicycle against a brick wall."},
         principal="svc",
         write_mode_resolver=_Direct(),
+        validator=AcceptingValidator(),
     )
     core = repo.find_meta_core(T, A)
     assert core["metadata"][BASE_NAMESPACE] == {
@@ -182,5 +197,6 @@ def test_a_pipeline_can_still_clear_the_tags(repo):
         value={"tags": []},
         principal="svc",
         write_mode_resolver=_Direct(),
+        validator=AcceptingValidator(),
     )
     assert repo.find_meta_core(T, A)["metadata"][BASE_NAMESPACE]["tags"] == []

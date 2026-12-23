@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { RelationshipTypeOption } from '../../api';
+import { MAP_KEY_ART } from '../../model/keyArt';
 import { defaultViewBody, type DefaultViewInput } from '../defaultView';
 
 const LABELS = { otherDetails: 'Other', assets: 'Assets', relatedEntities: 'Related' };
@@ -247,5 +248,122 @@ describe('defaultViewBody', () => {
       .filter((s) => s.component === 'relationship-list')
       .map((s) => s.relationshipProfile?.relationshipType);
     expect(order).toEqual(['a', 'b']);
+  });
+
+  describe('the picture is drawn once', () => {
+    const art = '/media/display/entity/e1/poster/a.png';
+
+    it('leaves the stored key-art path out of a namespace table, and keeps its other fields', () => {
+      const body = build({
+        entity: { thumbnail: art, metadata: { 'entity.person': { keyArt: art, born: '1970' } } },
+      });
+      const table = (body.sections ?? []).find((s) => s.component === 'metadata-table');
+      expect(table?.bindings).toEqual({ namespace: 'entity.person', fields: ['born'] });
+    });
+
+    it('does not place a namespace that holds nothing but the picture', () => {
+      const body = build({ entity: { thumbnail: art, metadata: { 'blk-1': { keyArt: art } } } });
+      expect((body.sections ?? []).some((s) => s.component === 'metadata-table')).toBe(false);
+    });
+
+    it('binds no field list when the namespace does not hold the picture', () => {
+      const body = build({ entity: { thumbnail: art, metadata: { ns: { born: '1970' } } } });
+      const table = (body.sections ?? []).find((s) => s.component === 'metadata-table');
+      expect(table?.bindings).toEqual({ namespace: 'ns' });
+    });
+
+    it('crops a person portrait 4:5 in the rail, and anything else 16:10', () => {
+      const person = build({ entityTypeId: 'person', entity: { thumbnail: art, metadata: {} } });
+      expect(person.header?.aspect).toBe('4:5');
+      const identity = build({
+        entity: { thumbnail: art, metadata: {}, identityKind: 'person' as never },
+      });
+      expect(identity.header?.aspect).toBe('4:5');
+      expect(build({ entity: { thumbnail: art, metadata: {} } }).header?.aspect).toBe('16:10');
+      // No picture means no rail, so there is no portrait box to pick.
+      expect(build({ entityTypeId: 'person', entity: { metadata: {} } }).header?.aspect).toBe(
+        '16:10'
+      );
+    });
+  });
+
+  describe('key art', () => {
+    const withArt = {
+      thumbnail: '/media/art.jpg',
+      metadata: { 'entity.topic': { a: 1 }, note: 'x' },
+    };
+    const links = counts(
+      [
+        ['featured-in', 'incoming', 4],
+        ['mentions', 'outgoing', 2],
+      ],
+      3
+    );
+
+    it('uses the rail when the entity has a picture to draw', () => {
+      const body = build({ entity: withArt, summary: links });
+      expect(body.arrangement).toBe('rail');
+    });
+
+    it('stays stacked with no key art, whatever else the entity holds', () => {
+      const body = build({ entity: { metadata: withArt.metadata }, summary: links });
+      expect(body.arrangement).toBe('stacked');
+      expect(build({ entity: { metadata: {} }, summary: links }).arrangement).toBe('stacked');
+      expect(build({ entity: { metadata: {}, thumbnail: '' }, summary: links }).arrangement).toBe(
+        'stacked'
+      );
+      expect(build({ summary: links }).arrangement).toBe('stacked');
+    });
+
+    it('does not count the curator-chosen map: the rail draws no picture for it', () => {
+      const body = build({ entity: { metadata: {}, thumbnail: MAP_KEY_ART } });
+      expect(body.arrangement).toBe('stacked');
+    });
+
+    it('counts a playable primary asset whose poster is not ready, as the rail would', () => {
+      const body = build({
+        entity: {
+          metadata: {},
+          thumbnailAssetType: 'video',
+          primaryAssetId: 'a1',
+        },
+      });
+      expect(body.arrangement).toBe('rail');
+      // An image asset with no thumbnail draws nothing, so it is not key art.
+      const image = build({
+        entity: {
+          metadata: {},
+          thumbnailAssetType: 'image',
+          primaryAssetId: 'a1',
+        },
+      });
+      expect(image.arrangement).toBe('stacked');
+    });
+
+    it('puts the metadata in the rail and the rest in one column, with no zones', () => {
+      const body = build({ entity: withArt, summary: links });
+      const sections = body.sections ?? [];
+      const railed = sections.filter((s) => (s.placement as { rail?: boolean })?.rail);
+      expect(railed.map((s) => s.component)).toEqual(['metadata-table', 'field-group']);
+      const rest = sections.filter((s) => !railed.includes(s));
+      expect(rest.map((s) => s.component)).toEqual([
+        'relationship-list',
+        'relationship-list',
+        'asset-gallery',
+        'entity-graph',
+      ]);
+      expect(rest.every((s) => s.placement === undefined)).toBe(true);
+    });
+
+    it('places nothing empty in either arrangement', () => {
+      for (const entity of [{ thumbnail: '/media/a.jpg', metadata: {} }, { metadata: {} }]) {
+        const body = build({ entity, summary: counts([]) });
+        expect(body.sections).toEqual([]);
+        expect(body.graph?.enabled).toBe(false);
+      }
+      expect(build({ entity: { thumbnail: '/media/a.jpg', metadata: {} } }).arrangement).toBe(
+        'rail'
+      );
+    });
   });
 });

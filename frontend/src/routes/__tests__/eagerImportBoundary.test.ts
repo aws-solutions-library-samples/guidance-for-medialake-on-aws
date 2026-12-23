@@ -13,8 +13,8 @@
  * Shell modules (mounted on every page) may only import barrels of shell-tier
  * features; everything else must come from a leaf module.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -194,5 +194,217 @@ describe('eager import boundary', () => {
           );
     }
     expect(offenders, 'shell code must import non-shell features from leaf modules').toEqual([]);
+  });
+});
+
+/**
+ * Whether the import `spec` of `file` lands in `dir`: the folder itself, or a file below it.
+ * A neighbour that shares the name's prefix (`spaces-sdk` beside `spaces`) is another folder.
+ */
+function resolvesInto(dir: string, file: string, spec: string): boolean {
+  let target: string;
+  if (spec.startsWith('@/')) target = join(SRC, spec.slice(2));
+  else if (spec.startsWith('.')) target = join(dirname(file), spec);
+  else return false;
+  return target === dir || target.startsWith(dir + sep);
+}
+
+/** Every module specifier a file imports, re-exports or loads with `import()`. */
+function specifiers(sf: ts.SourceFile): string[] {
+  const out: string[] = [];
+  const visit = (n: ts.Node) => {
+    if (
+      (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) &&
+      n.moduleSpecifier &&
+      ts.isStringLiteral(n.moduleSpecifier)
+    ) {
+      out.push(n.moduleSpecifier.text);
+    }
+    if (
+      ts.isCallExpression(n) &&
+      n.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      n.arguments[0] &&
+      ts.isStringLiteralLike(n.arguments[0])
+    ) {
+      out.push(n.arguments[0].text);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+/**
+ * Spaces: no Space is reachable from the entry chunk.
+ *
+ * The generated copy in `src/spaces/` is reached only through the registry's lazy
+ * `import.meta.glob` tables. A static import of it from anywhere else, or an `eager: true`
+ * glob, would pull Space code into whatever chunk imports that file.
+ */
+describe('eager import boundary: Spaces', () => {
+  const SPACES_DIR = join(SRC, 'spaces');
+  const REGISTRY = join(SRC, 'features/spaces/registry.ts');
+
+  const resolvesIntoSpaces = (file: string, spec: string) => resolvesInto(SPACES_DIR, file, spec);
+
+  function globCalls(sf: ts.SourceFile) {
+    const calls: Array<{ pattern: string; eager: boolean }> = [];
+    const visit = (n: ts.Node) => {
+      if (ts.isCallExpression(n) && n.expression.getText(sf) === 'import.meta.glob') {
+        const [first, options] = n.arguments;
+        const eager =
+          !!options &&
+          ts.isObjectLiteralExpression(options) &&
+          options.properties.some(
+            (p) =>
+              ts.isPropertyAssignment(p) &&
+              p.name.getText(sf) === 'eager' &&
+              p.initializer.kind !== ts.SyntaxKind.FalseKeyword
+          );
+        calls.push({ pattern: first && ts.isStringLiteralLike(first) ? first.text : '?', eager });
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return calls;
+  }
+
+  const sources = walk(SRC).filter((f) => !f.startsWith(SPACES_DIR + sep));
+
+  it('no source file outside the generated copy imports a Space', () => {
+    const offenders: string[] = [];
+    for (const file of sources) {
+      const sf = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true
+      );
+      for (const spec of specifiers(sf))
+        if (resolvesIntoSpaces(file, spec)) offenders.push(`${relative(SRC, file)} -> ${spec}`);
+    }
+    expect(offenders, 'reach Spaces through features/spaces/registry.ts only').toEqual([]);
+  });
+
+  it('only the registry globs the generated copy, and every glob is lazy', () => {
+    const offenders: string[] = [];
+    let registryGlobs = 0;
+    const patterns: string[] = [];
+    for (const file of sources) {
+      const sf = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true
+      );
+      for (const call of globCalls(sf)) {
+        if (!call.pattern.includes('spaces/')) continue;
+        if (file === REGISTRY) {
+          registryGlobs += 1;
+          patterns.push(call.pattern);
+        }
+        if (file !== REGISTRY || call.eager)
+          offenders.push(`${relative(SRC, file)}: glob ${call.pattern} eager=${call.eager}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(registryGlobs, 'the registry has an entry, a manifest and a locales glob').toBe(3);
+    expect(patterns).toContain('/src/spaces/*/locales/*.json');
+  });
+
+  it('the shell modules that choose a frame import no Space and no registry', () => {
+    const offenders: string[] = [];
+    for (const dir of ['shared/components/layout', 'features/spaces/components']) {
+      const root = join(SRC, dir);
+      if (!existsSync(root)) continue; // the folder may not exist yet
+      const files = walk(root);
+      for (const file of files) {
+        const sf = ts.createSourceFile(
+          file,
+          readFileSync(file, 'utf8'),
+          ts.ScriptTarget.Latest,
+          true
+        );
+        for (const spec of specifiers(sf))
+          if (resolvesIntoSpaces(file, spec) || /spaces\/registry$/.test(spec)) {
+            // Only the Space route component may load Spaces, and it does so lazily.
+            if (!file.endsWith('SpaceRoute.tsx'))
+              offenders.push(`${relative(SRC, file)} -> ${spec}`);
+          }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Spaces SDK: only Spaces reach the SDK.
+ *
+ * `frontend/src/spaces-sdk/` re-exports most of the application (the chat runtime, the
+ * players, the search hooks), so an import of it from shell or route code would drag all of
+ * that into the entry chunk. The SDK is for Spaces; the Spaces themselves load lazily
+ * (see above).
+ */
+describe('eager import boundary: Spaces SDK', () => {
+  const SDK_DIR = join(SRC, 'spaces-sdk');
+  const SPACES_DIR = join(SRC, 'spaces');
+  const reachesSdk = (file: string, spec: string) =>
+    /^@medialake\/spaces-sdk(\/|$)/.test(spec) || resolvesInto(SDK_DIR, file, spec);
+
+  it('no application file outside the SDK and the Spaces imports the SDK', () => {
+    const offenders: string[] = [];
+    for (const file of walk(SRC)) {
+      if (file.startsWith(SDK_DIR + sep) || file.startsWith(SPACES_DIR + sep)) continue;
+      const sf = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true
+      );
+      for (const spec of specifiers(sf))
+        if (reachesSdk(file, spec)) offenders.push(`${relative(SRC, file)} -> ${spec}`);
+    }
+    expect(offenders, 'only a Space may import the SDK').toEqual([]);
+  });
+
+  it('the SDK entry points are plain re-exports with no side effects of their own', () => {
+    const offenders: string[] = [];
+    for (const entry of ['ui', 'media', 'data', 'shell', 'agents']) {
+      const file = join(SDK_DIR, entry, 'index.ts');
+      const sf = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true
+      );
+      for (const st of sf.statements)
+        if (!ts.isExportDeclaration(st))
+          offenders.push(`${entry}/index.ts: ${ts.SyntaxKind[st.kind]}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * The path helper both Spaces guards use: an import resolves into a folder when it is the
+ * folder itself or a file below it. A neighbour with the same prefix (`spaces-sdk`, `spacesx`)
+ * is another folder.
+ */
+describe('eager import boundary: folder membership', () => {
+  const file = join(SRC, 'routes', 'x.tsx');
+  const spaces = join(SRC, 'spaces');
+
+  it.each([
+    ["import '@/spaces'", '@/spaces', true],
+    ["import '../spaces'", '../spaces', true],
+    ["import '@/spaces/agents/src/index'", '@/spaces/agents/src/index', true],
+    ["import '../spaces/agents'", '../spaces/agents', true],
+    ["import '@/spaces-sdk/ui'", '@/spaces-sdk/ui', false],
+    ["import '@/spacesx/a'", '@/spacesx/a', false],
+    ["import '../spacesx'", '../spacesx', false],
+    ["import '@/features/spaces/registry'", '@/features/spaces/registry', false],
+    ['a package named spaces', 'spaces', false],
+  ])('%s', (_label, spec, expected) => {
+    expect(resolvesInto(spaces, file, spec)).toBe(expected);
   });
 });

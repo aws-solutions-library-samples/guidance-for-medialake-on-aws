@@ -336,6 +336,114 @@ def test_proposal_kind_compiles_to_a_term_filter():
     assert {"term": {"proposal_kind": "name.variant"}} in compiled
 
 
+def test_proposal_groups_are_the_kind_families_in_order():
+    from domain.identity import PROPOSAL_GROUPS, proposal_group, proposal_kinds_in_group
+
+    assert PROPOSAL_GROUPS == ("voice", "face", "name", "evidence")
+    assert proposal_group(ProposalKind.FACE_SAME_FACE) == "face"
+    assert proposal_group("name.variant") == "name"
+    # Every kind belongs to exactly one family.
+    grouped = [k for g in PROPOSAL_GROUPS for k in proposal_kinds_in_group(g)]
+    assert sorted(grouped) == sorted(k.value for k in ProposalKind)
+    assert proposal_kinds_in_group("nope") == []
+
+
+def test_proposal_group_compiles_to_the_familys_kinds():
+    from infra import search_gateway
+
+    compiled = search_gateway._request_filters({"proposal_group": "name"})
+    assert {"terms": {"proposal_kind": ["name.variant"]}} in compiled
+    voice = search_gateway._request_filters({"proposal_group": "voice"})[0]["terms"]
+    assert all(kind.startswith("voice.") for kind in voice["proposal_kind"])
+    assert len(voice["proposal_kind"]) == 5
+
+
+def test_statuses_compile_to_one_term_or_a_terms_filter():
+    from infra import search_gateway
+
+    assert search_gateway._request_filters({"statuses": ["pending"]}) == [
+        {"term": {"status": "pending"}}
+    ]
+    assert search_gateway._request_filters({"statuses": ["approved", "rejected"]}) == [
+        {"terms": {"status": ["approved", "rejected"]}}
+    ]
+    assert search_gateway._request_filters({"statuses": []}) == []
+
+
+def test_assignee_filters_match_the_saved_filter_rules():
+    from infra import search_gateway
+
+    mine = search_gateway._request_filters({"assignee_user": "u1"})
+    assert {"term": {"assignees": "u1"}} in mine
+    assert {"terms": {"status": ["pending", "in_progress"]}} in mine
+
+    nobody = search_gateway._request_filters({"unassigned": True})
+    assert {"term": {"unassigned": True}} in nobody
+    assert {"terms": {"status": ["pending", "in_progress"]}} in nobody
+
+    assert search_gateway._request_filters({"assignee_user": None, "unassigned": False}) == []
+
+
+class _CountsClient:
+    def __init__(self, buckets):
+        self.bodies = []
+        self._buckets = buckets
+
+    def search(self, *, index, body):
+        self.bodies.append(body)
+        return {"hits": {"hits": []}, "aggregations": {"kinds": {"buckets": self._buckets}}}
+
+
+def _list_ctx():
+    from shared_utilities.request_context import RequestContext
+
+    return RequestContext(tenant_id="tenant-A", user_id="u1", teams=[], permissions=[])
+
+
+def test_group_counts_fold_kinds_and_keep_every_family(monkeypatch):
+    from infra import search_gateway
+
+    client = _CountsClient(
+        [
+            {"key": "voice.same_voice", "doc_count": 9},
+            {"key": "voice.merge_refused", "doc_count": 3},
+            {"key": "name.variant", "doc_count": 5},
+            {"key": "unknown.kind", "doc_count": 7},
+        ]
+    )
+    monkeypatch.setattr(search_gateway, "_get_client", lambda: client)
+    counts = search_gateway.proposal_group_counts(_list_ctx())
+    assert counts == {"voice": 12, "face": 0, "name": 5, "evidence": 0}
+
+
+def test_group_counts_keep_the_listing_scope_but_not_its_kind_filters(monkeypatch):
+    from infra import search_gateway
+
+    client = _CountsClient([])
+    monkeypatch.setattr(search_gateway, "_get_client", lambda: client)
+    search_gateway.proposal_group_counts(
+        _list_ctx(),
+        request_filters={
+            "statuses": ["pending"],
+            "unassigned": True,
+            "type_id": "identity",
+            "proposal_kind": "name.variant",
+            "proposal_group": "name",
+        },
+    )
+    body = client.bodies[-1]
+    filters = body["query"]["bool"]["filter"]
+    assert body["size"] == 0
+    assert {"term": {"tenant_id": "tenant-A"}} in filters
+    assert {"term": {"status": "pending"}} in filters
+    assert {"term": {"type_id": "identity"}} in filters
+    # The assignee tab is part of the scope: the counts follow the tab.
+    assert {"term": {"unassigned": True}} in filters
+    # The counts say what else is here, so the picked kind and family do not narrow them.
+    assert not any("proposal_kind" in (f.get("term") or {}) for f in filters)
+    assert not any("proposal_kind" in (f.get("terms") or {}) for f in filters)
+
+
 def test_indexer_projects_the_proposal_kind():
     from workers.reviews_indexer import handler as indexer
 

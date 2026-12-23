@@ -180,6 +180,15 @@ its objects on the queue; resuming drains them. A mapping that is changing state
 `200` with the mapping's current state. The response is the connector
 detail with a `trigger` object that carries `esmStatus` and `esmUuid`.
 
+A **landing connector** (one with a landing bucket and an ingest function) moves three
+switches together: the public endpoint (`paused` or `active`), the ingest trigger (the ingest
+function's mapping) and the tick schedule. Pause closes the endpoint first and resume opens it
+last. If a step fails the earlier ones are put back, the record keeps its status, the answer is
+`502 CONNECTOR_TRIGGER_FAILED`, and the request can be sent again. `PATCH /connectors/{id}` with
+a `status` and a passing `POST /connectors/{id}/setup/check` use the same code. Such a connector
+never takes the store-webhook pause, resume or delete path, even though its record carries a
+`webhook` block for its endpoint. A connector in `awaiting_setup` refuses pause and resume.
+
 ### Delete
 
 `DELETE /connectors/{connectorId}` is a soft delete with a confirmation step.
@@ -194,6 +203,14 @@ detail with a `trigger` object that carries `esmStatus` and `esmUuid`.
 4. The route deprovisions the connector's resources, removes its sync schedule, and publishes
    `ConnectorDeleted` after deprovisioning, so the Assets service acts on a connector whose
    intake has stopped.
+
+A landing connector's delete removes everything its build made except the **landing bucket**:
+the ingest and control functions, the queues, the role, the schedule, the public endpoint and
+its key are deleted, its storage registry row is freed, and the bucket with the copies in it
+stays. The answer lists it: `kept: [{"resourceType": "s3_bucket", "physicalId": "<bucket>"}]`.
+It is recorded in the runtime resource registry under the keep-only type `s3_bucket`; no sweep
+deletes it (see [provisioning](provisioning.md#teardown)). Nothing in the customer's own
+storage is touched.
 
 #### Cleanup before delete
 
@@ -237,9 +254,9 @@ When the worker keeps failing, `{"confirm": true, "force": true}` deletes the co
 its cleanup (`domain/force_delete.py`). It needs `connectors:manage` on top of the route's
 `connectors:delete`, checked in the route (a `403 FORBIDDEN` without it); no system permission set
 but tenant administrators (`*:*`) holds it. Every other refusal still applies: provisioning,
-managed, syncing, `CONNECTOR_TARGETED` and the webhook transition. The route skips the worker's
+managed, syncing and the webhook transition. The route skips the worker's
 `cleanup`, then deletes as above; after the sync schedule it removes every row of the connector's
-partition except `INFO`, `COPY_TARGETS` and `SYNC#…` (`delete_partition_rows`, 500 keys a page).
+partition except `INFO` and `SYNC#…` (`delete_partition_rows`, 500 keys a page).
 It spends at most 8 seconds on the rows; what is left goes to the provisioning worker's
 `{"action": "purge-rows"}`, which acts only on a deleted record and sends itself again before
 its own timeout. What the teardown
@@ -247,7 +264,8 @@ could not delete is registered again in the runtime registry, so the sweeper fin
 the build never recorded it. The route logs `Connector force-deleted` with `forced_by`. The answer
 adds `forced`, `forcedBy`, `rowsRemoved`, `rowsPending`, `retained` (`[{resourceType, physicalId}]`) and
 `mayRemain`: from the declaration, `source_state` (it declares `cleanup`), `source_webhooks`
-(`notify`) and `open_uploads` (a `copy_target`), each with a message. The forced preview (no
+(`notify`) and `open_uploads` (a `landing_bucket`: unfinished uploads in it, which its
+lifecycle rule aborts after 7 days), each with a message. The forced preview (no
 `confirm`) adds `forced` and `mayRemain` and changes nothing.
 
 The preview (no `confirm`) asks nothing. A type without the capability is deleted as before. A
@@ -272,6 +290,9 @@ stateDiagram-v2
     [*] --> provisioning: create
     provisioning --> active: provisioned, gate passes
     provisioning --> inactive: provisioned, gate fails
+    provisioning --> awaiting_setup: provisioned, the type declares setup
+    awaiting_setup --> active: setup check passes
+    awaiting_setup --> deleted: delete
     provisioning --> error: provisioning fails or stalls
     error --> provisioning: retry provisioning
     [*] --> inactive: create managed intake
@@ -296,6 +317,7 @@ requested while the connector is `syncing` is refused.
 | `active` | Provisioned and accepting objects. | `enabled` |
 | `syncing` | A sync holds the connector's lock; intake continues. | `enabled` |
 | `provisioning` | Infrastructure is being built; commands answer `409 CONNECTOR_PROVISIONING`. | `paused` |
+| `awaiting_setup` | A type that declares `setup` is built and waits for the customer to deploy their side. Edit, delete, `GET /connectors/{id}/setup` and `POST /connectors/{id}/setup/check` work. Sync, pause, resume and enable answer `409 CONNECTOR_AWAITING_SETUP`. The health worker and the liveness probe leave it alone. A passing setup check makes it `active` through the resume path. | `paused` |
 | `error` | Provisioning failed (no Worker: `paused`) or the Worker's error alarm fired (`enabled`). | `enabled` / `paused` |
 | `inactive` | Paused, awaiting provisioning, or not connected. | `paused` |
 | `deleted` | Removed; the record remains as a tombstone. | `deleted` |

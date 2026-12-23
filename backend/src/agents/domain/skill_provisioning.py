@@ -32,6 +32,8 @@ PROVISIONING_SCOPE_CEILING = frozenset(
         "collections:read",
         "pipelines:read",
         "prompts:read",
+        # ``use_prompt``: compile for Apply, record the execution.
+        "prompts:execute",
         "models:invoke",
     }
 )

@@ -292,9 +292,8 @@ def test_example_package_publishes_cleanly(publisher) -> None:
 
     resolved = {r.resource_logical_id: r.resource_version for r in release.resolved_resources}
     # Every entry resolves to the HIGHEST available release matching its declared
-    # range. The schema is filed under asset-schemas, which is what lets the
-    # pipeline address its namespace (namespace == schema id for a governed asset/whole
-    # schema); the agent body creates an agents API `Agent` plus its first `AgentVersion`; the
+    # range. The pipeline writes the namespace the schema's block claims, by name; the
+    # agent body creates an agents API `Agent` plus its first `AgentVersion`; the
     # pipeline's analyze-image foundation model is a declared variable.
     assert resolved == {
         "schema.review.output": "1.0.0",
@@ -391,8 +390,8 @@ def test_an_entity_type_schema_carries_its_family_and_key_policy() -> None:
         f"keyPolicy {body['keyPolicy']} names fields the body does not declare"
     )
     # Presentation carries the type DEFAULTS a block owns: icon/color plus the
-    # entity/collection type-default half (pluralDisplayName, titleField,
-    # subtitleField, thumbnailField, listColumns, facetOrder) — restored after
+    # entity/collection type-default half (pluralDisplayName, listColumns, facetOrder, and the
+    # title, subtitle and thumbnail jobs on fieldDisplay entries) — restored after
     # the V1 retirement's narrow record silently dropped them. Full page
     # COMPOSITION (sections, arrangements, relationship renderers) still
     # belongs to `entity-views`; a schema body carrying any of that is wrong.
@@ -400,11 +399,10 @@ def test_an_entity_type_schema_carries_its_family_and_key_policy() -> None:
         "icon",
         "color",
         "pluralDisplayName",
-        "titleField",
-        "subtitleField",
-        "thumbnailField",
         "listColumns",
         "facetOrder",
+        "fieldDisplay",
+        "unnamedKeys",
     }
     assert set(body.get("presentation") or {}) <= allowed
 
@@ -499,13 +497,13 @@ def test_the_schema_prompt_and_pipeline_bodies_satisfy_their_real_contracts(publ
         {**body, DESTINATION_SPECS["prompts"].name_field: "Review System Prompt"}
     )
     assert prompt_req.name == "Review System Prompt"
-    # The two fields v2 requires with no default — an omission is a 422, not a guess.
-    # `vision` because the pipeline runs this prompt through analyze-image, which
-    # hands it a resolved image URL; the declared modality is what
-    # `derive_capability_requirements` reads to gate the destination.
-    assert prompt_req.draft.category == "vision"
-    assert prompt_req.draft.modality_io.output == ["json"]
-    assert "image" in prompt_req.draft.modality_io.input
+    # v3: the body places the image analyze-image supplies as `{{media image}}`, and the
+    # output is JSON against the sibling schema block; the derived needs (an image input,
+    # a JSON answer) are what the fit check reads to gate the destination.
+    assert prompt_req.draft.produces == "json"
+    assert "{{media image}}" in prompt_req.draft.body
+    assert [v.name for v in prompt_req.draft.variables if v.type == "image"] == ["image"]
+    assert prompt_req.draft.output is not None and prompt_req.draft.output.block is not None
 
     # --- pipeline ---------------------------------------------------------
     # `CreatePipelineRequest` cannot be imported here (its route module uses bare
@@ -516,16 +514,18 @@ def test_the_schema_prompt_and_pipeline_bodies_satisfy_their_real_contracts(publ
     assert {"nodes", "edges"} <= set(body)
 
 
-def test_the_pipeline_references_both_siblings_and_leaves_its_own_syntax_alone(
+def test_the_pipeline_references_its_prompt_and_leaves_its_own_syntax_alone(
     publisher,
 ) -> None:
     """Sibling-reference rebinding end to end on the real graph.
 
-    The pipeline points at the prompt AND the schema by plan logical id, because
-    neither real id exists until the import creates it — a prompt id is a
-    service-minted ULID, and a schema's id is a server-minted uuid. The package
-    declares both dependencies, which is what puts them on earlier plan levels and so
-    orders both creation and activation.
+    The pipeline points at the prompt by plan logical id, because the real id does not
+    exist until the import creates it — a prompt id is a service-minted ULID. It names
+    the schema's namespace literally: a namespace is the name the schema's block claims,
+    fixed by the schema, and a ref would resolve to the block id, which no block claims
+    as a namespace (the write would be refused). The package declares both dependencies,
+    which is what puts them on earlier plan levels and so orders both creation and
+    activation.
 
     It simultaneously proves the discriminator: the same body is full of
     ``{{nodes.manual_trigger.output.asset_id}}``, the PIPELINE's own render-time
@@ -540,7 +540,7 @@ def test_the_pipeline_references_both_siblings_and_leaves_its_own_syntax_alone(
 
     declared = {r.logical_id for r in _package().spec.resources}
     referenced = resource_ref_names(pipeline_body)
-    assert referenced == {"prompt.review.system", "schema.review.output"}
+    assert referenced == {"prompt.review.system"}
     assert referenced <= declared
 
     # Both are created first, because the package says the pipeline references them.
@@ -552,7 +552,7 @@ def test_the_pipeline_references_both_siblings_and_leaves_its_own_syntax_alone(
         pipeline_body,
         {
             "prompt.review.system": "01JQ8ZK3MW9TXVYB2N4P6R8SQD",
-            "schema.review.output": "sch-9f1c4e0a-7b21-4d3e-9c8a-2f5b6d0e1a34",
+            "schema.review.output": "blk-9f1c4e0a-7b21-4d3e-9c8a-2f5b6d0e1a34",
         },
     )
     by_alias = {n["alias"]: n for n in rebound["nodes"]}
@@ -561,15 +561,16 @@ def test_the_pipeline_references_both_siblings_and_leaves_its_own_syntax_alone(
     assert by_alias["run_review"]["configuration"]["prompt"]["promptId"] == (
         "01JQ8ZK3MW9TXVYB2N4P6R8SQD"
     )
-    # `latest` because publishing a version sets exactly that alias; an imported
-    # prompt has no `production` alias, so asking for one would fail at execution.
-    assert by_alias["run_review"]["configuration"]["prompt"]["alias"] == "latest"
+    # The current major's range: an imported prompt is published at the template's
+    # version (4.0.0) and carries only the reserved `latest` label, so a `production`
+    # label would fail at execution and an older range would not resolve.
+    assert by_alias["run_review"]["configuration"]["prompt"]["range"] == "^1"
+    assert "alias" not in by_alias["run_review"]["configuration"]["prompt"]
 
-    # The schema id lands as the governed namespace — for an asset/whole schema the
-    # namespace IS the schema id, which is what lets a write address a schema created
-    # moments earlier in the same import.
+    # The write names the namespace the schema's block claims, never the block's id.
+    _, schema_body = bodies["schema.review.output"]
     write_config = by_alias["write_review"]["configuration"]
-    assert write_config["namespace"] == "sch-9f1c4e0a-7b21-4d3e-9c8a-2f5b6d0e1a34"
+    assert write_config["namespace"] == schema_body["namespace"] == "analysis.sports-review"
     assert write_config["grain"] == "asset"
 
     # And the pipeline's own render-time syntax is untouched in both nodes.

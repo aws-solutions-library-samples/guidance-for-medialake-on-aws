@@ -18,15 +18,11 @@ missing:
   version row and its ``BlockVersionPublished`` outbox entry commit together; the relay
   publishes what the route could not. The indexes service maps the major into every
   tenant's content index; its ``ContentIndexReconciled`` reports when that is done.
-* **Archive is refused while any mount pins the major** (``SCHEMA-049``), and the refusal
-  names the mounts. Archiving out from under a live mount leaves instances validating against
-  a major that can no longer be resolved — which is why the contract makes this a hard
-  precondition rather than a warning.
 
 **The lifecycle table is the frozen contract's, not this module's.** Every transition goes
 through ``domain.lifecycle``, which reads ``contracts/schema/lifecycle.json``. This
 module contributes the *preconditions the contract states in prose* — field existence, name
-uniqueness, the plane/policy pairing, the mount check — because those need a repository and
+uniqueness, the plane/policy pairing — because those need a repository and
 the contract deliberately hands them back as labels rather than pretending to evaluate them.
 
 **The origin fence runs here**. Publish is the point where references become
@@ -39,10 +35,12 @@ and a name and nothing else.
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from typing import Any
 
 from app import app, metrics
 from aws_lambda_powertools import Logger
+from aws_lambda_powertools.event_handler import Response, content_types
 from aws_lambda_powertools.metrics import MetricUnit
 from domain.block_compiler import (
     compile_block_major,
@@ -50,17 +48,18 @@ from domain.block_compiler import (
     describe_block_fields,
     resolve_block_major,
 )
+from domain.bump_classifier import Bump, Change, classify_changes, next_version
 from domain.capability import validate_default_key_policy
 from domain.catalog import REFRAME_CROP_FIELD_NAMES, field_by_name
 from domain.content_mappings import document_kind, mapping_item
-from domain.dependents import mounts_pinning
 from domain.errors import (
+    BaseVersionNotLiveError,
     BlockAcceptsNoNewVersionsError,
     FieldBudgetExceededError,
+    LastLiveMajorError,
     MajorNotDeprecatedError,
-    MajorNotDraftError,
     MissingGranularityPolicyError,
-    MountsStillPinMajorError,
+    NoChangeError,
     PathTypeChangedError,
     SchemaNotFoundError,
     SchemaValidationError,
@@ -69,12 +68,13 @@ from domain.errors import (
     ZeroResolvedFieldsError,
 )
 from domain.events import (
+    BlockPresentationUpdated,
     BlockVersionArchived,
     BlockVersionDeprecated,
     BlockVersionPublished,
 )
 from domain.field_budget import check_budget
-from domain.field_summary import SUMMARISED_SCOPES, summarise_resolved
+from domain.field_summary import summarise_major
 from domain.granularity_policy import (
     GranularityPolicy,
     GranularityPolicyInvalid,
@@ -82,6 +82,7 @@ from domain.granularity_policy import (
 )
 from domain.identifiers import BLOCK_PREFIX, resolve_supplied_id
 from domain.lifecycle import LIFECYCLE_BLOCK_VERSION, assert_transition_legal
+from domain.live_version import live_row_of_major, live_version, parse_version_path
 from domain.mapping_generator import array_item_type, mapping_for_block_major
 from domain.member_tightenings import validate_member_tightenings
 from domain.origin_fence import (
@@ -89,16 +90,30 @@ from domain.origin_fence import (
     assert_tenant_may_mutate,
     owning_tenant_for,
 )
-from domain.presentation import Presentation, assert_type_presentation_pointers
-from domain.records import Block, BlockFieldReference, BlockVersion, Field, RelationshipSpec
+from domain.presentation import (
+    Presentation,
+    assert_field_jobs_allowed,
+    assert_field_jobs_resolve,
+    prune_display_fields,
+)
+from domain.records import (
+    Block,
+    BlockConfig,
+    BlockFieldReference,
+    BlockVersion,
+    Field,
+    RelationshipSpec,
+)
 from domain.reframe_crop import crop_lane_namespace, normalize_ratio_key
 from domain.relationship import validate_relationship_spec
+from domain.source_tag import validate_source_tag
 from domain.vocabulary import BlockStatus, Origin, Plane, Scope, VersionStatus
 from infra.constants import SYSTEM_TENANT_ID, TABLE_NAME_ENV_VAR
 from infra.events import publish_recorded
 from infra.events import record as record_event
 from infra.record_repository import RecordRepository
 from paging import decode_offset, offset_page, page_size_param
+from preconditions import assert_if_match, compute_etag
 from pydantic import ConfigDict
 
 from models import (
@@ -107,7 +122,7 @@ from models import (
     RelationshipSpecRequest,
     granularity_policy_wire,
 )
-from permissions import require_platform_schema_authority
+from permissions import has_platform_schema_authority
 from shared_utilities import get_current_context
 from shared_utilities.api_helpers import (
     json_response,
@@ -141,10 +156,12 @@ class BlockFieldReferenceRequest(BaseRequest):
     name: str
     required: bool = False
     tightenings: dict[str, Any] | None = None
+    #: Raw tag path that fills this field on a per-file block. Changing it is a patch.
+    source_tag: str | None = None
 
 
-class CreateBlockVersionRequest(BaseRequest):
-    """``POST .../versions`` body — creates a **draft**."""
+class DraftContentRequest(BaseRequest):
+    """The content of a draft: ``PUT .../draft`` replaces it with this."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -166,15 +183,47 @@ class CreateBlockVersionRequest(BaseRequest):
     #: Ordered fallback keys. ``None`` and ``[]`` mean the same thing here — resolved by id
     #: only — so this is not a three-state field.
     key_policy: list[str] | None = None
+    #: Whether the block accepts keys it does not name. Opening a closed block is a minor;
+    #: closing an open one is a major.
+    open: bool = False
+
+
+class CreateDraftRequest(BaseRequest):
+    """``POST .../draft`` body: where the draft starts, and optionally its first content.
+
+    With ``fields`` the body is the draft's whole content and replaces the copy of the base;
+    without them the draft is a copy of the base.
+    """
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    #: The major whose live row the draft copies. Default: the newest live major. A block
+    #: with no live version starts empty.
+    base_major: int | None = None
+    fields: list[BlockFieldReferenceRequest] | None = None
+    granularity_policy: GranularityRequest | None = None
+    relationship: RelationshipSpecRequest | None = None
+    key_policy: list[str] | None = None
+    open: bool = False
+
+    def content(self) -> DraftContentRequest | None:
+        if self.fields is None:
+            return None
+        return DraftContentRequest.model_validate(
+            self.model_dump(exclude={"base_major"}, exclude_none=True)
+        )
 
 
 def _serialize_reference(reference: BlockFieldReference) -> dict[str, Any]:
-    return {
+    wire = {
         "fieldId": reference.field_id,
         "name": reference.name,
         "required": reference.required,
         "tightenings": dict(reference.tightenings or {}),
     }
+    if reference.source_tag is not None:
+        wire["sourceTag"] = reference.source_tag
+    return wire
 
 
 def _serialize_field(field: Any) -> dict[str, Any]:
@@ -191,6 +240,9 @@ def _serialize_field(field: Any) -> dict[str, Any]:
         "origin": str(field.origin),
         "ownerTenantId": field.owner_tenant_id,
         "displayName": field.display_name,
+        "displayNames": dict(field.display_names or {}),
+        "valueNames": {k: dict(v) for k, v in (field.value_names or {}).items()},
+        "itemLabel": list(field.item_label or []),
         "description": field.description,
         "unit": field.unit,
         "constraints": dict(field.constraints or {}),
@@ -237,8 +289,13 @@ def _relationship_wire(spec: RelationshipSpec | None) -> dict[str, Any] | None:
 def _serialize(version: BlockVersion) -> dict[str, Any]:
     return {
         "blockId": version.block_id,
+        "version": version.version,
         "major": version.major,
+        "minor": version.minor,
+        "patch": version.patch,
+        "baseVersion": version.base_version,
         "status": str(version.status),
+        "open": version.open,
         "fields": [_serialize_reference(r) for r in version.fields],
         "fieldSnapshot": [_serialize_field(f) for f in version.field_snapshot],
         "granularityPolicy": (
@@ -273,20 +330,6 @@ def _load_block(tenant_id: str, block_id: str) -> Block:
     return block
 
 
-def _has_platform_authority(context: Any) -> bool:
-    """Whether this caller may act on the platform's behalf.
-
-    ``require_platform_schema_authority`` signals by raising; the origin fence needs a boolean.
-    Catching broadly is deliberate — any failure to establish authority means the caller does
-    not have it, and a fence that let an unexpected exception through would fail OPEN.
-    """
-    try:
-        require_platform_schema_authority(context)
-    except Exception:
-        return False
-    return True
-
-
 def _load_block_for_mutation(context: Any, block_id: str) -> Block:
     """Load a block whose VERSIONS a caller is about to change, fencing system blocks.
 
@@ -301,35 +344,54 @@ def _load_block_for_mutation(context: Any, block_id: str) -> Block:
         block,
         record_kind="block",
         record_id=block_id,
-        has_platform_authority=_has_platform_authority(context),
+        has_platform_authority=has_platform_schema_authority(context),
     )
     return block
 
 
-def _load_version(tenant_id: str, block_id: str, major: int) -> BlockVersion:
-    version = _repository.get_block_version(tenant_id, block_id, major)
+def _load_version(
+    tenant_id: str, block_id: str, major: int, minor: int | None = None, patch: int | None = None
+) -> BlockVersion:
+    version = _repository.get_block_version(tenant_id, block_id, major, minor, patch)
     if version is None:
-        raise SchemaNotFoundError(f"No major {major} on block {block_id!r}.")
+        label = f"{major}" if minor is None else f"{major}.{minor}.{patch}"
+        raise SchemaNotFoundError(f"No version {label} on block {block_id!r}.")
     return version
 
 
-def _major_from_path(raw: str) -> int:
-    """The path's ``{major}`` as an int.
+def _version_from_path(raw: str) -> tuple[int, int | None, int | None]:
+    """The path's ``{version}``: a major (its live row) or a full ``MAJOR.MINOR.PATCH``.
 
-    Refused rather than coerced: ``int("1.0")`` raises and ``int("01")`` is 1, so a caller
-    addressing ``versions/01`` and one addressing ``versions/1`` would hit the same record
-    through two URLs. A major is an integer identity, not a formatted number.
+    Refused rather than coerced: ``01`` and ``1`` would be two URLs for one record, and
+    ``1.2`` names no row.
     """
-    if not raw.isdigit() or (len(raw) > 1 and raw.startswith("0")):
+    plain = raw.isdigit() and not (len(raw) > 1 and raw.startswith("0"))
+    parts = raw.split(".")
+    full = len(parts) == 3 and all(
+        part.isdigit() and not (len(part) > 1 and part.startswith("0")) for part in parts
+    )
+    if not plain and not full:
         raise SchemaValidationError(
-            f"major {raw!r} is not a plain positive integer. A major is an integer identity, "
-            "so `01` and `1` must not be two URLs for one record.",
+            f"version {raw!r} is neither a major (`2`) nor a full version (`2.1.0`) written "
+            "without leading zeros.",
+            field="version",
+        )
+    try:
+        major, minor, patch = parse_version_path(raw)
+    except ValueError as exc:
+        raise SchemaValidationError("major must be >= 1.", field="version") from exc
+    return major, minor, patch
+
+
+def _major_from_path(raw: str) -> int:
+    """The path's ``{major}`` for the lifecycle routes, which act on a whole major."""
+    major, minor, _patch = _version_from_path(raw)
+    if minor is not None:
+        raise SchemaValidationError(
+            f"{raw!r} names one row; deprecate and archive act on a major, so send `{major}`.",
             field="major",
         )
-    value = int(raw)
-    if value < 1:
-        raise SchemaValidationError("major must be >= 1.", field="major")
-    return value
+    return major
 
 
 def _assert_plane_policy_pairing(block: Block, policy: GranularityPolicy | None) -> None:
@@ -440,7 +502,7 @@ def list_block_versions(block_id: str):
 
 
 def _policy_from_request(
-    body: CreateBlockVersionRequest,
+    body: DraftContentRequest,
 ) -> GranularityPolicy | None:
     """The validated policy for a draft, or None when none was authored.
 
@@ -487,44 +549,53 @@ def _policy_from_request(
     return policy
 
 
-@app.post("/schemas/blocks/<block_id>/versions")
-def create_block_version(block_id: str):
-    """Create a **draft** major. ``201`` / ``422``.
+def _draft_etag(draft: BlockVersion) -> str:
+    """The draft's ETag: its storage revision, which every write raises."""
+    return compute_etag({"blockId": draft.block_id, "revision": draft.revision})
 
-    Auth: ``schemas:create``.
 
-    The major number is **derived**, never supplied: it is ``latest_major + 1``. A
-    caller-chosen major would let two drafts claim one number, and the major is what a mount
-    pins — so the collision would surface as a mount resolving to the wrong field set.
+def _draft_response(draft: BlockVersion, *, status_code: int = 200) -> Any:
+    response = json_response(
+        _serialize(draft), status_code=status_code, convert_case=False, app=app
+    )
+    response.headers["ETag"] = _draft_etag(draft)
+    return response
 
-    Name uniqueness is ``(blockId, major, name)`` and is enforced **inside the single
-    ``BlockVersion`` item write** by the record's own validator, not against a GSI. A GSI is
-    neither unique nor strongly consistent, so a check-then-write against one admits two
-    field ids under one name on concurrent creates.
-    """
-    context = get_current_context()
-    block = _load_block_for_mutation(context, block_id)
-    body = parse_request_body(app, CreateBlockVersionRequest)
 
-    # The block LINEAGE has its own lifecycle (contracts/schema/lifecycle.json):
-    # `deprecated` and `archived` both say `acceptsNewVersions: false`. Only the
-    # per-major lifecycle was read here, so a deprecated block — "this concept is
-    # going away" — still took a fresh major, and the governance signal that
-    # PATCH recorded changed nothing.
-    if block.status is not BlockStatus.ACTIVE:
-        raise BlockAcceptsNoNewVersionsError(
-            f"Block {block_id!r} is {block.status.value} and accepts no new majors. Existing "
-            "majors keep their own lifecycle; a new contract line needs an active block."
+def _load_draft(write_tenant: str, block_id: str) -> BlockVersion:
+    draft = _repository.get_draft(write_tenant, block_id)
+    if draft is None:
+        raise SchemaNotFoundError(f"Block {block_id!r} has no draft.")
+    return draft
+
+
+def _references_from_body(body: DraftContentRequest) -> list[BlockFieldReference]:
+    return [
+        BlockFieldReference(
+            field_id=reference.field_id,
+            name=reference.name,
+            required=reference.required,
+            tightenings=dict(reference.tightenings or {}),
+            source_tag=reference.source_tag,
         )
+        for reference in body.fields
+    ]
 
+
+def _content_from_body(block: Block, body: DraftContentRequest) -> dict[str, Any]:
+    """The validated content of a draft, as ``BlockVersion`` attributes.
+
+    Everything that can be checked without a base: the plane and policy pairing, the
+    relationship shape, the key rule. Completeness and the checks that need field records
+    wait for preview and publish, so a draft can be filled in over several saves.
+    """
     if not body.fields:
         raise SchemaValidationError(
-            "A major must reference at least one field. An empty major compiles to a block "
-            "that declares nothing, which is indistinguishable from a block nobody "
+            "A version must reference at least one field. An empty version compiles to a "
+            "block that declares nothing, which is indistinguishable from a block nobody "
             "populated.",
             field="fields",
         )
-
     policy = _policy_from_request(body)
     _assert_plane_policy_pairing(block, policy)
 
@@ -536,109 +607,164 @@ def create_block_version(block_id: str):
     _assert_scope_relationship_pairing(block, relationship)
     if relationship is not None:
         # The draft half of the contract rules (cardinality, constraint block, pair shape and
-        # agreement with the endpoint lists); completeness waits for publish, so a contract
-        # can still be filled in over several saves.
+        # agreement with the endpoint lists); completeness waits for publish.
         validate_relationship_spec(relationship, require_complete=False)
+
+    for reference in body.fields:
+        validate_source_tag(reference.source_tag, scope=block.scope.value)
 
     key_policy = list(body.key_policy or [])
     _assert_key_policy(block, key_policy, {reference.name for reference in body.fields})
+    return {
+        "fields": _references_from_body(body),
+        "granularity_policy": policy,
+        "relationship": relationship,
+        "key_policy": key_policy,
+        "open": body.open,
+    }
 
-    next_major = block.latest_major + 1
 
-    # Defence in depth against a stale `latest_major`. The counter is the only input to the
-    # derived major, so a counter that failed to advance silently aims the write at a major
-    # that already exists — and `put_block_version` is an unconditional put. That is exactly
-    # how a published major got overwritten with an empty draft. Deriving the number is still
-    # right (a caller-chosen major would let two drafts claim one), so the fix is to refuse
-    # rather than to trust the counter: an immutable record must not be destroyable by an
-    # arithmetic slip somewhere else.
-    #
-    # A DRAFT at that number is a different case and is replaced, not refused. `latest_major`
-    # advances only when a major is published, so a draft that was created and never
-    # published (a publish that failed after the create, an abandoned edit) holds the next
-    # number; refusing it blocked every later version of the block for good, because no
-    # route edits or deletes a draft. A draft is mutable, unpinnable and unresolvable by
-    # contract, so the newer one replacing it changes nothing anything depends on.
-    existing = _repository.get_block_version(context.tenant_id, block_id, next_major)
-    replaces_draft = existing is not None and existing.status is VersionStatus.DRAFT
-    if existing is not None and not replaces_draft:
-        raise SchemaValidationError(
-            f"{block_id}@{next_major} already exists with status {existing.status.value!r}, so the "
-            "derived next major collides with it. A published major is immutable — this is a "
-            "stale `latestMajor` on the block, not a caller error (SCHEMA-048).",
-            field="major",
+def _with_content(draft: BlockVersion, content: dict[str, Any]) -> BlockVersion:
+    """``draft`` with ``content`` in place, re-validated.
+
+    Through ``model_validate`` and not ``model_copy``: a copy skips the record's validators,
+    and the one that refuses two fields under one name (SCHEMA-045) lives there.
+    """
+    return BlockVersion.model_validate({**dict(draft), **content})
+
+
+def _refuse_closed_block(block: Block) -> None:
+    # The block LINEAGE has its own lifecycle (contracts/schema/lifecycle.json):
+    # `deprecated` and `archived` both say `acceptsNewVersions: false`.
+    if block.status is not BlockStatus.ACTIVE:
+        raise BlockAcceptsNoNewVersionsError(
+            f"Block {block.block_id!r} is {block.status.value} and accepts no new versions. "
+            "Existing majors keep their own lifecycle; a new version needs an active block."
+        )
+
+
+@app.post("/schemas/blocks/<block_id>/draft")
+def create_draft(block_id: str):
+    """Create the block's one draft. ``201`` / ``404`` / ``409`` / ``422``.
+
+    Auth: ``schemas:create``.
+
+    The draft starts as a copy of the live row of ``baseMajor`` (default: the newest live
+    major), or empty for a block with no live version. A body with ``fields`` replaces the
+    copy.
+    A block has at most one draft: a second create is ``409`` ``SCHEMA-021``, enforced by the
+    conditional write and not by a read before it.
+
+    The number is not chosen here. The bump is computed from the draft's difference to its
+    base at ``preview`` and ``publish``.
+    """
+    context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    body = parse_request_body(app, CreateDraftRequest)
+    _refuse_closed_block(block)
+
+    write_tenant = _write_tenant(block, context.tenant_id)
+    versions = _repository.list_block_versions(write_tenant, block_id)
+    if body.base_major is not None:
+        base = live_row_of_major(versions, body.base_major)
+        if base is None:
+            raise SchemaNotFoundError(f"Block {block_id!r} has no live major {body.base_major}.")
+    else:
+        base = live_version(versions)
+    if base is not None and base.status is not VersionStatus.ACTIVE:
+        raise BaseVersionNotLiveError(
+            f"Major {base.major} of {block.namespace!r} is {base.status.value}. Only an active "
+            "major takes a new minor or patch; start from another major or publish a new one."
         )
 
     now = utc_iso()
-    version = BlockVersion(
+    draft = BlockVersion(
         block_id=block_id,
-        major=next_major,
-        # From the contract's `initial` for this lifecycle. A new major is a DRAFT: not
-        # pinnable, not resolvable, accepting no instance writes.
+        major=base.major if base else 0,
         status=VersionStatus.DRAFT,
-        fields=[
-            BlockFieldReference(
-                field_id=reference.field_id,
-                name=reference.name,
-                required=reference.required,
-                tightenings=dict(reference.tightenings or {}),
-            )
-            for reference in body.fields
-        ],
-        # Empty by construction in draft — the record validator refuses a draft carrying a
-        # snapshot, because a snapshot before publication pins values still being edited.
-        field_snapshot=[],
-        granularity_policy=policy,
-        relationship=relationship,
-        key_policy=key_policy,
+        base_version=f"{base.major}.{base.minor}.{base.patch}" if base else None,
+        **(
+            {
+                "fields": [r.model_copy() for r in base.fields],
+                "granularity_policy": base.granularity_policy,
+                "relationship": base.relationship,
+                "key_policy": list(base.key_policy),
+                "open": base.open,
+            }
+            if base
+            else {}
+        ),
         created_at=now,
         created_by=context.user_id or "",
     )
-
-    # Conditional create: two concurrent creates that both derived the same
-    # next major cannot both land — the second gets SCHEMA-063 instead of
-    # silently replacing the first draft. The pre-read above stays as the
-    # friendlier diagnosis for a stale counter; this is the guarantee.
-    # Conditional either way: a create must not land on a major that appeared
-    # meanwhile (SCHEMA-063), and a replace must not land on a draft that was published
-    # meanwhile — the condition on its status is what keeps that publish immutable.
-    stored = _repository.put_block_version(
-        _write_tenant(block, context.tenant_id),
-        version,
-        **(
-            {"expected_status": str(VersionStatus.DRAFT)}
-            if replaces_draft
-            else {"expect_new": True}
-        ),
-    )
-    return json_response(_serialize(stored), status_code=201, convert_case=False, app=app)
+    content = body.content()
+    if content is not None:
+        draft = _with_content(draft, _content_from_body(block, content))
+    stored = _repository.put_draft(write_tenant, draft, expect_new=True)
+    return _draft_response(stored, status_code=201)
 
 
-@app.get("/schemas/blocks/<block_id>/versions/<major>")
-def get_block_version(block_id: str, major: str):
-    """Get one major, including its field snapshot. ``200`` / ``404``.
+@app.get("/schemas/blocks/<block_id>/draft")
+def get_draft(block_id: str):
+    """Read the block's draft with its ETag. ``200`` / ``404``. Auth: ``schemas:read``."""
+    context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    return _draft_response(_load_draft(_write_tenant(block, context.tenant_id), block_id))
 
-    Auth: ``schemas:read``.
+
+@app.put("/schemas/blocks/<block_id>/draft")
+def replace_draft(block_id: str):
+    """Replace the draft's content. ``200`` / ``404`` / ``412`` / ``422`` / ``428``.
+
+    Auth: ``schemas:update``. ``If-Match`` is required: a lost update on a draft is silent,
+    because the second editor's save discards the first's fields.
     """
     context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    write_tenant = _write_tenant(block, context.tenant_id)
+    current = _load_draft(write_tenant, block_id)
+    assert_if_match(app.current_event.headers, _draft_etag(current))
+    body = parse_request_body(app, DraftContentRequest)
+    replaced = _with_content(current, _content_from_body(block, body))
+    stored = _repository.put_draft(write_tenant, replaced, expected_revision=current.revision)
+    return _draft_response(stored)
+
+
+@app.delete("/schemas/blocks/<block_id>/draft")
+def delete_draft(block_id: str):
+    """Drop the draft. ``204`` / ``404``. Auth: ``schemas:update``."""
+    context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    if not _repository.delete_draft(_write_tenant(block, context.tenant_id), block_id):
+        raise SchemaNotFoundError(f"Block {block_id!r} has no draft.")
+    return Response(status_code=204, content_type=content_types.APPLICATION_JSON, body="")
+
+
+@app.get("/schemas/blocks/<block_id>/versions/<version>")
+def get_block_version(block_id: str, version: str):
+    """Get one version, including its field snapshot. ``200`` / ``404``.
+
+    Auth: ``schemas:read``. ``{version}`` is a major (its live row) or a full
+    ``MAJOR.MINOR.PATCH`` (that exact row, whatever its status).
+    """
+    context = get_current_context()
+    major, minor, patch = _version_from_path(version)
     return json_response(
-        _serialize(_load_version(context.tenant_id, block_id, _major_from_path(major))),
+        _serialize(_load_version(context.tenant_id, block_id, major, minor, patch)),
         convert_case=False,
         app=app,
     )
 
 
-@app.get("/schemas/blocks/<block_id>/versions/<major>/artifact")
-def get_block_version_artifact(block_id: str, major: str):
-    """The compiled standalone artifact for one major. ``200`` / ``404`` / ``422``.
+@app.get("/schemas/blocks/<block_id>/versions/<version>/artifact")
+def get_block_version_artifact(block_id: str, version: str):
+    """The compiled standalone artifact for one version. ``200`` / ``404`` / ``422``.
 
     Auth: ``schemas:read``.
 
-    **This is the route a metadata validator calls.** A composition
-    (``POST /schemas/compositions/resolve``) answers "what shape is this instance", which is
-    the join of a profile set. A validator writing one namespace's metadata asks the narrower
-    question — "what does this block major declare" — and before this route existed there was
-    no answer to it, which is why both ``schema_validator_adapter`` modules, the entity
+    **This is the route a metadata validator calls.** A validator writing one namespace's
+    metadata asks "what does this block major declare", and before this route existed there
+    was no answer to it, which is why both ``schema_validator_adapter`` modules, the entity
     field-set resolver and the prompts output-contract gateway all stayed on the retired model's
     ``/schemas/{typedSchema}/{id}/resolve``.
 
@@ -647,30 +773,14 @@ def get_block_version_artifact(block_id: str, major: str):
     consumers already read exactly those four, and inventing new names would turn a path
     change into four coordinated shape changes for no gain.
 
-    ``resolvedVersion`` is the major as a string. The retired model carried a full semver because its
-    versions were semver; a major IS the version, so there is nothing else honest to put
-    here, and the field is kept rather than dropped so a consumer's memo key
-    ``(schemaId, major, resolvedVersion, contentHash)`` keeps its arity.
-
-    A **draft is refused** (422). It carries no field snapshot, it is not a contract, and no
-    mount can pin it — so there is nothing for a validator to enforce against yet.
+    ``resolvedVersion`` and ``version`` are the full ``MAJOR.MINOR.PATCH`` of the row served;
+    ``contentHash`` changes with every published row, so a cache keyed by it refreshes by
+    itself. A draft has no artifact: it is not a contract.
     """
     context = get_current_context()
     block = _load_block(context.tenant_id, block_id)
-    version = _load_version(context.tenant_id, block_id, _major_from_path(major))
-
-    if version.status is VersionStatus.DRAFT:
-        # A draft is refused rather than compiled, and that is a contract statement rather
-        # than a limitation of the resolver. Every consumer of this route validates instance
-        # data against a major a mount pins, and a mount can only pin an `active` one. Serving
-        # a draft would let a validator enforce a shape that is still moving, so a payload
-        # accepted today could be refused tomorrow with no version change to point at — which
-        # is the "published is not queryable" confusion in its worse form.
-        raise SchemaValidationError(
-            f"Major {version.major} of {block.namespace!r} is a draft and has no artifact. "
-            "A draft carries no field snapshot and is not a contract — publish it first.",
-            field="major",
-        )
+    major, minor, patch = _version_from_path(version)
+    version = _load_version(context.tenant_id, block_id, major, minor, patch)
 
     try:
         artifact = compile_block_major(block, version)
@@ -684,10 +794,11 @@ def get_block_version_artifact(block_id: str, major: str):
         {
             "blockId": block.block_id,
             "namespace": block.namespace,
+            "version": f"{version.major}.{version.minor}.{version.patch}",
             "major": version.major,
             "compiledSchema": artifact,
             "contentHash": version.content_hash,
-            "resolvedVersion": str(version.major),
+            "resolvedVersion": f"{version.major}.{version.minor}.{version.patch}",
             "schemaStatus": str(version.status),
             # What each field MEANS — display name, description, vocabulary in declared
             # order — for a consumer authoring against the block (a Pegasus segment
@@ -701,7 +812,11 @@ def get_block_version_artifact(block_id: str, major: str):
 
 
 def _mapping_for_publish(
-    block: Block, references: list[BlockFieldReference], resolved: list[Any]
+    block: Block,  # noqa: ARG001 - kept so both publishers share one call shape
+    references: list[BlockFieldReference],
+    resolved: list[Any],
+    config: BlockConfig | None = None,
+    open_: bool = False,
 ) -> tuple[dict[str, Any], list[str], dict[str, str]]:
     """The physical ``metadata.{namespace}`` sub-mapping this major requires.
 
@@ -717,45 +832,14 @@ def _mapping_for_publish(
     apply a mapping for a different set of fields than the one that was published, and nothing in
     either service would say so.
     """
+    config = config or BlockConfig()
     return mapping_for_block_major(
-        namespace_extension_slot=block.extension_slot,
         references=references,
         resolved_fields=resolved,
+        indexing=config.indexing,
+        loose_blob_index=config.loose_blob_index,
+        open=open_,
     )
-
-
-def _field_summaries_for_publish(
-    block: Block, version: BlockVersion
-) -> list[dict[str, Any]] | None:
-    """The type-catalog field summary for an entity or relationship major.
-
-    Resolved from the SAME snapshot the content hash covers, through the resolver the
-    artifact route uses, so the summary describes exactly the fields a validator of this
-    major would see, tightened vocabularies and mount-level ``required`` included. ``None``
-    for a scope no type catalog projects, and for a summary past its byte budget (logged):
-    consumers read ``None`` as unknown. A major that resolves to no fields cannot have been
-    published (SCHEMA-015), so that failure is logged rather than raised: emission must never
-    fail a publish that has already committed.
-    """
-    scope = str(block.scope)
-    try:
-        resolved = resolve_block_major(block, version)
-    except ZeroResolvedFieldsError:
-        logger.exception(
-            "Cannot summarise the fields of %s@%s for the type catalog",
-            block.block_id,
-            version.major,
-        )
-        return None
-    summary = summarise_resolved(scope, resolved)
-    if summary is None and scope in SUMMARISED_SCOPES:
-        logger.warning(
-            "Field summary of %s@%s exceeds its event budget; the type catalog will treat "
-            "the type's fields as unknown",
-            block.block_id,
-            version.major,
-        )
-    return summary
 
 
 def _path_signature(field: Field) -> str:
@@ -777,37 +861,43 @@ def _path_signatures(
 
 
 def _assert_path_types_stable(
-    tenant_id: str,
     block: Block,
-    major: int,
+    number: tuple[int, int, int],
     references: list[BlockFieldReference],
     snapshot: list[Field],
+    earlier_rows: list[BlockVersion],
 ) -> None:
-    """Refuse a major that changes the type of a path an earlier major published (SCHEMA-065).
+    """Refuse a version that changes the type of a path any earlier row published (SCHEMA-065).
 
     A tenant's search mapping only grows, so a path published as ``string`` stays ``string``
-    in that index for good; a major that re-types it could never be mapped. Compared against
-    every non-draft major, including archived ones, because their documents are still in the
-    index under the old type.
+    in that index for good; a version that re-types it could never be mapped. Compared against
+    EVERY earlier row of the block, superseded and archived ones included and the rows of the
+    same major too, because their documents are still in the index under the old type and a
+    minor must not re-type a path in place.
     """
     incoming = _path_signatures(references, snapshot)
-    for earlier in _repository.list_block_versions(tenant_id, block.block_id):
-        if earlier.major == major or earlier.status is VersionStatus.DRAFT:
+    label = f"{number[0]}.{number[1]}.{number[2]}"
+    for earlier in earlier_rows:
+        if earlier.status is VersionStatus.DRAFT:
             continue
         published = _path_signatures(earlier.fields, earlier.field_snapshot)
         for path, signature in sorted(incoming.items()):
             previous = published.get(path)
             if previous is not None and previous != signature:
                 raise PathTypeChangedError(
-                    f"{block.namespace}@{major} declares {path!r} as {signature}, but "
-                    f"{block.namespace}@{earlier.major} published it as {previous}. A "
-                    "published path keeps its type; use a new field name for the new type "
-                    "(SCHEMA-065)."
+                    f"{block.namespace}@{label} declares {path!r} as {signature}, but "
+                    f"{block.namespace}@{earlier.major}.{earlier.minor}.{earlier.patch} "
+                    f"published it as {previous}. A published path keeps its type; use a new "
+                    "field name for the new type (SCHEMA-065)."
                 )
 
 
 def _mapping_or_refuse(
-    block: Block, references: list[BlockFieldReference], resolved: list[Any]
+    block: Block,
+    references: list[BlockFieldReference],
+    resolved: list[Any],
+    config: BlockConfig | None = None,
+    open_: bool = False,
 ) -> tuple[dict[str, Any], list[str], dict[str, str]]:
     """The mapping for this major, or a 422 that stops the publish.
 
@@ -816,7 +906,7 @@ def _mapping_or_refuse(
     pinnable while its fields could never become queryable, and nothing told the author.
     """
     try:
-        return _mapping_for_publish(block, references, resolved)
+        return _mapping_for_publish(block, references, resolved, config, open_)
     except ValueError as exc:
         raise UnmappableBlockError(
             f"{block.namespace!r} cannot be published because its fields cannot be mapped "
@@ -840,9 +930,11 @@ def _assert_field_budget(write_tenant: str, block: Block, published: BlockVersio
     versions = [
         version
         for version in _repository.list_block_versions(write_tenant, block.block_id)
-        if version.major != published.major
+        if (version.major, version.minor, version.patch)
+        != (published.major, published.minor, published.patch)
     ]
-    own = mapping_item(block, kind, [*versions, published])
+    configs = _repository.list_block_configs(write_tenant)
+    own = mapping_item(block, kind, [*versions, published], configs.get(block.block_id))
     if own is None:  # pragma: no cover - ``published`` is non-draft
         return
     existing = []
@@ -851,7 +943,10 @@ def _assert_field_budget(write_tenant: str, block: Block, published: BlockVersio
         if other.block_id == block.block_id or other.origin is not origin or other_kind is None:
             continue
         item = mapping_item(
-            other, other_kind, _repository.list_block_versions(write_tenant, other.block_id)
+            other,
+            other_kind,
+            _repository.list_block_versions(write_tenant, other.block_id),
+            configs.get(other.block_id),
         )
         if item is not None:
             existing.append((item["namespace"], other_kind, item["mapping"]))
@@ -876,6 +971,9 @@ def _published_event(
     block: Block,
     version: BlockVersion,
     mapping: tuple[dict[str, Any], list[str], dict[str, str]],
+    publish_seq: int,
+    applies_to: list[str] | None = None,
+    loose_blob_index: bool = False,
 ) -> BlockVersionPublished:
     """The mapping-propagation signal for a major about to be written ``active``.
 
@@ -887,28 +985,36 @@ def _published_event(
     ``mapping`` was generated by :func:`_mapping_or_refuse` before the write, so an
     unmappable block never reaches this point. ``tenant_id`` is the partition the major is
     WRITTEN to, SYSTEM for a platform admin publishing a seeded block.
+
+    ``applies_to`` is the block's setting at publish time. On an entity block a non-empty list
+    marks an extension, which the Entity Service must not turn into a type.
     """
-    mapping_body, queryable, field_ids = mapping
+    mapping_body, queryable, _field_ids = mapping
     return BlockVersionPublished(
         block_id=block.block_id,
         tenant_id=tenant_id,
         namespace=block.namespace,
+        version=f"{version.major}.{version.minor}.{version.patch}",
         major=version.major,
+        minor=version.minor,
+        patch=version.patch,
+        publish_seq=publish_seq,
         plane=str(block.plane),
+        field_types=_path_signatures(version.fields, version.field_snapshot),
+        open=version.open,
+        loose_blob_index=loose_blob_index,
         mapping=mapping_body,
         queryable_fields=sorted(queryable),
-        field_ids=field_ids,
         # The ontology half. `model_dump(mode="json")` on the domain RelationshipSpec
         # gives snake_case, which is what an event detail uses — the camelCase
         # `_relationship_wire` above is the HTTP shape and would leave every consumer
         # reading `source_types` empty-handed.
         scope=str(block.scope),
         display_name=block.display_name,
-        presentation=block.presentation.model_dump(mode="json"),
+        applies_to=list(applies_to or []),
+        presentation=block.presentation.event_dict(),
         relationship=(version.relationship.model_dump(mode="json") if version.relationship else {}),
-        key_policy=list(version.key_policy),
-        fields=_field_summaries_for_publish(block, version),
-        content_hash=version.content_hash,
+        fields=summarise_major(block, version),
         # The ordering fact for the type-catalog upsert. The version's OWN
         # `published_at`, not a fresh clock read at emission, and the difference
         # decides two races:
@@ -924,51 +1030,54 @@ def _published_event(
     )
 
 
-@app.post("/schemas/blocks/<block_id>/versions/<major>/publish")
-def publish_block_version(block_id: str, major: str):
-    """Publish a draft major. ``200`` / ``404`` / ``409`` / ``422``.
+@dataclass
+class _PublishPlan:
+    """Everything a publish decided, computed without writing."""
 
-    Auth: ``schemas:publish``.
+    base: BlockVersion | None
+    bump: Bump
+    changes: list[Change]
+    number: tuple[int, int, int]
+    resolved: list[Field]
+    mapping: tuple[dict[str, Any], list[str], dict[str, str]]
 
-    ``200`` with the now-active major. The version row and its
-    ``BlockVersionPublished`` outbox entry commit in ONE ``TransactWriteItems``; the route
-    then publishes the entry, and the schema outbox relay publishes it if the bus refused.
-    The search mapping is generated before the write, so an unmappable major is a ``422``
-    (``SCHEMA-068``) and never becomes active. The indexes service applies the mapping to
-    each tenant's content index and reports it in ``ContentIndexReconciled``.
 
-    The contract's preconditions are satisfied here in the order that fails cheapest first:
+def _plan_publish(context: Any, block: Block, draft: BlockVersion) -> _PublishPlan:
+    """Validate ``draft`` in full and compute its bump and number. Writes nothing.
 
-    1. the transition is legal (``draft -> active``);
-    2. every referenced field **exists and is readable in this tenant** — a dangling
-       reference would snapshot nothing and produce a major that resolves to fewer fields
-       than it declares;
-    3. the **origin fence** — a system block may not include a tenant-origin
-       field, and this is the only point the question is answerable because it needs the
-       resolved records;
-    4. the plane/policy pairing, re-checked because the block's plane is immutable but this
-       major was created separately and a policy could have been added or dropped since.
+    The checks run in the order that fails cheapest first: the base, the classifier, every
+    referenced field exists, the origin fence, member tightenings, the plane and scope
+    pairings, the presentation pointers, path types against every earlier row, and the
+    search mapping. ``preview`` and ``publish`` both come through here, so what preview
+    promised is what publish does.
     """
-    context = get_current_context()
-    block = _load_block_for_mutation(context, block_id)
-    major_number = _major_from_path(major)
-    version = _load_version(context.tenant_id, block_id, major_number)
+    block_id = block.block_id
+    write_tenant = _write_tenant(block, context.tenant_id)
+    versions = _repository.list_block_versions(write_tenant, block_id)
 
-    if version.status is not VersionStatus.DRAFT:
-        # Its own code rather than the generic illegal-transition one: "not a draft" is the
-        # single most likely publish failure and its remedy — open a new major — differs from
-        # every other transition refusal.
-        raise MajorNotDraftError(
-            f"{block_id}@{major_number} is {version.status.value}, not draft, so there is "
-            "nothing to publish. A published major is immutable; a change is a new major "
-            "(SCHEMA-048)."
+    base: BlockVersion | None = None
+    if draft.base_version is not None:
+        base_major = int(draft.base_version.split(".")[0])
+        # The live row of the base major, which may be newer than the row the draft was
+        # copied from: a minor published in the meantime is part of the base now.
+        base = live_row_of_major(versions, base_major)
+        if base is None or base.status is not VersionStatus.ACTIVE:
+            raise BaseVersionNotLiveError(
+                f"Major {base_major} of {block.namespace!r} is no longer active, so the draft "
+                "cannot build on it. Drop the draft and start from a live major."
+            )
+
+    changes = classify_changes(base, draft)
+    if not changes:
+        raise NoChangeError(
+            "The draft is the same as its base version. Change something before publishing."
         )
+    bump = max(change.bump for change in changes)
+    number = next_version(bump, base, block.latest_major)
 
-    assert_transition_legal(LIFECYCLE_BLOCK_VERSION, str(version.status), str(VersionStatus.ACTIVE))
-
-    resolved = []
+    resolved: list[Field] = []
     missing: list[str] = []
-    for reference in version.fields:
+    for reference in draft.fields:
         field = _repository.get_field(context.tenant_id, reference.field_id)
         if field is None:
             missing.append(reference.field_id)
@@ -976,116 +1085,201 @@ def publish_block_version(block_id: str, major: str):
             resolved.append(field)
     if missing:
         raise SchemaValidationError(
-            f"{block_id}@{major_number} references field(s) that do not exist in this "
+            f"The draft of {block_id} references field(s) that do not exist in this "
             f"tenant: {sorted(missing)}. Publishing would snapshot nothing for them and "
-            "produce a major that resolves to fewer fields than it declares.",
+            "produce a version that resolves to fewer fields than it declares.",
             field="fields",
         )
 
-    # The field-origin fence. Publish is where references become resolved records, so it is the
-    # only point the origin question can be asked at all.
+    # The field-origin fence. Publish is where references become resolved records, so it is
+    # the only point the origin question can be asked at all.
     assert_block_fields_respect_origin(block, resolved)
     # Member tightenings become part of the contract here, against the field records this
     # publish snapshots — the only point where "does this narrow?" is answerable.
-    validate_member_tightenings(version.fields, resolved)
+    validate_member_tightenings(draft.fields, resolved)
 
-    _assert_plane_policy_pairing(block, version.granularity_policy)
-    _assert_scope_relationship_pairing(block, version.relationship)
+    _assert_plane_policy_pairing(block, draft.granularity_policy)
+    _assert_scope_relationship_pairing(block, draft.relationship)
     # A draft may hold a contract filled in incrementally; the published one must name its
     # endpoints and reverse label (SCHEMA-023), because the Entity Service enforces links
-    # from exactly what this major announces.
-    if block.scope is Scope.RELATIONSHIP and version.relationship is not None:
-        validate_relationship_spec(version.relationship, require_complete=True)
+    # from exactly what this version announces.
+    if block.scope is Scope.RELATIONSHIP and draft.relationship is not None:
+        validate_relationship_spec(draft.relationship, require_complete=True)
 
-    # The AUTHORITATIVE presentation pointer check. Create and PATCH
-    # validate opportunistically (a block starts with no fields), but publish is
-    # where the field set becomes a contract — so a `titleField`/`listColumns`/
-    # `facetOrder` entry naming a field this major does not declare is refused
-    # HERE, before the event that projects it into the entity type catalog. An
-    # unchecked pointer is inert: the card slot renders blank, the header falls
-    # back, and nothing anywhere says why.
+    # The AUTHORITATIVE presentation pointer check: publish is where the field set becomes a
+    # contract, so a field job, `listColumns` or `facetOrder` entry naming a field this
+    # version does not declare, or a job on a type it does not accept, is refused HERE,
+    # before the event that projects it and before the display list is pruned.
     field_types_by_id = {field.field_id: str(getattr(field, "type", "")) for field in resolved}
-    assert_type_presentation_pointers(
+    assert_field_jobs_allowed(block.presentation, str(block.scope), str(block.plane))
+    assert_field_jobs_resolve(
         block.presentation,
         str(block.scope),
-        {reference.name for reference in version.fields},
-        # Publish resolved every field record above, so the geo role can be checked
-        # for its TYPE here rather than only for its existence.
+        {reference.name for reference in draft.fields},
         {
             reference.name: field_types_by_id[reference.field_id]
-            for reference in version.fields
+            for reference in draft.fields
             if field_types_by_id.get(reference.field_id)
         },
     )
 
-    _assert_path_types_stable(context.tenant_id, block, major_number, version.fields, resolved)
+    _assert_path_types_stable(block, number, draft.fields, resolved, versions)
 
     # The search mapping, generated against the exact snapshot about to be frozen and BEFORE
-    # the status flips: an unmappable major is refused here as a 422 instead of becoming
-    # active and never queryable.
-    mapping = _mapping_or_refuse(block, version.fields, resolved)
+    # the write: an unmappable version is refused here as a 422 instead of becoming active
+    # and never queryable.
+    mapping = _mapping_or_refuse(
+        block,
+        draft.fields,
+        resolved,
+        _repository.get_block_config(write_tenant, block_id),
+        draft.open,
+    )
+    return _PublishPlan(base, bump, changes, number, resolved, mapping)
 
+
+def _publish_plan(plan: _PublishPlan) -> dict[str, Any]:
+    major, minor, patch = plan.number
+    return {
+        "bump": plan.bump.label,
+        "version": f"{major}.{minor}.{patch}",
+        "baseVersion": (
+            f"{plan.base.major}.{plan.base.minor}.{plan.base.patch}" if plan.base else None
+        ),
+        "changes": [change.to_wire() for change in plan.changes],
+    }
+
+
+@app.post("/schemas/blocks/<block_id>/draft/preview")
+def preview_draft(block_id: str):
+    """What publishing the draft would do: the bump, the new version, the changes. ``200``.
+
+    Auth: ``schemas:update``. Writes nothing. Refuses what publish would refuse, so a clean
+    preview is a promise: no change (``SCHEMA-072``), a change the bump table does not name
+    (``SCHEMA-071``), a re-typed path (``SCHEMA-065``), an unmappable field (``SCHEMA-068``).
+    """
+    context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    draft = _load_draft(_write_tenant(block, context.tenant_id), block_id)
+    plan = _plan_publish(context, block, draft)
+    return json_response(_publish_plan(plan), convert_case=False, app=app)
+
+
+def _publish(
+    context: Any, block: Block, draft: BlockVersion, plan: _PublishPlan
+) -> tuple[BlockVersion, int]:
+    """Write ``plan`` in one transaction and announce it. Returns the row and ``publish_seq``."""
+    major, minor, patch = plan.number
     now = utc_iso()
-    published = version.model_copy(
+    published = draft.model_copy(
         update={
+            "major": major,
+            "minor": minor,
+            "patch": patch,
             "status": VersionStatus.ACTIVE,
-            # THE immutability point: the snapshot, the hash and the field freeze
-            # are one fact. `put_block_version` writes them together.
-            "field_snapshot": resolved,
+            # THE immutability point: the snapshot, the hash and the field freeze are one
+            # fact, written in one transaction. The version is in the hash, so every row
+            # has its own and a cache keyed by hash refreshes by itself.
+            "field_snapshot": plan.resolved,
             "content_hash": compute_artifact_hash(
                 {
-                    "blockId": block_id,
-                    "major": major_number,
-                    "fields": [_serialize_reference(r) for r in version.fields],
-                    "fieldSnapshot": [_serialize_field(f) for f in resolved],
+                    "blockId": block.block_id,
+                    "version": f"{major}.{minor}.{patch}",
+                    "major": major,
+                    "fields": [_serialize_reference(r) for r in draft.fields],
+                    "fieldSnapshot": [_serialize_field(f) for f in plan.resolved],
                 }
             ),
             "published_at": now,
+            "revision": 0,
         }
     )
-    # Conditioned on the major still being the draft we read: a second
-    # publish, or an in-place draft edit racing this one, loses with SCHEMA-063
-    # instead of one write silently replacing the other.
     write_tenant = _write_tenant(block, context.tenant_id)
     _assert_field_budget(write_tenant, block, published)
-    # The announcement is recorded in the same transaction as the version row and carries
-    # the WRITE tenant: the consumers key the projection on it.
-    announcement = record_event(_published_event(write_tenant, block, published, mapping))
-    stored = _repository.put_block_version(
-        write_tenant,
-        published,
-        expected_status=str(VersionStatus.DRAFT),
-        outbox=[announcement],
+    publish_seq = block.publish_seq + 1
+    # An entry the new version does not carry is removed from the display list, in this
+    # transaction, so a rename or a dropped field leaves nothing stale behind. Never a refusal:
+    # a display setting cannot block a publish.
+    previous_presentation = block.presentation
+    pruned = prune_display_fields(
+        previous_presentation, {reference.name for reference in draft.fields}
     )
-
-    # Advance the block's `latest_major` to the major just published.
-    #
-    # **Without this, the next `POST /versions` OVERWRITES this one.** The major number is
-    # derived as `latest_major + 1`, `latest_major` starts at 0, and publishing used to leave
-    # it there — so a second draft was minted as major 1 again and `put_block_version` wrote
-    # straight over the published record, destroying the field snapshot and content hash that
-    # This is "THE immutability point". Any mount pinned to `@1` then resolved a draft
-    # with no snapshot. Found by publishing a major and then asking for another one.
-    #
-    # Written AFTER the version, so a failure here leaves a published major with a stale
-    # counter — recoverable, and the create route now refuses to overwrite it regardless —
-    # rather than advancing the counter past a major that failed to persist.
-    if block.latest_major < published.major:
-        # Monotonic, conditional: a concurrent publish of a HIGHER major cannot be
-        # regressed by this one.
-        _repository.advance_latest_major(write_tenant, block_id, published.major)
-
+    presentation_pruned = pruned is not previous_presentation
+    if presentation_pruned:
+        block = block.model_copy(update={"presentation": pruned, "updated_at": now})
+    # The announcement is recorded in the same transaction as the row and carries the WRITE
+    # tenant: the consumers key the projection on it.
+    config = _repository.get_block_config(write_tenant, block.block_id)
+    announcement = record_event(
+        _published_event(
+            write_tenant,
+            block,
+            published,
+            plan.mapping,
+            publish_seq,
+            applies_to=list(config.applies_to) if config else [],
+            loose_blob_index=bool(config and config.loose_blob_index),
+        )
+    )
+    announcements = [announcement]
+    if presentation_pruned:
+        # The same transaction announces the pruned settings to the display consumers.
+        announcements.append(
+            record_event(
+                BlockPresentationUpdated(
+                    block_id=block.block_id,
+                    tenant_id=write_tenant,
+                    namespace=block.namespace,
+                    scope=str(block.scope),
+                    display_name=block.display_name,
+                    status=str(block.status),
+                    presentation=block.presentation.event_dict(),
+                    previous_presentation=previous_presentation.event_dict(),
+                    updated_at=now,
+                    performed_by=str(context.user_id or ""),
+                )
+            )
+        )
+    stored = _repository.publish_version(
+        write_tenant,
+        block,
+        published,
+        supersedes=plan.base if plan.bump is not Bump.MAJOR else None,
+        publish_seq=publish_seq,
+        outbox=announcements,
+        pruned_presentation=pruned if presentation_pruned else None,
+    )
     # Committed with the version above; what the bus refuses stays for the relay.
-    publish_recorded([announcement])
+    publish_recorded(announcements)
+    return stored, publish_seq
 
-    # No `mountVerdicts`: per-mount advance/hold verdicts were never computed and the
-    # promise was dropped. A new major is a new contract
-    # line; mounts move to it by an explicit mount edit.
+
+@app.post("/schemas/blocks/<block_id>/draft/publish")
+def publish_draft(block_id: str):
+    """Publish the draft. ``200`` / ``404`` / ``409`` / ``422``.
+
+    Auth: ``schemas:publish``.
+
+    The server picks the bump (``domain.bump_classifier``): a major starts a new line at
+    ``latest_major + 1``; a minor or patch is the next number of the base major, and the
+    previous live row of that major becomes ``superseded`` in the same transaction,
+    conditional on its hash and status. Two publishes of one major race on that condition and
+    the loser gets ``409`` ``SCHEMA-063``.
+
+    One ``TransactWriteItems`` writes the new row, supersedes the old one, deletes the draft,
+    moves ``latest_major`` and ``publish_seq`` and records the ``BlockVersionPublished`` outbox
+    entry. The search mapping is generated before the write, so an unmappable version is a
+    ``422`` (``SCHEMA-068``) and never becomes active.
+    """
+    context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    _refuse_closed_block(block)
+    draft = _load_draft(_write_tenant(block, context.tenant_id), block_id)
+    assert_transition_legal(LIFECYCLE_BLOCK_VERSION, str(draft.status), str(VersionStatus.ACTIVE))
+    plan = _plan_publish(context, block, draft)
+    stored, _seq = _publish(context, block, draft, plan)
     return json_response(
-        {
-            "version": _serialize(stored),
-            "breakingChanges": [],
-        },
+        {**_publish_plan(plan), "version": _serialize(stored)},
         status_code=200,
         convert_case=False,
         app=app,
@@ -1098,8 +1292,9 @@ def deprecate_block_version(block_id: str, major: str):
 
     Auth: ``schemas:deprecate``.
 
-    Deprecation does **not** break existing mounts — that is the whole difference between
-    deprecate and archive. A deprecated major stays *resolvable* and stops being *pinnable*,
+    Deprecation does **not** break records already written against the major — that is the
+    whole difference between deprecate and archive. A deprecated major stays *resolvable* and
+    stops being *pinnable*,
     which are two distinct flags in the contract precisely so this state can exist.
     """
     context = get_current_context()
@@ -1118,6 +1313,7 @@ def deprecate_block_version(block_id: str, major: str):
             block_id=block.block_id,
             tenant_id=write_tenant,
             namespace=block.namespace,
+            version=f"{version.major}.{version.minor}.{version.patch}",
             major=major_number,
             performed_by=str(context.user_id or ""),
         )
@@ -1126,50 +1322,39 @@ def deprecate_block_version(block_id: str, major: str):
         write_tenant,
         version.model_copy(update={"status": VersionStatus.DEPRECATED}),
         expected_status=str(version.status),
+        expected_hash=version.content_hash,
         outbox=[announcement],
     )
     publish_recorded([announcement])
     return json_response(_serialize(stored), convert_case=False, app=app)
 
 
+class ArchiveRequest(BaseRequest):
+    """``POST .../archive`` body. Optional; ``confirm`` is only read for the last live major."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    confirm: bool = False
+
+
 @app.post("/schemas/blocks/<block_id>/versions/<major>/archive")
 def archive_block_version(block_id: str, major: str):
-    """Archive a deprecated major. ``200`` / ``409``.
+    """Archive the live row of a deprecated major. ``200`` / ``409`` / ``422``.
 
     Auth: ``schemas:archive``.
 
-    **Refused while any mount still pins this major** (``SCHEMA-049``), with the mounts
-    named. This is a hard precondition rather than a warning because archiving out from under
-    a live mount leaves instances validating against a major that can no longer be resolved —
-    and the symptom is a validation failure on data that was correct when it was written.
+    There is no guard on what still uses the major: other services hold bindings the schema
+    service never reads, so a guard here could only ever see part of the picture. The impact
+    route lists what the schema service knows, and the caller joins the rest.
 
-    Checked *before* the transition so the more specific refusal wins. A caller archiving an
-    ``active`` major with live mounts has two problems, and being told about the state first
-    would hide the one that survives fixing the state.
+    The one refusal is the block's **last live major** (``SCHEMA-073``): with nothing live,
+    the block can no longer validate a write, so the caller must send ``confirm: true``.
     """
     context = get_current_context()
     block = _load_block_for_mutation(context, block_id)
     major_number = _major_from_path(major)
+    body = parse_request_body(app, ArchiveRequest)
     version = _load_version(context.tenant_id, block_id, major_number)
-
-    # The mounts themselves, over every profile this caller can see (its tenant plus the
-    # SYSTEM catalog). This read used to be a `BLOCKMAJOR#` dependency index that nothing
-    # wrote, so the guard never fired and a mounted major was archived with a 200.
-    pinning = mounts_pinning(_repository.list_profiles(context.tenant_id), block_id, major_number)
-    if pinning:
-        profiles = sorted(
-            {
-                (p.profile.display_name or p.profile.profile_id, p.profile.profile_id)
-                for p in pinning
-            }
-        )
-        named = ", ".join(f"{name!r} ({profile_id})" for name, profile_id in profiles)
-        raise MountsStillPinMajorError(
-            f"{block.namespace}@{major_number} is still mounted by {len(pinning)} mount(s) in "
-            f"profile(s) {named}. Archiving would leave their instances validating against a "
-            "major that can no longer be resolved. Move those mounts to another major or "
-            "remove them, then archive (SCHEMA-049)."
-        )
 
     if version.status is not VersionStatus.DEPRECATED:
         raise MajorNotDeprecatedError(
@@ -1181,16 +1366,29 @@ def archive_block_version(block_id: str, major: str):
     assert_transition_legal(
         LIFECYCLE_BLOCK_VERSION, str(version.status), str(VersionStatus.ARCHIVED)
     )
+    rows = _repository.list_block_versions(context.tenant_id, block_id)
+    still_live = [
+        other
+        for other in {row.major for row in rows}
+        if other != major_number and live_row_of_major(rows, other) is not None
+    ]
+    if not still_live and not body.confirm:
+        raise LastLiveMajorError(
+            f"{block.namespace}@{major_number} is the last live major of this block. Once it is "
+            "archived nothing resolves, and writes to the namespace are refused. Read the "
+            "impact list, then repeat the request with `confirm: true` (SCHEMA-073)."
+        )
     write_tenant = _write_tenant(block, context.tenant_id)
     # Same shape as deprecate: the contract's per-transition signal, recorded with the
-    # write. NOT a removal signal for the block — after an update mints major 2, archiving
-    # major 1 is housekeeping. "The block is gone" is `BlockArchived` (blocks.py), which is
+    # write. NOT a removal signal for the block: archiving a major after a newer one
+    # published is housekeeping. "The block is gone" is `BlockArchived` (blocks.py), which is
     # what the Templates lineage consumes.
     announcement = record_event(
         BlockVersionArchived(
             block_id=block.block_id,
             tenant_id=write_tenant,
             namespace=block.namespace,
+            version=f"{version.major}.{version.minor}.{version.patch}",
             major=major_number,
             performed_by=str(context.user_id or ""),
         )
@@ -1199,6 +1397,7 @@ def archive_block_version(block_id: str, major: str):
         write_tenant,
         version.model_copy(update={"status": VersionStatus.ARCHIVED}),
         expected_status=str(version.status),
+        expected_hash=version.content_hash,
         outbox=[announcement],
     )
     publish_recorded([announcement])
@@ -1207,14 +1406,20 @@ def archive_block_version(block_id: str, major: str):
 
 __all__ = [
     "BlockFieldReferenceRequest",
-    "CreateBlockVersionRequest",
+    "CreateDraftRequest",
+    "DraftContentRequest",
+    "ArchiveRequest",
     "archive_block_version",
-    "create_block_version",
+    "create_draft",
+    "delete_draft",
+    "get_draft",
+    "preview_draft",
+    "publish_draft",
+    "replace_draft",
     "deprecate_block_version",
     "get_block_version",
     "get_block_version_artifact",
     "list_block_versions",
-    "publish_block_version",
 ]
 
 # ---------------------------------------------------------------------------
@@ -1322,7 +1527,6 @@ def ensure_reframe_crop_lane():
         ),
         scope=Scope.ASSET,
         is_output_contract=False,
-        extension_slot=None,
         latest_major=0,
         presentation=Presentation(group="Reframe"),
         created_at=now,
@@ -1330,7 +1534,7 @@ def ensure_reframe_crop_lane():
         updated_at=now,
     )
     # Before anything is written: a crop lane that cannot be mapped must not be created.
-    crop_mapping = _mapping_or_refuse(block, references, resolved)
+    _mapping_or_refuse(block, references, resolved)
     try:
         _repository.claim_namespace(context.tenant_id, namespace, block.block_id)
     except Exception:  # noqa: BLE001 - a lost race is answered with the winner's lane
@@ -1340,35 +1544,24 @@ def ensure_reframe_crop_lane():
         raise
     stored_block = _repository.create_block(context.tenant_id, block)
 
-    version = BlockVersion(
+    # The lane goes through the same draft and publish code as any author's block, so a lane
+    # and a hand-made block cannot drift apart. It is created in the caller's own partition
+    # (it is a tenant lane), so the caller's tenant IS the write tenant here.
+    draft = BlockVersion(
         block_id=stored_block.block_id,
-        major=1,
-        status=VersionStatus.ACTIVE,
+        major=0,
+        status=VersionStatus.DRAFT,
         fields=references,
-        field_snapshot=resolved,
         granularity_policy=_POLICY,
-        content_hash=compute_artifact_hash(
-            {
-                "blockId": stored_block.block_id,
-                "major": 1,
-                "fields": [_serialize_reference(r) for r in references],
-                "fieldSnapshot": [_serialize_field(f) for f in resolved],
-            }
-        ),
-        published_at=now,
         created_at=now,
         created_by=context.user_id or "",
     )
-    # The lane is created in the caller's own partition (it is a tenant lane), so the
-    # caller's tenant IS the write tenant here. Its announcement commits with the major.
-    lane_tenant = context.tenant_id
-    announcement = record_event(_published_event(lane_tenant, stored_block, version, crop_mapping))
-    _repository.put_block_version(
-        context.tenant_id, version, expect_new=True, outbox=[announcement]
+    _repository.put_draft(context.tenant_id, draft, expect_new=True)
+    plan = _plan_publish(context, stored_block, draft)
+    _published_row, publish_seq = _publish(context, stored_block, draft, plan)
+    stored_block = stored_block.model_copy(
+        update={"latest_major": plan.number[0], "publish_seq": publish_seq}
     )
-    _repository.advance_latest_major(context.tenant_id, stored_block.block_id, 1)
-    stored_block = stored_block.model_copy(update={"latest_major": 1})
-    publish_recorded([announcement])
     metrics.add_metric(name="ReframeCropLaneCreated", unit=MetricUnit.Count, value=1)
     logger.info(
         "Created a reframe crop lane",

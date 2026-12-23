@@ -100,5 +100,7 @@ class AssetService:
         "RepresentationReaffirmed",
         "RepresentationReclassified",
         "RepresentationRegistered",
+        # The document is rebuilt from the tree, so the removed representation drops out.
+        "RepresentationRemoved",
         "RepresentationSuperseded",
     )

@@ -39,7 +39,15 @@ from constructs.compute.custom_resource_provider import (
     CustomResourceProvider,
     CustomResourceProviderProps,
 )
-from constructs.core import EncryptedTopic, ServiceLinkedRoles
+from constructs.core import (
+    DEFAULT_SERVICE_PRINCIPALS,
+    EncryptedTopic,
+    ServiceLinkedRoles,
+    ServiceLinkedRolesProps,
+)
+from constructs.core.service_linked_roles import (
+    PRIVATE_DEPLOYMENT_SERVICE_PRINCIPALS,
+)
 from constructs.data.artifacts_bucket import ArtifactsBucketConstruct, ArtifactsBucketProps
 from constructs.data.centralized_logs_bucket import (
     CentralizedLogsBucket,
@@ -75,13 +83,22 @@ class ExistingNetworkProps:
     model_subnet_ids: list[str] = field(default_factory=list)
     model_subnet_cidrs: list[str] = field(default_factory=list)
     model_subnet_mask: int = 24
+    #: ``models_use_private_subnets``: the private subnets double as the model subnets.
+    models_use_private_subnets: bool = False
     #: Endpoint config keys to create (``network_models.ENDPOINT_SERVICES`` order).
     endpoints: list[str] = field(default_factory=list)
     flow_logs: bool = False
 
     @property
     def creates_model_subnets(self) -> bool:
-        return not self.model_subnet_ids
+        return not self.model_subnet_ids and not self.models_use_private_subnets
+
+    @property
+    def model_subnets_mode(self) -> str:
+        """``/core/network/model-subnets``: ``created``, ``existing`` or ``shared``."""
+        if self.models_use_private_subnets:
+            return "shared"
+        return "created" if self.creates_model_subnets else "existing"
 
 
 @dataclass
@@ -103,6 +120,9 @@ class CoreStackProps:
     #: Additional interface endpoints to create, in a created or an existing VPC
     #: (``constants.VpcEndpoints.EXTRA`` keys). None by default.
     extra_endpoints: list[str] = field(default_factory=list)
+    #: ``network.private_deployment``: create the interface endpoints the private REST
+    #: API answers on and the internal UI load balancer forwards to. Off by default.
+    private_deployment: bool = False
 
 
 class CoreStack(Stack):
@@ -121,7 +141,21 @@ class CoreStack(Stack):
         # cicd/medialake.yaml already does for pipeline-managed deployments.
         # CoreStack is the root of the stack graph, so every consumer of these
         # services deploys after this.
-        self._service_linked_roles = ServiceLinkedRoles(self, "ServiceLinkedRoles")
+        # network.private_deployment adds a load balancer and puts the agent runtimes
+        # and the gateway's targets in the VPC; a fresh account has none of their
+        # service-linked roles. Unchanged (no props) for every other deployment.
+        extra_principals = PRIVATE_DEPLOYMENT_SERVICE_PRINCIPALS if props.private_deployment else ()
+        self._service_linked_roles = ServiceLinkedRoles(
+            self,
+            "ServiceLinkedRoles",
+            props=(
+                ServiceLinkedRolesProps(
+                    service_principals=(*DEFAULT_SERVICE_PRINCIPALS, *extra_principals)
+                )
+                if extra_principals
+                else None
+            ),
+        )
 
         # KMS Key
         kms_key = kms.Key(
@@ -237,6 +271,9 @@ class CoreStack(Stack):
 
         if props.extra_endpoints:
             self._create_extra_endpoints(props, vpc, lambda_sg, network_lookup)
+
+        if props.private_deployment:
+            self._create_private_access_endpoints(props, vpc, lambda_sg, network_lookup)
 
         # VPC Flow Logs. Always on for a Media Lake-created VPC; opt-in on a customer VPC,
         # which usually has the customer's own.
@@ -425,7 +462,7 @@ class CoreStack(Stack):
                 parameter_name=SSMPaths.core_network_model_subnets(
                     props.resource_prefix, props.environment
                 ),
-                string_value="created" if existing.creates_model_subnets else "existing",
+                string_value=existing.model_subnets_mode,
             )
         ssm.StringParameter(
             self,
@@ -566,6 +603,9 @@ class CoreStack(Stack):
                 "ModelSubnetIds": existing.model_subnet_ids,
                 "ModelSubnetCidrs": existing.model_subnet_cidrs,
                 "ModelSubnetMask": str(existing.model_subnet_mask),
+                "ModelsUsePrivateSubnets": "true"
+                if existing.models_use_private_subnets
+                else "false",
                 "Endpoints": endpoints,
                 "ResourcePrefix": props.resource_prefix,
                 "Environment": props.environment,
@@ -588,7 +628,12 @@ class CoreStack(Stack):
         )
 
         model_subnets: list[ec2.ISubnet] = []
-        if existing.creates_model_subnets:
+        if existing.models_use_private_subnets:
+            # Models run beside everything else, so the model SSM lists name the private
+            # subnets and route tables; ModelRuntimeStack then skips its restricted S3
+            # endpoint, which those route tables cannot take.
+            model_subnets = list(vpc.private_subnets)
+        elif existing.creates_model_subnets:
             name = f"{props.resource_prefix}-{props.environment}"
             for i in range(n):
                 subnet = ec2.CfnSubnet(
@@ -723,6 +768,159 @@ class CoreStack(Stack):
                 )
             self._endpoint_sg = endpoint_sg
         return self._endpoint_sg
+
+    def _create_private_access_endpoints(
+        self,
+        props: CoreStackProps,
+        vpc: ec2.IVpc,
+        lambda_sg: ec2.ISecurityGroup,
+        lookup: CustomResource | None,
+    ) -> None:
+        """The interface endpoints behind ``network.private_deployment``.
+
+        * An ``execute-api`` endpoint. The REST API (ApiStack) becomes a PRIVATE API
+          whose resource policy admits this endpoint only.
+        * An S3 interface endpoint. The internal UI load balancer (UIStack) forwards
+          to its network interfaces, and the UI bucket's policy admits this endpoint
+          only. The S3 *gateway* endpoint cannot do this job: a load balancer can only
+          target addresses, and a gateway endpoint has none.
+        * A ``bedrock-agentcore`` endpoint, for the AI assistant's stream.
+
+        Private DNS is off on all three. For ``execute-api`` that is deliberate: with it on,
+        nothing in the VPC could reach the default name of any public API Gateway API
+        in the Region. ApiStack instead aliases this one API's own host name to the
+        endpoint in a private hosted zone (the option AWS documents for keeping public
+        APIs reachable), so callers in the VPC use the API's usual URL. For S3 it keeps
+        every other S3 call in the VPC on the gateway endpoint.
+
+        The API endpoint sits behind the shared endpoint security group (HTTPS from the
+        Media Lake Lambdas and private subnets, which is where the load balancer
+        lives); the S3 one has its own. Ids, the DNS entry and network interface ids go
+        to SSM for ApiStack and UIStack.
+        """
+        endpoint_sg = self._endpoint_security_group(vpc, lambda_sg, lookup)
+        subnets = ec2.SubnetSelection(subnets=vpc.private_subnets)
+
+        def _publish(construct_id: str, parameter_name: str, value: str, what: str) -> None:
+            ssm.StringParameter(
+                self,
+                construct_id,
+                parameter_name=parameter_name,
+                string_value=value,
+                description=what,
+            )
+
+        # The REST API's endpoint. Only the VPC reaches it (the shared endpoint group):
+        # browsers and clients on the allowed networks call the API through the load
+        # balancer's /v1 rule, not at this endpoint.
+        api_endpoint = ec2.InterfaceVpcEndpoint(
+            self,
+            "ExecuteApiEndpoint",
+            vpc=vpc,
+            service=ec2.InterfaceVpcEndpointAwsService.APIGATEWAY,
+            private_dns_enabled=False,
+            subnets=subnets,
+            security_groups=[endpoint_sg],
+            open=False,
+        )
+        if lookup is not None:
+            api_endpoint.node.add_dependency(lookup)
+        _publish(
+            "PrivateApiEndpointIdParam",
+            SSMPaths.private_api_vpc_endpoint_id(props.resource_prefix, props.environment),
+            api_endpoint.vpc_endpoint_id,
+            "execute-api interface endpoint of the private REST API",
+        )
+        _publish(
+            "PrivateApiEndpointDnsEntryParam",
+            SSMPaths.private_api_vpc_endpoint_dns_entry(props.resource_prefix, props.environment),
+            # The first entry is the regional name; the rest are per zone.
+            cdk.Fn.select(0, api_endpoint.vpc_endpoint_dns_entries),
+            "Regional DNS entry of the execute-api endpoint (hosted zone id:dns name)",
+        )
+        _publish(
+            "PrivateApiEndpointEniIdsParam",
+            SSMPaths.private_api_vpc_endpoint_eni_ids(props.resource_prefix, props.environment),
+            cdk.Fn.join(",", api_endpoint.vpc_endpoint_network_interface_ids),
+            "Network interface ids of the execute-api endpoint (comma-separated)",
+        )
+
+        # The UI's S3 endpoint. Its own group, not the shared one: the load balancer's
+        # health check is on port 80 (the AWS pattern), and only this endpoint should
+        # open it.
+        s3_endpoint_sg = ec2.SecurityGroup(
+            self,
+            "PrivateUiS3EndpointSg",
+            vpc=vpc,
+            allow_all_outbound=False,
+            description="Media Lake private UI S3 endpoint - HTTP and HTTPS from the subnets",
+        )
+        if lookup is not None:
+            s3_endpoint_sg.node.add_dependency(lookup)
+        for subnet in vpc.private_subnets:
+            for port in (80, 443):
+                s3_endpoint_sg.add_ingress_rule(
+                    ec2.Peer.ipv4(subnet.ipv4_cidr_block),
+                    ec2.Port.tcp(port),
+                    "Media Lake private UI load balancer",
+                )
+        s3_endpoint = ec2.InterfaceVpcEndpoint(
+            self,
+            "S3InterfaceEndpoint",
+            vpc=vpc,
+            service=ec2.InterfaceVpcEndpointAwsService.S3,
+            private_dns_enabled=False,
+            subnets=subnets,
+            security_groups=[s3_endpoint_sg],
+            open=False,
+        )
+        if lookup is not None:
+            s3_endpoint.node.add_dependency(lookup)
+        _publish(
+            "PrivateUiS3EndpointIdParam",
+            SSMPaths.private_ui_s3_endpoint_id(props.resource_prefix, props.environment),
+            s3_endpoint.vpc_endpoint_id,
+            "S3 interface endpoint the private UI load balancer forwards to",
+        )
+        _publish(
+            "PrivateUiS3EndpointEniIdsParam",
+            SSMPaths.private_ui_s3_endpoint_eni_ids(props.resource_prefix, props.environment),
+            cdk.Fn.join(",", s3_endpoint.vpc_endpoint_network_interface_ids),
+            "Network interface ids of the S3 interface endpoint (comma-separated)",
+        )
+
+        # The AI assistant's stream: the browser cannot reach the public AgentCore
+        # data plane, so the load balancer forwards /runtimes/* to this endpoint.
+        # Private DNS off: an endpoint from network.endpoints.bedrock_agentcore may
+        # hold the service name in this VPC, and two cannot.
+        agentcore_endpoint = ec2.InterfaceVpcEndpoint(
+            self,
+            "PrivateUiAgentCoreEndpoint",
+            vpc=vpc,
+            service=ec2.InterfaceVpcEndpointService(
+                f"com.amazonaws.{self.region}.bedrock-agentcore", 443
+            ),
+            private_dns_enabled=False,
+            subnets=subnets,
+            security_groups=[endpoint_sg],
+            open=False,
+        )
+        if lookup is not None:
+            agentcore_endpoint.node.add_dependency(lookup)
+        _publish(
+            "PrivateUiAgentCoreEndpointIdParam",
+            SSMPaths.private_ui_agentcore_endpoint_id(props.resource_prefix, props.environment),
+            agentcore_endpoint.vpc_endpoint_id,
+            "bedrock-agentcore interface endpoint behind the private UI's /runtimes/*",
+        )
+        _publish(
+            "PrivateUiAgentCoreEndpointEniIdsParam",
+            SSMPaths.private_ui_agentcore_endpoint_eni_ids(
+                props.resource_prefix, props.environment
+            ),
+            cdk.Fn.join(",", agentcore_endpoint.vpc_endpoint_network_interface_ids),
+            "Network interface ids of the bedrock-agentcore endpoint (comma-separated)",
+        )
 
     def _create_extra_endpoints(
         self,

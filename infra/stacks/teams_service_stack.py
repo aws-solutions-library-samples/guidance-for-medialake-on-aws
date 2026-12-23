@@ -101,11 +101,6 @@ class TeamsServiceStack(Stack):
                 teams_table_name=self._teams_table.table_name,
                 teams_domain_layer=teams_domain_layer,
                 removal_policy=props.removal_policy,
-                # Switches on the agents-interceptor principal on keep-existing; the guard matches the custom authorizer's
-                # service id.
-                agents_interceptor_role_name=(
-                    f"{props.resource_prefix}-{props.environment}-agents-gateway-interceptor"
-                ),
             ),
         )
 

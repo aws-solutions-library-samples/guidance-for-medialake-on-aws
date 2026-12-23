@@ -43,7 +43,6 @@ without anyone noticing:
 | ------- | ------ |
 | `CreateBlockVersionRequest.field-ref-with-major.invalid` | A field reference carrying `@major`, which names an entity that does not exist — there is no `FieldVersion` record. Caught a real hole: `BlockFieldReference` was open, so the extra key validated. |
 | `UpdateBlockRequest.rename-namespace.invalid` | Renaming a Block `namespace`, which is the wire identifier the `_block` stamp, the grant vocabulary, storage keys and mapping paths are all built from. |
-| `CacheKeyInputs.profile-ids-only.invalid` | A compilation cache key without the mount-table digest — i.e. the key that could not see a profile edit. |
 | `UpdateFieldPresentationRequest.semantic-attribute.invalid` | A semantic attribute on the field update path, when a referenced field is immutable. |
 | `Problem.bad-code-format.invalid` | An error code that is not `SCHEMA-NNN`. |
 
@@ -56,9 +55,6 @@ concrete expected `Problem` body to assert against:
 | Fixture | Server rule |
 | ------- | ----------- |
 | `CreateFieldRequest.readable-slug-id-shape-is-legal.valid` | A supplied `fieldId` must be an **opaque UUID body**, not a readable slug → `SCHEMA-040`. |
-| `CreateMountRequest.representation-purposes.valid` | `purposes` is accepted only on a **representation**-scope block; on any other scope it is `422` (`Mount.validate_against_block`). A block whose scope the profile cannot mount is `409` `SCHEMA-070`. |
-| `UpdateMountRequest.capability-tightening-shape.valid` | A mount may not tighten a **capability flag**; `tightenings` is free-form, so this is enforced server-side. |
-| `Problem.class-9-collision.valid` | One block mounted twice on one plane with overlapping `purposes` (empty overlaps everything) → `SCHEMA-056`. Needs the rest of the mount table, so it is a composition-time check. |
 
 ## Requests are closed; responses are open
 

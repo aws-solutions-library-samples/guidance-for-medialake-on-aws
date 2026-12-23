@@ -23,13 +23,24 @@
 
 import { isBedrockPegasus } from './bedrock-families.js';
 import type { ProviderType, ResolvedModel } from './models.js';
-import type {
-    AwaitingBinding,
-    CapabilityRequirements,
-    CompileResult,
-    EnforcementMode,
-    OutputContract,
-} from './prompt-ir.js';
+import { checkFit, type FitOptions, type FitResult } from './prompt-fit.js';
+import type { CompileResult, PromptNeeds } from './prompt-ir.js';
+
+/**
+ * How the Models service enforces an output schema on a destination. A MODELS-side vocabulary: the prompt only says `strict` or not.
+ *
+ *   - `native_structured_output` — the provider constrains decoding to the schema
+ *   - `native_tool_schema` — the schema is a single forced tool
+ *   - `prompt_instructed` — the schema is asked for in the prompt body
+ *   - `post_hoc_validate` — `prompt_instructed` plus validation and one repair retry
+ *   - `segment_definition_array` — Pegasus: the definitions ARE the request
+ */
+export type EnforcementMode =
+    | 'native_structured_output'
+    | 'native_tool_schema'
+    | 'prompt_instructed'
+    | 'post_hoc_validate'
+    | 'segment_definition_array';
 
 // ─── Errors ───────────────────────────────────────────────────────────
 
@@ -279,19 +290,18 @@ const PROVIDER_PROTOCOLS: Record<
         ],
         requiresCredentials: true,
     },
+    // Self-hosted runtime models (vLLM on SageMaker). The async text worker can
+    // only instruct a schema in the prompt and validate the answer
+    // (`workers/async-job-worker/runtime-text.ts`), so native enforcement is not
+    // claimed here: a `strict` prompt is refused rather than silently weakened.
     internal: {
         supportsRoles: true,
-        supportsToolUse: true,
-        supportsNativeStructuredOutput: true,
+        supportsToolUse: false,
+        supportsNativeStructuredOutput: false,
         supportsTimeBasedSegmentation: false,
         supportsEntityAnchor: false,
         supportsPromptCaching: false,
-        supportedEnforcementModes: [
-            'native_structured_output',
-            'native_tool_schema',
-            'prompt_instructed',
-            'post_hoc_validate',
-        ],
+        supportedEnforcementModes: ['prompt_instructed', 'post_hoc_validate'],
         requiresCredentials: false,
     },
 };
@@ -344,81 +354,50 @@ export function buildDestinationProfile(model: ResolvedModel): DestinationProfil
     };
 }
 
-// ─── Gate 1: capability ───────────────────────────────────────────────
+// ─── Gate 1: needs ────────────────────────────────────────────────────
 
-/** One requirement the destination cannot satisfy. */
-export interface UnmetCapability {
-    requirement: keyof CapabilityRequirements;
+/** One need the destination cannot satisfy. */
+export interface UnmetNeed {
+    need: keyof PromptNeeds | 'produces';
     reason: string;
 }
 
 /**
- * Compare the prompt's requirements against the destination profile.
+ * Compare what the prompt needs against the destination's PROTOCOL.
  *
- * `needsStreaming` is deliberately NOT a hard failure here: a prompt that
- * *prefers* streaming still produces a correct non-streamed answer, so blocking
- * it would refuse a working pairing over a latency preference. It is returned as
- * a warning by {@link checkCapabilityGate} instead.
+ * Protocol facts only — roles, segmentation, inline references — because per-model
+ * limits (media counts, structured output, caching) are the fit check's job
+ * ({@link checkFit}). The two run together in {@link applyGates}.
  */
-export function findUnmetCapabilities(
-    requirements: CapabilityRequirements,
-    profile: DestinationProfile,
-): UnmetCapability[] {
-    const unmet: UnmetCapability[] = [];
-
-    if (requirements.needsRoles && !profile.supportsRoles) {
+export function findUnmetNeeds(needs: PromptNeeds, profile: DestinationProfile): UnmetNeed[] {
+    const unmet: UnmetNeed[] = [];
+    if (needs.roles && !profile.supportsRoles) {
         unmet.push({
-            requirement: 'needsRoles',
+            need: 'roles',
             reason: `${profile.providerId} has no role concept; the prompt's system/user separation would be flattened into one blob`,
         });
     }
-    if (requirements.needsToolUse && !profile.supportsToolUse) {
-        unmet.push({
-            requirement: 'needsToolUse',
-            reason: `${profile.providerId} exposes no tool-calling protocol`,
-        });
+    if (needs.inputModalities.some((m) => m !== 'text') && !profile.supportsMultimodal) {
+        unmet.push({ need: 'inputModalities', reason: `${profile.providerModelId} accepts text input only` });
     }
-    if (requirements.needsMultimodal && !profile.supportsMultimodal) {
+    if (needs.segmentation && !profile.supportsTimeBasedSegmentation && !profile.supportsRoles) {
+        // A segmentation prompt under `video_model` needs Pegasus; under
+        // `transcript_cues` any text model (one with roles) answers it.
         unmet.push({
-            requirement: 'needsMultimodal',
-            reason: `${profile.providerModelId} accepts text input only`,
-        });
-    }
-    if (requirements.needsTimeBasedSegmentation && !profile.supportsTimeBasedSegmentation) {
-        unmet.push({
-            requirement: 'needsTimeBasedSegmentation',
-            reason: `${profile.providerId} cannot scope analysis to time ranges of an asset`,
-        });
-    }
-    if (requirements.needsEntityAnchor && !profile.supportsEntityAnchor) {
-        unmet.push({
-            requirement: 'needsEntityAnchor',
-            reason: `${profile.providerId} has no named media sources, so an entity anchor cannot be referenced from the prompt body`,
+            need: 'segmentation',
+            reason: `${profile.providerId} cannot produce time-based segments and has no text protocol for the transcript method`,
         });
     }
     return unmet;
 }
 
-/** Non-blocking capability mismatches. */
-export interface CapabilityWarning {
-    requirement: keyof CapabilityRequirements;
-    reason: string;
-}
-
-export interface CapabilityGateResult {
-    warnings: CapabilityWarning[];
-}
-
 /**
- * Gate 1 — capability.
+ * Gate 1 — needs.
  *
- * @throws {GateError} PROMPT_CAPABILITY_UNSUPPORTED when a hard requirement is unmet
+ * @throws {GateError} PROMPT_CAPABILITY_UNSUPPORTED when a need is unmet
  */
-export function checkCapabilityGate(
-    requirements: CapabilityRequirements,
-    profile: DestinationProfile,
-): CapabilityGateResult {
-    const unmet = findUnmetCapabilities(requirements, profile);
+export function checkNeedsGate(needs: PromptNeeds, profile: DestinationProfile): void {
+    const unmet = findUnmetNeeds(needs, profile);
     if (unmet.length > 0) {
         const summary = unmet.map((u) => u.reason).join('; ');
         throw new GateError(
@@ -427,15 +406,6 @@ export function checkCapabilityGate(
             { unmet },
         );
     }
-
-    const warnings: CapabilityWarning[] = [];
-    if (requirements.needsStreaming && !profile.supportsStreaming) {
-        warnings.push({
-            requirement: 'needsStreaming',
-            reason: `${profile.providerModelId} does not stream; the response will be returned whole`,
-        });
-    }
-    return { warnings };
 }
 
 // ─── Gate 2: integration ──────────────────────────────────────────────
@@ -462,44 +432,17 @@ export function checkIntegrationGate(
     );
 }
 
-// ─── Gate 3: binding ──────────────────────────────────────────────────
+// ─── Gate 3: cost ─────────────────────────────────────────────────────
 
 /**
- * Gate 3 — binding.
- *
- * `awaitingBindings` is the Prompt Service telling the caller "this prompt is
- * structurally complete but something must be connected first" — a guardrail, a
- * tool, a media source. Only `required` entries block; the optional ones are
- * informational and are handed back so a UI can offer them.
- *
- * @throws {GateError} PROMPT_BINDING_REQUIRED
+ * Default pass ceiling, matching the Prompt Service's `DEFAULT_MAX_PASS_COUNT`.
+ * The Prompt Service checks it at publish so an author sees the problem in
+ * the editor, and this service re-checks it at invoke because the destination — and
+ * therefore the real cost of a pass — is only known here.
  */
-export function checkBindingGate(awaiting: AwaitingBinding[]): AwaitingBinding[] {
-    const required = awaiting.filter((b) => b.required);
-    if (required.length > 0) {
-        const names = required.map((b) => `${b.bindingType}:${b.placeholder}`).join(', ');
-        throw new GateError(
-            'PROMPT_BINDING_REQUIRED',
-            `This prompt has unresolved required bindings and cannot be invoked: ${names}`,
-            { awaitingBindings: required },
-            400,
-        );
-    }
-    return awaiting;
-}
+export const DEFAULT_MAX_PASS_COUNT = 10;
 
-// ─── Gate 4: cost ─────────────────────────────────────────────────────
-
-/**
- * Default per-tenant pass-count ceiling, matching the Prompt Service's
- * `DEFAULT_MAX_PASS_COUNT`. Kept in sync deliberately: the Prompt Service checks
- * it at publish so an author sees the problem in the editor, and this service
- * re-checks it at invoke because the destination — and therefore the real cost of
- * a pass — is only known here.
- */
-export const DEFAULT_MAX_PASS_COUNT = 6;
-
-/** Tenant pass-count ceiling from the environment, with the shared default. */
+/** Pass ceiling from the environment, with the shared default. */
 export function maxPassCount(): number {
     const raw = process.env.MAX_PROMPT_PASS_COUNT;
     const parsed = raw ? Number.parseInt(raw, 10) : NaN;
@@ -507,22 +450,16 @@ export function maxPassCount(): number {
 }
 
 /**
- * Gate 4 — cost.
- *
- * `passCount` is a cost MULTIPLIER, not a formatting detail: Pegasus bills each
- * segment definition as an independent full pass over the media, so a
- * 12-definition contract on a 90-minute asset is twelve full-length analyses.
- * Charging that silently is the failure mode this gate exists to prevent.
+ * Gate 3 — cost. Each segmentation definition is a full pass over the media.
  *
  * @throws {GateError} PROMPT_COST_GATE
  */
-export function checkCostGate(contract: OutputContract | null | undefined, threshold = maxPassCount()): void {
-    const passCount = contract?.passCount ?? 1;
+export function checkCostGate(passCount: number, threshold = maxPassCount()): void {
     if (passCount > threshold) {
         throw new GateError(
             'PROMPT_COST_GATE',
-            `This prompt requests ${passCount} independent passes over the media, above the tenant limit of ${threshold}. ` +
-                'Consolidate segment definitions with identical field shapes, or raise the limit deliberately.',
+            `This prompt requests ${passCount} independent passes over the media, above the ceiling of ${threshold}. ` +
+                'Consolidate definitions with identical field shapes, or raise the limit deliberately.',
             { passCount, threshold },
         );
     }
@@ -530,74 +467,66 @@ export function checkCostGate(contract: OutputContract | null | undefined, thres
 
 // ─── Enforcement-mode resolution ──────────────────────────────────────
 
-/** The enforcement mode actually applied, and why it may differ from the request. */
+/** The enforcement mode actually applied, and why it may differ from the ideal. */
 export interface ResolvedEnforcement {
     mode: EnforcementMode;
-    /** True when `on_unsupported: degrade_to_prompt_instruction` was taken. */
+    /** True when the model has no native structured output and best effort was taken. */
     degraded: boolean;
     requestedMode: EnforcementMode;
-    /** Set when `validate_and_retry` asked for post-hoc validation with retry. */
+    /** Validate the answer and retry once on a violation. */
     retryOnViolation: boolean;
 }
 
 /**
- * Decide how to actually enforce the output contract on this destination.
+ * Decide how to enforce the output schema on this destination (design §9
+ * item 5). The author chose only `strict` or best effort:
  *
- * `on_unsupported` is the author's declared preference for exactly this
- * situation, so it is honoured rather than second-guessed:
+ *   - **strict** → the model must enforce natively; otherwise the fit check already
+ *     refused it (`cannot_run`), and this function refuses too.
+ *   - **best effort** → native when the model has it; otherwise the schema is
+ *     instructed in the prompt and the answer validated, with one retry.
  *
- *   - `reject_destination` — refuse. The author said conformance matters more
- *     than reaching this model.
- *   - `degrade_to_prompt_instruction` — ask in the prompt body instead. Weaker,
- *     but the author accepted that.
- *   - `validate_and_retry` — ask in the prompt body AND validate the response,
- *     retrying once on a violation.
+ * `segment_definition_array` is chosen for a segmentation prompt on a Pegasus
+ * destination, where the definitions are the request.
  *
- * @throws {GateError} PROMPT_ENFORCEMENT_UNSUPPORTED under `reject_destination`
+ * @throws {GateError} PROMPT_ENFORCEMENT_UNSUPPORTED under `strict`
  */
 export function resolveEnforcement(
-    contract: OutputContract,
+    args: { strict: boolean; nativeStructuredOutput: boolean; segmentation: boolean },
     profile: DestinationProfile,
 ): ResolvedEnforcement {
-    const requested = contract.enforcementMode;
-
-    if (profile.supportedEnforcementModes.includes(requested)) {
+    if (args.segmentation && profile.supportedEnforcementModes.includes('segment_definition_array')) {
         return {
-            mode: requested,
+            mode: 'segment_definition_array',
             degraded: false,
-            requestedMode: requested,
-            retryOnViolation: requested === 'post_hoc_validate',
+            requestedMode: 'segment_definition_array',
+            retryOnViolation: false,
         };
     }
-
-    switch (contract.onUnsupported) {
-        case 'degrade_to_prompt_instruction':
-            return {
-                mode: 'prompt_instructed',
-                degraded: true,
-                requestedMode: requested,
-                retryOnViolation: false,
-            };
-        case 'validate_and_retry':
-            return {
-                mode: 'post_hoc_validate',
-                degraded: true,
-                requestedMode: requested,
-                retryOnViolation: true,
-            };
-        case 'reject_destination':
-        default:
-            throw new GateError(
-                'PROMPT_ENFORCEMENT_UNSUPPORTED',
-                `Destination '${profile.providerId}/${profile.providerModelId}' cannot honour ` +
-                    `enforcementMode '${requested}' (supports: ${profile.supportedEnforcementModes.join(', ')}), ` +
-                    "and the prompt's onUnsupported policy is 'reject_destination'",
-                {
-                    requestedMode: requested,
-                    supportedModes: profile.supportedEnforcementModes,
-                },
-            );
+    const nativeMode: EnforcementMode | null = profile.supportedEnforcementModes.includes(
+        'native_structured_output',
+    )
+        ? 'native_structured_output'
+        : profile.supportedEnforcementModes.includes('native_tool_schema')
+          ? 'native_tool_schema'
+          : null;
+    if (args.nativeStructuredOutput && nativeMode) {
+        return { mode: nativeMode, degraded: false, requestedMode: nativeMode, retryOnViolation: false };
     }
+    if (args.strict) {
+        throw new GateError(
+            'PROMPT_ENFORCEMENT_UNSUPPORTED',
+            `Destination '${profile.providerId}/${profile.providerModelId}' has no native structured output ` +
+                "and the prompt's output is strict",
+            { supportedModes: profile.supportedEnforcementModes },
+        );
+    }
+    return {
+        mode: 'post_hoc_validate',
+        degraded: true,
+        requestedMode: nativeMode ?? 'native_structured_output',
+        retryOnViolation: true,
+    };
 }
 
 // ─── Composite ────────────────────────────────────────────────────────
@@ -605,18 +534,15 @@ export function resolveEnforcement(
 export interface GateOutcome {
     profile: DestinationProfile;
     enforcement: ResolvedEnforcement | null;
-    warnings: CapabilityWarning[];
-    /** Optional bindings passed through for the caller's information. */
-    optionalBindings: AwaitingBinding[];
+    /** The fit verdict, with adaptations and the merged settings. */
+    fit: FitResult;
 }
 
 /**
- * Run all four gates in the order the spec defines, then resolve enforcement.
- *
- * Order matters and is not arbitrary: capability first (is this pairing possible
- * at all?), then integration (can we even reach it?), then binding (is the prompt
- * complete?), then cost (should we?). Each answers a strictly cheaper question
- * than the last is worth asking.
+ * Run the gates and the fit check in order: needs (is this pairing possible at
+ * all?), integration (can we reach it?), cost (should we?), then the per-model fit
+ * check, then enforcement. Each answers a strictly cheaper question than the last
+ * is worth asking.
  *
  * @throws {GateError}
  */
@@ -624,22 +550,37 @@ export function applyGates(
     compiled: CompileResult,
     model: ResolvedModel,
     credentials: { apiKey?: string; endpoint?: string } | undefined,
+    fitOptions: Partial<FitOptions> = {},
 ): GateOutcome {
     const profile = buildDestinationProfile(model);
 
-    const { warnings } = checkCapabilityGate(compiled.capabilityRequirements, profile);
+    checkNeedsGate(compiled.needs, profile);
     checkIntegrationGate(profile, credentials);
-    const awaiting = checkBindingGate(compiled.awaitingBindings);
-    checkCostGate(compiled.outputContract);
+    checkCostGate(compiled.needs.passCount);
 
-    const enforcement = compiled.outputContract
-        ? resolveEnforcement(compiled.outputContract, profile)
+    const fit = checkFit(compiled, model, { maxPassCount: maxPassCount(), ...fitOptions });
+    if (fit.verdict === 'cannot_run') {
+        throw new GateError('PROMPT_CAPABILITY_UNSUPPORTED', `This prompt cannot run on ${profile.providerId}/${profile.providerModelId}: ${fit.reason}`, {
+            reason: fit.reason,
+        });
+    }
+
+    const wantsSchema = compiled.needs.jsonOutput || compiled.needs.segmentation;
+    const enforcement = wantsSchema
+        ? resolveEnforcement(
+              {
+                  strict: compiled.output?.strict ?? false,
+                  // Native when the catalog says so; a model with no declaration on a
+                  // provider whose protocol has native output is trusted (profile).
+                  nativeStructuredOutput:
+                      fit.nativeStructuredOutput ||
+                      (model.metadata?.capabilities?.structuredOutput === undefined &&
+                          profile.supportsNativeStructuredOutput),
+                  segmentation: compiled.needs.segmentation,
+              },
+              profile,
+          )
         : null;
 
-    return {
-        profile,
-        enforcement,
-        warnings,
-        optionalBindings: awaiting.filter((b) => !b.required),
-    };
+    return { profile, enforcement, fit };
 }

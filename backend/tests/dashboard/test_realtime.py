@@ -1,7 +1,7 @@
 """Tests for dashboard.domain.realtime — layout-updated realtime publishing.
 
 Migrated from the notifications dashboard-realtime suite when the mapping moved
-into the dashboard domain (WST-1). The dashboard now publishes a
+into the dashboard domain. The dashboard now publishes a
 ``RealtimePublishRequested`` envelope through the shared transport instead of a
 bespoke fan-out Lambda.
 """

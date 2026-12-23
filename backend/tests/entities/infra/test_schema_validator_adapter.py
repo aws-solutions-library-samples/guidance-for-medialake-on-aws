@@ -52,7 +52,8 @@ def ctx():
         yield mock_ctx
 
 
-_APPLIED = [{"schema_id": _SCHEMA, "major": 1}]
+#: The namespace config's binding: the block and its newest live major.
+_BINDINGS = {_SCHEMA: [{"schemaId": _SCHEMA, "major": 1}]}
 
 
 def test_a_pinned_namespace_reads_the_artifact_over_http(ctx):
@@ -60,7 +61,7 @@ def test_a_pinned_namespace_reads_the_artifact_over_http(ctx):
     http.get.return_value = _resolve_response()
     v = CompiledSchemaValidator(http_client=http)
 
-    status, _ = v.validate(_APPLIED, {_SCHEMA: {"birthplace": "Oslo"}})
+    status, _, _ = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
     assert status == ComplianceStatus.COMPLIANT
     http.get.assert_called_once()
 
@@ -70,7 +71,7 @@ def test_invalid_payload_is_non_compliant_with_field_errors(ctx):
     http.get.return_value = _resolve_response()
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"birthplace": "waytoolong"}})
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "waytoolong"}})
     assert status == ComplianceStatus.NON_COMPLIANT
     assert errors[0]["field"] == "birthplace"
     assert errors[0]["rule"] == "maxLength"
@@ -80,7 +81,7 @@ def test_unpinned_namespace_is_unvalidated_no_http(ctx):
     http = MagicMock()
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate([], {"freeform": {"x": 1}})
+    status, errors, _ = v.validate({}, {"freeform": {"x": 1}})
     assert status == ComplianceStatus.UNVALIDATED
     assert errors == []
     http.get.assert_not_called()
@@ -91,7 +92,7 @@ def test_archived_schema_rejected(ctx):
     http.get.return_value = _resolve_response(status="archived")
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"birthplace": "Oslo"}})
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
     assert status == ComplianceStatus.NON_COMPLIANT
     assert errors[0]["rule"] == "schema_status"
 
@@ -101,23 +102,31 @@ def test_deprecated_existing_assignment_allowed(ctx):
     http.get.return_value = _resolve_response(status="deprecated")
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"birthplace": "Oslo"}})
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
     assert status == ComplianceStatus.COMPLIANT
     assert errors == []
 
 
-def test_capabilities_for_exposes_editable(ctx):
+def test_the_checked_artifact_exposes_the_capability_facts(ctx):
     http = MagicMock()
     http.get.return_value = _resolve_response()
     v = CompiledSchemaValidator(http_client=http)
 
-    caps = v.capabilities_for(_APPLIED, _SCHEMA)
-    assert caps["birthplace"]["editable"] is True
+    _, _, artifacts = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
+    assert artifacts[_SCHEMA].capabilities()["birthplace"]["editable"] is True
+    assert artifacts[_SCHEMA].resolved_version
 
 
-def test_capabilities_for_unpinned_returns_empty(ctx):
-    v = CompiledSchemaValidator(http_client=MagicMock())
-    assert v.capabilities_for([], "freeform") == {}
+def test_a_closed_block_refuses_an_unknown_key_by_name(ctx):
+    http = MagicMock()
+    resp = _resolve_response()
+    resp.json.return_value["data"]["compiledSchema"]["unevaluatedProperties"] = False
+    http.get.return_value = resp
+    v = CompiledSchemaValidator(http_client=http)
+
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo", "extra": 1}})
+    assert status == ComplianceStatus.NON_COMPLIANT
+    assert [(e["field"], e["rule"]) for e in errors] == [("extra", "unevaluatedProperties")]
 
 
 def test_no_client_and_no_url_refuses_a_pinned_write(ctx, monkeypatch):
@@ -129,7 +138,7 @@ def test_no_client_and_no_url_refuses_a_pinned_write(ctx, monkeypatch):
     _reset_service_url_cache()
     v = CompiledSchemaValidator()  # no http client
     with pytest.raises(SchemaUnavailableError) as raised:
-        v.validate(_APPLIED, {_SCHEMA: {"birthplace": "Oslo"}})
+        v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
     assert raised.value.status_code == 503
 
 
@@ -141,13 +150,15 @@ def test_a_pinned_major_the_schema_service_does_not_know_refuses_the_write(ctx):
     http.get.side_effect = HttpNotFoundError(message="no such major")
     with pytest.raises(SchemaUnavailableError):
         CompiledSchemaValidator(http_client=http).validate(
-            _APPLIED, {_SCHEMA: {"birthplace": "Oslo"}}
+            _BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}}
         )
 
 
 def test_an_unpinned_namespace_still_needs_no_schema_call(ctx):
     http = MagicMock()
-    status, _errors = CompiledSchemaValidator(http_client=http).validate([], {"freeform": {"x": 1}})
+    status, _errors, _ = CompiledSchemaValidator(http_client=http).validate(
+        {}, {"freeform": {"x": 1}}
+    )
     assert status == ComplianceStatus.UNVALIDATED
     http.get.assert_not_called()
 
@@ -207,8 +218,8 @@ class TestTheColdPathResolveIsSigned:
     def test_it_signs_the_request_and_names_the_calling_service(self, ctx, monkeypatch):
         calls = _spy_transport(monkeypatch)
 
-        status, errors = CompiledSchemaValidator().validate(
-            _APPLIED, {_SCHEMA: {"birthplace": "Oslo"}}
+        status, errors, _ = CompiledSchemaValidator().validate(
+            _BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}}
         )
 
         assert status == ComplianceStatus.COMPLIANT
@@ -228,14 +239,14 @@ class TestTheColdPathResolveIsSigned:
 
         _spy_transport(monkeypatch, fail_with=HttpUnauthorizedError(message="403"))
         with pytest.raises(SchemaUnavailableError):
-            CompiledSchemaValidator().validate(_APPLIED, {_SCHEMA: {"birthplace": "Oslo"}})
+            CompiledSchemaValidator().validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
 
     def test_an_injected_client_is_still_honoured(self, ctx):
         """The test seam every other row in this file relies on."""
         http = MagicMock()
         http.get.return_value = _resolve_response()
         v = CompiledSchemaValidator(http_client=http)
-        status, _errors = v.validate(_APPLIED, {_SCHEMA: {"birthplace": "Oslo"}})
+        status, _errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"birthplace": "Oslo"}})
         assert status == ComplianceStatus.COMPLIANT
         assert http.get.call_count == 1
 

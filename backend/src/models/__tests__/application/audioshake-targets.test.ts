@@ -79,7 +79,12 @@ async function referenced(id = 'vocals'): Promise<ResolvedModel> {
 
 function payload(input: Record<string, unknown>, mode = 'audio-separate') {
     return {
-        request: { mode, input: { audioUri: 's3://bucket/t-1/asset/master.wav', ...input } },
+        request: {
+            mode,
+            input: { audioUri: 's3://bucket/t-1/asset/master.wav', ...input } as {
+                audioUri: string;
+            } & Record<string, unknown>,
+        },
         caller: { sourceService: 'pipeline-node' },
     };
 }

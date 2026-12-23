@@ -10,7 +10,7 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { ExternalLink, Loader2, Workflow } from 'lucide-react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import {
   ALL_CHIP_ID,

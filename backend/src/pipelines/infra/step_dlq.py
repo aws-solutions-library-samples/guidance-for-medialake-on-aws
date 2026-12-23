@@ -23,6 +23,8 @@ from typing import Any
 from aws_lambda_powertools import Logger
 from domain.step_dlq import StepFailureRecord
 
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message_batch
+
 logger = Logger(child=True)
 
 #: Legacy env-var fallback for the queue URL. The per-pipeline design resolves
@@ -68,51 +70,45 @@ def send_step_failures(
     # by a Standard queue. Detect from the URL suffix so the sender works for
     # both (a future FIFO variant would still get ordering + dedup).
     is_fifo = url.endswith(".fifo")
+    # Each message is stamped with its record's tenant, so the batches are per tenant.
+    by_tenant: dict[str, list[StepFailureRecord]] = {}
+    for rec in records:
+        by_tenant.setdefault(rec.tenant_id or PLATFORM_TENANT, []).append(rec)
     sent = 0
-    # SQS SendMessageBatch caps at 10.
-    for start in range(0, len(records), 10):
-        batch = records[start : start + 10]
-        entries = []
-        for i, rec in enumerate(batch):
-            entry: dict[str, Any] = {
-                "Id": str(i),
-                "MessageBody": json.dumps(rec.to_message()),
-                "MessageAttributes": {
-                    "disposition": {
-                        "DataType": "String",
-                        "StringValue": rec.disposition.value,
+    for tenant_id, tenant_records in by_tenant.items():
+        # SQS SendMessageBatch caps at 10.
+        for start in range(0, len(tenant_records), 10):
+            batch = tenant_records[start : start + 10]
+            messages: list[dict[str, Any]] = []
+            for rec in batch:
+                message: dict[str, Any] = {
+                    "body": json.dumps(rec.to_message()),
+                    "attributes": {
+                        "disposition": rec.disposition.value,
+                        "error_class": rec.error_class,
                     },
-                    "error_class": {
-                        "DataType": "String",
-                        "StringValue": rec.error_class,
-                    },
-                    "tenant_id": {
-                        "DataType": "String",
-                        "StringValue": rec.tenant_id,
-                    },
-                },
-            }
-            if is_fifo:
-                # FIFO ordering per (execution, step); dedup on (…, attempt) so a
-                # duplicate terminal observation is idempotent.
-                entry["MessageGroupId"] = rec.message_group_id()
-                entry["MessageDeduplicationId"] = _dedup_id(rec)
-            entries.append(entry)
-        try:
-            resp = client.send_message_batch(QueueUrl=url, Entries=entries)
-            failed = resp.get("Failed", []) or []
-            sent += len(batch) - len(failed)
-            if failed:
-                logger.warning(
-                    "Step-DLQ batch had failures",
-                    extra={"failed_count": len(failed), "queue_url": url},
-                )
+                }
+                if is_fifo:
+                    # FIFO ordering per (execution, step); dedup on (…, attempt) so a
+                    # duplicate terminal observation is idempotent.
+                    message["group_id"] = rec.message_group_id()
+                    message["deduplication_id"] = _dedup_id(rec)
+                messages.append(message)
+            try:
+                (resp,) = send_message_batch(url, messages, tenant_id=tenant_id, client=client)
+                failed = resp.get("Failed", []) or []
+                sent += len(batch) - len(failed)
+                if failed:
+                    logger.warning(
+                        "Step-DLQ batch had failures",
+                        extra={"failed_count": len(failed), "queue_url": url},
+                    )
+                    if raise_on_failure:
+                        raise RuntimeError(f"step-DLQ send failed for {len(failed)} records")
+            except Exception:  # noqa: BLE001 — durable rows are the source of truth
+                logger.exception("Failed to enqueue step failures to DLQ")
                 if raise_on_failure:
-                    raise RuntimeError(f"step-DLQ send failed for {len(failed)} records")
-        except Exception:  # noqa: BLE001 — durable rows are the source of truth
-            logger.exception("Failed to enqueue step failures to DLQ")
-            if raise_on_failure:
-                raise
+                    raise
     return sent
 
 

@@ -267,6 +267,80 @@ describe('transformApiAsset edge cases', () => {
     });
   });
 
+  describe('the Original location (origin external)', () => {
+    // The Original is a record of where the file lives in its source system. It is kept
+    // out of `locations`, which every play, download and tier path walks, so none of them
+    // can be handed it; the Files list reads it from `externalLocations`.
+    const withOriginal = () =>
+      transformApiAsset(
+        makeBackendAsset({
+          representations: [
+            {
+              representationId: 'rep-1',
+              purposes: ['source/original'],
+              components: [
+                {
+                  componentId: 'c-1',
+                  locations: [
+                    {
+                      locationId: 'l-copy',
+                      origin: 'managed',
+                      uri: 's3://derived/tenant/t/assets/a/representations/rep-1/clip.mp4',
+                    },
+                    {
+                      locationId: 'l-original',
+                      origin: 'external',
+                      provider: 'made-up',
+                      uri: 'made-up://bucket/clip.mp4',
+                      objectVersionId: 'gen-7',
+                      storageStatus: 'deleted',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        })
+      );
+
+    it('keeps it out of the locations the byte paths read', () => {
+      const comp = withOriginal().representations?.[0].components?.[0];
+      expect(comp?.locations.map((l) => l.locationId)).toEqual(['l-copy']);
+    });
+
+    it('keeps it, with its address, version and state, in externalLocations', () => {
+      const comp = withOriginal().representations?.[0].components?.[0];
+      expect(comp?.externalLocations).toHaveLength(1);
+      expect(comp?.externalLocations?.[0]).toMatchObject({
+        locationId: 'l-original',
+        origin: 'external',
+        uri: 'made-up://bucket/clip.mp4',
+        objectVersionId: 'gen-7',
+        storageStatus: 'deleted',
+      });
+    });
+
+    it('does not derive a playable path from it', () => {
+      const asset = withOriginal();
+      expect(asset.url).toBeUndefined();
+    });
+
+    it('adds no externalLocations to a component without an Original', () => {
+      const asset = transformApiAsset(
+        makeBackendAsset({
+          representations: [
+            {
+              representationId: 'rep-1',
+              purposes: ['source/original'],
+              components: [{ componentId: 'c-1', locations: [{ locationId: 'l-1' }] }],
+            },
+          ],
+        })
+      );
+      expect(asset.representations?.[0].components?.[0]).not.toHaveProperty('externalLocations');
+    });
+  });
+
   // proxyFormat is what lets PlayerContainer pick a viewer on the single-read
   // fast path (embedded url, no resolve). An office document's viewing proxy is
   // a converted PDF, a PDF-source document's is a rendered webp — without the

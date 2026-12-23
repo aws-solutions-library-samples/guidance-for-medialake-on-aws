@@ -374,8 +374,12 @@
       "name": "prompt",
       "type": "prompt_reference",
       "label": "Classification Prompt",
-      "description": "Prompt that classifies the candidates, normally Entity Web Classification. The node fills its candidates slot itself. A text answer is checked against the verdict schema; a prompt with a contract answers as a contract-checked object.",
+      "description": "Prompt that classifies the candidates, normally Entity Web Classification. The node supplies the candidates variable itself. A text answer is checked against the verdict schema; a prompt with a contract answers as a contract-checked object.",
       "required": true,
+      "default": {
+        "promptId": "",
+        "range": "^1"
+      },
       "face": true,
       "value_schema": {
         "type": "object",
@@ -384,14 +388,20 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
-        },
-        "required": [
-          "promptId"
-        ]
+        }
       },
       "source": "prompts-service"
     },
@@ -587,6 +597,13 @@
     "agentcore",
     "classification",
     "news"
+  ],
+  "supplied_variables": [
+    {
+      "name": "candidates",
+      "type": "text",
+      "description": "The batch of names to classify, with their search results, as a JSON array."
+    }
   ],
   "lineage": {
     "outputPolicy": "append"

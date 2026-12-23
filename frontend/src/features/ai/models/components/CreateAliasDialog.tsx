@@ -17,7 +17,9 @@ import {
 import { Plus, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useCreateAlias, useSelectable } from '../api';
+import { AliasFitCheckPanel } from './AliasFitCheckPanel';
 import type {
+  Alias,
   Capability,
   CreateAliasInput,
   AliasRoute,
@@ -94,6 +96,9 @@ interface CreateAliasDialogProps {
 export function CreateAliasDialog({ isOpen, onClose }: CreateAliasDialogProps) {
   const { t } = useI18n(['workflows', 'common']);
   const createAlias = useCreateAlias();
+  // The server fit-checks the alias's followers before writing; a verdict list
+  // comes back and is shown here before the dialog closes.
+  const [fitCheck, setFitCheck] = useState<Alias['fitCheck'] | null>(null);
 
   const [displayName, setDisplayName] = useState('');
   const [capability, setCapability] = useState<Capability>('chat');
@@ -215,7 +220,12 @@ export function CreateAliasDialog({ isOpen, onClose }: CreateAliasDialogProps) {
       routes: builtRoutes,
       ...(mode === 'routed' ? { routingStrategy: strategy } : {}),
     };
-    createAlias.mutate(payload, { onSuccess: close });
+    createAlias.mutate(payload, {
+      onSuccess: (created) => {
+        if (created.fitCheck && created.fitCheck.followers > 0) setFitCheck(created.fitCheck);
+        else close();
+      },
+    });
   };
 
   const addRoute = () =>
@@ -266,93 +276,62 @@ export function CreateAliasDialog({ isOpen, onClose }: CreateAliasDialogProps) {
 
   return (
     <Dialog isOpen={isOpen} onClose={close} size="lg" aria-label={t('AI_MODELS.ALIASES.CREATE')}>
-      <h2 className="text-lg font-semibold text-text">{t('AI_MODELS.ALIASES.CREATE')}</h2>
-      <div className="space-y-4 mt-4">
-        <p className="text-xs text-text-secondary">{t('AI_MODELS.ALIASES.REQUIRED_HINT')}</p>
-        {/* One label. The alias id — what nodes, agents and templates reference — is
+      {fitCheck ? (
+        <div className="space-y-4" data-testid="create-alias-fit-check">
+          <h2 className="text-lg font-semibold text-text">{t('AI_MODELS.FIT.TITLE')}</h2>
+          <AliasFitCheckPanel fitCheck={fitCheck} />
+          <div className="flex justify-end">
+            <Button variant="primary" onPress={close}>
+              {t('common:ACTIONS.CLOSE')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h2 className="text-lg font-semibold text-text">{t('AI_MODELS.ALIASES.CREATE')}</h2>
+          <div className="space-y-4 mt-4">
+            <p className="text-xs text-text-secondary">{t('AI_MODELS.ALIASES.REQUIRED_HINT')}</p>
+            {/* One label. The alias id — what nodes, agents and templates reference — is
             derived from it server-side (slug, suffixed on collision), so there is
             deliberately no "Alias ID" field. The preview below shows the handle an
             author would write into a template body. */}
-        <div>
-          <Input
-            label={`${t('AI_MODELS.FIELDS.DISPLAY_NAME')} *`}
-            value={displayName}
-            onChange={setDisplayName}
-            onBlur={() => setTouched((s) => ({ ...s, displayName: true }))}
-            isRequired
-            isInvalid={showDisplayNameError}
-            aria-describedby={
-              showDisplayNameError ? 'create-alias-display-name-error' : 'create-alias-id-preview'
-            }
-          />
-          {showDisplayNameError ? (
-            <p
-              id="create-alias-display-name-error"
-              className="mt-1 text-xs text-danger"
-              role="alert"
-            >
-              {t('AI_MODELS.ALIASES.FIELD_REQUIRED', {
-                field: t('AI_MODELS.FIELDS.DISPLAY_NAME'),
-              })}
-            </p>
-          ) : (
-            <p id="create-alias-id-preview" className="mt-1 text-xs text-text-secondary">
-              {displayName.trim()
-                ? t('AI_MODELS.ALIASES.ID_WILL_BE', { id: previewAliasId(displayName) })
-                : t('AI_MODELS.ALIASES.ID_HELP')}
-            </p>
-          )}
-        </div>
-        <Select
-          label={t('AI_MODELS.FIELDS.CAPABILITY')}
-          items={CAPABILITY_OPTIONS}
-          selectedKey={capability}
-          onSelectionChange={(key) => setCapability(key as Capability)}
-        >
-          {(item) => (
-            <SelectItem id={item.id} textValue={t(item.labelKey)}>
-              {t(item.labelKey)}
-            </SelectItem>
-          )}
-        </Select>
-        <Select
-          label={t('AI_MODELS.ALIASES.MODE')}
-          items={[
-            { id: 'passthrough', labelKey: 'AI_MODELS.ALIASES.MODE_PASSTHROUGH' },
-            { id: 'routed', labelKey: 'AI_MODELS.ALIASES.MODE_ROUTED' },
-          ]}
-          selectedKey={mode}
-          onSelectionChange={(key) => setMode(key as Mode)}
-        >
-          {(item) => (
-            <SelectItem id={item.id} textValue={t(item.labelKey)}>
-              {t(item.labelKey)}
-            </SelectItem>
-          )}
-        </Select>
-
-        {selectableLoading ? (
-          <div className="flex justify-center py-4">
-            <Spinner size="md" />
-          </div>
-        ) : mode === 'passthrough' ? (
-          <Select
-            label={t('AI_MODELS.ALIASES.TARGET_MODEL')}
-            items={providerModels}
-            selectedKey={passthroughTarget}
-            disabledKeys={disabledModelKeys}
-            onSelectionChange={ignoreCleared(setPassthroughTarget)}
-            placeholder={t('AI_MODELS.ALIASES.SELECT_MODEL')}
-          >
-            {renderModelItem}
-          </Select>
-        ) : (
-          <div className="space-y-3">
+            <div>
+              <Input
+                label={`${t('AI_MODELS.FIELDS.DISPLAY_NAME')} *`}
+                value={displayName}
+                onChange={setDisplayName}
+                onBlur={() => setTouched((s) => ({ ...s, displayName: true }))}
+                isRequired
+                isInvalid={showDisplayNameError}
+                aria-describedby={
+                  showDisplayNameError
+                    ? 'create-alias-display-name-error'
+                    : 'create-alias-id-preview'
+                }
+              />
+              {showDisplayNameError ? (
+                <p
+                  id="create-alias-display-name-error"
+                  className="mt-1 text-xs text-danger"
+                  role="alert"
+                >
+                  {t('AI_MODELS.ALIASES.FIELD_REQUIRED', {
+                    field: t('AI_MODELS.FIELDS.DISPLAY_NAME'),
+                  })}
+                </p>
+              ) : (
+                <p id="create-alias-id-preview" className="mt-1 text-xs text-text-secondary">
+                  {displayName.trim()
+                    ? t('AI_MODELS.ALIASES.ID_WILL_BE', { id: previewAliasId(displayName) })
+                    : t('AI_MODELS.ALIASES.ID_HELP')}
+                </p>
+              )}
+            </div>
             <Select
-              label={t('AI_MODELS.ALIASES.STRATEGY.LABEL')}
-              items={STRATEGY_OPTIONS}
-              selectedKey={strategy}
-              onSelectionChange={ignoreCleared((key) => setStrategy(key as RoutingStrategy))}
+              label={t('AI_MODELS.FIELDS.CAPABILITY')}
+              items={CAPABILITY_OPTIONS}
+              selectedKey={capability}
+              onSelectionChange={(key) => setCapability(key as Capability)}
             >
               {(item) => (
                 <SelectItem id={item.id} textValue={t(item.labelKey)}>
@@ -360,89 +339,138 @@ export function CreateAliasDialog({ isOpen, onClose }: CreateAliasDialogProps) {
                 </SelectItem>
               )}
             </Select>
-            <p className="text-xs text-text-secondary">
-              {t(STRATEGY_OPTIONS.find((o) => o.id === strategy)?.helpKey ?? '')}
-            </p>
-            {strategy === 'weighted' && !weightsValid && (
-              <p className="text-xs text-warning" role="alert">
-                {t('AI_MODELS.ALIASES.STRATEGY.WEIGHTED_NEEDS_WEIGHT')}
-              </p>
-            )}
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-text">{t('AI_MODELS.ALIASES.ROUTES')}</span>
-              <Button variant="ghost" size="sm" onPress={addRoute}>
-                <Plus className="w-4 h-4" />
-                {t('AI_MODELS.ALIASES.ADD_ROUTE')}
-              </Button>
-            </div>
-            {routes.map((route, idx) => (
-              <div key={idx} className="flex items-end gap-2">
-                <div className="flex-1 min-w-0">
-                  <Select
-                    label={t('AI_MODELS.ALIASES.TARGET_MODEL')}
-                    items={providerModels}
-                    selectedKey={route.targetKey}
-                    disabledKeys={disabledModelKeys}
-                    onSelectionChange={ignoreCleared((key) => setRouteTarget(idx, key))}
-                    placeholder={t('AI_MODELS.ALIASES.SELECT_MODEL')}
-                  >
-                    {renderModelItem}
-                  </Select>
+            <Select
+              label={t('AI_MODELS.ALIASES.MODE')}
+              items={[
+                { id: 'passthrough', labelKey: 'AI_MODELS.ALIASES.MODE_PASSTHROUGH' },
+                { id: 'routed', labelKey: 'AI_MODELS.ALIASES.MODE_ROUTED' },
+              ]}
+              selectedKey={mode}
+              onSelectionChange={(key) => setMode(key as Mode)}
+            >
+              {(item) => (
+                <SelectItem id={item.id} textValue={t(item.labelKey)}>
+                  {t(item.labelKey)}
+                </SelectItem>
+              )}
+            </Select>
+
+            {selectableLoading ? (
+              <div className="flex justify-center py-4">
+                <Spinner size="md" />
+              </div>
+            ) : mode === 'passthrough' ? (
+              <Select
+                label={t('AI_MODELS.ALIASES.TARGET_MODEL')}
+                items={providerModels}
+                selectedKey={passthroughTarget}
+                disabledKeys={disabledModelKeys}
+                onSelectionChange={ignoreCleared(setPassthroughTarget)}
+                placeholder={t('AI_MODELS.ALIASES.SELECT_MODEL')}
+              >
+                {renderModelItem}
+              </Select>
+            ) : (
+              <div className="space-y-3">
+                <Select
+                  label={t('AI_MODELS.ALIASES.STRATEGY.LABEL')}
+                  items={STRATEGY_OPTIONS}
+                  selectedKey={strategy}
+                  onSelectionChange={ignoreCleared((key) => setStrategy(key as RoutingStrategy))}
+                >
+                  {(item) => (
+                    <SelectItem id={item.id} textValue={t(item.labelKey)}>
+                      {t(item.labelKey)}
+                    </SelectItem>
+                  )}
+                </Select>
+                <p className="text-xs text-text-secondary">
+                  {t(STRATEGY_OPTIONS.find((o) => o.id === strategy)?.helpKey ?? '')}
+                </p>
+                {strategy === 'weighted' && !weightsValid && (
+                  <p className="text-xs text-warning" role="alert">
+                    {t('AI_MODELS.ALIASES.STRATEGY.WEIGHTED_NEEDS_WEIGHT')}
+                  </p>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-text">
+                    {t('AI_MODELS.ALIASES.ROUTES')}
+                  </span>
+                  <Button variant="ghost" size="sm" onPress={addRoute}>
+                    <Plus className="w-4 h-4" />
+                    {t('AI_MODELS.ALIASES.ADD_ROUTE')}
+                  </Button>
                 </div>
-                <div className="w-24">
-                  <Input
-                    label={t('AI_MODELS.ALIASES.PRIORITY')}
-                    type="number"
-                    value={String(route.priority)}
-                    onChange={(value) => setRoutePriority(idx, value)}
-                  />
-                </div>
-                {strategy === 'weighted' && (
-                  <div className="w-28">
-                    <Input
-                      label={t('AI_MODELS.ALIASES.WEIGHT')}
-                      type="number"
-                      value={String(route.weight)}
-                      onChange={(value) => setRouteWeight(idx, value)}
-                    />
-                    {totalWeight > 0 && (
-                      <p className="mt-1 text-xs text-text-secondary">
-                        {t('AI_MODELS.ALIASES.WEIGHT_SHARE', {
-                          pct: Math.round((route.weight / totalWeight) * 100),
-                        })}
-                      </p>
+                {routes.map((route, idx) => (
+                  <div key={idx} className="flex items-end gap-2">
+                    <div className="flex-1 min-w-0">
+                      <Select
+                        label={t('AI_MODELS.ALIASES.TARGET_MODEL')}
+                        items={providerModels}
+                        selectedKey={route.targetKey}
+                        disabledKeys={disabledModelKeys}
+                        onSelectionChange={ignoreCleared((key) => setRouteTarget(idx, key))}
+                        placeholder={t('AI_MODELS.ALIASES.SELECT_MODEL')}
+                      >
+                        {renderModelItem}
+                      </Select>
+                    </div>
+                    <div className="w-24">
+                      <Input
+                        label={t('AI_MODELS.ALIASES.PRIORITY')}
+                        type="number"
+                        value={String(route.priority)}
+                        onChange={(value) => setRoutePriority(idx, value)}
+                      />
+                    </div>
+                    {strategy === 'weighted' && (
+                      <div className="w-28">
+                        <Input
+                          label={t('AI_MODELS.ALIASES.WEIGHT')}
+                          type="number"
+                          value={String(route.weight)}
+                          onChange={(value) => setRouteWeight(idx, value)}
+                        />
+                        {totalWeight > 0 && (
+                          <p className="mt-1 text-xs text-text-secondary">
+                            {t('AI_MODELS.ALIASES.WEIGHT_SHARE', {
+                              pct: Math.round((route.weight / totalWeight) * 100),
+                            })}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    {routes.length > 1 && (
+                      <Button variant="ghost" size="sm" onPress={() => removeRoute(idx)}>
+                        <X className="w-4 h-4" />
+                      </Button>
                     )}
                   </div>
-                )}
-                {routes.length > 1 && (
-                  <Button variant="ghost" size="sm" onPress={() => removeRoute(idx)}>
-                    <X className="w-4 h-4" />
-                  </Button>
-                )}
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        )}
-      </div>
 
-      {/* A rejected create (a route target no longer in the catalog, a policy
+          {/* A rejected create (a route target no longer in the catalog, a policy
           refusal) used to leave the dialog open with no visible change. */}
-      {createAlias.isError && (
-        <p className="mt-3 text-sm text-danger" role="alert">
-          {ApiError.isApiError(createAlias.error)
-            ? createAlias.error.toUserMessage()
-            : t('AI_MODELS.ALIASES.CREATE_FAILED')}
-        </p>
-      )}
+          {createAlias.isError && (
+            <p className="mt-3 text-sm text-danger" role="alert">
+              {ApiError.isApiError(createAlias.error)
+                ? createAlias.error.toUserMessage()
+                : t('AI_MODELS.ALIASES.CREATE_FAILED')}
+            </p>
+          )}
 
-      <div className="flex justify-end gap-2 pt-4">
-        <Button variant="ghost" onPress={close}>
-          {t('common:ACTIONS.CANCEL')}
-        </Button>
-        <Button variant="primary" onPress={handleSubmit} isDisabled={!canSubmit}>
-          {t('common:ACTIONS.CREATE')}
-        </Button>
-      </div>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="ghost" onPress={close}>
+              {t('common:ACTIONS.CANCEL')}
+            </Button>
+            <Button variant="primary" onPress={handleSubmit} isDisabled={!canSubmit}>
+              {t('common:ACTIONS.CREATE')}
+            </Button>
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }

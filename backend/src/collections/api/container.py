@@ -51,6 +51,7 @@ def metadata_validator() -> Any:
 
 def build_types_service(tenant_id: str) -> TypesService:
     from infra.aux_repositories import TypeRepository
+    from infra.library_policy import LibraryPolicy
     from infra.search_adapters import OpenSearchTypeUsage
 
     return TypesService(
@@ -58,12 +59,14 @@ def build_types_service(tenant_id: str) -> TypesService:
         tenant_id=tenant_id,
         usage=OpenSearchTypeUsage(_opensearch(), os.environ["OPENSEARCH_COLLECTION_INDEX"]),
         validator=metadata_validator(),
+        library_enabled=LibraryPolicy(tenant_id).is_type_enabled,
     )
 
 
 def build_service(tenant_id: str) -> CollectionService:
     from infra.aux_repositories import FavoriteRepository, TypeRepository
     from infra.counts import CountsProvider
+    from infra.library_policy import LibraryPolicy
     from infra.metrics import record as record_metric
     from infra.purge_scheduler import GROUP_ENV, SchedulerPurgeScheduler
     from infra.repositories import CollectionRepository
@@ -78,6 +81,7 @@ def build_service(tenant_id: str) -> CollectionService:
     index = os.environ["OPENSEARCH_COLLECTION_INDEX"]
     client = _opensearch()
     resource = _dynamodb()
+    library_enabled = LibraryPolicy(tenant_id).is_type_enabled
     return CollectionService(
         CollectionRepository(table, tenant_id, dynamodb=resource),
         tenant_id=tenant_id,
@@ -91,7 +95,12 @@ def build_service(tenant_id: str) -> CollectionService:
         counts=CountsProvider(client, index, os.environ["OPENSEARCH_COLLECTION_ITEMS_INDEX"]),
         # Without the Scheduler settings (a local run) the service logs instead of scheduling.
         scheduler=SchedulerPurgeScheduler.from_env() if os.environ.get(GROUP_ENV) else None,
-        types=TypeCatalog(TypeRepository(table, tenant_id, dynamodb=resource), tenant_id),
+        types=TypeCatalog(
+            TypeRepository(table, tenant_id, dynamodb=resource),
+            tenant_id,
+            library_enabled=library_enabled,
+        ),
+        library_enabled=library_enabled,
         metadata_validator=metadata_validator(),
         favorites=TableFavoriteLookup(
             lambda tenant: FavoriteRepository(table, tenant, dynamodb=resource)

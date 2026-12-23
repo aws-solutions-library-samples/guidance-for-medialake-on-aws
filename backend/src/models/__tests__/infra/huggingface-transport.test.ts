@@ -266,9 +266,13 @@ describe('token and billing safety', () => {
 
     it('keeps the token out of error messages', async () => {
         const { impl } = fakeFetch([{ status: 401, body: { error: `token ${TOKEN} is invalid` } }]);
-        const error = await routerFetch('https://router.huggingface.co/x', { method: 'GET' }, personal, 1000, impl).catch(
-            (e: unknown) => e as HuggingFaceRouterError,
-        );
+        const error = (await routerFetch(
+            'https://router.huggingface.co/x',
+            { method: 'GET' },
+            personal,
+            1000,
+            impl,
+        ).catch((e: unknown) => e as HuggingFaceRouterError)) as HuggingFaceRouterError;
         expect(error).toBeInstanceOf(HuggingFaceRouterError);
         expect(error.status).toBe(401);
         expect(`${error.message} ${error.safeReason}`).not.toContain(TOKEN);

@@ -55,6 +55,17 @@ import {
 import { deadlineMsFor, queueAllowanceMs } from '../domain/job-deadlines.js';
 import { AWS_TRANSCRIBE_PROVIDER_ID } from '../infra/transcribe-jobs.js';
 import { jobIdForKey } from './idempotency.js';
+import {
+    RunGenerationLimitError,
+    RunIdRequiredError,
+    PipelineMismatchError,
+    isSignedPipelineNode,
+    isCountedCall,
+    releaseGenerationSlot,
+    takeGenerationSlot,
+    type CallerPrincipal,
+} from './run-generation-cap.js';
+import { getMaxGenerationsPerRun } from '../infra/tenants-client.js';
 
 const logger = new Logger({ serviceName: 'models-enqueue-job' });
 
@@ -75,12 +86,40 @@ export class JobEnqueueFailedError extends Error {
     }
 }
 
-/** A prompt reference, as the request supplied it. */
+/** A prompt reference, as the request supplied it (prompts v3 `PromptRefSchema`). */
 interface PromptReference {
     type: 'prompt_service';
-    promptRef: { promptId: string; alias?: string; version?: number };
-    slots?: Record<string, unknown>;
-    history?: unknown[];
+    promptRef?: {
+        promptId: string;
+        range?: string;
+        label?: string;
+        version?: string;
+        draft?: boolean;
+    };
+    inline?: Record<string, unknown>;
+    variables?: Record<string, unknown>;
+}
+
+/**
+ * Write the pinned reference where the worker reads it.
+ *
+ * The invoke route stores `{ request, caller }` and its worker runs
+ * `stored.request`; batch and the generation routes store the request at the top
+ * level. The pin used to be written at the top level unconditionally, so for an
+ * invoke job it was never read and the worker compiled the label again.
+ */
+export function pinPromptInto(
+    requestPayload: Record<string, unknown>,
+    pinned: PromptReference,
+): Record<string, unknown> {
+    const nested = requestPayload.request;
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+        return {
+            ...requestPayload,
+            request: { ...(nested as Record<string, unknown>), prompt: pinned },
+        };
+    }
+    return { ...requestPayload, prompt: pinned };
 }
 
 export interface EnqueueJobArgs {
@@ -98,6 +137,12 @@ export interface EnqueueJobArgs {
      */
     sourceService?: string;
     callerContext?: CallerContext;
+    /**
+     * The signed caller (authorizer `principalType` / `principalId`). Decides,
+     * with `sourceService`, whether the per-run generation cap counts this job.
+     * See `run-generation-cap.ts`.
+     */
+    principal?: CallerPrincipal;
     /** The model reference exactly as the caller wrote it. */
     model: unknown;
     /**
@@ -266,7 +311,28 @@ export function effectiveInvocationType(
     return requested;
 }
 
-export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult> {    const { ctx } = args;
+export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult> {
+    const { ctx } = args;
+
+    // The per-run generation cap counts a pipeline's audio and video jobs by run.
+    // A counted call that names no run is refused before anything is read or written.
+    const counted = isCountedCall(args);
+    // A run started by another run counts against the root run; a top-level run is its own root.
+    const runId = args.callerContext?.rootExecutionId || args.callerContext?.executionId;
+    if (counted && !runId) {
+        throw new RunIdRequiredError();
+    }
+    // A counted call from a signed pipeline-node caller may only name its own pipeline.
+    // Uncounted jobs (video analysis, async image generation, upscale) are not bound, so a
+    // node that calls them without a caller context keeps working. Known limit: the
+    // execution id itself is not signed, so a node could still send a fresh one.
+    if (
+        counted &&
+        isSignedPipelineNode(args.principal) &&
+        (!args.principal?.pipelineId || args.callerContext?.pipelineId !== args.principal.pipelineId)
+    ) {
+        throw new PipelineMismatchError();
+    }
     const modelRef = coerceModelReference(args.model);
     const refLabel = modelReferenceLabel(modelRef);
 
@@ -415,20 +481,21 @@ export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult
     // version nothing ever checked and the recorded attribution is for a version
     // that was never run. Resolving to a concrete version here removes the window.
     let requestPayload = checkedPayload;
-    if (args.prompt) {
-        const compiled = await resolvePrompt(args.prompt as never, ctx.tenantId);
-        requestPayload = {
-            ...requestPayload,
-            prompt: {
-                ...args.prompt,
-                promptRef: {
-                    promptId: args.prompt.promptRef.promptId,
-                    // `alias` and `version` are mutually exclusive, so the alias
-                    // must be dropped rather than sent alongside the pin.
-                    version: compiled.version,
-                },
+    // An inline prompt has no version to pin; a draft compile is already the
+    // draft, re-read on purpose at run time (a test run).
+    if (args.prompt?.promptRef && !args.prompt.promptRef.draft) {
+        const compiled = await resolvePrompt(args.prompt as never, ctx);
+        requestPayload = pinPromptInto(requestPayload, {
+            ...args.prompt,
+            promptRef: {
+                promptId: args.prompt.promptRef.promptId,
+                // At most one of range, label and version is allowed, so the
+                // label or range must be dropped rather than sent alongside the pin.
+                version: String(compiled.version),
             },
-        };
+        });
+    } else if (args.prompt) {
+        await resolvePrompt(args.prompt as never, ctx);
     }
 
     const aliasId = resolvedModel.source?.kind === 'alias' ? resolvedModel.source.aliasId : null;
@@ -447,6 +514,54 @@ export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult
             (args.deadlineMs ?? deadlineMsFor(invocationType, resolvedModel.providerId)),
     ).toISOString();
     const statusUrl = `/v1/models/jobs/${jobId}`;
+
+    const deduplicatedResult = (existing: Awaited<ReturnType<typeof getJob>>): EnqueueJobResult => {
+        logger.info('Idempotent submission matched an existing job', {
+            jobId,
+            status: existing?.status,
+        });
+        // The REAL status, not `queued`. Measured on a test deployment: a Step Functions retry of
+        // a MOSS window whose job had failed (JOB_TIMEOUT) presented the same key,
+        // was told `queued`, parked on the dead job and waited out its 3-hour task
+        // timeout. The submitter resubmits under a fresh key when it sees `failed`.
+        const status: JobStatus = existing?.status ?? 'queued';
+        const failure = status === 'failed' ? existingError(existing?.result) : undefined;
+        return {
+            jobId,
+            status,
+            ...(failure ? { error: failure } : {}),
+            statusUrl,
+            estimatedCompletionSeconds: args.estimatedCompletionSeconds,
+            deduplicated: true,
+            provider: {
+                id: resolvedModel.providerId,
+                modelId: resolvedModel.providerModelId,
+                region: resolvedModel.region,
+            },
+        };
+    };
+
+    // Take the run's slot last, after every check that can refuse the request, so
+    // only a job about to be written spends one. Every branch below that writes no
+    // new job gives it back: a replay by key never counts.
+    const slotRun = counted ? (runId as string) : null;
+    const giveSlotBack = async () => {
+        if (slotRun) await releaseGenerationSlot(ctx.tenantId, slotRun);
+    };
+    if (slotRun) {
+        const limit = await getMaxGenerationsPerRun(ctx.tenantId);
+        try {
+            await takeGenerationSlot(ctx.tenantId, slotRun, limit);
+        } catch (error) {
+            // A retry of a step whose job already exists is a replay, not a new
+            // generation: it gets its job back even when the run is at its limit.
+            if (error instanceof RunGenerationLimitError && key) {
+                const existing = await getJob(ctx.tenantId, jobId);
+                if (existing) return deduplicatedResult(existing);
+            }
+            throw error;
+        }
+    }
 
     try {
         await createJob(
@@ -481,33 +596,12 @@ export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult
             { failIfExists: key !== null },
         );
     } catch (error) {
+        // No new job was written, so the slot is given back.
+        await giveSlotBack();
         if (error instanceof JobAlreadyExistsError) {
             // The caller is retrying something already in flight or finished. Hand
             // back the same job instead of starting a second billed invocation.
-            const existing = await getJob(ctx.tenantId, jobId);
-            logger.info('Idempotent submission matched an existing job', {
-                jobId,
-                status: existing?.status,
-            });
-            // The REAL status, not `queued`. Measured on a test deployment: a Step Functions retry of
-            // a MOSS window whose job had failed (JOB_TIMEOUT) presented the same key,
-            // was told `queued`, parked on the dead job and waited out its 3-hour task
-            // timeout. The submitter resubmits under a fresh key when it sees `failed`.
-            const status: JobStatus = existing?.status ?? 'queued';
-            const failure = status === 'failed' ? existingError(existing?.result) : undefined;
-            return {
-                jobId,
-                status,
-                ...(failure ? { error: failure } : {}),
-                statusUrl,
-                estimatedCompletionSeconds: args.estimatedCompletionSeconds,
-                deduplicated: true,
-                provider: {
-                    id: resolvedModel.providerId,
-                    modelId: resolvedModel.providerModelId,
-                    region: resolvedModel.region,
-                },
-            };
+            return deduplicatedResult(await getJob(ctx.tenantId, jobId));
         }
         throw error;
     }
@@ -547,6 +641,10 @@ export async function enqueueJob(args: EnqueueJobArgs): Promise<EnqueueJobResult
                 code: 'JOB_ENQUEUE_FAILED',
                 message,
             });
+            // The job is failed, so nothing will run it and it does not count against
+            // the run. If markFailed fails the slot stays spent: the send may have
+            // reached SQS and the worker may still run the queued job.
+            await giveSlotBack();
         } catch (updateError) {
             logger.error('Failed to mark job failed', { jobId, error: String(updateError) });
         }

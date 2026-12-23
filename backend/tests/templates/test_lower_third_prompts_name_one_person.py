@@ -2,14 +2,15 @@
 
 lower-third-extraction-prompt asks for one person per ``name`` on a caption that names
 several, and dialogue-interview-extraction-prompt asks for one name per speaker id. A
-pipeline binds these prompts by slug and reads their answer through the output contract,
-so the slots, template variables, invocation context and the segment fields a caller reads
-are pinned here: a body bound to the prompt's ``latest`` alias must not start receiving a
-different shape when a tenant installs a newer package.
+pipeline binds these prompts by slug and reads their answer through the output schema,
+so the variables, the output schema and the segment fields a caller reads are pinned here:
+a node bound to the prompt's major range must not start receiving a different shape when a
+tenant installs a newer package.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -34,9 +35,9 @@ ONE_VOICE = (
 )
 
 
-#: What a caller binds to, per prompt: slot names, template variables and invocation context.
-SLOTS = {
-    LOWER_THIRD: ["image_url"],
+#: What a caller binds to, per prompt: the variable names, in declaration order.
+VARIABLES = {
+    LOWER_THIRD: ["image"],
     DIALOGUE: [
         "transcript",
         "chunk_start_time",
@@ -44,11 +45,6 @@ SLOTS = {
         "total_duration",
         "transcript_duration",
     ],
-}
-INVOCATION_CONTEXT = {
-    "toolBindings": [],
-    "invocationMode": "single_shot",
-    "historyPolicy": {"kind": "none"},
 }
 
 #: The dialogue segment fields a caller reads; the contract may only add to them.
@@ -90,21 +86,25 @@ def _draft(prompt: str) -> dict:
 
 
 def _system(draft: dict) -> str:
-    return "\n".join(s["templateBody"] for s in draft["segments"] if s.get("role") == "system")
+    """The text of every ``{{role "system"}}`` turn of the body."""
+    turns = re.split(r'\{\{role "(\w+)"\}\}', draft["body"])
+    # ``split`` yields [preamble, role, text, role, text, ...].
+    return "\n".join(
+        text for role, text in zip(turns[1::2], turns[2::2], strict=True) if role == "system"
+    )
 
 
 @pytest.mark.parametrize("prompt", [LOWER_THIRD, DIALOGUE])
 def test_what_a_caller_binds_to_is_pinned(prompt: str) -> None:
     draft = _draft(prompt)
-    assert [slot["name"] for slot in draft["slots"]] == SLOTS[prompt]
-    assert draft["templateVariables"] == []
-    assert draft["invocationContext"] == INVOCATION_CONTEXT
+    assert [variable["name"] for variable in draft["variables"]] == VARIABLES[prompt]
 
 
 @pytest.mark.parametrize("prompt", [LOWER_THIRD, DIALOGUE])
-def test_the_contract_is_native_structured_output(prompt: str) -> None:
-    contract = _draft(prompt)["outputContract"]
-    assert contract["enforcementMode"] == "native_structured_output"
+def test_the_answer_is_json_checked_against_a_schema(prompt: str) -> None:
+    draft = _draft(prompt)
+    assert draft["produces"] == "json"
+    assert draft["output"]["schema"]["type"] == "object"
 
 
 def test_the_lower_third_prompt_reads_one_person_per_name() -> None:
@@ -119,7 +119,7 @@ def test_the_dialogue_prompt_keeps_one_name_per_speaker_id() -> None:
 
 
 def test_the_dialogue_segment_contract_keeps_the_fields_a_caller_reads() -> None:
-    schema = _draft(DIALOGUE)["outputContract"]["jsonSchema"]
+    schema = _draft(DIALOGUE)["output"]["schema"]
     segment = schema["properties"]["segments"]["items"]["properties"]
     assert set(segment) >= DIALOGUE_SEGMENT_FIELDS
     for key, fields in DIALOGUE_ITEM_FIELDS.items():

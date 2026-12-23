@@ -633,6 +633,30 @@ describe('replacing the source', () => {
  * chroming's marker tracks on EVERY main media load, so a consumer must see a new value
  * after each completed load, including one that reloads the same media in place.
  */
+describe('the time store while paused', () => {
+  it("follows the element's own position, as a live load starts at its live edge", async () => {
+    const timeStore = createPlayerTimeStore();
+    render(<Harness url="https://cdn/live/source" timeStore={timeStore} />);
+    await waitForPlayer();
+    await waitFor(() => expect(probe.loadCalls).toHaveLength(1));
+    // The media layer places the paused element an hour in, without an Omakase seek.
+    const video = document.createElement('video');
+    let position = 3583.4;
+    Object.defineProperty(video, 'currentTime', { get: () => position, configurable: true });
+    document.getElementById('p1')!.appendChild(video);
+
+    act(() => settleLoad('https://cdn/live/source'));
+    await waitFor(() => expect(last(readings)?.isReady).toBe(true));
+    expect(timeStore.getState().currentTime).toBe(3583.4);
+
+    position = 3590;
+    act(() => {
+      video.dispatchEvent(new Event('seeked'));
+    });
+    expect(timeStore.getState().currentTime).toBe(3590);
+  });
+});
+
 describe('mediaLoadId across in-place reloads', () => {
   const lastLoadId = () => last(readings)?.mediaLoadId;
 

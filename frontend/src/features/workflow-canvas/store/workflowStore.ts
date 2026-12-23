@@ -299,6 +299,8 @@ interface WorkflowActions {
   setWorkflowName: (name: string) => void;
   /** Team scope: a team id, or null for tenant scope. */
   setWorkflowTeamId: (teamId: string | null) => void;
+  /** Run-as: a user or team, or null for the pipeline itself. */
+  setWorkflowRunAs: (runAs: { kind: 'user' | 'team'; id: string } | null) => void;
   setDeploymentStatus: (status: DeploymentStatusValue) => void;
   /**
    * Seed the current version number + deployment status from a loaded pipeline
@@ -1036,6 +1038,16 @@ const useWorkflowStoreInternal = create<WorkflowStore>()(
           metadata: {
             ...metadata,
             teamId,
+          },
+        });
+      },
+
+      setWorkflowRunAs: (runAs: { kind: 'user' | 'team'; id: string } | null) => {
+        const { metadata } = get();
+        set({
+          metadata: {
+            ...metadata,
+            runAs,
           },
         });
       },

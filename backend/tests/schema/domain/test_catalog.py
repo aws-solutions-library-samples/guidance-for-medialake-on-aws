@@ -6,27 +6,22 @@ declared in both `_VIDEO_FIELDS` and `_AUDIO_FIELDS`; `width`/`height` in both
 `_IMAGE_FIELDS` and `_VIDEO_FIELDS`.
 
 The load-bearing assertion here is that each canonical name appears **exactly once**, and
-the load-bearing consequence is that `technical.audio` mounts at one path for both the
-`audio` and `video` profiles — which is the whole point.
+the load-bearing consequence is that `technical.audio` applies to both `audio` and `video`
+through one `applies_to` list — which is the whole point.
 """
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 
 import pytest
 from domain.capability import rung_for_field_type
 from domain.catalog import (
     CANONICAL_FIELDS,
-    CORE_BLOCK_IDS,
-    PROFILES,
     SYSTEM_BLOCKS,
     CatalogField,
-    block_by_id,
     block_by_namespace,
     field_by_id,
-    profile_by_name,
 )
 from domain.mapping_generator import FieldSearchDeclaration, generate_namespace_mapping
 
@@ -117,97 +112,152 @@ class TestFieldsAreReferencedNotCopied:
                     "namespace": "x.y",
                     "major": 1,
                     "plane": "asset",
-                    "field_ids": ["fld-not-in-the-catalog"],
+                    "field_refs": [{"field_id": "fld-not-in-the-catalog"}],
                 }
             )
 
 
 # --------------------------------------------------------------------------- #
-# The core block set, seeded once and mounted by every profile
+# What each block applies to
 # --------------------------------------------------------------------------- #
+
+ALL_MEDIA_TYPES = {
+    "video", "audio", "image", "timed_text", "document",
+    "project", "model", "data", "archive", "other",
+}  # fmt: skip
+
+#: The media types each asset-plane block showed for when media-type profiles mounted them,
+#: written out here so the move into ``applies_to`` is checked against what shipped. A block
+#: absent from this map applied to every media type (mounted by every profile) or to none
+#: (mounted by no profile) and is checked separately.
+OLD_PROFILE_MEMBERSHIP: dict[str, set[str]] = {
+    "technical.audio": {"audio", "video"},
+    "technical.video": {"video"},
+    "technical.image": {"image"},
+    "technical.model": {"model", "project"},
+    "subtitle.summary": {"timed_text"},
+    "segmentation.objects": {"audio", "image"},
+    "segmentation.concepts": {"audio", "image"},
+    "embedded.id3": {"audio"},
+    "embedded.exif": {"image"},
+    "embedded.iptc": {"image"},
+    "embedded.xmp": {"image", "document"},
+    # The segment lanes the old profile table placed on media types.
+    "audio.transcript": {"audio", "video"},
+    "audio.speaker-turns": {"audio", "video"},
+    "appearances.people": {"video"},
+    "video.shots": {"video"},
+    "text.subtitles": {"timed_text", "video"},
+    **{
+        f"reframe.crop.{ratio}": {"video"}
+        for ratio in ("9x16", "4x5", "3x4", "1x1", "2x3", "16x9", "1_91x1")
+    },
+}
+
+
+def _applies(namespace: str) -> set[str]:
+    """The media types a catalog block shows for: empty ``applies_to`` means every one."""
+    declared = set(block_by_namespace(namespace).applies_to)
+    return declared or set(ALL_MEDIA_TYPES)
 
 
 class TestTheCoreBlockSet:
-    def test_it_is_the_three_blocks_d22_11_names(self) -> None:
-        namespaces = {block_by_id(bid).namespace for bid in CORE_BLOCK_IDS}
-        assert namespaces == {"descriptive.base", "technical.general", "provenance.probe"}
-
-    def test_every_media_profile_mounts_it(self) -> None:
-        """Seeded once, mounted by every profile — the concrete form of the duplication this
+    def test_the_core_blocks_apply_to_every_media_type(self) -> None:
+        """Seeded once, shown for every media type: the concrete form of the duplication this
         redesign exists to remove."""
-        for profile in PROFILES:
-            assert set(CORE_BLOCK_IDS) <= set(profile.mounted_block_ids), profile.name
+        for namespace in ("descriptive.base", "technical.general", "provenance.probe"):
+            assert block_by_namespace(namespace).applies_to == (), namespace
 
-    def test_only_video_audio_and_image_add_a_media_block(self) -> None:
-        """11.1's scope, now that the embedded facets have landed.
+    def test_each_block_shows_for_the_media_types_its_profiles_mounted_it_on(self) -> None:
+        for namespace, expected in OLD_PROFILE_MEMBERSHIP.items():
+            assert _applies(namespace) == expected, namespace
 
-        `document` appears here carrying no *media* block: its only non-core mount is
-        `embedded.xmp`, because XMP rides in PDFs. So the set is filtered to asset-scope
-        blocks — the media block is the asset-whole statement, and a representation-scope
-        facet is a different kind of block that this assertion is not about.
-        """
-        with_extra = {
-            p.name
-            for p in PROFILES
-            if {m.block_id for m in p.mounts if block_by_id(m.block_id).scope == "asset"}
-            - set(CORE_BLOCK_IDS)
+    def test_the_capability_keys_per_media_type_match_the_old_profile_mounts(self) -> None:
+        """The seeded catalog yields the same field names per media type as before, plus the
+        blocks no profile mounted."""
+        core = {"descriptive.base", "technical.general", "provenance.probe"}
+        unmounted_before = {
+            b.namespace
+            for b in SYSTEM_BLOCKS
+            if b.scope in ("asset", "representation")
+            and b.namespace not in core
+            and b.namespace not in OLD_PROFILE_MEMBERSHIP
+            and b.plane == "asset"
         }
-        # timed_text mounts subtitle.summary — the asset-whole statement about a
-        # subtitle FILE, the same kind of mount technical.video is for a video.
-        # model mounts technical.model; project does too, for the Blender projects whose
-        # pipeline measures the scene they convert to.
-        assert with_extra == {"video", "audio", "image", "timed_text", "model", "project"}
+        # Only editorial.interviews-committed was never mounted by a profile.
+        assert unmounted_before == {"editorial.interviews-committed"}
+        for media_type in sorted(ALL_MEDIA_TYPES):
+            old = {
+                ns
+                for ns, types in OLD_PROFILE_MEMBERSHIP.items()
+                if media_type in types and block_by_namespace(ns).plane == "asset"
+            } | core
+            new = {
+                b.namespace
+                for b in SYSTEM_BLOCKS
+                if b.scope in ("asset", "representation")
+                and b.plane == "asset"
+                and media_type in _applies(b.namespace)
+            }
+            assert old <= new, (media_type, old - new)
+            assert new - old <= unmounted_before, (media_type, new - old - unmounted_before)
 
-    def test_only_image_audio_and_document_add_an_embedded_facet(self) -> None:
-        """The complement of the above, so the two mount kinds are pinned separately.
+    def test_descriptive_base_is_the_value_of_its_own_namespace(self) -> None:
+        """No block sits at the asset root: ``descriptive.base`` is an ordinary block whose
+        value lives at ``metadata.descriptive.base``."""
+        block = block_by_namespace("descriptive.base")
+        assert block.scope == "asset" and block.plane == "asset"
 
-        `video` is deliberately absent: nothing here reads EXIF out of a video container.
-        """
-        with_facet = {
-            p.name
-            for p in PROFILES
-            if any(block_by_id(m.block_id).scope == "representation" for m in p.mounts)
-        }
-        assert with_facet == {"image", "audio", "document"}
+    def test_applies_to_only_names_media_types(self) -> None:
+        for block in SYSTEM_BLOCKS:
+            stray = set(block.applies_to) - ALL_MEDIA_TYPES
+            assert not stray, (block.namespace, sorted(stray))
 
-    def test_descriptive_base_mounts_at_the_root(self) -> None:
-        """Title/description/tags are what the asset IS, not a sub-object about it — and
-        `path: ""` is what makes the compiler emit them via `allOf`."""
-        audio = profile_by_name("audio")
-        root = [m for m in audio.mounts if m.block_id == _ns("descriptive.base")]
-        assert root[0].path == ""
+    def test_an_ontology_block_defines_its_type(self) -> None:
+        for block in SYSTEM_BLOCKS:
+            if block.scope in ("entity", "relationship"):
+                assert block.applies_to == (), block.namespace
 
-    def test_an_unknown_profile_name_raises(self) -> None:
-        """Refused rather than defaulted to `other`: a typo silently compiling the
-        fallback would produce a valid artifact describing the wrong media type."""
-        with pytest.raises(KeyError):
-            profile_by_name("vidoe")
+
+#: Catalog blocks that are open besides ``embedded.*`` and ``technical.*``, each with its reason.
+_OPEN_LANES = {
+    # The face nodes write a cluster's detail beside the named fields (`clusterId`,
+    # `trackCount`, `screenTimeMs`, `recurring`, `celebrityVote`, `presenceIntervals`).
+    # `presenceIntervals` is a list of [start, end] number pairs, which no catalog field
+    # type can name, and a closed block refused every face row on a deployed stack.
+    "appearances.people",
+}
+
+
+class TestClosedAndOpenBlocks:
+    def test_embedded_and_technical_blocks_are_open(self) -> None:
+        """A file's own facts carry keys nobody can list ahead of time."""
+        for block in SYSTEM_BLOCKS:
+            if block.namespace.startswith(("embedded.", "technical.")):
+                assert block.open is True, block.namespace
+
+    def test_a_lane_whose_writers_carry_untyped_detail_is_open(self) -> None:
+        for namespace in sorted(_OPEN_LANES):
+            assert block_by_namespace(namespace).open is True, namespace
+
+    def test_every_other_catalog_block_is_closed(self) -> None:
+        for block in SYSTEM_BLOCKS:
+            if block.namespace in _OPEN_LANES:
+                continue
+            if not block.namespace.startswith(("embedded.", "technical.")):
+                assert block.open is False, block.namespace
 
 
 class TestVideoGainsReachableAudio:
-    def test_video_mounts_technical_audio(self) -> None:
-        """11.1's motivating AC. Today `_VIDEO_FIELDS` has no audio at all, so a video's
-        sample rate is unreachable and "which assets have 48 kHz audio" cannot include
-        videos."""
-        assert _ns("technical.audio") in profile_by_name("video").mounted_block_ids
+    def test_video_shows_technical_audio(self) -> None:
+        """11.1's motivating AC. A video's sample rate must be reachable, so "which assets
+        have 48 kHz audio" can include videos."""
+        assert "video" in _applies("technical.audio")
 
-    def test_it_mounts_at_the_SAME_path_the_audio_profile_uses(self) -> None:
-        """The whole point: one path, one term query — not an OR across two field names
-        that rots the moment a third media type appears."""
-
-        def audio_path(name: str) -> str:
-            profile = profile_by_name(name)
-            return next(m.path for m in profile.mounts if m.block_id == _ns("technical.audio"))
-
-        assert audio_path("video") == audio_path("audio") == "technical.audio"
-
-    def test_it_is_not_nested_under_the_video_block(self) -> None:
-        """`technical.video.audio` would be a second place audio lives and would defeat
-        the purpose."""
-        path = next(
-            m.path for m in profile_by_name("video").mounts if m.block_id == _ns("technical.audio")
-        )
-        assert not path.startswith("technical.video")
+    def test_it_is_one_block_for_audio_and_video(self) -> None:
+        """One path, one term query: not an OR across two field names that rots the moment a
+        third media type appears."""
+        assert _applies("technical.audio") == {"audio", "video"}
 
     def test_sample_rate_is_therefore_reachable_from_a_video(self) -> None:
         audio_block = block_by_namespace("technical.audio")
@@ -248,37 +298,15 @@ class TestProvenanceProbe:
         """The same reasoning applied to run facts."""
         assert block_by_namespace("provenance.probe").instance_versioned is False
 
-    def test_it_is_mounted_alongside_technical_general(self) -> None:
-        audio = profile_by_name("audio")
-        paths = {m.block_id: m.path for m in audio.mounts}
-        assert paths[_ns("provenance.probe")] == "provenance.probe"
-        assert paths[_ns("technical.general")] == "technical.general"
-
-    def test_it_is_sealed(self) -> None:
-        """Run facts are the platform's; a tenant extending them would be adding to a
-        record of what a tool did."""
-        assert block_by_namespace("provenance.probe").extension_slot is None
+    def test_it_is_closed(self) -> None:
+        """Run facts are the platform's; a key it does not name is a mistake, not data."""
+        assert block_by_namespace("provenance.probe").open is False
 
 
-class TestExtensionSlots:
-    def test_every_other_system_block_has_one(self) -> None:
-        """A tenant reaches a system block through its declared slot and nowhere else,
-        which is what keeps the disjoint-namespace property true and makes platform
-        field additions unconditionally safe."""
-        for block in SYSTEM_BLOCKS:
-            if block.block_id == _ns("provenance.probe"):
-                continue
-            # The four embedded-standards facets are sealed for a different reason than
-            # `provenance.probe`: a standard's field set is defined by the standard, so a
-            # tenant-extended EXIF would carry a tag no reader outside this platform knows.
-            if block.namespace.startswith("embedded."):
-                assert block.extension_slot is None, block.namespace
-                continue
-            assert block.extension_slot == "ext", block.namespace
-
+class TestTheCatalogBlocks:
     def test_the_audio_block_keeps_its_shipped_major(self) -> None:
         """Renumbering it to 1 here would make the catalog disagree with every stored
-        mount that pins `technical.audio@3`."""
+        record that names `technical.audio@3`."""
         assert block_by_namespace("technical.audio").major == 3
         assert block_by_namespace("technical.audio").token == "technical.audio@3"
 
@@ -322,7 +350,7 @@ class TestTheWholeCatalogGeneratesAMapping:
                     )
                 )
             try:
-                generate_namespace_mapping(declarations, extension_slot=block.extension_slot)
+                generate_namespace_mapping(declarations)
             except ValueError as exc:
                 unmappable.append(f"{block.namespace}: {exc}")
         assert not unmappable, (
@@ -435,58 +463,6 @@ class TestEveryShippedPolicyIsUsable:
         assert not inert, inert
 
 
-class TestProfilesAreMediaTypes:
-    """A profile is selected by an asset's ``mediaType``. One whose axis value is not a media
-    type is dead on arrival — it seeds, compiles and indexes, and no asset ever resolves to it.
-    ``design`` and ``code`` lived that way from the media-type migration until they were
-    removed; this keeps the next one from doing the same."""
-
-    def test_every_profile_names_a_real_media_type(self) -> None:
-        # The asset storage enum, which `test_axes.py` pins against `assets/domain/models.py`.
-        media_type_values = {
-            "video", "audio", "image", "timed_text", "document",
-            "project", "model", "data", "archive", "other",
-        }  # fmt: skip
-
-        stray = {p.name for p in PROFILES if p.axis_value not in media_type_values}
-        assert stray == set(), f"profiles no asset can resolve to: {sorted(stray)}"
-
-    def test_one_profile_per_media_type_at_most(self) -> None:
-        values = [p.axis_value for p in PROFILES]
-        assert len(values) == len(set(values))
-
-
-class TestRetiredProfiles:
-    """``RETIRED_PROFILES`` is the ONE way a profile leaves the catalog. These keep it honest."""
-
-    def test_a_retired_id_is_never_reused_by_an_active_profile(self) -> None:
-        from domain.catalog import RETIRED_PROFILES
-
-        reused = {r.profile_id for r in RETIRED_PROFILES} & {p.profile_id for p in PROFILES}
-        assert reused == set(), (
-            f"active profiles reuse retired ids {sorted(reused)} — a retired id is reserved "
-            "forever; mint a new one"
-        )
-
-    def test_retired_ids_are_well_formed_and_unique(self) -> None:
-        from domain.catalog import RETIRED_PROFILES
-
-        ids = [r.profile_id for r in RETIRED_PROFILES]
-        assert len(ids) == len(set(ids))
-        for r in RETIRED_PROFILES:
-            assert re.fullmatch(
-                r"prf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
-                r.profile_id,
-            ), r
-            assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.retired_on), r
-            assert r.reason.strip(), f"{r.name}: say why it was retired"
-
-    def test_the_first_retirements_are_recorded(self) -> None:
-        from domain.catalog import RETIRED_PROFILES
-
-        assert {r.name for r in RETIRED_PROFILES} >= {"design", "code"}
-
-
 class TestEveryCatalogEnumIsWritable:
     """Every enum in the V2 catalog compiled to ``enum: []`` — open ones because an absent
     value set compiled to an empty one, closed ones because their values were dropped on the
@@ -494,14 +470,13 @@ class TestEveryCatalogEnumIsWritable:
     moment compiled validation ran. Checked over the whole compiled catalog, not a sample."""
 
     def _enum_schemas(self):
-        from tests.schema._catalog_records import compile_catalog_composition
+        from tests.schema._catalog_records import compile_catalog_block
 
         found = {}
-        for profile in PROFILES:
-            artifact = compile_catalog_composition(profile_ids=[profile.name])
-            for key, block in artifact["$defs"].items():
-                for name, schema in (block.get("properties") or {}).items():
-                    found[f"{key.split('@')[0]}.{name}"] = schema
+        for block in SYSTEM_BLOCKS:
+            artifact = compile_catalog_block(block.namespace)
+            for name, schema in (artifact.get("properties") or {}).items():
+                found[f"{block.namespace}.{name}"] = schema
         by_name = {f.name: f for f in CANONICAL_FIELDS}
         return {
             k: v

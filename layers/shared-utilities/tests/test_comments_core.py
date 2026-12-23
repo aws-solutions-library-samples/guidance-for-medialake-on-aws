@@ -527,3 +527,132 @@ def test_a_region_subject_comment_is_stored_and_listed(service):
     assert listed[0].subject_key == created.subject_key
     assert listed[0].subject.extent.box.x == 0.125
     service.delete_comment(_ctx(), region, created.comment_id, can_moderate=False)
+
+
+# ------------------------------------------------------------------ idempotency + author label
+def _svc_ctx(user_id="svc-pipeline"):
+    ctx = _ctx(user_id=user_id)
+    ctx.principal_type = "service"
+    return ctx
+
+
+def _rows(ddb_table):
+    return [i for i in ddb_table.scan()["Items"] if i["SK"].startswith("COMMENT#")]
+
+
+def test_same_key_twice_returns_the_first_comment_and_one_row(service, ddb_table):
+    a = service.create_comment(_ctx(), A1, body="x", idempotency_key="k1")
+    b = service.create_comment(_ctx(), A1, body="x", idempotency_key="k1")
+    assert a.comment_id == b.comment_id
+    assert len(_rows(ddb_table)) == 1
+    assert len(service.list_comments(_ctx(), A1)) == 1
+
+
+def test_same_key_at_the_same_time_writes_one_row(ddb_table):
+    import threading
+
+    svc = CommentService(_AssetAdapter(), event_source="media-lake.assets")
+    # moto's transact_write_items copies the whole table first and, when a condition fails,
+    # writes that copy back over the live table. Two unserialised calls can therefore wipe
+    # the winner's marker, which real DynamoDB's isolated transactions never do. Serialise
+    # only that call; both threads still race through the pre-check and the conditional put.
+    client = svc._repo.table.meta.client
+    real_transact, gate = client.transact_write_items, threading.Lock()
+
+    def serialised_transact(**kwargs):
+        with gate:
+            return real_transact(**kwargs)
+
+    client.transact_write_items = serialised_transact
+    barrier = threading.Barrier(2)
+    out, errs = [], []
+
+    def go():
+        try:
+            barrier.wait()
+            out.append(svc.create_comment(_ctx(), A1, body="x", idempotency_key="race"))
+        except Exception as exc:  # pragma: no cover
+            errs.append(exc)
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errs
+    assert len({c.comment_id for c in out}) == 1
+    assert len(_rows(ddb_table)) == 1
+
+
+def test_losing_a_race_returns_the_winners_comment(service, ddb_table, monkeypatch):
+    first = service.create_comment(_ctx(), A1, body="x", idempotency_key="k")
+    # Simulate the pre-check missing the winner: the conditional write must still dedupe.
+    monkeypatch.setattr(service._repo, "find_idempotent", _SkipOnce(service._repo.find_idempotent))
+    again = service.create_comment(_ctx(), A1, body="x", idempotency_key="k")
+    assert again.comment_id == first.comment_id
+    assert len(_rows(ddb_table)) == 1
+
+
+class _SkipOnce:
+    def __init__(self, real):
+        self._real, self._n = real, 0
+
+    def __call__(self, *a, **k):
+        self._n += 1
+        return None if self._n == 1 else self._real(*a, **k)
+
+
+def test_same_key_on_another_subject_is_a_new_comment(service):
+    a = service.create_comment(_ctx(), A1, body="x", idempotency_key="k")
+    b = service.create_comment(_ctx(), A1_SEG, body="x", idempotency_key="k")
+    assert a.comment_id != b.comment_id
+
+
+def test_same_key_from_another_author_is_a_new_comment(service):
+    a = service.create_comment(_ctx(user_id="u1"), A1, body="x", idempotency_key="k")
+    b = service.create_comment(_ctx(user_id="u2"), A1, body="x", idempotency_key="k")
+    assert a.comment_id != b.comment_id
+
+
+def test_no_key_is_always_a_new_comment(service, ddb_table):
+    a = service.create_comment(_ctx(), A1, body="x")
+    b = service.create_comment(_ctx(), A1, body="x")
+    assert a.comment_id != b.comment_id
+    assert len(_rows(ddb_table)) == 2
+
+
+def test_a_reply_with_a_key_is_idempotent(service):
+    root = service.create_comment(_ctx(), A1, body="root")
+    a = service.create_comment(
+        _ctx(), A1, body="r", parent_comment_id=root.comment_id, idempotency_key="k"
+    )
+    b = service.create_comment(
+        _ctx(), A1, body="r", parent_comment_id=root.comment_id, idempotency_key="k"
+    )
+    assert a.comment_id == b.comment_id
+    assert a.depth == 1
+
+
+def test_a_deleted_comment_frees_its_key(service):
+    a = service.create_comment(_ctx(), A1, body="x", idempotency_key="k")
+    service.delete_comment(_ctx(), A1, a.comment_id, can_moderate=False)
+    b = service.create_comment(_ctx(), A1, body="x", idempotency_key="k")
+    assert b.comment_id != a.comment_id
+
+
+def test_service_caller_may_set_author_label_and_it_is_stored(service):
+    c = service.create_comment(_svc_ctx(), A1, body="x", author_label="Pipeline: Proxy")
+    assert c.author_label == "Pipeline: Proxy"
+    assert service.list_comments(_ctx(), A1)[0].author_label == "Pipeline: Proxy"
+    assert c.model_dump(mode="json", by_alias=True, exclude_none=True)["author_label"]
+
+
+def test_user_caller_sending_author_label_is_refused(service, ddb_table):
+    with pytest.raises(ForbiddenError):
+        service.create_comment(_ctx(), A1, body="x", author_label="Pipeline: Fake")
+    assert _rows(ddb_table) == []
+
+
+def test_key_and_label_length_limits(service):
+    with pytest.raises(ValidationError):
+        service.create_comment(_ctx(), A1, body="x", idempotency_key="k" * 129)
+    with pytest.raises(ValidationError):
+        service.create_comment(_svc_ctx(), A1, body="x", author_label="l" * 121)

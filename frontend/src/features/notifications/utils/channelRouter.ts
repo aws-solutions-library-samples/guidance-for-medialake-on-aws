@@ -41,6 +41,7 @@ export interface RoutingConfig {
  * - system_announcement: Toast + Notification Center
  * - entity_view_superseded: Notification Center only (news for a view author,
  *   not an interruption — mirrors the backend ROUTING_TABLE)
+ * - pipeline_message: Notification Center only (a message from a pipeline step)
  * - integration_authorization_lost: Toast + Notification Center (connectors stop
  *   until an administrator reconnects)
  */
@@ -60,6 +61,7 @@ export const ROUTING_TABLE: Record<NotificationType, RoutingConfig> = {
   download_restore_started: { toast: false, notificationCenter: true, persist: true },
   collection_granted: { toast: false, notificationCenter: true, persist: true },
   integration_authorization_lost: { toast: true, notificationCenter: true, persist: true },
+  pipeline_message: { toast: false, notificationCenter: true, persist: true },
 };
 
 /**

@@ -7,7 +7,6 @@
     "before": "video",
     "after": "audio",
     "classification_revision": 4,
-    "axis_id": "mediaType",
     "reason": "audio-only MXF; probe found no video track",
     "confidence": 0.98,
     "reclassified_by": "pipeline-triage",

@@ -530,6 +530,17 @@ def ask_endpoints(clashes: set[str]) -> object:
     }
 
 
+def ask_models_in_private_subnets() -> bool:
+    """``models_use_private_subnets``: asked only when no own model subnets are used."""
+    explain(
+        "If the VPC has no room for model subnets, runtime models can run in the",
+        "private subnets instead (each must be /26 or larger). They then have no",
+        "isolated route table and no restricted S3 endpoint; the model security",
+        "group still limits them to HTTPS to S3.",
+    )
+    return ask_yes_no("Run runtime models in the private subnets", default=False)
+
+
 def collect_network_typed() -> dict:
     """Existing-VPC ids typed by hand, when the AWS CLI cannot list them."""
     explain(
@@ -558,6 +569,8 @@ def collect_network_typed() -> dict:
     existing: dict = {"vpc_id": vpc_id, "private_subnet_ids": private}
     if model:
         existing["model_subnet_ids"] = model
+    elif ask_models_in_private_subnets():
+        existing["models_use_private_subnets"] = True
     network: dict = {"existing_vpc": existing, "endpoints": ask_endpoints(set())}
     network["flow_logs"] = ask_yes_no("Add a VPC flow log to this VPC", default=False)
     return network
@@ -674,6 +687,7 @@ def collect_network(name: str, region: str, profile: str | None) -> dict:
                 ]
                 break
             warn(f"Pick exactly one subnet in each of {', '.join(azs)}.")
+    shared = not model_ids and ask_models_in_private_subnets()
 
     report = discover.checks.evaluate(
         discover.checks.NetworkInputs(
@@ -681,6 +695,7 @@ def collect_network(name: str, region: str, profile: str | None) -> dict:
             vpc_id=vpc_id,
             private_subnet_ids=private_ids,
             model_subnet_ids=model_ids,
+            models_use_private_subnets=shared,
             endpoints=[key for key, _ in ENDPOINT_LABELS],
         ),
         facts,
@@ -693,6 +708,8 @@ def collect_network(name: str, region: str, profile: str | None) -> dict:
     existing: dict = {"vpc_id": vpc_id, "private_subnet_ids": private_ids}
     if model_ids:
         existing["model_subnet_ids"] = model_ids
+    elif shared:
+        existing["models_use_private_subnets"] = True
     network: dict = {"existing_vpc": existing, "endpoints": ask_endpoints(clashes)}
     explain(
         "Media Lake can add a VPC flow log to this VPC. Most teams already have",
@@ -721,6 +738,11 @@ def render_network(network: dict) -> list[str]:
             + ", ".join(existing["model_subnet_ids"])
             + "]"
         )
+    elif existing.get("models_use_private_subnets"):
+        lines.append(
+            "        # Runtime models run in the private subnets (no isolated model subnets)"
+        )
+        lines.append("        models_use_private_subnets: true")
     else:
         lines.append(
             "        # model_subnet_ids omitted: Media Lake creates isolated model subnets"

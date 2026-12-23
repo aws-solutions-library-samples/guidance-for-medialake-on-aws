@@ -73,12 +73,16 @@ def list_content_mappings():
         offset=decode_offset(app.current_event.get_query_string_value("cursor")),
         page_size=page_size,
     )
+    configs = _repository.list_block_configs(context.tenant_id)
     items = [
         item
         for block, kind in page
         if (
             item := mapping_item(
-                block, kind, _repository.list_block_versions(context.tenant_id, block.block_id)
+                block,
+                kind,
+                _repository.list_block_versions(context.tenant_id, block.block_id),
+                configs.get(block.block_id),
             )
         )
         is not None

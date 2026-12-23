@@ -23,10 +23,20 @@ const config: StorybookConfig = {
       plugins: withoutAwsExportsPreload(config.plugins),
       resolve: {
         ...config.resolve,
-        alias: {
-          ...config.resolve?.alias,
-          '@': path.resolve(configDir, '../src'),
-        },
+        alias: [
+          // The five Spaces SDK entry points, exactly: no other subpath resolves.
+          {
+            find: /^@medialake\/spaces-sdk\/(ui|media|data|shell|agents)$/,
+            replacement: path.resolve(configDir, '../src/spaces-sdk/$1'),
+          },
+          ...(Array.isArray(config.resolve?.alias)
+            ? config.resolve.alias
+            : Object.entries(config.resolve?.alias ?? {}).map(([find, replacement]) => ({
+                find,
+                replacement,
+              }))),
+          { find: '@', replacement: path.resolve(configDir, '../src') },
+        ],
       },
     };
   },

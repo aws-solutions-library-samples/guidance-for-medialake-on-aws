@@ -46,6 +46,7 @@ from constants import SSMPaths
 from constructs import Construct
 from constructs.compute import LambdaFactory, LambdaFactoryProps
 from constructs.compute.lambda_profiles import LambdaProfiles
+from constructs.core.managed_login_branding import add_managed_login_branding
 from constructs.core.managed_queue import import_alarm_topic
 
 #: Hosted callbacks per family, in addition to the front's own callback registered on
@@ -261,6 +262,11 @@ class McpAccessStack(Stack):
             )
             # The explicit-flows list must not be empty either; Cognito's own default.
             cfn.explicit_auth_flows = ["ALLOW_USER_SRP_AUTH"]
+            # The hosted sign-in pages' style: with managed login a client that has
+            # none has no pages (see ``managed_login_branding``).
+            add_managed_login_branding(
+                self, f"McpClient-{fam}-ManagedLoginBranding", user_pool=user_pool, client=client
+            )
             clients[fam] = client
         return clients
 

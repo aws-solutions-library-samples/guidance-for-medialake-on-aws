@@ -75,7 +75,13 @@ import grid  # noqa: E402
 import hour_cluster  # noqa: E402
 import tracks  # noqa: E402
 from medialake_node_core.service_urls import get_base_url  # noqa: E402
-from node_middleware import NodeContext, NodeInput, NodeOutput, NodePermanentError, node_handler  # noqa: E402
+from node_middleware import (  # noqa: E402
+    NodeContext,
+    NodeInput,
+    NodeOutput,
+    NodePermanentError,
+    node_handler,
+)
 
 __all__ = ["handler"]
 

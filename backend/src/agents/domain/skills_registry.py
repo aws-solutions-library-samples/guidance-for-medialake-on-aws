@@ -138,7 +138,6 @@ class SkillRegistryService:
         clock: Callable[[], str],
         team_admin: Callable[[str, str], bool] | None = None,
         owner_kind_allowed: Callable[[str, str], bool] | None = None,
-        prompts: Any = None,  # noqa: ARG002 - skills no longer carry prompt copies
     ) -> None:
         self._repo = repository
         self._clock = clock

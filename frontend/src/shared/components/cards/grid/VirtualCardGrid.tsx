@@ -192,6 +192,21 @@ export function VirtualCardGrid<T extends { id: string }>({
   // — never per-render, and never on media load (aspect-locked boxes).
   useEffect(() => {
     virtualizer.measure();
+    if (uniformRowHeight) return;
+    // `measure()` forgets every measured row, and this effect runs AFTER the rows it
+    // forgets were measured: a row is measured when it mounts and when its ResizeObserver
+    // reports a change, both before a passive effect. A mounted row whose size is now
+    // settled is never reported again, so it would keep the estimate. The estimate is
+    // asset-shaped, and on a shorter card (a collection) that is a gap of a card's height
+    // between rows. So measure the mounted rows again, here, after the reset.
+    //
+    // `getVirtualItems()` first: it rebuilds the virtualizer's row sizes from the now
+    // empty cache. Until it has, those sizes are still the forgotten measurements, a
+    // re-measured row compares equal to them, and nothing is stored.
+    virtualizer.getVirtualItems();
+    containerRef.current
+      ?.querySelectorAll<HTMLElement>(':scope > div > [data-index]')
+      .forEach((row) => virtualizer.measureElement(row));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estimatedRowHeight, columnCount]);
 

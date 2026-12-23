@@ -603,6 +603,22 @@
       "BLAST_RADIUS_NOTE": "Team scope limits who grants apply to: grants held by non-members stop being effective.",
       "MEMBERSHIP_ERROR": "Team scope was rejected: you must be a member of the selected team (and of the current owning team) to change it."
     },
+    "RUN_AS": {
+      "LABEL": "Run as",
+      "BADGE": "Run as",
+      "ITSELF": "The pipeline itself (default)",
+      "ME": "Me",
+      "TEAM": "A team",
+      "OTHER_USER": "Another user ({{id}})",
+      "TEAM_PICKER_LABEL": "Team",
+      "NO_TEAMS": "No teams available to run as.",
+      "NOTE_ITSELF": "With nobody to act as, the pipeline can read, change and delete collections that are shared with everyone, and no others.",
+      "NOTE_USER": "When nobody starts a run (a schedule, an event), its collection steps act with this user's access.",
+      "NOTE_TEAM": "When nobody starts a run (a schedule, an event), its collection steps act as a member of this team.",
+      "STARTER_NOTE": "A run a person starts always acts as that person.",
+      "EFFECT_NOTE": "A change here, including clearing it, applies as soon as you save. No deploy is needed.",
+      "GUARD_NOTE": "While this is set, only that user, an admin of that team or a tenant admin can change the steps or deploy. Anyone who can edit can clear it."
+    },
     "ENVIRONMENT_CHIP": {
       "VERSION": "v{{version}}",
       "BEHIND_one": "{{count}} behind",
@@ -816,7 +832,6 @@
     "NODE_VERSION_DRAG_HINT": "Drag a version to the canvas",
     "NODE_VERSION_LOADING": "Loading versions...",
     "NODE_VERSION_LOAD_FAILED": "Failed to load versions",
-    "NODE_COMING_SOON": "Coming soon",
     "NODE_INPUTS": "Inputs",
     "NODE_OUTPUTS": "Outputs",
     "FACE_PARAMS": "Node parameters",
@@ -1028,6 +1043,7 @@
       "REVIEW": "Review",
       "ENTITIES": "Entities",
       "ASSET_OPERATIONS": "Asset Operations",
+      "COLLECTIONS": "Collections",
       "THIRD_PARTY_INTEGRATION": "Third-Party Integrations",
       "FLOW": "Flow"
     },
@@ -1585,7 +1601,26 @@
     "PROMPT_SLOTS_DEFAULT": "default: {{value}}",
     "PROMPT_SLOTS_UNKNOWN": "not declared by prompt",
     "PROMPT_SLOTS_REMOVE": "Remove slot {{name}}",
-    "REQUIRED": "required"
+    "REQUIRED": "required",
+    "PROMPT_RANGE": "Latest {{major}}.x",
+    "PROMPT_LABEL_OPTION": "Label {{label}} (→ {{version}})",
+    "PROMPT_VERSION_OPTION": "Exactly {{version}}",
+    "PROMPT_INLINE_OPTION": "Inline prompt (not in the catalog)",
+    "PROMPT_INLINE_BADGE": "Not in catalog",
+    "PROMPT_INLINE_HELP": "Carried by this node only; nothing else can reuse or version it. Save it as a prompt to share it.",
+    "PROMPT_REFERENCE": "Version",
+    "PROMPT_UNPUBLISHED": "This prompt has no published version yet; the node will fail at run time until one is published.",
+    "PROMPT_UPDATE_AVAILABLE": "Newer version available",
+    "PROMPT_USE_LATEST": "Use latest ({{version}})",
+    "PROMPT_VARIABLES_INLINE": "An inline prompt declares its own variables; upstream values reach it only through them.",
+    "PROMPT_FIT_CANNOT_RUN": "Cannot run on this model",
+    "PROMPT_SEARCH": "Search prompts…",
+    "PROMPT_MORE": "More prompts…",
+    "PROMPT_SAVE_AS": "Save as prompt",
+    "PROMPT_SAVED_AS": "Saved as the prompt “{{name}}”. Publish it from the Prompts catalog to bind a version.",
+    "PROMPT_SAVE_FAILED": "The inline prompt could not be saved to the catalog.",
+    "PROMPT_FIT_WORKS": "Fits the model",
+    "PROMPT_FIT_WORKS_WITH_ADAPTATIONS": "Fits with adaptations"
   },
   "AI_MODELS": {
     "TITLE": "AI Models",
@@ -1634,7 +1669,8 @@
       "VIDEO": "Video",
       "TRANSCRIBE": "Transcribe",
       "VISION": "Vision",
-      "SEGMENT": "Segmentation"
+      "SEGMENT": "Segmentation",
+      "UPSCALE": "Upscale"
     },
     "ALIASES": {
       "DESCRIPTION": "Curated aliases resolve to provider models — one route is a passthrough, multiple prioritized routes form a rule-based router.",
@@ -2205,6 +2241,17 @@
       "STATUS_CLEANUP_ABANDONED": "Cleanup abandoned",
       "DRIVER_SAGEMAKER_ASYNC": "SageMaker async endpoint",
       "DRIVER_LAMBDA_CONTAINER": "AWS Lambda"
+    },
+    "FIT": {
+      "TITLE": "How this alias fits its prompts and pipelines",
+      "NO_FOLLOWERS": "Nothing recommends or runs on this alias yet.",
+      "SUMMARY": "{{followers}} follower(s) checked — {{cannotRun}} cannot run on the new routes, {{unchecked}} unchecked.",
+      "BINDING": "Pipeline {{pipeline}} · node {{node}}",
+      "PROMPT": "Prompt {{prompt}} {{version}}",
+      "WORKS": "works",
+      "WORKS_WITH_ADAPTATIONS": "adapts",
+      "CANNOT_RUN": "cannot run",
+      "UNCHECKED": "unchecked"
     }
   },
   "PRESETS": {

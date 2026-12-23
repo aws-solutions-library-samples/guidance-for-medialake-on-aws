@@ -20,6 +20,7 @@ ID_KEY = {
     "agent": "name",
     "image": "image_id",
     "block": "block_id",
+    "space": "id",
 }
 #: Metadata paths for the families whose id/version sit under ``metadata``/``spec`` (dotted).
 TEMPLATE_ID_PATH = {

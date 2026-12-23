@@ -80,7 +80,7 @@
       "configuration": {
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "grain": "asset",
-        "namespace": "{{ref:schema.transcript.summary}}",
+        "namespace": "analysis.transcript-summary",
         "sourcePath": "transcript_summary",
         "metadata": {
           "transcriptLayer": "audio.transcript"

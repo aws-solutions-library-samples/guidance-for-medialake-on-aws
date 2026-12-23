@@ -11,6 +11,7 @@ Creates the complete notification infrastructure:
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 from aws_cdk import Aws, CfnOutput, Duration, RemovalPolicy, Stack
 from aws_cdk import aws_dynamodb as dynamodb
@@ -29,6 +30,7 @@ from constants import (
 from constructs._cdk import Construct
 from constructs.compute.shared_function_role import shared_function_role
 from constructs.core import import_observability
+from constructs.core.private_access import private_api_vpc_kwargs
 from constructs.data.buffered_subscription import (
     BufferedSubscription,
     BufferedSubscriptionProps,
@@ -104,7 +106,7 @@ class NotificationsStack(Stack):
         # The realtime WebSocket transport (WS API, connections table, envelope
         # fan-out) now lives in WebsocketTransportStack. Notifications is a
         # CONSUMER: the router Lambda publishes a RealtimePublishRequested
-        # envelope on the ``notifications:user:{id}`` channel (WST-4) and the
+        # envelope on the ``notifications:user:{id}`` channel and the
         # transport fan-out delivers it — so this stack no longer needs the WS
         # endpoint or the connections table at all.
 
@@ -212,6 +214,19 @@ class NotificationsStack(Stack):
                     "StorageTierRequestFailed",
                     "StorageTierBulkCompleted",
                 ],
+            ),
+        )
+
+        # Create the Models → alias-owner bridge and attach its rule. A catalog sync that leaves an alias unable to run the prompts and
+        # nodes following it names the owners on the event; each gets a bell.
+        self._models_bridge_lambda = self._create_models_bridge_lambda()
+        self._subscribe(
+            "ModelsBridgeSubscription",
+            name="notification-models-bridge",
+            function=self._models_bridge_lambda,
+            event_pattern=events.EventPattern(
+                source=["media-lake.models"],
+                detail_type=["AliasFitChanged"],
             ),
         )
 
@@ -332,12 +347,12 @@ class NotificationsStack(Stack):
         self._tenant_erasure_subscription.queue.grant_send_messages(self._tenant_erasure_lambda)
 
         # dashboard-realtime, and the generic RealtimePublishRequested fan-out)
-        # moved to WebsocketTransportStack (WST-3). Per-domain realtime is now
+        # moved to WebsocketTransportStack. Per-domain realtime is now
         # published by the owning domain via shared_utilities.publish_realtime:
         # pipelines' execution_realtime_publisher worker and the dashboard route
         # emit envelopes the transport fan-out delivers. Notifications' own
         # per-user realtime push is published by the router Lambda on the
-        # ``notifications:user:{id}`` channel (WST-4).
+        # ``notifications:user:{id}`` channel.
 
         # Create outputs
         self._create_outputs()
@@ -506,6 +521,19 @@ class NotificationsStack(Stack):
             )
         )
         return fn
+
+    def _private_api_vpc(self, permission_class: str) -> dict[str, Any]:
+        """VPC arguments for a bridge that calls the shared API, when that API is private.
+
+        ``permission_class`` names the bridge's shared role, which then also gets the
+        network-interface policy: CDK adds it only to roles it creates.
+        """
+        return private_api_vpc_kwargs(
+            self,
+            resource_prefix=self._props.resource_prefix,
+            environment=self._props.environment,
+            role=shared_function_role(self, permission_class),
+        )
 
     def _create_pipeline_bridge_lambda(self) -> lambda_.Function:
         """Create the pipeline → notifications bridge Lambda.
@@ -790,6 +818,7 @@ class NotificationsStack(Stack):
                 "LOG_LEVEL": "INFO",
             },
             log_group=log_group,
+            **self._private_api_vpc("notification-bridges"),
         )
 
         # Reads preferences and writes the recipient's inbox: the bridge delivers
@@ -896,6 +925,7 @@ class NotificationsStack(Stack):
                 "LOG_LEVEL": "INFO",
             },
             log_group=log_group,
+            **self._private_api_vpc("notification-team-bridges"),
         )
 
         # Reads preferences and writes the recipient's inbox: the bridge delivers
@@ -990,6 +1020,7 @@ class NotificationsStack(Stack):
                 "LOG_LEVEL": "INFO",
             },
             log_group=log_group,
+            **self._private_api_vpc("notification-team-bridges"),
         )
 
         # Reads preferences and writes the recipient's inbox: the bridge delivers
@@ -1089,6 +1120,65 @@ class NotificationsStack(Stack):
             )
         )
 
+        return fn
+
+    def _create_models_bridge_lambda(self) -> lambda_.Function:
+        """Create the Models alias-fit → owner-notification bridge Lambda."""
+        prefix = self._props.resource_prefix
+        function_name = f"{prefix}-{self._props.environment}-notification-models-bridge"
+        log_group = logs.LogGroup(
+            self,
+            "ModelsBridgeLogGroup",
+            log_group_name=f"/aws/lambda/{function_name}",
+            retention=self._log_retention,
+            removal_policy=self._props.removal_policy,
+        )
+        fn = lambda_.Function(
+            self,
+            "ModelsBridgeFunction",
+            role=shared_function_role(self, "notification-bridges"),
+            function_name=function_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="models_bridge_handler.handler",
+            code=lambda_.Code.from_asset(
+                "backend/src/notifications",
+                exclude=[
+                    "**/__pycache__",
+                    "**/*.pyc",
+                    "**/tests/**",
+                    "**/.venv/**",
+                    ".venv/**",
+                    "**/.pytest_cache/**",
+                    "uv.lock",
+                ],
+            ),
+            timeout=Duration.seconds(60),
+            memory_size=Lambda.Memory.API_LIGHT,
+            layers=[self._powertools_layer, self._shared_utils_layer],
+            tracing=lambda_.Tracing.ACTIVE,
+            environment={
+                "NOTIFICATIONS_TABLE_NAME": self._table.table_name,
+                **self._bus_env,
+                "POWERTOOLS_SERVICE_NAME": "notification-models-bridge",
+                "POWERTOOLS_METRICS_NAMESPACE": f"{prefix}/Notifications",
+                "POWERTOOLS_LOG_LEVEL": "INFO",
+                "LOG_LEVEL": "INFO",
+            },
+            log_group=log_group,
+        )
+        # Delivers in process: reads preferences and writes the recipient's inbox; the
+        # realtime toast still travels the bus.
+        self._table.grant_read_write_data(fn)
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["events:PutEvents"],
+                resources=[
+                    f"arn:aws:events:{self.region}:{self.account}:event-bus/"
+                    f"{self._event_bus.event_bus_name}"
+                ],
+            )
+        )
         return fn
 
     def _create_downloads_bridge_lambda(self) -> lambda_.Function:

@@ -60,21 +60,23 @@ def ctx():
         yield mock_ctx
 
 
-_APPLIED = [{"schema_id": _SCHEMA, "major": 1}]
+#: The namespace config's binding: the block and its newest live major.
+_BINDINGS = {_SCHEMA: [{"schemaId": _SCHEMA, "major": 1}]}
 
 
 # ---------------------------------------------------------------------------
-# A pinned namespace reads its block major's artifact
+# A bound namespace reads its block major's artifact
 # ---------------------------------------------------------------------------
 
 
-def test_a_pinned_namespace_reads_the_artifact_over_http(ctx):
+def test_a_bound_namespace_reads_the_artifact_over_http(ctx):
     http = MagicMock()
     http.get.return_value = _resolve_response()
     v = CompiledSchemaValidator(http_client=http)
 
-    status, _ = v.validate(_APPLIED, {_SCHEMA: {"title": "ok"}})
+    status, _, artifacts = v.validate(_BINDINGS, {_SCHEMA: {"title": "ok"}})
     assert status == ComplianceStatus.COMPLIANT
+    assert artifacts[_SCHEMA].resolved_version == "1.0.0"
     http.get.assert_called_once()
 
 
@@ -88,24 +90,25 @@ def test_invalid_payload_is_non_compliant_with_field_errors(ctx):
     http.get.return_value = _resolve_response()
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"title": "waytoolong"}})
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"title": "waytoolong"}})
     assert status == ComplianceStatus.NON_COMPLIANT
     assert errors[0]["field"] == "title"
     assert errors[0]["rule"] == "maxLength"
 
 
 # ---------------------------------------------------------------------------
-# Unpinned namespace → unvalidated, no Schema call
+# A namespace with no binding → unvalidated, no Schema call
 # ---------------------------------------------------------------------------
 
 
-def test_unpinned_namespace_is_unvalidated_no_http(ctx):
+def test_a_namespace_with_no_binding_is_unvalidated_no_http(ctx):
     http = MagicMock()
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate([], {"freeform": {"x": 1}})
+    status, errors, artifacts = v.validate({}, {"freeform": {"x": 1}})
     assert status == ComplianceStatus.UNVALIDATED
     assert errors == []
+    assert artifacts == {}
     http.get.assert_not_called()
 
 
@@ -119,40 +122,59 @@ def test_archived_schema_rejected(ctx):
     http.get.return_value = _resolve_response(status="archived")
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"title": "ok"}})
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"title": "ok"}})
     assert status == ComplianceStatus.NON_COMPLIANT
     assert errors[0]["rule"] == "schema_status"
 
 
-def test_deprecated_existing_assignment_allowed(ctx):
-    # The schema is already pinned on the asset (in applied_schemas) → existing
-    # assignment → deprecated warns, does not reject.
+def test_a_deprecated_only_block_accepts_the_write(ctx):
+    # The config resolved the newest deprecated major; the write validates against it.
     http = MagicMock()
     http.get.return_value = _resolve_response(status="deprecated")
     v = CompiledSchemaValidator(http_client=http)
 
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"title": "ok"}})
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"title": "ok"}})
     assert status == ComplianceStatus.COMPLIANT
     assert errors == []
 
 
 # ---------------------------------------------------------------------------
-# Capability accessor
+# The artifact the validator checked carries the capability facts
 # ---------------------------------------------------------------------------
 
 
-def test_capabilities_for_exposes_editable(ctx):
+def test_the_checked_artifact_exposes_the_capability_facts(ctx):
     http = MagicMock()
     http.get.return_value = _resolve_response()
     v = CompiledSchemaValidator(http_client=http)
 
-    caps = v.capabilities_for(_APPLIED, _SCHEMA)
-    assert caps["title"]["editable"] is True
+    _, _, artifacts = v.validate(_BINDINGS, {_SCHEMA: {"title": "ok"}})
+    assert artifacts[_SCHEMA].capabilities()["title"]["editable"] is True
 
 
-def test_capabilities_for_unpinned_returns_empty(ctx):
-    v = CompiledSchemaValidator(http_client=MagicMock())
-    assert v.capabilities_for([], "freeform") == {}
+def test_the_closed_block_refusal_names_the_key(ctx):
+    http = MagicMock()
+    resp = _resolve_response()
+    resp.json.return_value["data"]["compiledSchema"]["unevaluatedProperties"] = False
+    http.get.return_value = resp
+    v = CompiledSchemaValidator(http_client=http)
+
+    status, errors, _ = v.validate(_BINDINGS, {_SCHEMA: {"title": "ok", "extra": 1}})
+    assert status == ComplianceStatus.NON_COMPLIANT
+    assert [(e["field"], e["rule"]) for e in errors] == [("extra", "unevaluatedProperties")]
+
+
+def test_only_the_keys_the_write_sent_are_blamed(ctx):
+    http = MagicMock()
+    http.get.return_value = _resolve_response()
+    v = CompiledSchemaValidator(http_client=http)
+
+    stored_and_merged = {"title": "ok", "stale": 1}
+    status, errors, _ = v.validate(
+        _BINDINGS, {_SCHEMA: {"title": "waytoolong"}}, sent_keys={_SCHEMA: frozenset({"stale"})}
+    )
+    assert (status, errors) == (ComplianceStatus.COMPLIANT, [])
+    assert stored_and_merged
 
 
 def test_editable_descriptors_use_declared_authoring_metadata(ctx):
@@ -228,17 +250,25 @@ def test_multi_type_descriptor_is_unsupported_unless_enum_overrides_it():
 
 
 # ---------------------------------------------------------------------------
-# No SCHEMA_SERVICE_URL and no client → unresolvable → unvalidated (no crash)
+# No SCHEMA_SERVICE_URL and no client → unresolvable → fails closed (503)
 # ---------------------------------------------------------------------------
 
 
-def test_no_client_and_no_url_is_unvalidated(ctx, monkeypatch):
+def test_a_bound_artifact_that_cannot_be_read_fails_closed(ctx, monkeypatch):
+    from shared_utilities.schema_client import SchemaUnavailableError
+
     monkeypatch.delenv("SCHEMA_SERVICE_URL", raising=False)
     v = CompiledSchemaValidator()  # no http client
-    status, errors = v.validate(_APPLIED, {_SCHEMA: {"title": "ok"}})
-    # Artifact unresolvable → namespace contributes nothing → unvalidated.
-    assert status == ComplianceStatus.UNVALIDATED
-    assert errors == []
+    with pytest.raises(SchemaUnavailableError):
+        v.validate(_BINDINGS, {_SCHEMA: {"title": "ok"}})
+
+
+def test_a_bound_artifact_that_is_missing_fails_closed(ctx):
+    from shared_utilities.schema_client import SchemaUnavailableError
+
+    v = CompiledSchemaValidator(schema_client=MagicMock(block_artifact=lambda *a: None))
+    with pytest.raises(SchemaUnavailableError):
+        v.validate(_BINDINGS, {_SCHEMA: {"title": "ok"}})
 
 
 # ---------------------------------------------------------------------------

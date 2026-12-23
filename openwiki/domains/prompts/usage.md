@@ -103,13 +103,14 @@ identifier. Any other failure returns the message to the queue.
   so a redelivered event with the same timestamp is stored once. When an event carries no
   timestamp, the sort key uses the time of the write, the event is stored again when redelivered, and the
   record is never counted in the rollups.
-- A raw record expires after 90 days.
+- A raw record expires after `invocations_warm_total_days` (90 by default). A payload too large for the item (over 256 KB) is stored in S3 and the record keeps the pointer; the read routes resolve it.
+- The execution source is `pipeline`, `models_service`, `agent`, `chat` or `test`; the Models service carries it on the event.
 
 ### Aggregate worker
 
 `usage_aggregate` reads the stream of the executions table. It handles only inserts of `EXEC#` items
 and skips an item with no tenant, prompt or execution time. It skips every record whose source is
-`test`, so test runs never enter the rollups; the raw record stays.
+`test`, so test and playground runs never enter the rollups; the raw record stays.
 
 For each record the worker adds counters to two items, with atomic increments:
 
@@ -124,15 +125,15 @@ For each record the worker adds counters to two items, with atomic increments:
 - The item also keeps a count per prompt version and per source, and the largest latency of the
   day, which a conditional update keeps best-effort.
 - A rollup expires after 400 days.
-- The increments are not idempotent. When a stream record is retried after a partial failure, its
-  counts are added again. The stream mapping reads in batches of 100, retries 3 times and then
+- A rollup is applied once per execution: the worker records the execution id, so a retried stream
+  record is not counted twice. The stream mapping reads in batches of 100, retries 3 times and then
   sends the batch to a dead-letter queue with an alarm.
 
 ### Usage
 
 `GET /prompts/{prompt_ref}/usage` aggregates the daily rollups of the prompt for a trailing period.
 
-- `period` is `1d`, `7d`, `30d` or `90d`. Any other value is treated as `7d`.
+- `period` is `1d`, `7d`, `30d`, `90d` or `365d`. Any other value is treated as `7d`.
 - The response has the summary (total, successful and failed executions, total, prompt and
   completion tokens, and the average latency in milliseconds), the execution count per version and
   per source, and a daily trend of the date, executions and total tokens in ascending date order.
@@ -158,8 +159,8 @@ For each record the worker adds counters to two items, with atomic increments:
 `GET /prompts/{prompt_ref}/executions/{execution_id}` returns one record. The sort key holds the
 time, so the service finds the record by querying the prompt's executions for the identifier,
 newest first, in pages of 200 rows and for at most 50 pages. A record that is not found, or that is
-older than the retention window, is refused with `PROMPTS-029`. The message states that raw records
-are kept for 90 days.
+older than the retention window, is refused with `PROMPTS-029`. The message states how long raw records
+are kept.
 
 ## Interfaces
 
@@ -186,7 +187,7 @@ usage. `PromptCompiled`, which the compile route publishes, is not an input to t
 |---|---|
 | Retention of a raw execution record | 90 days |
 | Retention of a daily rollup | 400 days |
-| Usage periods | 1, 7, 30 or 90 days |
+| Usage periods | 1, 7, 30, 90 or 365 days |
 | Page size of the execution list | 1 to 100, default 20 |
 | Pages scanned to find one execution | 50 pages of 200 rows |
 | Queue visibility timeout | 6 minutes |

@@ -40,6 +40,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._app_synth import shared_app_assembly
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _NODES_DIR = _REPO_ROOT / "extensions" / "nodes"
 
@@ -48,8 +50,8 @@ _NODES_DIR = _REPO_ROOT / "extensions" / "nodes"
 #: The second path is NOT a second source of truth — ``PlatformTemplateSeeder``
 #: regenerates it from the first on every synth, and it is gitignored. It is
 #: included anyway because it is the copy the deploy actually hydrates from, so a
-#: stale or mis-rendered bundle is worth catching here too. Absent on a clean
-#: checkout that has never synthed, which the ``is_dir()`` guard below tolerates.
+#: stale or mis-rendered bundle is worth catching here too. This module runs the
+#: shared app synth before collecting (see below), so the folder always exists.
 _TEMPLATE_DIRS = (
     _REPO_ROOT / "extensions" / "templates" / "resources" / "pipelines",
     _REPO_ROOT / "infra" / "custom_resources" / "seed_platform_templates" / "catalog" / "resources",
@@ -161,6 +163,13 @@ def _template_bodies() -> list[tuple[str, str, Path, dict]]:
             found.append((body_path.parts[-3], body_path.parts[-2], body_path, body))
     return found
 
+
+# The catalog mirror is written by the app synth, and the parametrization below is
+# fixed at collection time. Without this call the case count depended on whether some
+# other suite had synthesized earlier (85 cases on a clean checkout, 167 after a synth).
+# The synth is shared per run (``tests/_app_synth.py``), so the cost is paid once for
+# the whole suite, and the count is the same on every run.
+shared_app_assembly()
 
 _BODIES = _template_bodies()
 _IDS = [f"{name}@{version}:{path.parts[-4]}" for name, version, path, _ in _BODIES]

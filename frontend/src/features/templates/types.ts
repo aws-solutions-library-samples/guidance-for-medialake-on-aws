@@ -412,6 +412,11 @@ export interface PlannedResource {
   dependsOn?: string[];
   /** Which of the destination's create routes; `null` for a single-route one. */
   variant?: string | null;
+  /**
+   * Self-hosted models this resource cannot run without: its own, its package's, and
+   * those of every resource it depends on.
+   */
+  models?: string[];
 }
 
 /** A declared variable as the plan carries it. */
@@ -458,21 +463,56 @@ export interface ImportPlanWire {
    */
   warnings?: string[];
   /**
-   * Self-hosted models the package declares it needs.
-   * Informational: an unmet one neither parks nor refuses the import, and importing
-   * never installs a model.
+   * Self-hosted models the import needs, one row per model, gathered from the package,
+   * its resources and every resource the import pulls in. A missing one is installed with
+   * the import; an unmet one does not park it.
    */
   modelRequirements?: PlannedModelRequirement[];
   unmetModelRequirements?: string[];
+  /** Models the import cannot install as planned. A submit is refused (`TEMPLATE-036`). */
+  modelBlockers?: Array<{ modelId: string; reason: string; message: string }>;
 }
 
 export interface PlannedModelRequirement {
   modelId: string;
   versionRange: string;
   /** `unknown` means the installed models could not be read, not that none are installed. */
-  status: 'met' | 'not_installed' | 'out_of_range' | 'unknown';
+  /**
+   * What the import will do about it, as a Models Service dry run answered for the
+   * importing user. `unknown`: it could not be asked. `conflict`: two resources need it at
+   * ranges no one version satisfies. `admin_required`, `unavailable`, `waiting`, `refused`
+   * and `conflict` refuse the submit.
+   */
+  status:
+    | 'met'
+    | 'install'
+    | 'upgrade'
+    | 'pending'
+    | 'admin_required'
+    | 'unavailable'
+    | 'waiting'
+    | 'refused'
+    | 'unknown'
+    | 'conflict';
+  /** The installed version for `met`; the version an install or upgrade would reach. */
   installedVersion: string | null;
+  /** The resources that declared it. */
+  requiredBy?: string[];
+  detail?: string | null;
   message: string;
+}
+
+/** One self-hosted model a running job needs, as the job last heard from the Models Service. */
+export interface JobModelState {
+  modelId: string;
+  versionRange?: string;
+  requiredBy?: string[];
+  /** `waiting` while it installs; `failed` ends the wait and fails the import. */
+  state: 'waiting' | 'ready' | 'failed';
+  action?: string;
+  version?: string | null;
+  reason?: string | null;
+  detail?: string | null;
 }
 
 /** One resource row on a job. All three persisted axes plus the projected status. */
@@ -501,6 +541,8 @@ export interface JobResourceRow {
    * surface never has to infer severity from which field is populated.
    */
   note?: string | null;
+  /** The self-hosted models this resource is held off for while they install. */
+  waitingForModels?: string[];
 }
 
 /**
@@ -581,6 +623,8 @@ export interface ImportJob {
    * answers arrive later; this is the two folded together on read.
    */
   bindingRequirements: BindingRequirement[];
+  /** One row per self-hosted model the plan needs. Empty on a preview. */
+  models?: JobModelState[];
   /**
    * Exactly what a rollback would delete — server-computed and the same
    * predicate the rollback machine runs, so the confirmation the user saw and the set
@@ -736,13 +780,7 @@ export interface InstalledResource {
  * report that the template stopped maintaining it, not a deletion.
  */
 export type UpdateDisposition =
-  | 'add'
-  | 'adopt'
-  | 'update'
-  | 'unchanged'
-  | 'removed_from_template'
-  | 'conflict'
-  | 'refused';
+  'add' | 'adopt' | 'update' | 'unchanged' | 'removed_from_template' | 'conflict' | 'refused';
 
 /** How an update lands, per destination's own version model. */
 export type UpdateVerb = 'new_version' | 'patch_and_redeploy' | 'patch_in_place' | 'none';

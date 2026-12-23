@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/block-settings-updated.schema.json",
+  "title": "BlockSettingsUpdated",
+  "description": "A block's index-affecting settings changed in place (`PATCH /v1/schemas/blocks/{blockId}/config`): `indexing` (index flags per field name), `loose_blob_index` or `applies_to`. Not a new version. Recorded in the schema outbox in the same transaction as the config write, which also raises the block's `publish_seq` to the value carried here. A change with no index effect (display text, governance policy) sends nothing. The mapping is not carried: the content-index reconcile reads it from `GET /v1/schemas/mappings`, derived from the same settings. `tenant_id` is the partition the write landed in (`SYSTEM` for a platform admin editing a seeded block). Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "BlockSettingsUpdated"
+    },
+    "source": {
+      "const": "media-lake.schema"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "block_id",
+        "namespace",
+        "scope",
+        "publish_seq",
+        "changed"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "common.defs.schema.json#/$defs/tenantId"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid. Dedup key for consumers."
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "block_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "$ref": "common.defs.schema.json#/$defs/blockNamespace"
+        },
+        "scope": {
+          "enum": [
+            "asset",
+            "entity",
+            "collection",
+            "relationship",
+            "representation"
+          ]
+        },
+        "publish_seq": {
+          "$ref": "common.defs.schema.json#/$defs/publishSeq",
+          "description": "The block's publish counter after this change. Orders two settings events of one block, and a settings event against a publish."
+        },
+        "changed": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "indexing",
+              "loose_blob_index",
+              "applies_to"
+            ]
+          },
+          "description": "Which settings moved."
+        },
+        "loose_blob_index": {
+          "type": "boolean",
+          "description": "The loose-blob switch after this change."
+        },
+        "activity": {
+          "$ref": "common.defs.schema.json#/$defs/activity"
+        }
+      }
+    }
+  }
+}

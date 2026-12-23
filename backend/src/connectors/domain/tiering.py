@@ -15,6 +15,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .lifecycle_events import LANDING_OWNERSHIP, s3_storage_of
+
 
 def _setting(record: Mapping[str, Any], declared: str, legacy: str) -> Any:
     """A declared setting from the record's ``config``, else the top-level field a record
@@ -189,8 +191,11 @@ def availability(record: Mapping[str, Any]) -> tuple[bool, str | None]:
     satellite provisioned before that refuses the write, and the settings route turns the
     ``AccessDenied`` into ``TIERING_UNAVAILABLE`` naming the grant.
     """
-    if record.get("connector_type", "s3") != "s3":
-        return False, "only S3 connectors store tierable objects"
+    storage = s3_storage_of(record)
+    if storage is None:
+        return False, "only connectors with S3 storage store tierable objects"
+    if storage.get("ownership") == LANDING_OWNERSHIP:
+        return False, "a landing bucket's lifecycle is managed by Media Lake, not per connector"
     if (record.get("ownership") or record.get("bucket_ownership") or "customer") == "managed":
         return False, "a platform-managed bucket's lifecycle is defined by the deployment"
     if _setting(record, "uploadPermission", "upload_permission") != "read_write":

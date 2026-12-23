@@ -26,12 +26,12 @@ sources:
   resource: ../../../infra/custom_resources/seed_tenant_resources/handler.py
 provenance:
   extracted:
-  - '35 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '22 event class(es) defined in domain/events.py; 10 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '40 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '19 event class(es) defined in domain/events.py; 10 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, boto3_put_events.'
   - 'CDK detail_type patterns in the service stack: EventTypes.PROJECTION_REVISION_ACTIVATED, TenantDeletionRequested.'
   - 'DynamoDB table_name values declared in the service stack: "config".'
-  - '9 worker directory/directories with handler.py.'
+  - '7 worker directory/directories with handler.py.'
   inferred:
   - The components, triggers and stores of the Config service.
 ---
@@ -82,8 +82,8 @@ route under `/config`, behind the shared API Gateway authorizer.
 | `tenant-resources-seed` | CloudFormation custom resource. | Seeds the default tenant's configuration row, and reconciles every provisioned tenant when the seed definitions change. |
 
 The satellite manager, layer sync and artifact sync functions run as the one manager role.
-Their code lives under `backend/src/config/workers/`, together with three directories that no stack
-deploys: `satellite_health_check`, `service_proxy` and `satellite_redrive`. The redrive function
+Their code lives under `backend/src/config/workers/`, together with `satellite_redrive`, which no
+stack deploys. The redrive function
 inside a satellite is created by the manager from an inline handler; see
 [satellite provisioning](satellite-provisioning.md).
 
@@ -111,19 +111,19 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (35 routes, verified from decorators)
+## HTTP API (40 routes, verified from decorators)
 
-- **GET** (16): `/config/onboarding`, `/config/onboarding/tenant`, `/config/settings/regions`, `/config/settings/regions/<satellite_id>`, `/config/settings/regions/<satellite_id>/health`, `/config/settings/regions/health`, `/config/settings/regions/registrations/<account_id>`, `/config/settings/search/default-profile`, `/config/settings/search/fields`, `/config/settings/search/profiles`, `/config/settings/search/profiles/<profile_id>`, `/config/settings/search/profiles/<profile_id>/dependencies`, `/config/settings/search/vector-indexes`, `/config/system`, `/config/theme-policy`, `/config/theme-runtime`
-- **POST** (10): `/config/onboarding/reset`, `/config/settings/regions`, `/config/settings/regions/<satellite_id>/sync`, `/config/settings/regions/generate-template`, `/config/settings/regions/update-template`, `/config/settings/regions/validate-trust`, `/config/settings/search/profiles`, `/config/settings/search/profiles/<profile_id>/archive`, `/config/settings/search/profiles/<profile_id>/publish`, `/config/settings/search/profiles/<profile_id>/validate`
-- **PUT** (4): `/config/onboarding/tenant`, `/config/settings/search/default-profile`, `/config/settings/search/profiles/<profile_id>`, `/config/theme-policy`
-- **PATCH** (3): `/config/onboarding`, `/config/settings/regions/<satellite_id>`, `/config/system`
+- **GET** (18): `/config/onboarding`, `/config/onboarding/tenant`, `/config/policy`, `/config/release-flags`, `/config/settings/regions`, `/config/settings/regions/<satellite_id>`, `/config/settings/regions/<satellite_id>/health`, `/config/settings/regions/health`, `/config/settings/regions/registrations/<account_id>`, `/config/settings/search/default-profile`, `/config/settings/search/fields`, `/config/settings/search/profiles`, `/config/settings/search/profiles/<profile_id>`, `/config/settings/search/profiles/<profile_id>/dependencies`, `/config/settings/search/vector-indexes`, `/config/system`, `/config/theme-policy`, `/config/theme-runtime`
+- **POST** (11): `/config/ofrep/v1/evaluate/flags`, `/config/onboarding/reset`, `/config/settings/regions`, `/config/settings/regions/<satellite_id>/sync`, `/config/settings/regions/generate-template`, `/config/settings/regions/update-template`, `/config/settings/regions/validate-trust`, `/config/settings/search/profiles`, `/config/settings/search/profiles/<profile_id>/archive`, `/config/settings/search/profiles/<profile_id>/publish`, `/config/settings/search/profiles/<profile_id>/validate`
+- **PUT** (5): `/config/onboarding/tenant`, `/config/policy`, `/config/settings/search/default-profile`, `/config/settings/search/profiles/<profile_id>`, `/config/theme-policy`
+- **PATCH** (4): `/config/onboarding`, `/config/release-flags`, `/config/settings/regions/<satellite_id>`, `/config/system`
 - **DELETE** (2): `/config/settings/regions/<satellite_id>`, `/config/settings/search/profiles/<profile_id>`
 
 ## Events
 
-Defined in `domain/events.py` (22): `TenantCreated`, `TenantUpdated`, `TenantDeactivated`, `TenantReactivated`, `TenantDeleted`, `TenantMemberAdded`, `TenantMemberRemoved`, `TenantMemberRoleChanged`, `SatelliteRegistered`, `SatelliteRegionProvisioned`, `SatelliteProvisioningFailed`, `SatelliteRegionDecommissioned`, `SatelliteLayerSyncFailed`, `SatelliteDegraded`, `SatelliteArtifactSyncFailed`, `SearchProfilePublished`, `SearchProfileDegraded`, `SearchProfileBlocked`, `SearchProfileArchived`, `SearchProfileDeleted`, `SearchDefaultProfileChanged`, `TenantDataErased`.
+Defined in `domain/events.py` (19): `TenantCreated`, `TenantUpdated`, `TenantDeactivated`, `TenantReactivated`, `TenantDeleted`, `SatelliteRegistered`, `SatelliteRegionProvisioned`, `SatelliteProvisioningFailed`, `SatelliteRegionDecommissioned`, `SatelliteLayerSyncFailed`, `SatelliteArtifactSyncFailed`, `SearchProfilePublished`, `SearchProfileDegraded`, `SearchProfileBlocked`, `SearchProfileArchived`, `SearchProfileDeleted`, `SearchDefaultProfileChanged`, `ReleaseFlagChanged`, `TenantDataErased`.
 
-Confirmed emitted via direct `publish_event(Class(...))` (10): `SatelliteArtifactSyncFailed`, `SatelliteDegraded`, `SatelliteLayerSyncFailed`, `SatelliteProvisioningFailed`, `SatelliteRegionDecommissioned`, `SatelliteRegionProvisioned`, `SatelliteRegistered`, `SearchDefaultProfileChanged`, `SearchProfileArchived`, `SearchProfileDeleted`.
+Confirmed emitted via direct `publish_event(Class(...))` (10): `ReleaseFlagChanged`, `SatelliteArtifactSyncFailed`, `SatelliteLayerSyncFailed`, `SatelliteProvisioningFailed`, `SatelliteRegionDecommissioned`, `SatelliteRegionProvisioned`, `SatelliteRegistered`, `SearchDefaultProfileChanged`, `SearchProfileArchived`, `SearchProfileDeleted`.
 
 Also emitted via factory/helper call(s): `event_class()`.
 
@@ -139,9 +139,9 @@ Also emitted via factory/helper call(s): `event_class()`.
 
 Literal/symbolic patterns from the service stack; symbolic constants are not rewritten as guessed wire values.
 
-## Worker directories with handler.py (9)
+## Worker directories with handler.py (7)
 
-`cf_template_generator`, `project_binding_revision`, `satellite_artifact_sync`, `satellite_health_check`, `satellite_layer_sync`, `satellite_manager`, `satellite_redrive`, `service_proxy`, `tenant_erasure`
+`cf_template_generator`, `project_binding_revision`, `satellite_artifact_sync`, `satellite_layer_sync`, `satellite_manager`, `satellite_redrive`, `tenant_erasure`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 

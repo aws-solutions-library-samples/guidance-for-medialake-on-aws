@@ -1,15 +1,15 @@
 """Prompt catalog routes — create, list, get, update, archive, restore, duplicate.
 
-The list filters are the v2 facet axes: modality and capability, not
-provider or model type. A caller asks "what consumes video?" or "what needs tool
-use?", never "what is a Bedrock prompt?" — the destination is the Models
-Service's concern, and leaking it here would re-couple the catalog to providers.
+The list filters: ``q``, ``promptType``, ``tags``, ``worksWith`` (a
+modality the prompt consumes or produces), ``produces``, ``owner`` and
+``archived``. Never a provider or model: the destination is the Models Service's
+concern, and leaking it here would re-couple the catalog to providers.
 
 """
 
 from aws_lambda_powertools import Logger
 from aws_lambda_powertools.event_handler.openapi.params import Query
-from deps import create_service, require_permission
+from deps import create_service, is_templates_destination, require_permission
 from handler import app, tracer
 
 from models import (
@@ -25,37 +25,8 @@ from shared_utilities import (
     paginated_response,
     parse_request_body,
 )
-from shared_utilities.exceptions import ValidationError
 
 logger = Logger(child=True)
-
-# The wire spells capabilities in camelCase; ``CapabilityRequirements`` fields are
-# snake_case. Mapping explicitly (rather than converting) also closes the
-# silent-empty-result hole: an unknown facet used to fall through ``getattr(...,
-# default=False)`` and return zero prompts, which reads as "none match" rather
-# than "you asked for a facet that does not exist".
-_CAPABILITY_FACETS = {
-    "needsRoles": "needs_roles",
-    "needsToolUse": "needs_tool_use",
-    "needsMultimodal": "needs_multimodal",
-    "needsStreaming": "needs_streaming",
-    "needsJsonOutput": "needs_json_output",
-    "needsTimeBasedSegmentation": "needs_time_based_segmentation",
-    "needsEntityAnchor": "needs_entity_anchor",
-}
-
-
-def _resolve_capability(capability: str | None) -> str | None:
-    if not capability:
-        return None
-    try:
-        return _CAPABILITY_FACETS[capability]
-    except KeyError:
-        supported = ", ".join(sorted(_CAPABILITY_FACETS))
-        raise ValidationError(
-            f"Unknown capability facet '{capability}'. Supported: {supported}",
-            field="capability",
-        ) from None
 
 
 @app.post("/prompts")
@@ -71,11 +42,13 @@ def create_prompt():
         description=body.description,
         tags=body.tags,
         team_id=body.team_id,
-        # ``exclude_none`` would drop an intentional ``null`` (a cleared
-        # ``output_contract``); ``exclude_unset`` drops only what the client
-        # never sent, letting the domain apply its own defaults.
-        draft_content=body.draft.model_dump(exclude_unset=True) if body.draft else None,
+        prompt_type=body.prompt_type,
+        draft_content=body.draft.to_domain() if body.draft else None,
         user_id=ctx.user_id,
+        source_template_id=body.source_template_id if is_templates_destination(ctx) else None,
+        source_template_version=(
+            body.source_template_version if is_templates_destination(ctx) else None
+        ),
     )
     return json_response(PromptResponse.from_domain(meta), status_code=201)
 
@@ -86,17 +59,16 @@ def list_prompts(
     page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
     cursor: str | None = Query(default=None),
     q: str | None = Query(default=None),
-    category: str | None = Query(default=None),
-    input_modality: str | None = Query(default=None, alias="inputModality"),
-    output_modality: str | None = Query(default=None, alias="outputModality"),
-    capability: str | None = Query(default=None),
+    prompt_type: str | None = Query(default=None, alias="promptType"),
+    works_with: str | None = Query(default=None, alias="worksWith"),
+    produces: str | None = Query(default=None),
     # ``list[str]``, not ``str``: API Gateway hands Powertools a single
     # ``queryStringParameters`` value, and its OpenAPI validator splits that
     # value on commas before binding. A ``str`` annotation therefore 422s on
     # ``?tags=a,b`` — the exact multi-tag query the catalog exists to serve —
     # instead of reaching the handler.
     tags: list[str] | None = Query(default=None),
-    status: str | None = Query(default=None),
+    archived: bool = Query(default=False),
     owner: str | None = Query(default=None),
     sort: str = Query(default="updatedAt"),
 ):
@@ -107,14 +79,12 @@ def list_prompts(
     resolved_owner = ctx.user_id if owner == "me" else owner
     filters = {
         "q": q,
-        "category": category,
-        "input_modality": input_modality,
-        "output_modality": output_modality,
-        "capability": _resolve_capability(capability),
+        "prompt_type": prompt_type,
+        "works_with": works_with,
+        "produces": produces,
         "tags": [t.strip() for t in tags if t.strip()] if tags else None,
-        "status": status,
         "owner": resolved_owner,
-        "include_archived": status == "archived",
+        "archived": archived,
     }
     prompts, next_cursor = service.list_prompts(
         filters=filters, sort=sort, page_size=page_size, cursor=cursor
@@ -170,9 +140,10 @@ def update_prompt(prompt_id: str):
     return json_response(PromptResponse.from_domain(meta))
 
 
-@app.delete("/prompts/<prompt_id>")
+@app.post("/prompts/<prompt_id>/archive")
 @tracer.capture_method
 def archive_prompt(prompt_id: str):
+    """Archive replaces ``DELETE``; refused while pipeline bindings exist."""
     ctx = get_current_context()
     require_permission(ctx, "prompts:delete")
     service = create_service(ctx.tenant_id)
@@ -197,5 +168,7 @@ def duplicate_prompt(prompt_id: str):
     require_permission(ctx, "prompts:create")
     body = parse_request_body(app, DuplicatePromptRequest)
     service = create_service(ctx.tenant_id)
-    meta = service.duplicate_prompt(prompt_id, ctx.user_id, new_name=body.name)
+    meta = service.duplicate_prompt(
+        prompt_id, ctx.user_id, new_name=body.name, version=body.version
+    )
     return json_response(PromptResponse.from_domain(meta), status_code=201)

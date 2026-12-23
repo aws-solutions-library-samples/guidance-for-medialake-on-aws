@@ -530,9 +530,9 @@ class TestThePlanRecord:
 class TestTheReferencesInsideABindableSection:
     """``edgeFields`` and ``savedFilters`` are references too, and both are blocking.
 
-    The shipped event archetype binds ``edgeFields: ["role"]`` while the shipped
-    ``hasParticipant`` contract carries ``participantRole`` — so an imported catalog turned
-    that archetype's participants section into an ``ENTITYVIEW-028`` refusal. Same shape
+    The shipped event archetype binds ``edgeFields: ["role"]``; a tenant catalog whose
+    ``hasParticipant`` contract carries other columns turned that archetype's participants
+    section into an ``ENTITYVIEW-028`` refusal. Same shape
     for ``savedFilters`` on a non-filterable asset field (``ENTITYVIEW-023``), which the
     shipped ``location`` seed really carries.
     """
@@ -552,7 +552,7 @@ class TestTheReferencesInsideABindableSection:
             id="hasParticipant",
             source_types=frozenset({"thing"}),
             target_types=frozenset({"thing"}),
-            edge_fields=frozenset({"participantRole"}),
+            edge_fields=frozenset({"note"}),
         )
         plan = self._plan_with(
             {
@@ -560,14 +560,14 @@ class TestTheReferencesInsideABindableSection:
                 "component": "relationship-table",
                 "relationshipProfile": {
                     "relationshipType": "hasParticipant",
-                    "edgeFields": ["role", "participantRole"],
+                    "edgeFields": ["role", "note"],
                 },
             },
             relationships={"hasParticipant": contract},
         )
         section = next(s for s in plan.sections if s.section_id == "participants")
         assert section.hidden is False
-        assert section.body["relationshipProfile"]["edgeFields"] == ["participantRole"]
+        assert section.body["relationshipProfile"]["edgeFields"] == ["note"]
         assert section.dropped_binding == "edgeFields.role"
 
     def test_the_key_comes_off_when_nothing_survives(self):
@@ -599,6 +599,57 @@ class TestTheReferencesInsideABindableSection:
         )
         section = next(s for s in plan.sections if s.section_id == "related")
         assert section.body["relationshipProfile"]["edgeFields"] == ["whatever"]
+        assert section.dropped_binding is None
+
+    def _table(self, columns: list, edge_fields) -> dict:
+        contract = RelationshipContract(
+            id="hasParticipant",
+            source_types=frozenset({"thing"}),
+            target_types=frozenset({"thing"}),
+            edge_fields=edge_fields,
+        )
+        plan = self._plan_with(
+            {
+                "id": "participants",
+                "component": "relationship-table",
+                "relationshipProfile": {
+                    "relationshipType": "hasParticipant",
+                    "tableColumns": columns,
+                },
+            },
+            relationships={"hasParticipant": contract},
+        )
+        return next(s for s in plan.sections if s.section_id == "participants")
+
+    def test_an_edge_table_column_keeps_only_the_fields_the_link_carries(self):
+        """The same reference as ``edgeFields``, in a table column (``ENTITYVIEW-028``)."""
+        section = self._table(
+            [
+                {"source": "type"},
+                {"source": "target", "fields": ["startTime"], "label": "Start"},
+                {"source": "edge", "fields": ["role", "note"], "label": "Role"},
+                {"source": "edge", "fields": ["billing"]},
+            ],
+            frozenset({"note"}),
+        )
+
+        assert section.body["relationshipProfile"]["tableColumns"] == [
+            {"source": "type"},
+            {"source": "target", "fields": ["startTime"], "label": "Start"},
+            {"source": "edge", "fields": ["note"], "label": "Role"},
+        ]
+        assert section.dropped_binding == "tableColumns.role, tableColumns.billing"
+
+    def test_table_columns_come_off_when_no_column_survives(self):
+        section = self._table([{"source": "edge", "fields": ["role"]}], frozenset())
+
+        assert "tableColumns" not in section.body["relationshipProfile"]
+
+    def test_table_columns_are_left_alone_when_the_edge_shape_is_unknown(self):
+        columns = [{"source": "edge", "fields": ["whatever"]}]
+        section = self._table(columns, None)
+
+        assert section.body["relationshipProfile"]["tableColumns"] == columns
         assert section.dropped_binding is None
 
     def test_a_saved_filter_on_a_non_filterable_field_is_pruned(self):

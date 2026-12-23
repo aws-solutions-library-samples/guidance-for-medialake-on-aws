@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-12
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First version: an example Space built from the starter. A list of fixture posts with a yes or
+  no decision on each, and an import button that says it is not connected.

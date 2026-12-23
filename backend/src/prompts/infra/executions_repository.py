@@ -2,10 +2,18 @@
 
 Key patterns:
 
-    Raw execution:   PK=TENANT#{t}#PROMPT#{id}  SK=EXEC#{ts}#{execId}   (TTL 90d)
+    Raw execution:   PK=TENANT#{t}#PROMPT#{id}  SK=EXEC#{ts}#{execId}
                      GSI1PK=TENANT#{t}#EXECUTIONS  GSI1SK=TS#{ts}
-    Daily rollup:    PK=TENANT#{t}#PROMPT#{id}  SK=USAGE#DAY#{date}     (TTL 400d)
-    Tenant rollup:   PK=TENANT#{t}#USAGE        SK=DAY#{date}            (TTL 400d)
+    Id pointer:      PK=TENANT#{t}#PROMPT#{id}  SK=EXECID#{execId}  -> {sk}   (point read)
+    Per-run pointer: PK=TENANT#{t}#RUN#{pipelineExecutionId}  SK=EXEC#{ts}#{execId}
+    Daily rollup:    PK=TENANT#{t}#PROMPT#{id}  SK=USAGE#DAY#{date}
+    Tenant rollup:   PK=TENANT#{t}#USAGE        SK=DAY#{date}
+
+Retention comes from the deploy configuration (``COST_RETENTION_DEFAULTS``):
+raw records and their S3 payloads keep ``invocations_warm_total_days``
+(``PROMPT_EXECUTION_RETENTION_DAYS``) and rollups ``prompt_usage_rollup_days``
+(``PROMPT_USAGE_ROLLUP_DAYS``). Payloads above the item budget live in S3 and the
+record carries ``payload_ref``; ``get_execution`` resolves it.
 
 Methods take ``tenant_id`` per call so the SQS/Streams workers (which process
 arbitrary tenants per record) and the tenant-scoped API path share one adapter.
@@ -19,6 +27,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -29,10 +38,28 @@ from aws_lambda_powertools import Logger
 logger = Logger(child=True)
 
 _dynamodb = boto3.resource("dynamodb")
+_s3 = None
 
-RAW_RETENTION_DAYS = 90
+
+def _retention(name: str, default: int) -> int:
+    try:
+        value = int(os.environ.get(name, ""))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+#: Deploy-configured; the defaults mirror ``COST_RETENTION_DEFAULTS`` in ``infra/config``.
+RAW_RETENTION_DAYS = _retention("PROMPT_EXECUTION_RETENTION_DAYS", 90)
+ROLLUP_RETENTION_DAYS = _retention("PROMPT_USAGE_ROLLUP_DAYS", 400)
 _RAW_TTL_DAYS = RAW_RETENTION_DAYS
-_ROLLUP_TTL_DAYS = 400
+_ROLLUP_TTL_DAYS = ROLLUP_RETENTION_DAYS
+#: The runtime-data bucket (where model and step outputs also live); payloads sit under
+#: ``prompts/{tenant}/{prompt}/`` and nowhere else.
+PAYLOAD_BUCKET = os.environ.get("RUNTIME_DATA_BUCKET", "")
+PAYLOAD_PREFIX = "prompts/"
+#: Above this the compiled prompt and variables go to S3 (a DynamoDB item is 400 KB).
+PAYLOAD_INLINE_BUDGET = 256 * 1024
 
 
 def _epoch_after_days(days: int) -> int:
@@ -60,6 +87,10 @@ class ExecutionsRepository:
         return f"TENANT#{tenant_id}#PROMPT#{prompt_id}"
 
     @staticmethod
+    def _run_pk(tenant_id: str, pipeline_execution_id: str) -> str:
+        return f"TENANT#{tenant_id}#RUN#{pipeline_execution_id}"
+
+    @staticmethod
     def _tenant_pk(tenant_id: str) -> str:
         return f"TENANT#{tenant_id}#USAGE"
 
@@ -73,14 +104,21 @@ class ExecutionsRepository:
 
     # ----------------------------------------------------------- ingest path
     def put_execution(self, record: dict[str, Any]) -> bool:
-        """Idempotently write a raw execution record. Returns False on duplicate."""
+        """Idempotently write a raw execution record. Returns False on duplicate.
+
+                Also writes the ``EXECID#`` pointer (so a read by id is one ``get_item``) and,
+                for a pipeline run, the per-run pointer keyed on ``pipeline_execution_id``
+        . A payload above the inline budget is offloaded to S3 first.
+        """
         tenant_id = record["tenant_id"]
         prompt_id = record["prompt_id"]
         executed_at = record.get("executed_at") or datetime.now(UTC).isoformat()
         execution_id = record["execution_id"]
+        sk = f"EXEC#{executed_at}#{execution_id}"
+        record = self._offload_payload(dict(record), tenant_id, prompt_id, execution_id)
         item = {
             "PK": self._prompt_pk(tenant_id, prompt_id),
-            "SK": f"EXEC#{executed_at}#{execution_id}",
+            "SK": sk,
             "GSI1PK": f"TENANT#{tenant_id}#EXECUTIONS",
             "GSI1SK": f"TS#{executed_at}",
             "ttl": _epoch_after_days(_RAW_TTL_DAYS),
@@ -91,16 +129,109 @@ class ExecutionsRepository:
                 Item=item,
                 ConditionExpression="attribute_not_exists(SK)",
             )
-            return True
         except self.table.meta.client.exceptions.ConditionalCheckFailedException:
             logger.info("Duplicate execution ignored", extra={"execution_id": execution_id})
             return False
+        pointer = {
+            "PK": self._prompt_pk(tenant_id, prompt_id),
+            "SK": f"EXECID#{execution_id}",
+            "record_sk": sk,
+            "ttl": item["ttl"],
+        }
+        self.table.put_item(Item=pointer)
+        run_id = record.get("pipeline_execution_id")
+        if run_id:
+            self.table.put_item(
+                Item={
+                    "PK": self._run_pk(tenant_id, str(run_id)),
+                    "SK": sk,
+                    "prompt_id": prompt_id,
+                    "record_sk": sk,
+                    "ttl": item["ttl"],
+                }
+            )
+        return True
+
+    def _offload_payload(
+        self, record: dict[str, Any], tenant_id: str, prompt_id: str, execution_id: str
+    ) -> dict[str, Any]:
+        """Move an oversized snapshot to S3, leaving ``payload_ref`` on the record."""
+        if record.get("payload_ref"):
+            return record
+        payload = {
+            "compiled_prompt": record.get("compiled_prompt"),
+            "variables": record.get("variables"),
+        }
+        encoded = json.dumps(payload, default=str)
+        if len(encoded.encode("utf-8")) <= PAYLOAD_INLINE_BUDGET:
+            return record
+        if not PAYLOAD_BUCKET:
+            logger.warning(
+                "Execution payload exceeds the inline budget and no payload bucket is configured; "
+                "storing the hash only",
+                extra={"execution_id": execution_id},
+            )
+            record.pop("compiled_prompt", None)
+            record.pop("variables", None)
+            record["payload_truncated"] = True
+            return record
+        key = f"{PAYLOAD_PREFIX}{tenant_id}/{prompt_id}/{execution_id}.json"
+        _s3_client().put_object(
+            Bucket=PAYLOAD_BUCKET,
+            Key=key,
+            Body=encoded.encode("utf-8"),
+            ContentType="application/json",
+        )
+        record.pop("compiled_prompt", None)
+        record.pop("variables", None)
+        record["payload_ref"] = f"s3://{PAYLOAD_BUCKET}/{key}"
+        return record
+
+    def _resolve_payload(self, record: dict[str, Any]) -> dict[str, Any]:
+        ref = record.get("payload_ref")
+        if not ref or not str(ref).startswith("s3://"):
+            return record
+        bucket, _, key = str(ref)[len("s3://") :].partition("/")
+        try:
+            body = _s3_client().get_object(Bucket=bucket, Key=key)["Body"].read()
+            payload = json.loads(body)
+        except Exception as exc:  # the record is still useful without its payload
+            logger.warning("Execution payload unavailable", extra={"ref": ref, "error": str(exc)})
+            record["payload_unavailable"] = True
+            return record
+        record["compiled_prompt"] = payload.get("compiled_prompt")
+        record["variables"] = payload.get("variables")
+        return record
 
     # -------------------------------------------------------- aggregate path
     def apply_rollup(
-        self, tenant_id: str, prompt_id: str, day: str, deltas: dict[str, Any]
-    ) -> None:
-        """Apply atomic ADD deltas to the per-prompt and per-tenant daily rollups."""
+        self,
+        tenant_id: str,
+        prompt_id: str,
+        day: str,
+        deltas: dict[str, Any],
+        *,
+        execution_id: str | None = None,
+    ) -> bool:
+        """Apply atomic ADD deltas to the per-prompt and per-tenant daily rollups.
+
+        Idempotent per execution: a ``ROLLUP#`` marker is claimed first with a
+        conditional put, so a replayed stream batch re-adds nothing. Returns ``False``
+        when the execution was already rolled up.
+        """
+        if execution_id:
+            try:
+                self.table.put_item(
+                    Item={
+                        "PK": self._prompt_pk(tenant_id, prompt_id),
+                        "SK": f"ROLLUP#{execution_id}",
+                        "ttl": _epoch_after_days(_RAW_TTL_DAYS),
+                    },
+                    ConditionExpression="attribute_not_exists(SK)",
+                )
+            except self.table.meta.client.exceptions.ConditionalCheckFailedException:
+                logger.info("Rollup already applied", extra={"execution_id": execution_id})
+                return False
         self._apply_one_rollup(
             self._prompt_pk(tenant_id, prompt_id),
             f"USAGE#DAY#{day}",
@@ -117,6 +248,7 @@ class ExecutionsRepository:
             day,
             deltas,
         )
+        return True
 
     def _apply_one_rollup(
         self,
@@ -219,12 +351,29 @@ class ExecutionsRepository:
             "ScanIndexForward": False,
         }
         if pipeline_execution_id:
-            # Server-side filter so "which invocation produced this metadata
-            # value?" is one call. The reader holds the pipeline execution id (the
-            # metadata version records it) but not the invocation id, and a filter
-            # keeps the client from paging the whole history to find out.
-            kwargs["FilterExpression"] = "pipeline_execution_id = :pe"
-            kwargs["ExpressionAttributeValues"][":pe"] = pipeline_execution_id
+            # The per-run pointer partition: a key read, not a filtered page,
+            # so a busy prompt's history never hides a run's executions.
+            pointers = self.table.query(
+                KeyConditionExpression="PK = :pk AND begins_with(SK, :p)",
+                ExpressionAttributeValues={
+                    ":pk": self._run_pk(tenant_id, pipeline_execution_id),
+                    ":p": "EXEC#",
+                },
+                ScanIndexForward=False,
+                Limit=page_size,
+                **({"ExclusiveStartKey": self._decode_cursor(cursor)} if cursor else {}),
+            )
+            items = []
+            for pointer in pointers.get("Items", []):
+                if pointer.get("prompt_id") != prompt_id:
+                    continue
+                got = self.table.get_item(
+                    Key={"PK": self._prompt_pk(tenant_id, prompt_id), "SK": pointer["SK"]}
+                ).get("Item")
+                if got:
+                    items.append(_strip_keys(got))
+            last = pointers.get("LastEvaluatedKey")
+            return items, (self._encode_cursor(last) if last else None)
         if cursor:
             kwargs["ExclusiveStartKey"] = self._decode_cursor(cursor)
         resp = self.table.query(**kwargs)
@@ -238,18 +387,20 @@ class ExecutionsRepository:
     ) -> dict[str, Any] | None:
         """One raw execution record, or None.
 
-        The sort key embeds the timestamp (``EXEC#{ts}#{execId}``) so it cannot be
-        rebuilt from the id alone — hence a query on the id suffix rather than a
-        get_item. Newest first, because a retried invocation reusing an id should
-        resolve to its latest attempt.
-
-        Paginates: DynamoDB applies ``Limit`` before ``FilterExpression``,
-        so the old single ``Limit=200`` page could only find an execution with
-        fewer than 200 newer siblings — on a busy prompt the provenance panel
-        404'd for nearly everything but the latest calls. Pages are bounded by
-        ``_GET_EXECUTION_MAX_PAGES`` so a bogus id cannot walk a 90-day history
-        unbounded.
+        The sort key embeds the timestamp (``EXEC#{ts}#{execId}``), so the read goes
+        through the ``EXECID#`` pointer row: two ``get_item`` calls. Records
+        written before the pointer existed fall back to the paginated filter walk.
+        A payload offloaded to S3 is resolved onto the record.
         """
+        pointer = self.table.get_item(
+            Key={"PK": self._prompt_pk(tenant_id, prompt_id), "SK": f"EXECID#{execution_id}"}
+        ).get("Item")
+        if pointer and pointer.get("record_sk"):
+            got = self.table.get_item(
+                Key={"PK": self._prompt_pk(tenant_id, prompt_id), "SK": pointer["record_sk"]}
+            ).get("Item")
+            return self._resolve_payload(_strip_keys(got)) if got else None
+
         params: dict[str, Any] = {
             "KeyConditionExpression": "PK = :pk AND begins_with(SK, :p)",
             "FilterExpression": "execution_id = :e",
@@ -265,12 +416,19 @@ class ExecutionsRepository:
             resp = self.table.query(**params)
             items = resp.get("Items", [])
             if items:
-                return _strip_keys(items[0])
+                return self._resolve_payload(_strip_keys(items[0]))
             last_key = resp.get("LastEvaluatedKey")
             if not last_key:
                 return None
             params["ExclusiveStartKey"] = last_key
         return None
+
+
+def _s3_client() -> Any:
+    global _s3
+    if _s3 is None:
+        _s3 = boto3.client("s3")
+    return _s3
 
 
 #: Upper bound on pages ``get_execution`` walks before giving up (200 rows each).

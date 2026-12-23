@@ -31,7 +31,12 @@ from shared_utilities.request_context import (
     clear_request_context,
     set_request_context,
 )
-from shared_utilities.trace_capture import request_summary, response_summary
+from shared_utilities.space_manifest import SPACE_ID_MAX_LENGTH, SPACE_ID_RE
+from shared_utilities.trace_capture import (
+    request_summary,
+    reset_omit_response_body,
+    response_summary,
+)
 
 
 def _extract_claims(event: dict[str, Any]) -> dict[str, Any]:
@@ -76,6 +81,23 @@ def _authorizer_member_role(event: dict[str, Any]) -> str:
     if not isinstance(authorizer, dict) or "claims" in authorizer or "jwt" in authorizer:
         return ""
     return str(authorizer.get("memberRole") or "").strip()
+
+
+#: The values ``actorKind`` may carry. Anything else is read as none.
+_ACTOR_KINDS = frozenset({"user", "team", "service"})
+
+
+def _authorizer_actor_kind(event: dict[str, Any]) -> str:
+    """The ``actorKind`` the custom Lambda authorizer stamped, or "".
+
+    Read only from the flat authorizer context, like ``memberRole``: it decides whose
+    collections a pipeline node reaches, so token content must never be able to set it.
+    """
+    authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
+    if not isinstance(authorizer, dict) or "claims" in authorizer or "jwt" in authorizer:
+        return ""
+    kind = str(authorizer.get("actorKind") or "").strip()
+    return kind if kind in _ACTOR_KINDS else ""
 
 
 def _parse_teams(value: Any) -> list[str]:
@@ -188,6 +210,7 @@ def _build_request_context(event: dict[str, Any]) -> RequestContext:
         principal_type=principal_type,
         principal_id=principal_id,
         metadata_grants_json=metadata_grants_json,
+        actor_kind=_authorizer_actor_kind(event),
         **_gateway_run(claims),
     )
 
@@ -247,6 +270,9 @@ def _traced(
         if tracing and capture_request:
             with suppress(Exception):
                 tracer.put_metadata(key="handler_request", value=request_summary(event))
+        # A warm container keeps module state: an earlier invocation's request to keep its
+        # response out of the trace must not carry over to this one.
+        reset_omit_response_body()
         response = wrapped(event, context)
         if tracing and _capture_response_enabled():
             with suppress(Exception):
@@ -285,8 +311,9 @@ def api_middleware(
     ``Authorization`` header and the request body (passwords, API keys, client
     secrets), so it is NOT logged by default. What every request gets instead is
     :func:`_access_record` — method, route template, status, latency, ids and the
-    envelope error code — which is built field by field and never reads a header
-    value or a body field. :func:`install_log_redaction` is the backstop for
+    envelope error code — which is built field by field and reads no body field and
+    one header only: ``X-Space-Id``, kept as ``space_id`` when it is a well-formed
+    Space id (see :func:`_space_id_claim`). :func:`install_log_redaction` is the backstop for
     anything else a handler logs.
 
     Args:
@@ -448,14 +475,40 @@ def _envelope_error_code(response: Any) -> str | None:
     return code if isinstance(code, str) else None
 
 
+SPACE_ID_HEADER = "x-space-id"
+
+
+def _space_id_claim(event: dict[str, Any]) -> str | None:
+    """The caller's claimed Space id, or None unless it is a well-formed id.
+
+    The header is the caller's claim, not proof: nothing decides on it. The one value let
+    into the log is a string that fullmatches the Space id pattern and is at most 32
+    characters. Anything else yields None, so no part of a raw value is ever logged.
+    """
+    headers = event.get("headers")
+    if not isinstance(headers, dict):
+        return None
+    for name, value in headers.items():
+        if isinstance(name, str) and name.lower() == SPACE_ID_HEADER:
+            if (
+                isinstance(value, str)
+                and len(value) <= SPACE_ID_MAX_LENGTH
+                and SPACE_ID_RE.fullmatch(value)
+            ):
+                return value
+            return None
+    return None
+
+
 def _access_record(
     event: dict[str, Any], response: Any, started: float, raised: str | None = None
 ) -> dict[str, Any]:
     """The per-request access record — ALLOWLIST ONLY.
 
     Every field is named here; nothing is copied from the event wholesale. In
-    particular no header value, query string, path parameter or body field is
-    read: ``route`` is the API Gateway resource template (``/me/{proxy+}``), not the
+    particular no header value (the one exception is ``space_id``: the ``X-Space-Id``
+    claim, kept only when it is a well-formed Space id), query string, path parameter or
+    body field is read: ``route`` is the API Gateway resource template (``/me/{proxy+}``), not the
     concrete path, and sizes are reported instead of content. Adding a field means
     deciding, here and in review, that it can never hold a credential.
 
@@ -468,6 +521,7 @@ def _access_record(
     from shared_utilities.request_context import get_request_context
 
     ctx = get_request_context()
+    space_id = _space_id_claim(event)
     status = response.get("statusCode") if isinstance(response, dict) else None
     body = response.get("body") if isinstance(response, dict) else None
     return {
@@ -484,6 +538,7 @@ def _access_record(
         "tenant_id": ctx.tenant_id,
         "request_id": ctx.request_id,
         "correlation_id": ctx.correlation_id,
+        **({"space_id": space_id} if space_id else {}),
     }
 
 

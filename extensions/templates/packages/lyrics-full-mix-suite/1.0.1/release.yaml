@@ -1,0 +1,9 @@
+api_version: medialake.release/v1
+released_at: 2026-12-18
+date_source: authored
+change_kind: dependency-bump
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Picks up 1.0.1 of `lyrics-full-mix-pipeline`, which declare the self-hosted models they call.
+  Nothing else changes.

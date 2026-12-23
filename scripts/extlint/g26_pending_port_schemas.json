@@ -3,7 +3,6 @@
   "pending_ports": [
     "agent-task/result",
     "agent-trigger/trigger",
-    "agent-workflow/result",
     "align-words-submit/output",
     "analyze-image/analysis",
     "analyze-shot-window/job_handle",
@@ -45,7 +44,6 @@
     "identity-apply/resolutions",
     "identity-review/decision",
     "image-dzi-tiles/tiles",
-    "image-metadata-extract/metadata",
     "invoke-pipeline/result",
     "lyrics-collect/transcript",
     "lyrics-transcribe-submit/job_handle",
@@ -60,7 +58,6 @@
     "resolve-entity-location/location_resolved",
     "schedule-trigger/trigger",
     "segment-window/regions",
-    "select-interview/selected",
     "send-email/success",
     "separate-speaker-channels/channels",
     "separate-speaker-channels/failure",

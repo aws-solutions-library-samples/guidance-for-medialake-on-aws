@@ -38,7 +38,6 @@ export function toCollectionSummary(
     name: collection.name,
     description: collection.description,
     typeId: collection.typeId,
-    blockMajor: collection.blockMajor,
     parentId: collection.parentId,
     path: collection.path,
     owner: collection.owner,

@@ -86,7 +86,7 @@ verified is re-run with `POST /tenants/{id}/erasure/redrive` (platform authority
 which publishes `TenantDeletionRequested` again; each domain's erasure is idempotent. Steps:
 [Runbook: tenant erasure did not finish](../runbooks/runbook-tenant-erasure-stuck.md).
 
-`audit` also deletes the tenant's documents in the OpenSearch `audit-logs` and `activity-logs`
+`audit` also deletes the tenant's documents in the OpenSearch `activity-events`
 indexes (kept erasure events are rewritten with no personal data); see
 [Audit](../domains/audit/overview.md#tenant-erasure).
 

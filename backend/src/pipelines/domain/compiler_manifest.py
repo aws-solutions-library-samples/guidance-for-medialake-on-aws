@@ -170,20 +170,6 @@ def build_compiler_manifest(
             if owner is not None:
                 entry["node_instance_id"] = node_by_state[owner]
                 entry["owner_state"] = owner
-            else:
-                # Per-node error handlers are named by INSTANCE id, not state
-                # name (``Handle_{instance_id}_Error``) — attribute those too.
-                owner_iid = next(
-                    (
-                        iid
-                        for iid in state_names
-                        if name == f"Handle_{iid}_Error" or name.startswith(f"Handle_{iid}_")
-                    ),
-                    None,
-                )
-                if owner_iid is not None:
-                    entry["node_instance_id"] = owner_iid
-                    entry["owner_state"] = state_names[owner_iid]
             states[name] = entry
 
     return {

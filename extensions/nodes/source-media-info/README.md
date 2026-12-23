@@ -13,7 +13,7 @@ so the node reads the upload's first part with S3 GetPart instead.
   `technical.available_bytes` (the first part's size). MediaInfo saw only that part, so
   file size, duration and bit rate may be estimates or missing; a container whose index
   sits at the end (non-fast-start MP4) may report little.
-- A partial result is never written back to the asset and never promotes the source
+- A partial result never promotes the source
   representation. Probe again after **Wait for Ingest** for the authoritative result.
 - The pipeline's role needs `s3:GetIncompleteUpload` on the source bucket (granted by
   the platform).

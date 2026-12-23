@@ -294,7 +294,7 @@ The authorizer reads these environment variables:
 | `RATE_LIMITING_ENABLED` | `true` or `false`, from `api.rate_limiting_enabled`. |
 | `ASSETS_TABLE_NAME`, `PIPELINES_TABLE_NAME`, `UPLOAD_ALIASES_TABLE` | Tables that resource-attribute resolution reads. |
 | `AUTHZ_PROJECTION_TABLE_NAME` | The `authz-projection` table that a collection's access level is computed from. Unset, every collection route with an id is denied. |
-| `PERMISSIONS_TABLE_NAME`, `USERS_TABLE_NAME`, `TENANTS_TABLE_NAME`, `AGENTS_TABLE_NAME` | Tables for grants, member roles, tenant status (and the tenant setting `collections.tenant_wide_grants_enabled`, read from the config row's `feature_flags`) and agent runs. |
+| `PERMISSIONS_TABLE_NAME`, `USERS_TABLE_NAME`, `TENANTS_TABLE_NAME`, `AGENTS_TABLE_NAME` | Tables for grants, member roles, tenant status (and the tenant setting `collections.tenant_wide_grants_enabled`, read from the config row's `settings` map) and agent runs. |
 | `AGENTS_GATEWAY_CLIENTS` | Gateway client ids with their names. |
 | `CALLER_PROOF_REQUIRED`, `CALLER_PROOF_ROLE_PARAMS`, `PIPELINE_NODE_ROLE_PREFIX`, `SERVICE_CALLER_ROLE_PREFIX` | Caller-proof policy. |
 | `ENABLE_AVP_AUTHORIZATION`, `AVP_POLICY_STORE_ID` | Cedar evaluation. The deployment sets `true`. |

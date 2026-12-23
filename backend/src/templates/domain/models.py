@@ -141,7 +141,7 @@ class PackageRelease(InternalModel):
     resolved_resources: list[ResolvedResource] = Field(default_factory=list)
     declared_node_version_ranges: dict[str, str] = Field(default_factory=dict)
     node_requirements: list[NodeRequirementDecl] = Field(default_factory=list)
-    #: Self-hosted models the package needs; planned, never installed.
+    #: Self-hosted models the package's pipelines call; installed with the import.
     model_requirements: list[ModelRequirementDecl] = Field(default_factory=list)
     required_integrations: list[str] = Field(default_factory=list)
     resource_counts: dict[str, int] = Field(default_factory=dict)
@@ -203,6 +203,9 @@ class StandaloneResourceRecord(InternalModel):
     #: Distinct from ``required_integrations``: that answers "which providers does this
     #: touch" for browse, this answers "which node needs which credential" for a park.
     node_requirements: list[NodeRequirementDecl] = Field(default_factory=list)
+    #: The self-hosted models this release calls. Empty on releases published before
+    #: the field existed.
+    model_requirements: list[ModelRequirementDecl] = Field(default_factory=list)
     variables: list[VariableDecl] = Field(default_factory=list)
     #: Provenance: from the version directory's release.yaml, never the
     #: clock. ``released_at`` is the API-boundary widening of the recorded date

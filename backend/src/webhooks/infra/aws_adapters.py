@@ -15,6 +15,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+from shared_utilities.sqs_send import send_message
 from shared_utilities.webhooks.verifiers import SecretMaterial
 
 try:  # package import (tests) vs Lambda-flat (domain layer at runtime)
@@ -329,15 +330,19 @@ class SqsQueueSender:
     def __init__(self, client: Any | None = None) -> None:
         self._client = client
 
-    def send(self, *, queue_url: str, body: str, group_id: str, deduplication_id: str) -> None:
+    def send(
+        self, *, queue_url: str, body: str, group_id: str, deduplication_id: str, tenant_id: str
+    ) -> None:
         if self._client is None:
             self._client = boto3.client("sqs", config=_SQS_CONFIG)
         try:
-            self._client.send_message(
-                QueueUrl=queue_url,
-                MessageBody=body,
-                MessageGroupId=group_id,
-                MessageDeduplicationId=deduplication_id,
+            send_message(
+                queue_url,
+                body,
+                tenant_id=tenant_id,
+                group_id=group_id,
+                deduplication_id=deduplication_id,
+                client=self._client,
             )
         except ClientError as exc:
             raise EnqueueError(exc.response.get("Error", {}).get("Code") or "ClientError") from None

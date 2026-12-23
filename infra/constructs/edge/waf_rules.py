@@ -122,10 +122,17 @@ def _managed_group(
     )
 
 
+#: The Common Rule Set rule that blocks a request with no ``User-Agent`` header, and the
+#: label it puts on such a request (AWS WAF developer guide, "Baseline rule groups").
+NO_USER_AGENT_RULE = "NoUserAgent_HEADER"
+NO_USER_AGENT_LABEL = "awswaf:managed:aws:core-rule-set:NoUserAgent_Header"
+
+
 def managed_baseline_rules(
     *,
     metric_suffix: str = "",
     common_excluded_paths: tuple[str, ...] = (),
+    common_extra_count_overrides: tuple[str, ...] = (),
 ) -> list[wafv2.CfnWebACL.RuleProperty]:
     """The AWS managed baseline shared by every Media Lake WebACL (priorities 1-3).
 
@@ -136,12 +143,14 @@ def managed_baseline_rules(
             them) unchanged.
         common_excluded_paths: Exact paths the Common Rule Set is not evaluated for. The
             CloudFront ACL passes :data:`CLOUDFRONT_COMMON_RULE_SET_EXCLUDED_PATHS`.
+        common_extra_count_overrides: Common Rule Set rules this one ACL also overrides to
+            Count, because a rule of its own decides them (:func:`no_user_agent_rule`).
     """
     return [
         _managed_group(
             "AWSManagedRulesCommonRuleSet",
             1,
-            count_overrides=COMMON_RULE_SET_COUNT_OVERRIDES,
+            count_overrides=(*COMMON_RULE_SET_COUNT_OVERRIDES, *common_extra_count_overrides),
             metric_suffix=metric_suffix,
             excluded_paths=common_excluded_paths,
         ),
@@ -153,6 +162,58 @@ def managed_baseline_rules(
             metric_suffix=metric_suffix,
         ),
     ]
+
+
+def no_user_agent_rule(
+    name: str, priority: int, *, unless_header: str
+) -> wafv2.CfnWebACL.RuleProperty:
+    """Block a request with no ``User-Agent`` header, unless it carries ``unless_header``.
+
+    The ACL that uses this overrides the Common Rule Set's own
+    :data:`NO_USER_AGENT_RULE` to Count (``common_extra_count_overrides``), which leaves
+    its label on the request, and this rule blocks every labelled request but the one
+    sender known to send no ``User-Agent``. ``priority`` must be higher than the Common
+    Rule Set's: a label is seen only by the rules that run after the one that set it.
+
+    The header only tells senders apart; it proves nothing, and neither did the rule it
+    narrows (any caller can send a ``User-Agent``). The endpoint behind the ACL still
+    verifies every request.
+    """
+    return wafv2.CfnWebACL.RuleProperty(
+        name=name,
+        priority=priority,
+        action=wafv2.CfnWebACL.RuleActionProperty(block={}),
+        statement=wafv2.CfnWebACL.StatementProperty(
+            and_statement=wafv2.CfnWebACL.AndStatementProperty(
+                statements=[
+                    wafv2.CfnWebACL.StatementProperty(
+                        label_match_statement=wafv2.CfnWebACL.LabelMatchStatementProperty(
+                            scope="LABEL", key=NO_USER_AGENT_LABEL
+                        )
+                    ),
+                    wafv2.CfnWebACL.StatementProperty(
+                        not_statement=wafv2.CfnWebACL.NotStatementProperty(
+                            statement=wafv2.CfnWebACL.StatementProperty(
+                                size_constraint_statement=wafv2.CfnWebACL.SizeConstraintStatementProperty(
+                                    field_to_match=wafv2.CfnWebACL.FieldToMatchProperty(
+                                        single_header={"Name": unless_header}
+                                    ),
+                                    comparison_operator="GT",
+                                    size=0,
+                                    text_transformations=[
+                                        wafv2.CfnWebACL.TextTransformationProperty(
+                                            priority=0, type="NONE"
+                                        )
+                                    ],
+                                )
+                            )
+                        )
+                    ),
+                ]
+            )
+        ),
+        visibility_config=_visibility(name),
+    )
 
 
 def ip_reputation_rule(priority: int) -> wafv2.CfnWebACL.RuleProperty:

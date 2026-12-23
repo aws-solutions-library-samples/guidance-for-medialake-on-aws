@@ -16,6 +16,7 @@ Lambda's mapping states, scaling cap or throttles as AWS does.
 
 from __future__ import annotations
 
+import copy
 import io
 import sys
 import zipfile
@@ -108,8 +109,17 @@ class Build:
 
     # --- building -------------------------------------------------------------
 
-    def build(self, connector_type: str, version: str, config: dict, **fields) -> dict:
+    def build(
+        self,
+        connector_type: str,
+        version: str,
+        config: dict,
+        entry_template: dict | None = None,
+        **fields,
+    ) -> dict:
         entry = version_entry(connector_type, version)
+        if entry_template is not None:
+            entry.template = entry_template
         self.s3.put_object(Bucket=entry.s3_bucket, Key=entry.s3_key, Body=_zip())
         item = {
             "PK": PK,
@@ -198,27 +208,33 @@ def build(env, monkeypatch):  # noqa: F811
     return Build(env, monkeypatch)
 
 
+def _poll_box_template() -> dict:
+    """The poll shape with two declared worker functions (a copy and a report function),
+    a tick and a webhook profile: Box's 2.0.0 template without its ``landing_bucket`` and
+    ``source_storage`` blocks.
+
+    Box itself is built in the landing shape (``test_box_landing_end_to_end``); these tests
+    are about what the poll shape and webhook activation do with worker functions, which a
+    landing type reuses, so they keep Box's functions and drop the landing blocks.
+    """
+    declared = copy.deepcopy(template("box", "2.0.0"))
+    declared.pop("landing_bucket")
+    declared.pop("source_storage")
+    # The bucket variable is the landing shape's; a poll shape cannot provide it.
+    declared["environment"]["required"].remove("LANDING_BUCKET")
+    return declared
+
+
 def _box_fields(build) -> dict:
-    """The target S3 connector's record, and the copy target a Box record names."""
-    build.env.table.put_item(
-        Item={
-            "PK": f"TENANT#{TENANT}#CONNECTOR#{TARGET_ID}",
-            "SK": "INFO",
-            "connector_id": TARGET_ID,
-            "tenant_id": TENANT,
-            "connector_type": "s3",
-            "status": "active",
-            "config": {"bucketName": TARGET_BUCKET, "prefix": "box/"},
-        }
-    )
-    return {"copy_target_connector_id": TARGET_ID, "copy_target_prefix": "box/copies/"}
+    """What a poll-shape record needs beside its settings: nothing (no copy target)."""
+    return {}
 
 
-BOX_CONFIG = {
-    "integrationId": "int-1",
-    "destinationConnectorId": TARGET_ID,
-    "destinationPrefix": "box/copies/",
-}
+BOX_CONFIG = {"integrationId": "int-1"}
+
+
+def _build_box(build, config: dict | None = None) -> dict:
+    return build.build("box", "2.0.0", config or BOX_CONFIG, entry_template=_poll_box_template())
 
 
 def test_s3_1_1_0_builds_its_queues_trigger_rule_and_role(build) -> None:
@@ -263,7 +279,7 @@ def test_tams_1_1_0_builds_a_ticked_worker_and_no_queues(build) -> None:
 
 
 def test_box_in_poll_mode_builds_its_copy_function_queue_and_trigger(build) -> None:
-    item = build.build("box", "1.0.0", BOX_CONFIG, **_box_fields(build))
+    item = _build_box(build)
 
     assert build.functions() == {f"{BASE}-poll", f"{BASE}-fn-copy", f"{BASE}-fn-report"}
     queues = build.queues()
@@ -300,11 +316,11 @@ def test_box_in_poll_mode_builds_its_copy_function_queue_and_trigger(build) -> N
 def _activate_box(build, monkeypatch) -> dict:
     """Build a Box connector in webhook mode, then run webhook activation on it."""
     flow = build.env.flow
-    declaration = declaration_of(template("box", "1.0.0"), strict=True)
+    declaration = declaration_of(_poll_box_template(), strict=True)
     monkeypatch.setattr(sys.modules["handler"], "declaration_for", lambda _item: declaration)
     monkeypatch.setattr(flow, "integration_secret_arn", lambda *_a: INTEGRATION_ARN)
     config = {**BOX_CONFIG, "ingestMode": "webhook", "reconcileIntervalMinutes": 5}
-    build.build("box", "1.0.0", config, **_box_fields(build))
+    _build_box(build, config)
     # The plan's settings are those the version declares; the record keeps the type.
     build.env.table.update_item(
         Key={"PK": PK, "SK": "INFO"},
@@ -369,7 +385,7 @@ def _kill_box_build(build) -> None:
     real = build.provisioner.scheduler
     build.provisioner._scheduler = _KilledAtSchedule(real)
     with pytest.raises(Killed):
-        build.build("box", "1.0.0", BOX_CONFIG, **_box_fields(build))
+        _build_box(build)
     build.provisioner._scheduler = real
 
 
@@ -404,7 +420,7 @@ def test_a_retry_of_a_killed_build_clears_what_it_left_and_builds_once(build) ->
     first_mappings = build.mappings()
     assert first_mappings
 
-    item = build.build("box", "1.0.0", BOX_CONFIG, **_box_fields(build))
+    item = _build_box(build)
 
     assert build.functions() == {f"{BASE}-poll", f"{BASE}-fn-copy", f"{BASE}-fn-report"}
     assert (f"{BASE}-fn-copy", f"{BASE}-fn-copy") in build.mappings()
@@ -447,7 +463,7 @@ def test_a_rollback_in_process_leaves_nothing_and_nothing_recorded(build) -> Non
 
     build.provisioner._scheduler = Fails(build.provisioner.scheduler)
     with pytest.raises(build.pf.ProvisioningFailedError):
-        build.build("box", "1.0.0", BOX_CONFIG, **_box_fields(build))
+        _build_box(build)
 
     assert not build.functions()
     assert not build.queues()
@@ -473,6 +489,6 @@ def test_what_a_rollback_cannot_delete_stays_recorded(build, monkeypatch) -> Non
     build.provisioner._scheduler = Fails(build.provisioner.scheduler)
     monkeypatch.setattr(build.provisioner, "_delete_connector_role", lambda _id: False)
     with pytest.raises(build.pf.ProvisioningFailedError):
-        build.build("box", "1.0.0", BOX_CONFIG, **_box_fields(build))
+        _build_box(build)
 
     assert build.registered() == {("iam_role", f"{BASE}-role")}

@@ -244,7 +244,7 @@ class TestTheHierarchyFlagReachesThePureLayer:
             "list_relationship_types",
             lambda self, tenant_id: [live] if tenant_id == "SYSTEM" else [],
         )
-        contracts, _schema_ids = semantic_resolution._relationship_contracts("tenant-a")
+        contracts, _schema_ids, _majors = semantic_resolution._relationship_contracts("tenant-a")
         assert contracts["partOf"].hierarchy is True
 
     def test_the_deprecated_tenant_path_carries_it_too(self, monkeypatch):
@@ -264,6 +264,6 @@ class TestTheHierarchyFlagReachesThePureLayer:
             "list_relationship_types",
             lambda self, tenant_id: [] if tenant_id == "SYSTEM" else [deprecated],
         )
-        contracts, _schema_ids = semantic_resolution._relationship_contracts("tenant-a")
+        contracts, _schema_ids, _majors = semantic_resolution._relationship_contracts("tenant-a")
         assert contracts["ownsPartOf"].deprecated is True
         assert contracts["ownsPartOf"].hierarchy is True

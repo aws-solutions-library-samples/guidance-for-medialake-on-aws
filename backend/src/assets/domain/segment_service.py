@@ -592,6 +592,30 @@ def validate_batch_items(
     return normalized, failures
 
 
+#: The key the platform sets on every segment payload from the item's ``timeRange``.
+PLATFORM_TIMERANGE_KEY = "timerange"
+
+
+def block_checked_payload(payload: dict, block_property_names) -> dict:
+    """Return the part of a segment payload its block is asked about.
+
+    ``timerange`` is the platform's key: :func:`validate_batch_items` sets it from the
+    item's ``timeRange`` and :func:`validate_segment_range` checks it. A block does not
+    declare it, and a closed block refuses a key it does not declare, so asking the block
+    about the whole payload refused every segment written to a closed block. The block is
+    asked about the author's keys only, unless the block itself names ``timerange``.
+
+    The payload passed in is not changed: the stored row keeps its time range.
+
+    Args:
+        payload: The normalised segment payload, time range included.
+        block_property_names: The property names the block's compiled schema declares.
+    """
+    if PLATFORM_TIMERANGE_KEY in block_property_names:
+        return payload
+    return {key: value for key, value in payload.items() if key != PLATFORM_TIMERANGE_KEY}
+
+
 # ---------------------------------------------------------------------------
 # Reference integrity (two forms, validated at write time)
 # ---------------------------------------------------------------------------

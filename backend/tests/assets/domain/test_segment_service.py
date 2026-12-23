@@ -630,6 +630,19 @@ class TestResolveAssetDuration:
             == 9.0
         )
 
+    def test_an_asset_whose_global_values_are_a_view_answers_from_its_source_file(self):
+        """The source file's named values (``technical.general.duration``) are a view of its tag
+        rows, so the asset's own metadata mirror holds no ``technical`` key. The bound then
+        comes from the representations, source file first, exactly as the SDK answers."""
+        from domain.segment_service import resolve_asset_duration_seconds
+
+        core = {"metadata": {"descriptive.base": {"tags": ["a"]}}}
+        reps = [
+            {"purposes": ["proxy/viewing"], "technical": {"durationSeconds": 60.5}},
+            {"purposes": ["source/original"], "technical": {"general": {"durationSeconds": 60}}},
+        ]
+        assert resolve_asset_duration_seconds(core, reps) == 60.0
+
     def test_source_original_wins_over_proxy(self):
         from domain.segment_service import resolve_asset_duration_seconds
 

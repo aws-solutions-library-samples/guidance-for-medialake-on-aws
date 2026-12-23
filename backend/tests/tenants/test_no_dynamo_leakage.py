@@ -48,7 +48,7 @@ def _raw_tenant_item() -> dict:
         "status": "active",
         "is_default": False,
         "limits": {"max_users": 50, "max_storage_gb": 200},
-        "feature_flags": {"semantic_search": True, "api_keys": False},
+        "settings": {"api_keys_enabled": False},
         "branding": {"logo_url": "https://example.com/logo.png"},
         "created_at": "2024-01-01T00:00:00Z",
         "updated_at": "2024-06-01T00:00:00Z",

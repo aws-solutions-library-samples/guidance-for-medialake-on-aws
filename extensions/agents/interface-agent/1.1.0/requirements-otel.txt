@@ -1,0 +1,99 @@
+# Interface-agent OpenTelemetry set for aws-opentelemetry-distro (ADOT) — EXACT pins.
+#
+# WHY THIS FILE EXISTS
+#
+# Every ADOT release (0.19.0 to 0.21.0, the newest on 2026-10-24) hard-pins
+# opentelemetry-api==1.44.0 and the matching 1.44.0 / 0.65b0 line. 1.44.0 carries
+# GHSA-xcq7-p3pf-p88h (unbounded `tracestate` parsing, a ReDoS; fixed in 1.45.1),
+# and this runtime accepts trace context from its caller. At the maintainer's
+# direction (2026-10-24) the whole OpenTelemetry line moves to the 1.45 line and
+# ADOT itself is installed WITHOUT its dependencies. 1.45.1 then carried
+# CVE-2026-126360 (fixed in 1.45.2), so the set is now 1.45.2 / 0.66b2:
+#
+#   pip install -r requirements.txt -r requirements-otel.txt
+#   pip install --no-deps aws-opentelemetry-distro==0.21.0
+#
+# (see the Dockerfile). pip has no override mechanism, so this is the only way to
+# run ADOT 0.21.0 on the fixed API with a plain `pip install`.
+#
+# THIS IS A COMBINATION AWS DOES NOT SUPPORT. ADOT warns at start-up
+# ("OpenTelemetry package version mismatch ... may cause unexpected errors").
+# Verified before pinning, in a clean venv on 2026-10-24: the full set installs,
+# the only `pip check` complaints are ADOT's own exact pins, ADOT's configurator
+# and distro import, and `opentelemetry-instrument` with
+# OTEL_PYTHON_DISTRO=aws_distro / OTEL_PYTHON_CONFIGURATOR=aws_configurator builds
+# the SDK TracerProvider and exports a span. The container does not start under
+# `opentelemetry-instrument` yet (plan Step 26 adds that entrypoint), so until then
+# this set is installed but not driving tracing; Step 26 must re-verify a traced
+# turn on this exact set, and the moment an ADOT release admits
+# opentelemetry-api >= 1.45.2 this file goes back to ADOT's own pins.
+#
+# Every line below is ADOT 0.21.0's declared opentelemetry-* dependency moved from
+# 1.44.0 to 1.45.2 or from 0.65b0 to 0.66b2, plus the semantic conventions that
+# opentelemetry-sdk 1.45.2 pins. ADOT's other dependencies stay at ADOT's own pins.
+
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-semantic-conventions==0.66b2
+opentelemetry-distro==0.66b2
+opentelemetry-instrumentation==0.66b2
+opentelemetry-exporter-otlp-proto-common==1.45.2
+opentelemetry-exporter-otlp-proto-grpc==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2
+opentelemetry-processor-baggage==0.66b2
+opentelemetry-propagator-b3==1.45.2
+opentelemetry-propagator-jaeger==1.45.2
+opentelemetry-propagator-ot-trace==0.66b2
+opentelemetry-instrumentation-aio-pika==0.66b2
+opentelemetry-instrumentation-aiohttp-client==0.66b2
+opentelemetry-instrumentation-aiokafka==0.66b2
+opentelemetry-instrumentation-aiopg==0.66b2
+opentelemetry-instrumentation-asgi==0.66b2
+opentelemetry-instrumentation-asyncpg==0.66b2
+opentelemetry-instrumentation-aws-lambda==0.66b2
+opentelemetry-instrumentation-boto3sqs==0.66b2
+opentelemetry-instrumentation-botocore==0.66b2
+opentelemetry-instrumentation-cassandra==0.66b2
+opentelemetry-instrumentation-celery==0.66b2
+opentelemetry-instrumentation-confluent-kafka==0.66b2
+opentelemetry-instrumentation-dbapi==0.66b2
+opentelemetry-instrumentation-django==0.66b2
+opentelemetry-instrumentation-falcon==0.66b2
+opentelemetry-instrumentation-fastapi==0.66b2
+opentelemetry-instrumentation-flask==0.66b2
+opentelemetry-instrumentation-grpc==0.66b2
+opentelemetry-instrumentation-httpx==0.66b2
+opentelemetry-instrumentation-jinja2==0.66b2
+opentelemetry-instrumentation-kafka-python==0.66b2
+opentelemetry-instrumentation-logging==0.66b2
+opentelemetry-instrumentation-mysql==0.66b2
+opentelemetry-instrumentation-mysqlclient==0.66b2
+opentelemetry-instrumentation-pika==0.66b2
+opentelemetry-instrumentation-psycopg2==0.66b2
+opentelemetry-instrumentation-pymemcache==0.66b2
+opentelemetry-instrumentation-pymongo==0.66b2
+opentelemetry-instrumentation-pymysql==0.66b2
+opentelemetry-instrumentation-pyramid==0.66b2
+opentelemetry-instrumentation-redis==0.66b2
+opentelemetry-instrumentation-remoulade==0.66b2
+opentelemetry-instrumentation-requests==0.66b2
+opentelemetry-instrumentation-sqlalchemy==0.66b2
+opentelemetry-instrumentation-sqlite3==0.66b2
+opentelemetry-instrumentation-starlette==0.66b2
+opentelemetry-instrumentation-system-metrics==0.66b2
+opentelemetry-instrumentation-threading==0.66b2
+opentelemetry-instrumentation-tornado==0.66b2
+opentelemetry-instrumentation-tortoiseorm==0.66b2
+opentelemetry-instrumentation-urllib3==0.66b2
+opentelemetry-instrumentation-urllib==0.66b2
+opentelemetry-instrumentation-wsgi==0.66b2
+
+# ADOT 0.21.0's remaining dependencies, at ADOT's own pins (listed because ADOT
+# is installed with --no-deps).
+opentelemetry-propagator-aws-xray==1.0.2
+opentelemetry-sdk-extension-aws==2.1.0
+cachetools==6.2.4
+protobuf==6.33.5
+python-dateutil>=2.7.0
+pyyaml==6.0.3
+urllib3>=2.7.0

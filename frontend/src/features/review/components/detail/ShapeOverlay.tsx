@@ -2,7 +2,7 @@
  * ShapeOverlay — PARKED.
  *
  * SVG annotation overlay for the review workspace built later. Kept but
- * unwired in wave 1; the previous implementation is recoverable from git
+ * not wired yet; the previous implementation is recoverable from git
  * history.
  */
 

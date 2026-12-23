@@ -253,5 +253,5 @@ def test_the_shipped_seam_is_visible_to_the_gate() -> None:
     namespaces = {ns for _w, ns, _k, _f in g16.reads(bodies)}
     # Only the async persona pipelines read diarization through load-output now; the
     # ``speech.diarization`` writer is still covered by the synthetic cases above.
-    assert "diarization" in namespaces, namespaces
+    assert "speech.diarization-output" in namespaces, namespaces
     assert len(g16.compound_triggers(bodies)) >= 2

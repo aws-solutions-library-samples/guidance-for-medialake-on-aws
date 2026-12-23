@@ -320,5 +320,42 @@ class TestTheVoiceprintsTravelAsAnArtifact:
             "num_unembeddable",
             "dimension",
             "audio_uri",
+            "no_speech",
+            "note",
         }
         assert out.data["embeddings_artifact"] is None
+
+
+class TestNoVoiceToCluster:
+    """Nothing could be embedded: there is no voice to cluster. Normal input, so the output
+    says so and the pipeline ends the run empty instead of failing at the clustering."""
+
+    def test_no_job_is_no_voice(self) -> None:
+        out = _run(_ctx(), NodeInput(data={"skipped": [{"id": "s0", "reason": "short"}]}))
+        assert out.data["no_speech"] is True
+        assert "no voice to cluster" in out.data["note"]
+
+    def test_a_job_that_embedded_nothing_is_no_voice(self) -> None:
+        ctx = _ctx(
+            {
+                "status": "succeeded",
+                "result": {
+                    "task": "embedding",
+                    "items": [
+                        {"id": "s0", "embedding": None, "reason": "too short"},
+                        {"id": "s2", "embedding": None, "reason": "too short"},
+                    ],
+                },
+            }
+        )
+        out = _run(ctx, NodeInput(data=_data()))
+        assert out.data["embeddings_artifact"] is None
+        assert out.data["no_speech"] is True and out.data["note"]
+
+    def test_voiceprints_are_not_no_voice(self) -> None:
+        out = _run(_ctx(), NodeInput(data=_data()))
+        assert out.data["no_speech"] is False and out.data["note"] is None
+
+    def test_a_failed_job_still_fails(self) -> None:
+        with pytest.raises(NodeContractError, match="not 'succeeded'"):
+            _run(_ctx({"status": "failed", "error": "model error"}), NodeInput(data=_data()))

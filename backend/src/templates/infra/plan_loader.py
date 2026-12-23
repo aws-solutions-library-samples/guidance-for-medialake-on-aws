@@ -45,7 +45,7 @@ from domain.import_plan import (
     PlanResourceInput,
     PlanSource,
 )
-from domain.manifests import NodeRequirementDecl
+from domain.manifests import ModelRequirementDecl, NodeRequirementDecl
 from domain.semver import Version, resolve_range
 from domain.validation import validate_display_name_variables_are_scoped
 
@@ -141,6 +141,7 @@ def _load_package(repo: Any, package_id: str, version: str) -> LoadedPlanSource:
                 # edges between members (alongside the package's own edge records);
                 # those on something the package does not ship are pulled in.
                 dependencies=tuple(record.dependency_targets or ()),
+                model_requirements=_as_model_requirements(record),
             )
         )
 
@@ -178,6 +179,7 @@ def _load_standalone(repo: Any, resource_id: str, version: str) -> LoadedPlanSou
                 variant=record.variant,
                 variables=record.variables,
                 dependencies=tuple(record.dependency_targets or ()),
+                model_requirements=_as_model_requirements(record),
             ),
         ],
     )
@@ -243,6 +245,16 @@ def _as_node_requirements(declared: Any) -> list[NodeRequirementDecl]:
     return out
 
 
+def _as_model_requirements(record: Any) -> tuple[ModelRequirementDecl, ...]:
+    """A release's own model requirements, tolerating raw dicts and older records."""
+    return tuple(
+        entry
+        if isinstance(entry, ModelRequirementDecl)
+        else ModelRequirementDecl.model_validate(entry)
+        for entry in (getattr(record, "model_requirements", None) or ())
+    )
+
+
 def expand_dependencies(
     repo: Any, resources: Sequence[PlanResourceInput]
 ) -> tuple[tuple[PlanResourceInput, ...], tuple[NodeRequirementDecl, ...]]:
@@ -265,7 +277,9 @@ def expand_dependencies(
     Returns:
         The expanded resources, and the node requirements the pulled-in releases declare
         (a pulled-in pipeline whose nodes need an integration must park the import the
-        same way it would on its own).
+        same way it would on its own). A pulled-in release's model requirements travel
+        on its resource input (``pulled_in=True``), so the planner gathers them with
+        everyone else's.
 
     Raises:
         InvalidManifestError: (``TEMPLATE-004``) one logical id would name two different
@@ -369,5 +383,7 @@ def _dependency_input(
         variant=record.variant,
         variables=record.variables,
         dependencies=tuple(record.dependency_targets or ()),
+        model_requirements=_as_model_requirements(record),
+        pulled_in=True,
     )
     return pulled, record

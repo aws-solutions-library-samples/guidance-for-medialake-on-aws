@@ -77,9 +77,6 @@ logger = logging.getLogger(__name__)
 
 _VARIABLE_PATTERN = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
 
-# Default prompt alias when the reference omits one. Mirrors the Prompt
-# Service's published-version convention.
-_DEFAULT_ALIAS = "production"
 
 # Default max output tokens for the model. The Models Service passes
 # ``input.maxTokens`` straight to the provider; when omitted the provider's own
@@ -94,6 +91,42 @@ _DEFAULT_MAX_TOKENS = 4096
 #: spelling parks the execution against a key nothing will ever resume.
 EVENT_SOURCE = MODELS_EVENT_SOURCE
 
+
+
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
+
+
+def _prompt_reference(config: dict[str, Any]) -> dict[str, Any]:
+    """The ``promptRef`` the Models service compiles: id plus ONE of range, label, version.
+
+    A reference with none of the three binds the current major (``^1``), never a
+    moving ``latest``: a prompt's major is its contract with the node.
+    """
+    prompt_cfg = config.get("prompt")
+    if not isinstance(prompt_cfg, dict) or not prompt_cfg.get("promptId"):
+        raise ValueError("analyze-text: 'prompt' must reference a prompt by promptId")
+    ref: dict[str, Any] = {"promptId": str(prompt_cfg["promptId"])}
+    for key in ("version", "label", "range"):
+        value = prompt_cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            return ref
+    ref["range"] = _DEFAULT_RANGE
+    return ref
+
+
+def _prompt_label(ref: dict[str, Any]) -> str:
+    """How the binding is described in logs and attribution (``^1``, ``production``, ``1.2.0``)."""
+    return str(ref.get("version") or ref.get("label") or ref.get("range") or "")
+
+
+def _invoke_metadata(config: dict[str, Any]) -> dict[str, Any]:
+    """Request metadata: the safety-checker setting rides with the call."""
+    metadata: dict[str, Any] = {}
+    if config.get("safetyChecker") is False:
+        metadata["safetyChecker"] = False
+    return metadata
 
 def _resolve_max_tokens(config: dict[str, Any]) -> int | None:
     """Resolve the max output tokens: configured value, else the default.
@@ -230,16 +263,16 @@ def _interpolate(value: Any, data: dict[str, Any]) -> Any:
     return _VARIABLE_PATTERN.sub(_replace, value)
 
 
-def _build_slots(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+def _build_variables(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     """Resolve the prompt slot values passed to the Prompt Service.
 
     When ``slots`` is configured, each value is ``{{path}}``-interpolated against
     the upstream payload. When it is empty, the upstream payload is passed
     through wholesale so a prompt's slots can be filled from its keys directly.
     """
-    raw_slots = config.get("slots")
-    if isinstance(raw_slots, dict) and raw_slots:
-        return {key: _interpolate(value, data) for key, value in raw_slots.items()}
+    raw_variables = config.get("variables")
+    if isinstance(raw_variables, dict) and raw_variables:
+        return {key: _interpolate(value, data) for key, value in raw_variables.items()}
     return dict(data)
 
 
@@ -325,16 +358,10 @@ def _shape_analysis(
     return shaped
 
 
-def _resolve_prompt_ref(config: dict[str, Any]) -> tuple[str, str]:
-    """The prompt id and alias from config, or a clear failure."""
-    prompt_cfg = config.get("prompt")
-    prompt_id = prompt_cfg.get("promptId") if isinstance(prompt_cfg, dict) else None
-    if not prompt_id:
-        raise ValueError(
-            "analyze-text: 'prompt' must reference a prompt by promptId",
-        )
-    alias = (prompt_cfg.get("alias") if isinstance(prompt_cfg, dict) else None) or _DEFAULT_ALIAS
-    return str(prompt_id), str(alias)
+def _resolve_prompt_ref(config: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
+    """``(prompt_id, promptRef, binding label)`` from config, or a clear failure."""
+    ref = _prompt_reference(config)
+    return ref["promptId"], ref, _prompt_label(ref)
 
 
 def _incoming_job_handle(data: dict[str, Any]) -> dict[str, Any]:
@@ -350,14 +377,14 @@ def _submit(ctx: NodeContext, config: dict[str, Any], data: dict[str, Any]) -> N
     """Queue the invocation and emit the handle ``wait-for-async-job`` consumes."""
     log = ctx.logger or logger
     model_ref = config["model"]
-    prompt_id, alias = _resolve_prompt_ref(config)
-    slots = _build_slots(config, data)
+    prompt_id, prompt_ref, binding = _resolve_prompt_ref(config)
+    variables = _build_variables(config, data)
     max_tokens = _resolve_max_tokens(config)
     invoke_input = _invoke_input(config, max_tokens)
 
     log.info(
         "analyze-text: submitting asynchronous invocation",
-        extra={"prompt_id": prompt_id, "alias": alias, "max_tokens": max_tokens},
+        extra={"prompt_id": prompt_id, "binding": binding, "max_tokens": max_tokens},
     )
 
     result = ctx.models.invoke(
@@ -366,20 +393,21 @@ def _submit(ctx: NodeContext, config: dict[str, Any], data: dict[str, Any]) -> N
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": slots,
+            "promptRef": prompt_ref,
+            "variables": variables,
         },
         metadata={
             "nodeId": ctx.node_id,
             "instanceId": ctx.instance_id,
             "pipelineId": ctx.pipeline_id,
             "executionId": ctx.execution_id,
+            **_invoke_metadata(config),
         },
         async_=True,
     )
 
     job_id = str(result.get("jobId") or "").strip()
-    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
     if not job_id:
         # Asking for async from a model that has no async path answers inline
         # instead (the service documents this), which is a success — but it is
@@ -411,7 +439,7 @@ def _submit(ctx: NodeContext, config: dict[str, Any], data: dict[str, Any]) -> N
             # Only `metadata` survives the pause: the router carries it through to the
             # resume payload, so anything the collect phase needs and cannot re-derive
             # has to travel here.
-            metadata={"prompt_id": prompt_id, "alias": alias},
+            metadata={"prompt_id": prompt_id, "binding": binding},
             # Restated at the top level so a template can reference it without
             # reaching through `metadata`.
             prompt_id=prompt_id,
@@ -442,7 +470,7 @@ def _collect(ctx: NodeContext, config: dict[str, Any], handle: dict[str, Any]) -
     # someone edited the node between the two phases.
     prompt_id = str(metadata.get("prompt_id") or "").strip()
     if not prompt_id:
-        prompt_id, _ = _resolve_prompt_ref(config)
+        prompt_id, _ref, _binding = _resolve_prompt_ref(config)
 
     log.info("analyze-text: reading finished job", extra={"job_id": job_id})
     try:
@@ -510,13 +538,13 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if bool(config.get("async", False)):
         return _submit(ctx, config, data)
 
-    prompt_id, alias = _resolve_prompt_ref(config)
-    slots = _build_slots(config, data)
+    prompt_id, prompt_ref, binding = _resolve_prompt_ref(config)
+    variables = _build_variables(config, data)
     max_tokens = _resolve_max_tokens(config)
 
     ctx.logger.info(
         "analyze-text: invoking Models Service",
-        extra={"prompt_id": prompt_id, "alias": alias, "max_tokens": max_tokens},
+        extra={"prompt_id": prompt_id, "binding": binding, "max_tokens": max_tokens},
     )
 
     # The message content comes entirely from the prompt_service (the compiled IR
@@ -534,9 +562,10 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": slots,
+            "promptRef": prompt_ref,
+            "variables": variables,
         },
+        metadata=_invoke_metadata(config),
     )
-    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
     return NodeOutput(data=_shape_analysis(result, prompt_id))

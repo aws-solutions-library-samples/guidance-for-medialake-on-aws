@@ -1,8 +1,9 @@
-"""Erase a tenant's documents from the OpenSearch audit and activity indexes.
+"""Erase a tenant's documents from the OpenSearch activity-events index.
 
-Audit writes ``audit-logs-*`` and ``activity-logs-*`` (``activity-audit`` FGAC role, which
+Audit writes ``activity-events-*`` (``activity-audit`` FGAC role, which
 holds the ``write`` action group and so ``indices:data/write/delete/byquery``). A document
-there carries the event's names, emails and user ids, so a tenant wipe removes it:
+there carries the event's names, emails and user ids — including the emit-time
+actor/resource labels — so a tenant wipe removes it:
 
 * every document of the tenant except the three erasure events goes, through a bounded
   ``_delete_by_query`` on the ``tenant_id`` term;
@@ -29,8 +30,11 @@ from opensearchpy.exceptions import AuthorizationException, OpenSearchException
 
 logger = logging.getLogger(__name__)
 
-#: Every generation of both streams (the write alias only points at the newest).
-INDEX_PATTERNS: tuple[str, ...] = ("audit-logs-*", "activity-logs-*")
+#: Every generation of the stream (the write alias only points at the newest).
+#: The legacy pre-rebuild families stay listed: on a deployment upgraded in
+#: place their indexes still hold tenant PII until their lifecycle deletes
+#: them, and a wildcard that matches no index is a no-op (allow_no_indices).
+INDEX_PATTERNS: tuple[str, ...] = ("activity-events-*", "audit-logs-*", "activity-logs-*")
 #: Documents one ``_delete_by_query`` call may remove.
 BATCH_DOCS = 5000
 #: Calls per index pattern; 100,000 documents of one tenant. Over this the wipe fails and retries.
@@ -167,25 +171,20 @@ def _delete_pattern(client: Any, pattern: str, tenant_id: str) -> int:
 
 
 def _scrub_document(source: dict[str, Any], tenant_id: str) -> dict[str, Any]:
-    """A kept document with its personal fields removed (audit and activity shapes)."""
+    """A kept document with its personal fields removed (activity-events shape)."""
     doc = dict(source)
-    for field in ("detail", "metadata"):
+    if "detail" in doc:
+        doc["detail"] = scrub_detail(doc["detail"])
+    # The actor id stays: a kept row is the record of who deleted or erased the tenant,
+    # and the id (``user:<sub>``, ``service:<name>``) is pseudonymous. The names go.
+    # Emit-time labels are personal data (names, emails).
+    for field in ("actor_label", "resource_label"):
         if field in doc:
-            doc[field] = scrub_detail(doc[field])
-    actor = doc.get("performed_by")
-    if "performed_by" in doc and not (isinstance(actor, str) and actor.startswith("system:")):
-        del doc["performed_by"]
-    if "actor_id" in doc and not (
-        isinstance(doc["actor_id"], str) and doc["actor_id"].startswith("system")
-    ):
-        doc["actor_id"] = ""
-    if "description" in doc:
-        doc["description"] = str(doc.get("detail_type", ""))
+            doc[field] = ""
+    if "summary" in doc:
+        doc["summary"] = str(doc.get("detail_type", ""))
     if "resource_id" in doc:
         doc["resource_id"] = tenant_id
-    for field in ("ip_address", "user_agent"):
-        if field in doc:
-            doc[field] = None
     return doc
 
 

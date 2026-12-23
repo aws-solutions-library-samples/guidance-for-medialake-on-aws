@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -30,6 +31,7 @@ __all__ = [
     "EndpointCallFailed",
     "create_endpoint",
     "delete_endpoint",
+    "set_endpoint_profile_context",
     "set_endpoint_status",
 ]
 
@@ -125,7 +127,7 @@ def create_endpoint(
     *,
     connector_id: str,
     queue_url: str,
-    secret_arn: str,
+    secret_arn: str | None,
     profile: str | None = None,
 ) -> ConnectorEndpoint:
     """Mint (or return) the connector's endpoint for its hooks queue and key secret.
@@ -133,17 +135,35 @@ def create_endpoint(
     ``profile`` names the type's endpoint profile in the webhooks service; left out, the
     service's default applies (the profile every caller used before profiles existed).
     ``secret_arn`` is the secret the profile reads its key from: the connector's own key
-    secret, or the integration's when the type's keys live there.
+    secret, or the integration's when the type's keys live there. It is left out (``None``)
+    for a profile that proves the sender another way and has no secret; the webhooks
+    service refuses a secret for such a profile.
     """
-    body: dict[str, Any] = {
-        "connectorId": connector_id,
-        "queueUrl": queue_url,
-        "secretArn": secret_arn,
-    }
+    body: dict[str, Any] = {"connectorId": connector_id, "queueUrl": queue_url}
+    if secret_arn:
+        body["secretArn"] = secret_arn
     if profile:
         body["profile"] = profile
     status, data = _call("POST", tenant_id, "", body, timeout=CREATE_TIMEOUT_SECONDS)
     return _endpoint(status, data)
+
+
+def set_endpoint_profile_context(
+    tenant_id: str, endpoint_id: str, context: Mapping[str, str]
+) -> ConnectorEndpoint:
+    """Set the values the endpoint's profile builds its policy from (``audience``, ``sender``).
+
+    Only after the create: the audience is the endpoint's own address. Until it is set the
+    endpoint refuses every delivery. Fields not sent keep their stored value.
+    """
+    code, data = _call(
+        "PATCH",
+        tenant_id,
+        f"/{quote(endpoint_id, safe='')}",
+        {"profileContext": dict(context)},
+        timeout=CREATE_TIMEOUT_SECONDS,
+    )
+    return _endpoint(code, data)
 
 
 def set_endpoint_status(

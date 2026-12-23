@@ -624,7 +624,7 @@ def _dead_letter_failed_steps(
             # Parallel row carries the same error): nothing to review or redrive.
             if is_intentional_stop(getattr(s, "error_type", None) or fallback_error_type):
                 continue
-            # The compiler's Handle_{id}_Error / {state}__failed states only
+            # The compiler's {state}__failed states only
             # re-state the node's failure; one DLQ record per failure, not two.
             if is_synthetic_failure_row(s.step_name, failed_pairs):
                 continue
@@ -1020,10 +1020,14 @@ def _process_record(record: dict[str, Any]) -> None:
         if duration is not None:
             updates["duration_seconds"] = duration
 
+        # The run's error fields describe how THIS attempt ended. A resumed run that
+        # succeeds, or fails with a different error, must not keep the error of the
+        # attempt before it, so a field this event does not carry is removed.
         if error:
             updates["error_type"] = error
         if cause:
             updates["error_message"] = cause
+        stale_error_fields = [f for f in ("error_type", "error_message") if f not in updates]
 
         # Backfill as-ran identity if the terminal event is the first to carry it.
         if sfn_version_arn:
@@ -1042,8 +1046,29 @@ def _process_record(record: dict[str, Any]) -> None:
         # terminal time using the configurable Hot Window (default 90d).
         updates["ttl"] = now_epoch + _hot_window_seconds()
 
+        # Events are ordered by their redrive count (0 for the first attempt): the row
+        # refuses an event of an attempt it has already moved past, so a late or
+        # replayed FAILED of the first attempt cannot undo a Resume.
+        from infra.repositories import StaleExecutionEvent
+
         try:
-            exec_repo.update_execution(tenant_id, execution_id, updates)
+            exec_repo.update_execution(
+                tenant_id,
+                execution_id,
+                updates,
+                remove=stale_error_fields,
+                event_redrive_count=redrive_count or 0,
+            )
+        except StaleExecutionEvent:
+            logger.warning(
+                "Ignoring a terminal event of an earlier redrive attempt",
+                extra={
+                    "execution_id": execution_id,
+                    "status": status.value,
+                    "redrive_count": redrive_count or 0,
+                },
+            )
+            return
         except ClientError as exc:
             # Out-of-order batch: a fast run (e.g. a JSONPath/parameter error that
             # fails in <100ms) can deliver RUNNING and the terminal event in the

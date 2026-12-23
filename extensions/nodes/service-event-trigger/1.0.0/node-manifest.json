@@ -205,6 +205,10 @@
         {
           "value": "media-lake.fanout",
           "label": "Fan-out Items"
+        },
+        {
+          "value": "media-lake.reviews",
+          "label": "Reviews"
         }
       ]
     },

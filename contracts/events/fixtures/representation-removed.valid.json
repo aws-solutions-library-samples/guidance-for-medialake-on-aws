@@ -1,0 +1,17 @@
+{
+  "detail-type": "RepresentationRemoved",
+  "source": "media-lake.assets",
+  "detail": {
+    "event_id": "9b1e6c52-7a3d-4f08-b2c4-5d6e7f8091a2",
+    "timestamp": "2026-12-21T09:30:00.000Z",
+    "tenant_id": "tenant-9f2c1a44-7b1e-4d8a-9c3f-1a2b3c4d5e6f",
+    "correlation_id": "corr-2f9e8d7c-6b5a-4321-9876-fedcba098765",
+    "asset_id": "asset-3c5e7a90-1b2d-4f6e-8a0c-2d4f6e8a0c1b",
+    "representation_id": "rep-proxy-720",
+    "purposes": ["proxy/editing"],
+    "removed_by": "pipeline-node",
+    "reason": "superseded by the reframed proxy",
+    "rev": 7,
+    "x_extension_field": "unknown fields must pass validation (open-content contract)"
+  }
+}

@@ -31,6 +31,7 @@ from domain.view_semantics import (
     ResolutionInputs,
     blocking_findings,
     publish_gate_findings,
+    table_row_types,
     unresolved_field_set,
     validate_semantics,
 )
@@ -165,6 +166,93 @@ class TestInertConfiguration:
         assert [f.field for f in findings if f.code == "ENTITYVIEW-012"] == [
             "sections.0.style.size"
         ]
+
+    def test_empty_handling_flags_are_inert_where_nothing_honours_them(self):
+        for component in ("timeline", "map", "sequence-strip", "hierarchy-cards", "entity-graph"):
+            findings = validate_semantics(
+                _definition(
+                    sections=[
+                        {
+                            "id": "t",
+                            "component": component,
+                            "hideEmptyFields": False,
+                            "hideWhenEmpty": True,
+                        }
+                    ]
+                ),
+                RESOLVED,
+            )
+            assert {f.field for f in findings if f.code == "ENTITYVIEW-012"} >= {
+                "sections.0.hideEmptyFields",
+                "sections.0.hideWhenEmpty",
+            }, component
+
+    def test_an_asset_gallery_honours_hide_when_empty_but_not_hide_empty_fields(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "g",
+                        "component": "asset-gallery",
+                        "hideEmptyFields": True,
+                        "hideWhenEmpty": True,
+                    }
+                ]
+            ),
+            RESOLVED,
+        )
+        assert [f.field for f in findings if f.code == "ENTITYVIEW-012"] == [
+            "sections.0.hideEmptyFields"
+        ]
+
+    def test_the_components_that_read_rows_or_fields_honour_both_flags(self):
+        for component, extra in (
+            ("metadata-table", {"bindings": {"namespace": "ns"}}),
+            ("field-group", {"bindings": {"fields": ["birthDate"]}}),
+            ("relationship-list", {"relationshipProfile": {"relationshipType": "appearsIn"}}),
+            ("relationship-table", {"relationshipProfile": {"relationshipType": "appearsIn"}}),
+            ("asset-table", {}),
+        ):
+            findings = validate_semantics(
+                _definition(
+                    sections=[
+                        {
+                            "id": "s",
+                            "component": component,
+                            "hideEmptyFields": False,
+                            "hideWhenEmpty": True,
+                            **extra,
+                        }
+                    ]
+                ),
+                RESOLVED,
+            )
+            assert not [f for f in findings if f.code == "ENTITYVIEW-012"], component
+
+    def test_page_wide_section_defaults_are_never_inert(self):
+        findings = validate_semantics(
+            _definition(
+                sectionDefaults={"hideEmptyFields": False, "hideWhenEmpty": True},
+                sections=[{"id": "t", "component": "timeline"}],
+            ),
+            RESOLVED,
+        )
+        assert not [f for f in findings if f.code == "ENTITYVIEW-012"]
+
+    def test_a_metadata_table_may_name_the_fields_it_shows_without_a_warning(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "m",
+                        "component": "metadata-table",
+                        "bindings": {"namespace": "ns", "fields": ["runtime", "synopsis"]},
+                    }
+                ]
+            ),
+            RESOLVED,
+        )
+        assert findings == []
 
     def test_a_relationship_profile_on_the_inline_entity_graph_is_inert(self):
         """`entity-graph` is EVERY relationship type at once — which is the whole reason
@@ -969,6 +1057,260 @@ class TestEdgeMetadataAgainstTheRelationshipContract:
         assert _codes(validate_semantics(self._bound("appearsIn", ["invented"]), untrusted)) == []
 
 
+class TestTableColumns:
+    """``relationshipProfile.tableColumns`` — the columns a relationship table draws.
+
+    Three rules read it: an ``edge`` column names the link's fields (``028``, the same rule
+    ``edgeFields`` gets), a ``target`` or ``length`` column names the linked entity's
+    fields (``049``), and the list is inert on a component that draws no table (``012``).
+    """
+
+    _INPUTS = ResolutionInputs(
+        field_sets={
+            "person": PERSON_FIELDS,
+            "interview": FieldSet(names=frozenset({"startTime", "endTime", "format"})),
+            "story": FieldSet(names=frozenset({"startAt", "endAt"})),
+        },
+        relationship_types={
+            "hasParticipant": RelationshipContract(
+                id="hasParticipant",
+                source_types=frozenset({"interview", "story"}),
+                target_types=frozenset({"person"}),
+                edge_fields=frozenset({"role", "note"}),
+            ),
+            "mixedWithAssets": RelationshipContract(
+                id="mixedWithAssets",
+                source_types=frozenset({"interview", "asset"}),
+                target_types=frozenset({"person"}),
+                edge_fields=frozenset({"role"}),
+            ),
+            "mixedWithScenes": RelationshipContract(
+                id="mixedWithScenes",
+                source_types=frozenset({"interview", "scene"}),
+                target_types=frozenset({"person"}),
+                edge_fields=frozenset({"role"}),
+            ),
+        },
+    )
+
+    @staticmethod
+    def _table(columns: list[dict], *, component="relationship-table", **profile) -> dict:
+        return {
+            "schemaVersion": "1",
+            "entityTypeId": "person",
+            "sections": [
+                {
+                    "id": "r",
+                    "component": component,
+                    "relationshipProfile": {
+                        "relationshipType": "hasParticipant",
+                        "tableColumns": columns,
+                        **profile,
+                    },
+                }
+            ],
+        }
+
+    def test_a_mixed_table_of_declared_fields_is_legal(self):
+        definition = self._table(
+            [
+                {"source": "type"},
+                {"source": "target", "fields": ["startTime", "startAt"], "label": "Start"},
+                {"source": "target", "fields": ["endTime", "endAt"], "label": "End"},
+                {
+                    "source": "length",
+                    "fields": ["startTime", "startAt"],
+                    "endFields": ["endTime", "endAt"],
+                },
+                {"source": "edge", "fields": ["role"]},
+                {"source": "linked"},
+            ]
+        )
+        assert _codes(validate_semantics(definition, self._INPUTS)) == []
+
+    def test_an_edge_column_is_judged_like_edge_fields(self):
+        definition = self._table([{"source": "edge", "fields": ["role", "invented"]}])
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-028"]
+        assert findings[0].field == "sections.0.relationshipProfile.tableColumns.0.fields.1"
+
+    def test_a_list_with_no_declared_name_is_refused(self):
+        definition = self._table(
+            [
+                {"source": "target", "fields": ["invented", "alsoInvented"]},
+                {"source": "length", "fields": ["startAt"], "endFields": ["nope"]},
+            ]
+        )
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-049", "ENTITYVIEW-049"]
+        # Addressed to the LIST: no one name in it is the wrong one, the whole list is.
+        assert [f.field for f in findings] == [
+            "sections.0.relationshipProfile.tableColumns.0.fields",
+            "sections.0.relationshipProfile.tableColumns.1.endFields",
+        ]
+        assert findings[0].rule == "target-field-exists"
+        assert findings[0].severity == SEVERITY_BLOCKING
+        assert "alsoInvented" in findings[0].message
+
+    def test_one_declared_name_carries_its_alternatives(self):
+        """The list is tried in order, so a name that is there for another type is not a
+        mistake. Judging each name refused `startTime, startAt, startsAt` on a table
+        filtered to interviews, which is exactly what the list is for."""
+        columns = [
+            {"source": "target", "fields": ["startTime", "startAt", "startsAt"]},
+            {
+                "source": "length",
+                "fields": ["startTime", "startsAt"],
+                "endFields": ["endsAt", "endTime"],
+            },
+        ]
+        assert _codes(validate_semantics(self._table(columns), self._INPUTS)) == []
+        filtered = self._table(columns, counterpartTypes=["interview"])
+        assert _codes(validate_semantics(filtered, self._INPUTS)) == []
+
+    def test_a_field_of_the_page_type_is_not_a_field_of_the_rows(self):
+        """``birthDate`` is a PERSON field; the rows are interviews and stories."""
+        definition = self._table([{"source": "target", "fields": ["birthDate"]}])
+        assert _codes(validate_semantics(definition, self._INPUTS)) == ["ENTITYVIEW-049"]
+
+    def test_a_counterpart_filter_narrows_the_types_judged(self):
+        """With the section filtered to stories, an interview-only field is always empty."""
+        columns = [{"source": "target", "fields": ["startTime"]}]
+        assert _codes(validate_semantics(self._table(columns), self._INPUTS)) == []
+        filtered = self._table(columns, counterpartTypes=["story"])
+        assert _codes(validate_semantics(filtered, self._INPUTS)) == ["ENTITYVIEW-049"]
+
+    @staticmethod
+    def _with_scenes(definition: dict) -> dict:
+        """``scene`` is a reachable row type that has no field set in ``_INPUTS``."""
+        definition["sections"][0]["relationshipProfile"]["relationshipType"] = "mixedWithScenes"
+        return definition
+
+    def test_an_unresolved_type_and_no_known_type_declaring_the_name_is_an_advisory(self):
+        """``scene`` is not installed and could be the type that declares the name, so the
+        write stands, but the list is said to be unchecked against it."""
+        definition = self._with_scenes(self._table([{"source": "target", "fields": ["startTmie"]}]))
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-050"]
+        assert findings[0].severity == SEVERITY_WARNING
+        assert findings[0].rule == "target-field-exists-partial"
+        assert findings[0].field == "sections.0.relationshipProfile.tableColumns.0.fields"
+        assert "startTmie" in findings[0].message
+        assert "scene is not installed and was not checked" in findings[0].message
+        assert blocking_findings(findings) == []
+
+    def test_the_advisory_names_every_unchecked_type(self):
+        inputs = ResolutionInputs(
+            field_sets={"person": PERSON_FIELDS, "interview": FieldSet(names=frozenset({"a"}))},
+            relationship_types={
+                "multi": RelationshipContract(
+                    id="multi",
+                    source_types=frozenset({"interview", "scene", "event"}),
+                    target_types=frozenset({"person"}),
+                    edge_fields=frozenset(),
+                )
+            },
+        )
+        definition = self._table([{"source": "target", "fields": ["zzz"]}])
+        definition["sections"][0]["relationshipProfile"]["relationshipType"] = "multi"
+        message = validate_semantics(definition, inputs)[0].message
+        assert "['event', 'scene'] are not installed and were not checked" in message
+
+    def test_the_advisory_judges_the_end_fields_of_a_length_column_too(self):
+        definition = self._with_scenes(
+            self._table([{"source": "length", "fields": ["startTime"], "endFields": ["endTmie"]}])
+        )
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-050"]
+        assert findings[0].field == "sections.0.relationshipProfile.tableColumns.0.endFields"
+
+    def test_an_unresolved_type_and_a_known_type_declaring_a_name_is_clean(self):
+        definition = self._with_scenes(
+            self._table([{"source": "target", "fields": ["startTmie", "startTime"]}])
+        )
+        assert _codes(validate_semantics(definition, self._INPUTS)) == []
+
+    def test_every_type_known_and_no_name_declared_is_still_refused(self):
+        definition = self._table([{"source": "target", "fields": ["startTmie"]}])
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-049"]
+        assert findings[0].severity == SEVERITY_BLOCKING
+
+    def test_no_known_reachable_type_judges_nothing(self):
+        """Neither row type resolved (or no field sets at all): the lookup cannot be made."""
+        definition = self._table([{"source": "target", "fields": ["invented"]}])
+        unresolved = ResolutionInputs(
+            field_sets={"person": PERSON_FIELDS},
+            relationship_types=self._INPUTS.relationship_types,
+        )
+        assert _codes(validate_semantics(definition, unresolved)) == []
+        none_at_all = ResolutionInputs(
+            field_sets=None, relationship_types=self._INPUTS.relationship_types
+        )
+        assert _codes(validate_semantics(definition, none_at_all)) == []
+
+    def test_an_asset_endpoint_is_not_a_type_the_names_are_judged_against(self):
+        """``asset`` is not an entity type and an asset row has no entity fields, so it
+        neither declares a name nor makes the rule skip."""
+        definition = self._table([{"source": "target", "fields": ["invented"]}])
+        definition["sections"][0]["relationshipProfile"]["relationshipType"] = "mixedWithAssets"
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-049"]
+        assert "['interview']" in findings[0].message
+
+    def test_the_resolver_is_told_which_types_to_read_fields_for(self):
+        catalog = self._INPUTS.relationship_types
+        columns = [{"source": "length", "fields": ["startTime"], "endFields": ["endTime"]}]
+        assert table_row_types(self._table(columns), catalog, "person") == {"interview", "story"}
+        narrowed = self._table(columns, counterpartTypes=["story"])
+        assert table_row_types(narrowed, catalog, "person") == {"story"}
+        assets = self._table(columns)
+        assets["sections"][0]["relationshipProfile"]["relationshipType"] = "mixedWithAssets"
+        assert table_row_types(assets, catalog, "person") == {"interview"}
+        # No target or length column: nothing extra to read.
+        assert (
+            table_row_types(
+                self._table([{"source": "edge", "fields": ["role"]}]), catalog, "person"
+            )
+            == frozenset()
+        )
+        assert table_row_types(self._table(columns), None, "person") == frozenset()
+
+    def test_no_field_sets_at_all_skips_the_rule(self):
+        inputs = ResolutionInputs(relationship_types=self._INPUTS.relationship_types)
+        definition = self._table([{"source": "target", "fields": ["invented"]}])
+        assert _codes(validate_semantics(definition, inputs)) == []
+
+    def test_a_non_authoritative_catalog_skips_both_field_rules(self):
+        untrusted = ResolutionInputs(
+            field_sets=self._INPUTS.field_sets,
+            relationship_types=self._INPUTS.relationship_types,
+            relationship_catalog_authoritative=False,
+        )
+        definition = self._table(
+            [
+                {"source": "edge", "fields": ["invented"]},
+                {"source": "target", "fields": ["invented"]},
+            ]
+        )
+        assert _codes(validate_semantics(definition, untrusted)) == []
+
+    def test_columns_on_a_component_that_draws_no_table_are_inert(self):
+        definition = self._table([{"source": "type"}], component="relationship-list")
+        findings = validate_semantics(definition, self._INPUTS)
+        assert _codes(findings) == ["ENTITYVIEW-012"]
+        assert findings[0].field == "sections.0.relationshipProfile.tableColumns"
+
+    def test_only_the_table_draws_columns(self):
+        assert [
+            name for name, contract in COMPONENT_CONTRACTS.items() if contract.draws_table_columns
+        ] == ["relationship-table"]
+
+    def test_a_stored_body_of_any_shape_is_not_a_crash(self):
+        definition = self._table(["not-an-object", {"source": "target", "fields": "startTime"}])
+        assert isinstance(validate_semantics(definition, self._INPUTS), list)
+
+
 class TestANonAuthoritativeCatalogProvesNothing:
     """``relationship_catalog_authoritative=False`` — the platform-scope posture.
 
@@ -1562,3 +1904,208 @@ class TestSectionIdsMustBeUnique:
                 if isinstance(section, dict) and isinstance(section.get("id"), str)
             ]
             assert len(ids) == len(set(ids)), f"{path.name} declares a duplicate section id"
+
+
+class TestFactsStripAndSegmentBar:
+    """The two components' declared bindings: accepted when declared, warned when not."""
+
+    @staticmethod
+    def _unknown(findings):
+        return [f.field for f in findings if f.code == "ENTITYVIEW-029"]
+
+    def test_a_facts_strip_declares_namespace_and_fields_and_no_relationship(self):
+        contract = COMPONENT_CONTRACTS["facts-strip"]
+        assert contract.field_bindings == ("fields",)
+        assert contract.namespace_bindings == ("namespace",)
+        assert not contract.consumes_relationship_profile
+        assert contract.is_content
+
+    def test_a_bound_facts_strip_has_no_unknown_binding(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "facts",
+                        "component": "facts-strip",
+                        "bindings": {"namespace": "ns", "fields": ["name"]},
+                    }
+                ]
+            )
+        )
+        assert self._unknown(findings) == []
+
+    def test_an_unknown_binding_key_on_a_facts_strip_is_warned(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "facts",
+                        "component": "facts-strip",
+                        "bindings": {"fields": ["name"], "direction": "incoming"},
+                    }
+                ]
+            )
+        )
+        assert self._unknown(findings) == ["sections.0.bindings.direction"]
+
+    def test_a_facts_strip_field_the_type_lacks_is_refused_like_a_field_group(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {"id": "facts", "component": "facts-strip", "bindings": {"fields": ["nope"]}}
+                ]
+            ),
+            RESOLVED,
+        )
+        assert [f.rule for f in findings if f.rule == "field-exists"] == ["field-exists"]
+
+    def test_a_segment_bar_reads_a_profile_and_declares_its_range_fields(self):
+        contract = COMPONENT_CONTRACTS["segment-bar"]
+        assert contract.consumes_relationship_profile
+        assert set(contract.opaque_bindings) == {"direction", "startField", "endField"}
+        assert contract.is_content
+
+    def test_a_segment_bar_with_range_fields_has_no_unknown_binding(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "who",
+                        "component": "segment-bar",
+                        "relationshipProfile": {"relationshipType": "has-participant"},
+                        "bindings": {
+                            "startField": "from",
+                            "endField": "to",
+                            "direction": "outgoing",
+                        },
+                    }
+                ]
+            )
+        )
+        assert self._unknown(findings) == []
+
+    def test_an_unknown_binding_key_on_a_segment_bar_is_warned(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "who",
+                        "component": "segment-bar",
+                        "relationshipProfile": {"relationshipType": "has-participant"},
+                        "bindings": {"startFeild": "from"},
+                    }
+                ]
+            )
+        )
+        assert self._unknown(findings) == ["sections.0.bindings.startFeild"]
+
+    def test_a_profile_on_a_facts_strip_is_inert_configuration(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "facts",
+                        "component": "facts-strip",
+                        "bindings": {"fields": ["name"]},
+                        "relationshipProfile": {"relationshipType": "has-participant"},
+                    }
+                ]
+            )
+        )
+        assert "ENTITYVIEW-012" in _codes(findings)
+
+    def test_tiles_is_accepted_on_a_relationship_list_without_a_renderer_finding(self):
+        findings = validate_semantics(
+            _definition(
+                sections=[
+                    {
+                        "id": "related",
+                        "component": "relationship-list",
+                        "relationshipProfile": {
+                            "relationshipType": "has-participant",
+                            "renderer": "tiles",
+                        },
+                    }
+                ]
+            )
+        )
+        assert "story-renderer" not in [f.rule for f in findings]
+        assert [
+            f for f in findings if f.severity == SEVERITY_BLOCKING and "renderer" in f.field
+        ] == []
+
+
+class TestLayoutPlacement:
+    """ENTITYVIEW-048 — a zone or span the region's column preset cannot honour (advisory)."""
+
+    @staticmethod
+    def _layout(findings):
+        return [f for f in findings if f.code == "ENTITYVIEW-048"]
+
+    @staticmethod
+    def _section(placement, id_="s"):
+        return {
+            "id": id_,
+            "component": "field-group",
+            "bindings": {"fields": ["name"]},
+            "placement": placement,
+        }
+
+    def test_the_new_values_are_accepted_under_the_presets_that_have_them(self):
+        definition = _definition(
+            groups=[{"id": "g", "label": "G", "columns": "three"}],
+            sections=[self._section({"group": "g", "zone": "c", "span": 3})],
+        )
+        assert self._layout(validate_semantics(definition, RESOLVED)) == []
+
+    def test_a_design_written_before_columns_existed_is_never_flagged(self):
+        definition = _definition(
+            sections=[
+                self._section({"zone": "a", "span": 2}, "x"),
+                self._section({"zone": "b", "span": 1}, "y"),
+            ]
+        )
+        assert self._layout(validate_semantics(definition, RESOLVED)) == []
+
+    def test_zone_c_under_two_columns_is_an_advisory_warning_not_an_error(self):
+        findings = self._layout(
+            validate_semantics(_definition(sections=[self._section({"zone": "c"})]), RESOLVED)
+        )
+        assert [(f.field, f.severity) for f in findings] == [
+            ("sections.0.placement.zone", "warning")
+        ]
+        assert "zone 'b'" in findings[0].message
+
+    def test_zone_b_under_one_column_names_the_zone_it_draws_in(self):
+        definition = _definition(columns="one", sections=[self._section({"zone": "b"})])
+        findings = self._layout(validate_semantics(definition, RESOLVED))
+        assert [f.rule for f in findings] == ["zone-not-in-preset"]
+        assert "zone 'a'" in findings[0].message
+
+    def test_span_wider_than_the_region_is_a_clamp_warning(self):
+        for preset, expected in (("two", 2), ("wide-left", 2), ("wide-right", 2), ("one", 1)):
+            definition = _definition(columns=preset, sections=[self._section({"span": 3})])
+            findings = self._layout(validate_semantics(definition, RESOLVED))
+            assert [f.rule for f in findings] == ["span-clamped"], preset
+            assert f"drawn {expected} wide" in findings[0].message, preset
+
+    def test_a_group_preset_governs_its_own_sections_only(self):
+        definition = _definition(
+            columns="three",
+            groups=[{"id": "g", "label": "G", "columns": "one"}],
+            sections=[
+                self._section({"group": "g", "zone": "b"}, "in-group"),
+                {
+                    "id": "loose",
+                    "component": "field-group",
+                    "bindings": {"fields": ["name"]},
+                    "placement": {"zone": "c"},
+                },
+            ],
+        )
+        fields = [f.field for f in self._layout(validate_semantics(definition, RESOLVED))]
+        assert fields == ["sections.0.placement.zone"]
+
+    def test_a_rail_placement_has_no_zone_to_judge(self):
+        definition = _definition(sections=[self._section({"rail": True})])
+        assert self._layout(validate_semantics(definition, RESOLVED)) == []

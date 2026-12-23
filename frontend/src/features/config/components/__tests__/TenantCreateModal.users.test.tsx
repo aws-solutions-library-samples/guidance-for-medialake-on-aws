@@ -54,3 +54,20 @@ describe('TenantCreateModal first-admin picker', () => {
     );
   });
 });
+
+describe('TenantCreateModal features', () => {
+  beforeEach(() => {
+    mockUseGlobalUsers.mockReset();
+    mockUseGlobalUsers.mockReturnValue({ data: { data: { items: [] } } });
+  });
+
+  it('offers API keys and none of the removed features', () => {
+    render(
+      <TenantCreateModal isOpen={true} onClose={vi.fn()} onSubmit={vi.fn()} isPending={false} />
+    );
+
+    expect(screen.getByRole('switch', { name: 'TENANTS.API_KEYS' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'TENANTS.SEMANTIC_SEARCH' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'TENANTS.WORKFLOW_CANVAS' })).toBeNull();
+  });
+});

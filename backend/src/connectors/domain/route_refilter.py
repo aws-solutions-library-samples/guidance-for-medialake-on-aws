@@ -82,6 +82,19 @@ def routes_need_refilter(updates: Mapping[str, Any]) -> bool:
     return not ROUTE_FIELDS.isdisjoint(updates)
 
 
+def route_bucket_name(record: Mapping[str, Any]) -> str:
+    """The bucket whose S3 events a connector's route matches, or ``""`` when unknown.
+
+    A connector with its own landing bucket (``landing_bucket_name``) is fed by that
+    bucket: its settings name a bucket in another cloud, or none at all. Any other
+    connector is fed by the bucket it watches (``bucketName``).
+    """
+    landing = str(record.get("landing_bucket_name") or "")
+    if landing:
+        return landing
+    return str(_setting(record, "bucketName", "bucket_name") or "")
+
+
 def build_s3_event_pattern(
     bucket_name: str, prefix: str | None = None, *, part_ingest: bool = False
 ) -> str:
@@ -90,7 +103,14 @@ def build_s3_event_pattern(
     The single builder for every path: the classic same-account rule, the satellite
     rule, the rule on a customer's bus, and the EventsV2 subscriber filter. With
     ``part_ingest`` the pattern also matches :data:`PART_INGEST_DETAIL_TYPES`.
+
+    Raises ``ValueError`` for an empty bucket name: such a pattern matches no event, so
+    a route written with it silently stops the connector's intake. (Seen live: the
+    route reconcile rebuilt a landing connector's filter from ``bucketName``, which that
+    shape does not have, and the connector's copies never became assets.)
     """
+    if not bucket_name:
+        raise ValueError("a route needs the name of the bucket whose events it matches")
     pattern: dict[str, Any] = {
         "source": ["aws.s3"],
         "detail-type": list(S3_CONNECTOR_DETAIL_TYPES),
@@ -183,6 +203,9 @@ def plan_route_reconcile(
         candidates.append((connector, location))
     # Stable: a remote route already marked stale was denied before; try the rest first.
     candidates.sort(key=lambda c: bool(c[0].get(STALE_FIELD)))
+    # A route whose bucket is not on the record is left as it is: a filter rebuilt with no
+    # bucket would match nothing and stop the connector's intake.
+    candidates = [c for c in candidates if route_bucket_name(c[0])]
     for connector, location in candidates[:budget]:
         credentials = (
             {
@@ -200,7 +223,7 @@ def plan_route_reconcile(
                 # part_ingest from the record, or the reconcile would strip a
                 # first-part-intake connector's multipart-upload events from its route.
                 "pattern": build_s3_event_pattern(
-                    str(_setting(connector, "bucketName", "bucket_name") or ""),
+                    route_bucket_name(connector),
                     _setting(connector, "prefix", "prefix"),
                     part_ingest=part_ingest(connector),
                 ),

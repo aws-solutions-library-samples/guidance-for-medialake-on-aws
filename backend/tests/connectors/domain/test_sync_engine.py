@@ -116,3 +116,28 @@ def test_history_stats_map_the_job_row_like_the_batch_engine():
         "errors": 2,
     }
     assert se.history_stats_of({})["objects_processed"] == 0
+
+
+def test_a_count_reports_objects_and_bytes_scanned_to_the_history_row():
+    stats = se.history_stats_of({"total_objects_scanned": 12, "total_bytes_scanned": 3_000_000_000})
+    assert stats["total_objects_scanned"] == 12
+    assert stats["total_bytes_scanned"] == 3_000_000_000
+    assert stats["bytes_processed"] == 0  # nothing was copied
+
+
+def test_a_total_the_worker_never_reported_is_absent_from_the_history_row():
+    assert "total_bytes_scanned" not in se.history_stats_of({"total_objects_scanned": 3})
+    assert "total_objects_scanned" not in se.history_stats_of({"bytes_copied": 5})
+
+
+def test_total_bytes_scanned_is_an_accepted_report_stat():
+    report = se.parse_report(
+        {"status": "completed", "stats": {"total_objects_scanned": 3, "total_bytes_scanned": 99}}
+    )
+    assert report.stats == {"total_objects_scanned": 3, "total_bytes_scanned": 99}
+
+
+def test_total_bytes_scanned_must_be_a_non_negative_integer():
+    for bad in (-1, 1.5, "9", True):
+        with pytest.raises(se.ReportInvalid):
+            se.parse_report({"status": "running", "stats": {"total_bytes_scanned": bad}})

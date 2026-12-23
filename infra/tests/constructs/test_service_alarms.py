@@ -111,7 +111,7 @@ class TestTheKnownGap:
     after this file was green.
 
     These tests exist so nobody reads the alarm list and concludes the counts are
-    covered. The dashboards still graph them; graphs may use ``SEARCH``.
+    covered.
     """
 
     def test_there_is_no_lambda_error_or_throttle_alarm(self, alarms):
@@ -283,3 +283,32 @@ class TestOperatorFacingCopy:
 
     def test_domain_alarms_point_at_the_observability_page(self, alarms):
         assert "Observability" in _health_alarm(alarms, "assets")["AlarmDescription"]
+
+
+class TestGaugeContractWithTheBackend:
+    """infra cannot import the Lambda layer, so the pair is asserted instead.
+
+    ``service_metrics`` carries the gauge's namespace and metric name as literals
+    because ``layers/shared-utilities`` is packaged for the Lambda runtime and is not
+    importable from CDK. That duplication is only safe if something fails when the
+    two diverge — this is that something.
+    """
+
+    def test_the_namespace_and_metric_name_match_the_emitter(self):
+        from pathlib import Path
+
+        from constructs.core import service_metrics
+
+        source = (
+            Path(__file__).resolve().parents[2]
+            / ".."
+            / "layers"
+            / "shared-utilities"
+            / "python"
+            / "shared_utilities"
+            / "health_gauge.py"
+        ).resolve()
+        emitter = source.read_text()
+
+        assert f'HEALTH_GAUGE_NAMESPACE = "{service_metrics._GAUGE_NAMESPACE}"' in emitter
+        assert f'HEALTH_GAUGE_METRIC = "{service_metrics._GAUGE_METRIC}"' in emitter

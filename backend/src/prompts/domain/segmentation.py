@@ -1,8 +1,8 @@
-"""Timecoded segments from a transcript: the rules, generated from the contract.
+"""Timecoded segments from a transcript: the rules, generated from the definitions.
 
-A segment contract describes one or more TIMELINES (stories, the interviews inside
+A segmentation prompt describes one or more TIMELINES (stories, the interviews inside
 them, the speaker turns inside those) through its segment definitions. Two things decide
-how the model is asked for them, and both are data on the contract rather than prose an
+how the model is asked for them, and both are data on the prompt rather than prose an
 author has to get right:
 
 * ``time_source`` — where the times come from. ``video_model``: the model watches the
@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from domain.models import OutputContract, SegmentDefinition
+from domain.models import Definition, PromptContent, PromptType
 
 __all__ = [
     "COVERAGE_PARTITION",
@@ -79,35 +79,36 @@ VIDEO_PARTITION_RULE = (
 )
 
 
-def apply_video_coverage(contract: OutputContract) -> OutputContract:
-    """The contract with each ``partition`` definition's generated rule appended.
+def apply_video_coverage(content: PromptContent) -> PromptContent:
+    """The content with each ``partition`` definition's generated rule appended.
 
     Idempotent — a definition already carrying the rule (a version restored into a
     draft) is left as it is, so the rule never appears twice.
     """
-    if contract.time_source != TIME_SOURCE_VIDEO:
-        return contract
+    if content.prompt_type != PromptType.SEGMENTATION or content.time_source != TIME_SOURCE_VIDEO:
+        return content
     changed = False
     definitions = []
-    for definition in contract.segment_definitions:
+    for definition in content.definitions:
         if definition.coverage == COVERAGE_PARTITION and VIDEO_PARTITION_RULE not in (
-            definition.prompt or ""
+            definition.description or ""
         ):
-            prompt = (definition.prompt or "").rstrip()
+            description = (definition.description or "").rstrip()
             definition = definition.model_copy(
-                update={"prompt": f"{prompt} {VIDEO_PARTITION_RULE}".strip()}
+                update={"description": f"{description} {VIDEO_PARTITION_RULE}".strip()}
             )
             changed = True
         definitions.append(definition)
-    return contract.model_copy(update={"segment_definitions": definitions}) if changed else contract
+    return content.model_copy(update={"definitions": definitions}) if changed else content
 
 
-def is_transcript_contract(contract: OutputContract | None) -> bool:
-    """Whether ``contract`` asks a text model for timelines over transcript cues."""
+def is_transcript_contract(content: PromptContent | None) -> bool:
+    """Whether ``content`` asks a text model for timelines over transcript cues."""
     return (
-        contract is not None
-        and contract.time_source == TIME_SOURCE_TRANSCRIPT
-        and bool(contract.segment_definitions)
+        content is not None
+        and content.prompt_type == PromptType.SEGMENTATION
+        and content.time_source == TIME_SOURCE_TRANSCRIPT
+        and bool(content.definitions)
     )
 
 
@@ -123,15 +124,14 @@ def _field_line(name: str, spec: dict[str, Any]) -> str:
     return f"- {name} ({kind}): {description}" if description else f"- {name} ({kind})"
 
 
-def render_timelines(contract: OutputContract) -> str:
-    """The model-facing instruction block for a ``transcript_cues`` contract.
+def render_timelines(definitions: list[Definition]) -> str:
+    """The model-facing instruction block for ``transcript_cues`` definitions.
 
     One section per definition — its name, its coverage rule, the author's instruction
     and its fields (with each vocabulary value's meaning, already folded into the field
     description by the binding expansion) — after the shared time rules.
     """
-    definitions = contract.segment_definitions
-    names = ", ".join(f'"{d.name}"' for d in definitions)
+    names = ", ".join(f'"{d.id}"' for d in definitions)
     lines: list[str] = [
         "Timelines",
         "",
@@ -143,9 +143,9 @@ def render_timelines(contract: OutputContract) -> str:
         *_TIME_RULES,
     ]
     for definition in definitions:
-        lines += ["", f"## {definition.name}", _COVERAGE_RULES[definition.coverage]]
-        if definition.prompt.strip():
-            lines += ["", definition.prompt.strip()]
+        lines += ["", f"## {definition.id}", _COVERAGE_RULES[definition.coverage]]
+        if definition.description.strip():
+            lines += ["", definition.description.strip()]
         if definition.fields:
             lines += ["", "Fields (metadata):"]
             lines += [_field_line(name, spec) for name, spec in definition.fields.items()]
@@ -161,7 +161,7 @@ def _json_type(spec: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def derive_transcript_json_schema(definitions: list[SegmentDefinition]) -> dict[str, Any]:
+def derive_transcript_json_schema(definitions: list[Definition]) -> dict[str, Any]:
     """The JSON Schema a ``transcript_cues`` answer is held to.
 
     ``{definition: [{start_time, end_time, metadata: {fields…}}]}`` — the same shape as a
@@ -170,7 +170,7 @@ def derive_transcript_json_schema(definitions: list[SegmentDefinition]) -> dict[
     """
     properties: dict[str, Any] = {}
     for definition in definitions:
-        properties[definition.name] = {
+        properties[definition.id] = {
             "type": "array",
             "items": {
                 "type": "object",
@@ -198,7 +198,7 @@ def derive_transcript_json_schema(definitions: list[SegmentDefinition]) -> dict[
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "required": [d.name for d in definitions],
+        "required": [d.id for d in definitions],
         "additionalProperties": False,
         "properties": properties,
     }

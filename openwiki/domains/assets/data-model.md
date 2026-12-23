@@ -116,6 +116,36 @@ class (`STANDARD` through `DEEP_ARCHIVE`). It may also record the Intelligent-Ti
 when a retrieved copy stops being readable (`restore_expiry`). The storage tier is derived from
 these fields and never stored; see [storage tiering](storage.md).
 
+### Original location
+
+An asset copied out of another system (a cloud bucket or container, a file-sharing service)
+holds a second location on its source component, the **Original**: a record of where the file
+lives there. Media Lake never reads it for bytes.
+
+| Field | Value |
+|---|---|
+| `origin` | `external`. The other values, `managed` and `connector`, choose a delivery plane. |
+| `rootId` | The reporting connector's source root, `source:{connectorId}` (see [ingest](ingest.md#storage-roots)). |
+| `provider` | The source root's provider. |
+| `key` | The object or file name in the source system, 1 to 1,024 bytes. |
+| `uri` | Built from the source root: `gcs` gives `gs://{bucket}/{key}`; `azure-blob` gives `https://{account}.blob.core.windows.net/{container}/{key}`; any other provider gives `{provider}://{key}`. |
+| `objectVersionId` | The source's version of the object, when reported. |
+| `storageStatus` | `available` or `deleted`. |
+
+It is written only by `PUT /assets/{id}/source-facts` (see [ingest](ingest.md#source-facts)),
+in the same transaction as the facts that describe it. It is stored under its own sort-key
+family (`EXTLOC#…`), outside the `REP#` range that the asset tree, a representation's subtree,
+version snapshots, pruning, resolve, downloads and tiering read, and no location pointer is
+written for it, so a by-location lookup never finds it. The repository's `list_locations`
+leaves it out unless the caller passes `include_external=True`; only the asset read and the
+source-facts service do.
+
+`GET /assets/{id}` returns it only when the caller asks with `?include=externalLocations`
+(combine with the other `include` values by comma). It then follows the copy in its
+component's `locations`. Without the parameter the response is the one an asset without an
+Original gets, so a pipeline node that takes a location from the asset response never sees
+it. An unknown `include` value is refused with 400, as before.
+
 ### Representation version
 
 Every version of a representation, including the current one, is its own row. A version is named
@@ -180,7 +210,8 @@ The `assets` table is a single table. Every record of one asset shares its parti
 | Hold | same | `HOLD#{holdId}` |
 | Location pointer | `TENANT#{tenant}#LOCPTR#{provider}#{uri}` | fixed |
 | Checksum claim | `TENANT#{tenant}#HASHCLAIM#{connectorId}#{checksum}` | fixed |
-| Storage root | `TENANT#{tenant}#ROOT#{connectorId}` | `ROOT` |
+| Original location | `TENANT#{tenant}#ASSET#{assetId}` | `EXTLOC#REP#{repId}#COMP#{componentId}#LOC#{locationId}` |
+| Storage root | `TENANT#{tenant}#ROOT#{connectorId}`, and `TENANT#{tenant}#ROOT#source:{connectorId}` for a source root | `ROOT` |
 | Retrieval pointer | `TENANT#{tenant}#USER#{userId}#RETRIEVALS` | `REQ#{requestedAt}#{assetId}#{repId}` |
 | Bulk placement | `TENANT#{tenant}#TIERBULK#{bulkId}` | `META`, and `ITEM#{index}` (zero-padded to 6 digits) per item |
 | Bulk request claim | `TENANT#{tenant}#TIERBULKREQ#{requestId}` | fixed |

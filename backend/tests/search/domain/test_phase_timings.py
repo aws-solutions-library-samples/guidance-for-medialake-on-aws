@@ -19,7 +19,29 @@ def test_phases_add_up_and_report_milliseconds():
     out = t.as_dict()
     assert out["phasesMs"]["lexical"] >= 25
     assert out["phasesMs"]["queryEmbed"] == 500.0
+    # A timed phase is part of the time since the collector started, and each figure is
+    # rounded once from raw seconds, so the phase never reads above the total.
     assert out["totalMs"] >= out["phasesMs"]["lexical"]
+
+
+def test_repeated_additions_are_rounded_once_not_each_time():
+    """Two 0.06 ms adds are 0.12 ms: reported as 0.1, not 0.1 + 0.1 = 0.2 from rounding each."""
+    t = PhaseTimings()
+    t.add("lexical", 0.00006)
+    t.add("lexical", 0.00006)
+
+    assert t.as_dict()["phasesMs"]["lexical"] == 0.1
+
+
+def test_a_timed_phase_never_reads_above_the_total_however_short():
+    for _ in range(300):
+        t = PhaseTimings()
+        with t.phase("lexical"):
+            pass
+        with t.phase("lexical"):
+            pass
+        out = t.as_dict()
+        assert out["totalMs"] >= out["phasesMs"]["lexical"]
 
 
 def test_lanes_count_their_calls_from_several_threads():

@@ -11,6 +11,7 @@ import { fromAgUiMessages } from '@assistant-ui/react-ag-ui';
 import { logger } from '@/utils/logger';
 import { loadAgUiHistory, type AgUiHistoryMessage } from '../api/sessionsClient';
 import { ML_PART_EVENT_NAME } from '../parts/mlPartEvent';
+import { getChatState } from '../store/chatStore';
 
 type Restored = ReturnType<typeof fromAgUiMessages>[number];
 
@@ -87,6 +88,10 @@ export function withSettledToolCalls(restored: Restored[]): Restored[] {
  */
 export async function loadSessionHistory(sessionId: string | null) {
   if (!sessionId) return ExportedMessageRepository.fromArray([]);
+  // Made in this page and not sent in yet: the server has no history (it would answer 404).
+  if (getChatState().localOnly[sessionId] !== undefined) {
+    return ExportedMessageRepository.fromArray([]);
+  }
   try {
     const agUiMessages = await loadAgUiHistory(sessionId);
     return ExportedMessageRepository.fromArray(

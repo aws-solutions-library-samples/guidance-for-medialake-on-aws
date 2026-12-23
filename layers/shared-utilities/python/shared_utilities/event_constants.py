@@ -107,6 +107,8 @@ class EventTypes:
     # that triggers thumbnail-ladder regeneration; NOT a version event.
     ASSET_THUMBNAIL_CROP_CHANGED: str = "AssetThumbnailCropChanged"
     ASSET_RECLASSIFIED: str = "AssetReclassified"
+    # One representation deleted for good (POST /assets/{id}/representations/{repId}/remove).
+    REPRESENTATION_REMOVED: str = "RepresentationRemoved"
     # Recipe-replay derivation events (emitted by the imaging replay
     # path; registered now so consumers can wire rules ahead of the emitter).
     ASSET_VERSION_DERIVED: str = "AssetVersionDerived"
@@ -212,10 +214,10 @@ class EventTypes:
     # (the Entity Service's type catalog and read-plane display bindings)
     # subscribe to this one too.
     BLOCK_PRESENTATION_UPDATED: str = "BlockPresentationUpdated"
-    # A mount was removed from a schema profile; carries the path-removal plan so the
-    # search plane can withdraw the paths that no co-occurring profile still mounts
-    # .
-    PATH_REMOVAL_REQUESTED: str = "PathRemovalRequested"
+    # A block's index-affecting SETTINGS changed in place (`indexing`, `loose_blob_index`,
+    # `applies_to`): no new version, but the content-index mapping or the readers' view of
+    # the block moved. Raises the block's `publish_seq`, which the index reconcile compares.
+    BLOCK_SETTINGS_UPDATED: str = "BlockSettingsUpdated"
 
     # --- Metadata-versioning events (scope-owner family) ---
     # Emitted by the scope owner (Asset / Entity), never the

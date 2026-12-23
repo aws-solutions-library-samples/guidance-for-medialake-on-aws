@@ -2,8 +2,8 @@
  * LiveAnalysisChip — "Live analysis" on an asset while one of its interviews is still being
  * analysed.
  *
- * The live-hour pipeline writes an interview's lane row with `status: live` while the
- * interview runs and turns it `final` when it settles, so the chip shows exactly while any
+ * The live-hour pipeline writes an interview's lane row with its `progress` field `live`
+ * while the interview runs and turns it `final` when it settles, so the chip shows exactly while any
  * row of the asset's interview lane is in progress. It is the hour-level half of the row's
  * "In progress" chip and sits beside the asset's status in the header.
  *
@@ -14,6 +14,7 @@
  */
 
 import { useI18n } from '@/i18n';
+import { useNamespaceFieldDisplay } from '../../api/namespace-catalog';
 import { useMarkerBars, useNamespaceSegments, segmentsFromPages } from '../../api/segments';
 import { rowInProgress } from '../panels/segment-metadata/segment-model';
 import { isLiveSourceAsset } from '../../utils/liveSource';
@@ -42,7 +43,10 @@ export function LiveAnalysisChip({ asset }: { asset: Asset }) {
   const { data } = useNamespaceSegments(asset.assetId, namespace, namespace ? 'production' : null, {
     enabled: live && namespace !== '',
   });
-  if (!segmentsFromPages(data).some(rowInProgress)) return null;
+  // The lane's `progress` job names the field that reads `live`; a lane that holds none never
+  // shows the chip, whatever it calls its fields.
+  const display = useNamespaceFieldDisplay(namespace);
+  if (!segmentsFromPages(data).some((item) => rowInProgress(item, display))) return null;
 
   return (
     <span

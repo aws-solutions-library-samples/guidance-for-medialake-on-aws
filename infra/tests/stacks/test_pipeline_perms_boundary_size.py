@@ -24,10 +24,11 @@ from typing import Any
 
 import pytest
 
+from constants import IAM
 from tests.stacks.test_pipelines_service_stack import _create_stack
 
 #: IAM's limit on a managed policy document.
-IAM_MANAGED_POLICY_MAX_CHARS = 6144
+IAM_MANAGED_POLICY_MAX_CHARS = IAM.MANAGED_POLICY_MAX_CHARS
 
 _REGION = "ap-southeast-2"
 _ACCOUNT = "123456789012"
@@ -122,11 +123,13 @@ def test_the_boundary_fits_the_iam_managed_policy_limit(template, naming):
     assert len(text) <= IAM_MANAGED_POLICY_MAX_CHARS, (
         f"the pipeline permissions boundary renders at {len(text)} characters in "
         f"{_REGION} with prefix/env {naming}, over IAM's "
-        f"{IAM_MANAGED_POLICY_MAX_CHARS}-character limit"
+        f"{IAM_MANAGED_POLICY_MAX_CHARS}-character limit; headroom to the limit is "
+        f"{IAM_MANAGED_POLICY_MAX_CHARS - len(text)} characters"
     )
     print(
         f"pipeline perms boundary {naming}: {len(text)} of "
-        f"{IAM_MANAGED_POLICY_MAX_CHARS} characters"
+        f"{IAM_MANAGED_POLICY_MAX_CHARS} characters "
+        f"(headroom {IAM_MANAGED_POLICY_MAX_CHARS - len(text)})"
     )
 
 

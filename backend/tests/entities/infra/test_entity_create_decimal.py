@@ -31,7 +31,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +79,7 @@ class TestFloatsAreConvertedOnCreate:
                 "name": "Estudio Tejo",
                 "metadata": {"core": {"coordinates": {"lat": 38.7038, "lon": -9.1766}}},
             },
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         coords = _written(mock_table)["metadata"]["core"]["coordinates"]
         assert coords == {"lat": Decimal("38.7038"), "lon": Decimal("-9.1766")}
@@ -89,14 +89,14 @@ class TestFloatsAreConvertedOnCreate:
         """Not geo-specific — any `number` field with a fractional value."""
         _repo().create(
             {"tenant_id": "t", "entity_id": "e", "metadata": {"core": {"confidence": 0.87}}},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         assert _written(mock_table)["metadata"]["core"]["confidence"] == Decimal("0.87")
 
     def test_floats_nested_in_lists_are_converted(self, mock_table):
         _repo().create(
             {"tenant_id": "t", "entity_id": "e", "metadata": {"core": {"track": [1.5, 2.25]}}},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         assert _written(mock_table)["metadata"]["core"]["track"] == [
             Decimal("1.5"),
@@ -114,7 +114,7 @@ class TestFloatsAreConvertedOnCreate:
                     "extra": [{"deep": [{"deeper": 9.99}]}],
                 },
             },
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
 
         def floats(node):
@@ -133,14 +133,16 @@ class TestFloatsAreConvertedOnCreate:
 class TestTheConversionDoesNotDamageOtherTypes:
     def test_integers_stay_integers(self, mock_table):
         """`_to_decimal` must not sweep ints into Decimal."""
-        _repo().create({"tenant_id": "t", "entity_id": "e", "rank": 3}, ctx=test_ctx())
+        _repo().create({"tenant_id": "t", "entity_id": "e", "rank": 3}, ctx=make_test_ctx())
         item = _written(mock_table)
         assert item["rank"] == 3
         assert item["core_version"] == 1
 
     def test_booleans_are_not_treated_as_numbers(self, mock_table):
         """`bool` is an `int` subclass but not a `float`; it must serialize as BOOL."""
-        _repo().create({"tenant_id": "t", "entity_id": "e", "is_favorited": True}, ctx=test_ctx())
+        _repo().create(
+            {"tenant_id": "t", "entity_id": "e", "is_favorited": True}, ctx=make_test_ctx()
+        )
         value = _written(mock_table)["is_favorited"]
         assert value is True
         assert isinstance(value, bool)
@@ -148,7 +150,7 @@ class TestTheConversionDoesNotDamageOtherTypes:
     def test_strings_and_none_pass_through(self, mock_table):
         _repo().create(
             {"tenant_id": "t", "entity_id": "e", "name": "Ana Duarte", "thumbnail": None},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         item = _written(mock_table)
         assert item["name"] == "Ana Duarte"

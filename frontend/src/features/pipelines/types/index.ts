@@ -257,6 +257,12 @@ export interface PipelineConfiguration {
 
 // Pipeline Entity
 
+/** Who a pipeline's collection steps act as when nobody started the run. */
+export interface PipelineRunAs {
+  kind: 'user' | 'team';
+  id: string;
+}
+
 export interface Pipeline extends BaseEntity {
   pipelineId: string;
   name: string;
@@ -270,6 +276,12 @@ export interface Pipeline extends BaseEntity {
   deployedVersion?: number | null;
   createdBy?: string;
   teamId?: string;
+  /**
+   * The user or team this pipeline's collection steps act as when nobody
+   * started the run; null when it acts as itself. A run a person starts always
+   * acts as that person.
+   */
+  runAs?: PipelineRunAs | null;
   projectId?: string;
   ownerId?: string;
   /** The template this pipeline was created from, if any (null = hand-built). */
@@ -354,6 +366,13 @@ export interface UpdatePipelineInput {
    * backend requires membership for both directions (400 PIPE_TEAM_001/002).
    */
   teamId?: string | null;
+  /**
+   * Run-as change — presence-based: omit to leave unchanged; `null` clears it.
+   * Setting it needs the authority to lend that actor's access (yourself, a
+   * team you are an admin of, or anyone for a tenant admin): 403
+   * PIPE_RUN_AS_DENIED otherwise.
+   */
+  runAs?: PipelineRunAs | null;
 }
 
 export interface PipelineFilters {

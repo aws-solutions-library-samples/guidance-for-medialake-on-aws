@@ -1,0 +1,13 @@
+{
+  "id": "feed-triage",
+  "name": "Feed triage",
+  "icon": "Rss",
+  "description": "An example Space: sort a social feed with yes-or-no decisions, on fixture data.",
+  "version": "1.0.0",
+  "entry": "src/index.tsx",
+  "scopes": [],
+  "handles": [],
+  "example": true,
+  "accent": "coral",
+  "tagline": "Yes or no on each post"
+}

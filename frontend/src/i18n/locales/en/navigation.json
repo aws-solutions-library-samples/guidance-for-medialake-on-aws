@@ -3,13 +3,10 @@
   "ASSETS": "Assets",
   "VIDEO_EDITOR": "Video Editor",
   "COLLECTIONS": "Collections",
-  "COLLECTIONS_ORPHANED": "Orphaned",
-  "COLLECTIONS_TYPES": "Collection types",
   "ENTITIES": "Entities",
   "SCHEMA": "Schema",
   "WORKFLOWS": "Workflows",
   "REVIEW": "Review",
-  "REVIEW_IDENTITY": "Person identity",
   "SEARCH": "Search",
   "SETTINGS": "Settings",
   "PLATFORM_CONFIG": "Platform Config",
@@ -23,7 +20,10 @@
     "IDENTITY": "Identity",
     "HEALTH": "Health",
     "ENV": "Env",
-    "AUTHOR": "Author"
+    "AUTHOR": "Author",
+    "BROWSE": "Browse",
+    "MANAGE": "Manage",
+    "SCHEMA": "Schema"
   },
   "PLATFORM_HEALTH_MENU": "{{name}} Health",
   "PROFILE": "Profile",
@@ -55,11 +55,11 @@
     "INTEGRATIONS": "Integrations",
     "COLLECTIONS": "All",
     "TYPES": "Types",
+    "ORPHANED": "Orphaned",
     "ENTITIES": "Entities",
     "SCHEMA": "Schema",
     "FIELDS": "Fields",
-    "BLOCKS": "Blocks",
-    "PROFILES": "Profiles"
+    "BLOCKS": "Blocks"
   },
   "SECONDARY_GROUPS": {
     "PIPELINES": "Pipelines",

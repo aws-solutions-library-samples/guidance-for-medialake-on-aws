@@ -17,7 +17,10 @@ import type { ModelMessage } from "ai";
 import type { InvokeRequest, Message } from "../../api/models.js";
 import { resolveModelReference } from "../../domain/catalog-resolver.js";
 import { applyGates } from "../../domain/destination-profile.js";
-import { translateIrToCoreMessages } from "../../domain/ir-translator.js";
+import {
+  resolveIrMedia,
+  translateIrToCoreMessages,
+} from "../../domain/ir-translator.js";
 import type { CompileResult } from "../../domain/prompt-ir.js";
 import type { ResolvedModel } from "../../domain/models.js";
 import {
@@ -270,7 +273,7 @@ async function planPrompt(
     await deps.resolveModel(payload),
     undefined,
   );
-  const schema = compiled.resolvedOutputSchema ?? null;
+  const schema = compiled.output?.resolvedSchema ?? null;
   const mode = gates.enforcement?.mode ?? null;
   if (
     mode &&
@@ -283,10 +286,14 @@ async function planPrompt(
         "enforce; use prompt_instructed or post_hoc_validate",
     );
   }
-  const messages = translateIrToCoreMessages(compiled.ir, gates.profile, {
+  // A self-hosted text model takes no media, so nothing resolves: a media part is
+  // refused below by `toTextMessages`.
+  const resolved = await resolveIrMedia(compiled.ir, async () => null);
+  const messages = translateIrToCoreMessages(resolved, gates.profile, {
     ...(mode && schema
       ? { appendSystemInstruction: buildSchemaInstruction(schema) }
       : {}),
+    useCacheBoundaries: false,
   });
   return {
     compiled,
@@ -406,7 +413,7 @@ async function readOutput(
 /** What a prompt-referenced job adds: the prompt it ran and its output contract's result. */
 export interface RuntimeTextPromptResult {
   promptId: string;
-  promptVersion: number;
+  promptVersion: string;
   enforcementMode?: string;
   object?: unknown;
   violations: SchemaViolation[];
@@ -529,7 +536,7 @@ function task(
           ...answer,
           prompt: {
             promptId: plan.compiled.promptId,
-            promptVersion: plan.compiled.version,
+            promptVersion: plan.compiled.version ?? "draft",
             ...(plan.enforcement ? { enforcementMode: plan.enforcement } : {}),
             ...(contract.object !== null ? { object: contract.object } : {}),
             violations: contract.violations,

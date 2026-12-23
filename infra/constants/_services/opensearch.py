@@ -522,84 +522,43 @@ class OpenSearch:
     #: "-vector-", which is the least-privilege hole splitting the categories closed.
     DYNAMIC_INDEX_WRITE_ACTIONS = ["create_index", "manage", "write", "read"]
     DEFAULT_DYNAMO_RETENTION_DAYS = 90
-    ACTIVITY_LOGS_ISM_POLICY = "activity-logs-policy"
-    ACTIVITY_LOGS_TEMPLATE = "activity-logs-template"
-    ACTIVITY_LOGS_WRITE_ALIAS = "activity-logs-write"
-    ACTIVITY_LOGS_READ_ALIAS = "activity-logs-read"
-    ACTIVITY_LOGS_INITIAL_INDEX = "activity-logs-000001"
-    ACTIVITY_LOGS_INDEX_PATTERN = "activity-logs-*"
-    AUDIT_LOGS_ISM_POLICY = "audit-logs-policy"
-    AUDIT_LOGS_TEMPLATE = "audit-logs-template"
-    AUDIT_LOGS_WRITE_ALIAS = "audit-logs-write"
-    AUDIT_LOGS_READ_ALIAS = "audit-logs-read"
-    AUDIT_LOGS_INITIAL_INDEX = "audit-logs-000001"
-    AUDIT_LOGS_INDEX_PATTERN = "audit-logs-*"
+    #: The ONE searchable activity stream. The former pair — a raw `audit-logs`
+    #: family plus a structured, never-read `activity-logs` projection — is
+    #: replaced by this single family: envelope fields + the emitter-declared
+    #: `activity.*` semantics, flattened for filtering, with the raw payload in
+    #: `_source`. "Activity" (tenant lens) and "Audit" (platform lens) are two
+    #: permissions over this one index, not two stores.
+    ACTIVITY_EVENTS_ISM_POLICY = "activity-events-policy"
+    ACTIVITY_EVENTS_TEMPLATE = "activity-events-template"
+    ACTIVITY_EVENTS_WRITE_ALIAS = "activity-events-write"
+    ACTIVITY_EVENTS_READ_ALIAS = "activity-events-read"
+    ACTIVITY_EVENTS_INITIAL_INDEX = "activity-events-000001"
+    ACTIVITY_EVENTS_INDEX_PATTERN = "activity-events-*"
     #: Detail-type the audit indexing worker publishes on a fine-grained-access
     #: denial (``FgacDenial`` in ``backend/src/audit/domain/events.py``). The audit
     #: capture rule excludes it so it cannot feed the queue its publisher reads.
     EVENT_TYPE_FGAC_DENIAL = "FgacDenial"
-    ENV_AUDIT_LOGS_WRITE_ALIAS = "AUDIT_LOGS_WRITE_ALIAS"
-    ENV_AUDIT_LOGS_READ_ALIAS = "AUDIT_LOGS_READ_ALIAS"
-    ENV_ACTIVITY_LOGS_WRITE_ALIAS = "ACTIVITY_LOGS_WRITE_ALIAS"
-    ENV_ACTIVITY_LOGS_READ_ALIAS = "ACTIVITY_LOGS_READ_ALIAS"
-    ACTIVITY_LOGS_ISM_POLICY_BODY: dict = {
-        "policy": {
-            "description": "Manages activity-logs rollover, read-only transition, and deletion",
-            "default_state": "hot",
-            "states": [
-                {
-                    "name": "hot",
-                    "actions": [
-                        {
-                            "rollover": {
-                                "min_index_age": "90d",
-                                "min_size": "50gb",
-                                "min_doc_count": 100_000_000,
-                            }
-                        }
-                    ],
-                    "transitions": [
-                        {
-                            "state_name": "read_only",
-                            "conditions": {"min_index_age": "90d"},
-                        }
-                    ],
-                },
-                {
-                    "name": "read_only",
-                    "actions": [
-                        {"read_only": {}},
-                        {"force_merge": {"max_num_segments": 1}},
-                    ],
-                    "transitions": [
-                        {
-                            "state_name": "delete",
-                            "conditions": {"min_index_age": "180d"},
-                        }
-                    ],
-                },
-                {
-                    "name": "delete",
-                    "actions": [{"delete": {}}],
-                    "transitions": [],
-                },
-            ],
-            "ism_template": [{"index_patterns": ["activity-logs-*"], "priority": 100}],
-        }
-    }
-    #: Default days an audit-logs index stays hot (writable) before it rolls over.
-    AUDIT_LOGS_DEFAULT_HOT_DAYS = 90
-    #: Default index age at which an audit-logs index is deleted. Per-environment
-    #: override: ``audit.index_retention_days`` in ``deploy-config.yaml``.
-    AUDIT_LOGS_DEFAULT_TOTAL_DAYS = 180
-    #: Default lifetime of an audit record in DynamoDB (its TTL), in days.
-    AUDIT_RECORD_DEFAULT_RETENTION_DAYS = 90
+    ENV_ACTIVITY_EVENTS_WRITE_ALIAS = "ACTIVITY_EVENTS_WRITE_ALIAS"
+    ENV_ACTIVITY_EVENTS_READ_ALIAS = "ACTIVITY_EVENTS_READ_ALIAS"
+    #: Default days an activity-events index stays hot (writable) before it rolls
+    #: over. Deliberately SHORT: the Iceberg `events` table is written
+    #: continuously by the archive worker, so the hot index is a reading-room
+    #: window, not the record — rolling fast keeps it small.
+    ACTIVITY_EVENTS_DEFAULT_HOT_DAYS = 7
+    #: Default index age at which an activity-events index is deleted. Everything
+    #: older lives in the Iceberg archive (Athena-queryable, forever).
+    #: Per-environment override: ``audit.index_retention_days`` in ``deploy-config.yaml``.
+    ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS = 30
+    #: Default lifetime of an audit record in DynamoDB (its native TTL), in days.
+    #: Aligned with the index retention: DynamoDB is the idempotence gate and the
+    #: single-record fallback, so it needs the same window the index serves.
+    AUDIT_RECORD_DEFAULT_RETENTION_DAYS = 30
 
     @staticmethod
-    def audit_logs_ism_policy_body(*, hot_days: int, total_days: int) -> dict:
-        """Rollover and retention for the searchable audit stream.
+    def activity_events_ism_policy_body(*, hot_days: int, total_days: int) -> dict:
+        """Rollover and retention for the searchable activity stream.
 
-        A function because audit retention is a per-deployment compliance choice,
+        A function because retention is a per-deployment compliance choice,
         configured as ``audit.index_hot_days`` / ``audit.index_retention_days``.
         Both are ``min_index_age``, so retention is measured from an index's
         creation: the oldest events in an index that rolled early on size are kept
@@ -611,11 +570,13 @@ class OpenSearch:
         """
         if total_days <= hot_days:
             raise ValueError(
-                f"audit index retention ({total_days}d) must exceed its hot phase ({hot_days}d)"
+                f"activity index retention ({total_days}d) must exceed its hot phase ({hot_days}d)"
             )
         return {
             "policy": {
-                "description": "Manages audit-logs rollover, read-only transition, and deletion",
+                "description": (
+                    "Manages activity-events rollover, read-only transition, and deletion"
+                ),
                 "default_state": "hot",
                 "states": [
                     {
@@ -655,17 +616,17 @@ class OpenSearch:
                         "transitions": [],
                     },
                 ],
-                "ism_template": [{"index_patterns": ["audit-logs-*"], "priority": 100}],
+                "ism_template": [{"index_patterns": ["activity-events-*"], "priority": 100}],
             }
         }
 
-    ACTIVITY_LOGS_TEMPLATE_BODY: dict = {
-        "index_patterns": ["activity-logs-*"],
+    ACTIVITY_EVENTS_TEMPLATE_BODY: dict = {
+        "index_patterns": ["activity-events-*"],
         "template": {
             "settings": {
                 "number_of_shards": 1,
                 "number_of_replicas": 1,
-                "index.plugins.index_state_management.rollover_alias": "activity-logs-write",
+                "index.plugins.index_state_management.rollover_alias": "activity-events-write",
                 "index.codec": "zstd_no_dict",
                 "index.refresh_interval": "30s",
             },
@@ -674,56 +635,24 @@ class OpenSearch:
                 "properties": {
                     "event_id": {"type": "keyword"},
                     "tenant_id": {"type": "keyword"},
+                    "source": {"type": "keyword"},
+                    "detail_type": {"type": "keyword"},
+                    # The emitter-declared semantics (`detail.activity`, flattened
+                    # here by the index worker so every one is filterable and
+                    # facetable). Labels are emit-time values: historically
+                    # correct, never joined at read.
                     "actor_id": {"type": "keyword"},
                     "actor_type": {"type": "keyword"},
+                    "actor_label": {"type": "keyword"},
                     "action_type": {"type": "keyword"},
-                    "resource_id": {"type": "keyword"},
                     "resource_type": {"type": "keyword"},
-                    "source": {"type": "keyword"},
-                    "detail_type": {"type": "keyword"},
-                    "outcome": {"type": "keyword"},
-                    "description": {"type": "text"},
-                    # Every event type's payload, minus the fields promoted above. Not
-                    # mapped field by field: dynamically mapped, the field count became
-                    # the union of every detail shape and crossed the 1,000-field limit,
-                    # after which every event carrying a new key was rejected with 400
-                    # and cycled through the retry queue. Kept in `_source`; nothing
-                    # filters on a `metadata.*` path. Same decision as audit-logs `detail`.
-                    "metadata": {"type": "object", "dynamic": False},
-                    "timestamp": {"type": "date"},
-                    "ingested_at": {"type": "date"},
-                    "ip_address": {"type": "ip"},
-                    "user_agent": {"type": "text"},
-                },
-            },
-            # Carry the READ alias onto every rollover-minted index — see the
-            # matching note on AUDIT_LOGS_TEMPLATE_BODY below. Read-alias-only:
-            # ISM owns `activity-logs-write` via `rollover_alias`; declaring the
-            # write alias here would break rollover with two write indices.
-            "aliases": {
-                "activity-logs-read": {},
-            },
-        },
-        "priority": 200,
-        "composed_of": [],
-    }
-    AUDIT_LOGS_TEMPLATE_BODY: dict = {
-        "index_patterns": ["audit-logs-*"],
-        "template": {
-            "settings": {
-                "number_of_shards": 1,
-                "number_of_replicas": 1,
-                "index.plugins.index_state_management.rollover_alias": "audit-logs-write",
-                "index.codec": "zstd_no_dict",
-                "index.refresh_interval": "30s",
-            },
-            "mappings": {
-                "dynamic": "strict",
-                "properties": {
-                    "event_id": {"type": "keyword"},
-                    "tenant_id": {"type": "keyword"},
-                    "source": {"type": "keyword"},
-                    "detail_type": {"type": "keyword"},
+                    "resource_id": {"type": "keyword"},
+                    "resource_label": {"type": "keyword"},
+                    "severity": {"type": "keyword"},
+                    # One free-text field for the list route's `q`: built by the
+                    # index worker from the labels/action/types, so free text
+                    # never needs `detail.*` mapped.
+                    "summary": {"type": "text"},
                     # `dynamic: False`, not True: `detail` is every event type's raw
                     # payload, and dynamically mapping it made the index's field count
                     # the UNION of every detail shape ever published. It crossed
@@ -733,23 +662,13 @@ class OpenSearch:
                     # rejected with 400 "Limit of total fields [1000] has been
                     # exceeded" and cycled through the retry queue.
                     #
-                    # Nothing queries `detail.*` here: both read gateways filter on the
-                    # top-level fields below (performed_by/severity are promoted for
-                    # exactly that reason), and the single-event read comes from the
-                    # DynamoDB record. With `dynamic: False` the payload is kept whole
-                    # in `_source` and simply not indexed field by field. `dynamic` is
-                    # an updatable mapping parameter, so the provisioner's per-deploy
-                    # put_mapping converges a live write index without a rollover.
+                    # Nothing queries `detail.*`: the read gateway filters on the
+                    # promoted fields above. With `dynamic: False` the payload is kept
+                    # whole in `_source` and simply not indexed field by field.
+                    # `dynamic` is an updatable mapping parameter, so the provisioner's
+                    # per-deploy put_mapping converges a live write index without a
+                    # rollover.
                     "detail": {"type": "object", "dynamic": False},
-                    # Promoted OUT of `detail` to the top level by the index worker
-                    # so the audit query gateway can filter on them (actor +
-                    # severity). They MUST be declared here: the mapping is
-                    # `dynamic: strict`, so an undeclared top-level field does not
-                    # get ignored — OpenSearch rejects the whole document with 400
-                    # and the audit trail loses exactly the events that carry an
-                    # actor, which is every security-relevant one.
-                    "performed_by": {"type": "keyword"},
-                    "severity": {"type": "keyword"},
                     "timestamp": {"type": "date"},
                     "ingested_at": {"type": "date"},
                     "source_region": {"type": "keyword"},
@@ -759,20 +678,20 @@ class OpenSearch:
             # Carry the READ alias onto every index minted from this template,
             # including rollover targets. Without this block a rollover (manual
             # or ISM-driven) leaves the read alias on the OLD index: the write
-            # alias moves to `audit-logs-000002` but `audit-logs-read` stays on
-            # `-000001`, so every event written after the rollover is invisible
-            # to the audit query gateway (search_gateway.py searches the READ
-            # alias only). A plain read alias legitimately fans out across all
-            # generations; reads then span old + new.
+            # alias moves to `activity-events-000002` but `activity-events-read`
+            # stays on `-000001`, so every event written after the rollover is
+            # invisible to the query gateway (it searches the READ alias only).
+            # A plain read alias legitimately fans out across all generations;
+            # reads then span old + new.
             #
-            # ONLY the read alias belongs here. Do NOT add `audit-logs-write`:
+            # ONLY the read alias belongs here. Do NOT add `activity-events-write`:
             # ISM owns the write alias via the `rollover_alias` setting above,
             # and a template that stamped `{"is_write_index": true}` onto every
             # new index would give the stream two write indices and break
             # rollover outright. The initial index's write alias is set once, in
             # create_rollover_index (provisioner/indices.py).
             "aliases": {
-                "audit-logs-read": {},
+                "activity-events-read": {},
             },
         },
         "priority": 200,
@@ -798,7 +717,7 @@ class OpenSearch:
     #: reverses the earlier default of 90d, so the reasoning for both is worth keeping:
     #:
     #: - As a *measurement* window, short is better and 90d was deliberately shorter than
-    #:   audit-logs' 180d. An implicit relevance judgement describes a corpus, a ranking
+    #:   the audit trail's then-180d. An implicit relevance judgement describes a corpus, a ranking
     #:   configuration and a search-profile revision that age out, so grading against
     #:   six-month-old clicks argues about a system that no longer exists.
     #: - As *fine-tuning* data the trade inverts: a ranking model wants a long, dense history,
@@ -806,7 +725,7 @@ class OpenSearch:
     #:   onto an index when it begins managing it, so raising this later does not resurrect what
     #:   an earlier index already deleted. That asymmetry is why the decision was taken up front.
     #:
-    #: Consequence to be aware of: telemetry now outlives audit-logs (180d). That is intentional
+    #: Consequence to be aware of: telemetry now outlives activity-events (30d). That is intentional
     #: and is no longer the invariant it was — see `TestSearchTelemetryStream` for the assertion
     #: that replaced it. Storage is one impression per search plus one document per click.
     #:
@@ -889,7 +808,7 @@ class OpenSearch:
     SEARCH_TELEMETRY_ISM_POLICY_BODY: dict = search_telemetry_ism_policy_body.__func__()  # type: ignore[attr-defined]
     #: The query → impression → click document.
     #:
-    #: `dynamic: strict`, like audit-logs, and for the reason recorded there: an undeclared
+    #: `dynamic: strict`, like activity-events, and for the reason recorded there: an undeclared
     #: top-level field is not ignored, it makes OpenSearch reject the whole document with a 400.
     #: On a telemetry stream that fails silently — the write is fire-and-forget — so the events
     #: that carry a new field are exactly the ones that vanish.
@@ -1207,9 +1126,9 @@ class OpenSearch:
     }
 
 
-#: The audit-logs policy at the shipped defaults. Kept as a constant for callers
+#: The activity-events policy at the shipped defaults. Kept as a constant for callers
 #: and tests that compare against the default policy.
-OpenSearch.AUDIT_LOGS_ISM_POLICY_BODY = OpenSearch.audit_logs_ism_policy_body(
-    hot_days=OpenSearch.AUDIT_LOGS_DEFAULT_HOT_DAYS,
-    total_days=OpenSearch.AUDIT_LOGS_DEFAULT_TOTAL_DAYS,
+OpenSearch.ACTIVITY_EVENTS_ISM_POLICY_BODY = OpenSearch.activity_events_ism_policy_body(
+    hot_days=OpenSearch.ACTIVITY_EVENTS_DEFAULT_HOT_DAYS,
+    total_days=OpenSearch.ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS,
 )

@@ -5,9 +5,16 @@
  * assistant-ui reads as finished, so the browser's result would never be sent. The
  * outcome is dropped exactly when a frontend tool call in the run is unanswered.
  */
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { BaseEvent } from '@ag-ui/core';
-import { DEFERRED_TOOL_RESULT, createFrontendToolHold } from '../frontendTools';
+import {
+  DEFERRED_TOOL_RESULT,
+  FRONTEND_TOOL_NAMES,
+  FRONTEND_TOOL_SPECS,
+  createFrontendToolHold,
+} from '../frontendTools';
 
 const ev = (e: Record<string, unknown>) => e as unknown as BaseEvent;
 const finished = ev({
@@ -80,5 +87,67 @@ describe('createFrontendToolHold', () => {
     hold(ev({ type: 'TOOL_CALL_ARGS', toolCallId: 'tc1', delta: '{"edits":[]}' }));
     const end = ev({ type: 'TOOL_CALL_END', toolCallId: 'tc1' });
     expect(hold(end)).toBe(end);
+  });
+});
+
+describe('the page-tool allow-list', () => {
+  it('names the six existing tools and results_refine, each with a spec', () => {
+    expect([...FRONTEND_TOOL_NAMES]).toEqual([
+      'canvas_get_pipeline',
+      'canvas_apply_edits',
+      'canvas_save',
+      'canvas_deploy',
+      'bin_add_assets',
+      'bin_run_pipeline',
+      'results_refine',
+    ]);
+    for (const name of FRONTEND_TOOL_NAMES) {
+      expect(FRONTEND_TOOL_SPECS[name].description.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('takes one optional string, tab_id, and no other property', () => {
+    expect(FRONTEND_TOOL_SPECS.results_refine.parameters).toEqual({
+      type: 'object',
+      properties: { tab_id: { type: 'string', description: expect.any(String) } },
+      additionalProperties: false,
+    });
+  });
+
+  it('matches the agent runtime list of the highest interface-agent version', () => {
+    const agent = resolve(
+      import.meta.dirname,
+      '../../../../../..',
+      'extensions/agents/interface-agent'
+    );
+    const semver = (v: string) => v.split('.').map(Number);
+    const latest = readdirSync(agent)
+      .filter((d) => /^\d+\.\d+\.\d+$/.test(d))
+      .sort((a, b) => {
+        const [x, y] = [semver(a), semver(b)];
+        return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+      })
+      .pop()!;
+    const py = readFileSync(resolve(agent, latest, 'src/agui_runtime.py'), 'utf8');
+    const block = /FRONTEND_TOOL_NAMES: tuple\[str, \.\.\.\] = \(([\s\S]*?)\n\)/.exec(py)![1];
+    const pyNames = [...block.replace(/#.*$/gm, '').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    expect(pyNames).toEqual([...FRONTEND_TOOL_NAMES]);
+  });
+
+  it('holds an argument-less results_refine call and answers a server tool beside it', () => {
+    const hold = createFrontendToolHold();
+    hold(ev({ type: 'TOOL_CALL_START', toolCallId: 'tc1', toolCallName: 'results_refine' }));
+    hold(
+      ev({
+        type: 'TOOL_CALL_START',
+        toolCallId: 'tc2',
+        toolCallName: 'medialake-api___search_assets',
+      })
+    );
+    const end = ev({ type: 'TOOL_CALL_END', toolCallId: 'tc1' });
+    expect(hold(end)).toEqual([{ type: 'TOOL_CALL_ARGS', toolCallId: 'tc1', delta: '{}' }, end]);
+    const out = hold(finished) as unknown as Array<Record<string, unknown>>;
+    expect(out.map((e) => e.type)).toEqual(['TOOL_CALL_RESULT', 'RUN_FINISHED']);
+    expect(out[1].outcome).toBeUndefined();
   });
 });

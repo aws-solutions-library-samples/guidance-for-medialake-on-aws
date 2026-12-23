@@ -123,6 +123,9 @@ class NetworkInputs:
     model_subnet_ids: list[str] = field(default_factory=list)
     model_subnet_cidrs: list[str] = field(default_factory=list)
     model_subnet_mask: int = 24
+    #: ``models_use_private_subnets``: models run in the private subnets, so no model
+    #: subnets are resolved or allocated.
+    models_use_private_subnets: bool = False
     endpoints: list[str] = field(default_factory=list)
     #: This deployment's ``media_lake_resource_prefix`` / ``media_lake_env`` tag values,
     #: which ``app.py`` puts on every taggable resource. Resources carrying both are this
@@ -146,6 +149,10 @@ OWNER_PREFIX_TAG = "media_lake_resource_prefix"
 OWNER_ENV_TAG = "media_lake_env"
 #: Extra tag CoreStack puts on the model subnets it creates.
 MODEL_SUBNET_TAG = "medialake:model-subnet"
+#: Smallest private subnet that may also host runtime models
+#: (``models_use_private_subnets``). Kept in step with
+#: ``constants.VPC.SHARED_SUBNET_SMALLEST_MASK`` (a test checks they are equal).
+SHARED_SUBNET_SMALLEST_MASK = 26
 
 
 @dataclass
@@ -353,7 +360,9 @@ def evaluate(inputs: NetworkInputs, facts: NetworkFacts) -> Report:
         for entry in private:
             _check_egress(entry, facts, report)
             _check_nacl(entry, facts, report)
-    if model:
+    if inputs.models_use_private_subnets:
+        _check_shared_model_subnets(private, report)
+    elif model:
         _check_distinct_azs(model, "model", report)
         _check_model_subnets(model, private, facts, inputs, report)
     elif private and len(private) == len(inputs.private_subnet_ids):
@@ -742,6 +751,44 @@ def _check_model_subnets(
             report.add(PASS, "model-subnet", entry["subnet_id"], "isolated")
 
 
+def _too_small(entry: dict[str, str], report: Report) -> bool:
+    """FAIL (and True) when a private subnet is too small to also host models."""
+    prefix = ipaddress.ip_network(entry["cidr"]).prefixlen
+    if prefix <= SHARED_SUBNET_SMALLEST_MASK:
+        return False
+    report.add(
+        FAIL,
+        "model-subnet",
+        entry["subnet_id"],
+        f"private subnet {entry['subnet_id']} ({entry['cidr']}) is too small to also host "
+        f"runtime models; it must be /{SHARED_SUBNET_SMALLEST_MASK} or larger.",
+        f"Choose a /{SHARED_SUBNET_SMALLEST_MASK} or larger private subnet, or turn "
+        "models_use_private_subnets off.",
+    )
+    return True
+
+
+def _check_shared_model_subnets(private: list[dict[str, str]], report: Report) -> None:
+    """``models_use_private_subnets``: models share the private subnets.
+
+    Nothing is isolated, so the only checks are size, and a warning that the models
+    lose their restricted S3 gateway endpoint and run beside the private route.
+    """
+    for entry in private:
+        if not _too_small(entry, report):
+            report.add(PASS, "model-subnet", entry["subnet_id"], "shared with runtime models")
+    if private:
+        report.add(
+            WARN,
+            "model-subnet",
+            ",".join(e["subnet_id"] for e in private),
+            "models_use_private_subnets is on: runtime models run in the private subnets, "
+            "with no restricted model S3 endpoint. They reach S3 the way the private "
+            "subnets do (their gateway endpoint, or internet egress), limited by the model "
+            "security group (HTTPS to S3 only) and the model roles.",
+        )
+
+
 def _check_endpoints(
     inputs: NetworkInputs, private: list[dict[str, str]], facts: NetworkFacts, report: Report
 ) -> None:
@@ -1057,7 +1104,8 @@ def _allocate_model_cidrs(
                     f"not enough free address space in {', '.join(vpc_cidrs)} for "
                     f"{len(private)} model subnets of /{inputs.model_subnet_mask}.",
                     "Set network.existing_vpc.model_subnet_cidrs, a smaller model_subnet_mask "
-                    "(up to 28), add a secondary CIDR to the VPC, or supply model_subnet_ids.",
+                    "(up to 28), add a secondary CIDR to the VPC, "
+                    "supply model_subnet_ids, or set models_use_private_subnets: true.",
                 )
                 return []
         chosen_nets.append(net)

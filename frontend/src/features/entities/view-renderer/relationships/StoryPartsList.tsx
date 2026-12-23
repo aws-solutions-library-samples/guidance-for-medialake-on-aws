@@ -18,7 +18,7 @@
  * later page fails, the first page stays on screen with "N of M" under it.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import { Play } from 'lucide-react';
 import { useI18n } from '@/i18n';

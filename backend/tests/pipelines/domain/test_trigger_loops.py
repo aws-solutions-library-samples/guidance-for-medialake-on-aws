@@ -8,10 +8,12 @@ from domain.trigger_loops import (
     ANY,
     GOVERNED_NAMESPACE_CODE,
     SELF_LOOP_CODE,
+    SELF_REVIEW_CODE,
     Fact,
     governed_namespace_warnings,
     listened_facts,
     listened_namespaces,
+    self_review_warnings,
     split_triggers,
     validate_no_self_loop,
     written_facts,
@@ -319,3 +321,131 @@ class TestGovernedNamespaceWarnings:
         assert seen == ["speech.diarization"]
         assert len(result.errors) == 1
         assert "'ready'" in result.errors[0].message and "'svc'" in result.errors[0].message
+
+
+# ---------------------------------------------------------------------------
+# Connector sync self-loop (Q27 C)
+# ---------------------------------------------------------------------------
+
+
+def _ingest(connectors=None, *, alias="ingest"):
+    cfg = {"ingest_events": ["ObjectIngested"]}
+    if connectors is not None:
+        cfg["connectors"] = connectors
+    return _node("connector-ingest-trigger", cfg, alias=alias)
+
+
+def _sync(connector_id="conn-x", mode="copy", *, alias="sync"):
+    return _node("start-connector-sync", {"connector_id": connector_id, "mode": mode}, alias=alias)
+
+
+class TestConnectorSyncSelfLoop:
+    def test_ingest_on_x_and_copy_sync_of_x_is_a_loop(self):
+        result = validate_no_self_loop([_ingest(["conn-x"])], [_sync("conn-x")])
+        assert [e.code for e in result.errors] == [SELF_LOOP_CODE]
+        message = result.errors[0].message
+        assert "connector 'conn-x'" in message
+        assert "'ingest'" in message and "'sync'" in message
+
+    def test_ingest_on_x_and_sync_of_y_is_clean(self):
+        assert validate_no_self_loop([_ingest(["conn-x"])], [_sync("conn-y")]).is_valid
+
+    def test_templated_sync_connector_id_is_skipped(self):
+        body = [_sync("{{trigger.params.connectorId}}")]
+        assert not written_facts(body)
+        assert validate_no_self_loop([_ingest(["conn-x"])], body).is_valid
+        assert validate_no_self_loop([_ingest()], body).is_valid
+
+    def test_filterless_ingest_and_copy_sync_of_x_is_a_loop(self):
+        for triggers in ([_ingest()], [_ingest([])]):
+            result = validate_no_self_loop(triggers, [_sync("conn-x")])
+            assert [e.code for e in result.errors] == [SELF_LOOP_CODE]
+            assert "any connector" in result.errors[0].message
+
+    def test_count_sync_of_x_is_not_a_loop(self):
+        assert validate_no_self_loop([_ingest(["conn-x"])], [_sync("conn-x", "count")]).is_valid
+        assert validate_no_self_loop([_ingest()], [_sync("conn-x", "count")]).is_valid
+
+    def test_sync_without_mode_writes_nothing(self):
+        node = _node("start-connector-sync", {"connector_id": "conn-x"})
+        assert not written_facts([node])
+
+    def test_templated_trigger_connector_is_unknowable_not_any(self):
+        triggers = [_ingest(["{{params.connector}}"])]
+        assert not listened_facts(triggers)
+        assert validate_no_self_loop(triggers, [_sync("conn-x")]).is_valid
+
+    def test_connector_event_trigger_on_ingest_events_listens(self):
+        trigger = _node(
+            "connector-event-trigger",
+            {"event_types": ["ObjectIngested"], "connectors": ["conn-x"]},
+            alias="evt",
+        )
+        result = validate_no_self_loop([trigger], [_sync("conn-x")])
+        assert [e.code for e in result.errors] == [SELF_LOOP_CODE]
+
+    def test_connector_event_trigger_without_connectors_is_any(self):
+        trigger = _node("connector-event-trigger", {"event_types": ["ObjectIngestCompleted"]})
+        assert set(listened_facts([trigger]).facts) == {Fact("connector_sync", ANY)}
+
+    def test_connector_event_trigger_on_other_events_is_not_a_listener(self):
+        trigger = _node(
+            "connector-event-trigger",
+            {"event_types": ["ConnectorEnabled", "ObjectDeleted"], "connectors": ["conn-x"]},
+        )
+        assert not listened_facts([trigger])
+
+    def test_connector_kind_does_not_cross_namespace_or_purpose(self):
+        triggers = [_ingest()]
+        body = [
+            _node("update-asset-metadata", {"namespace": "speech.diarization"}),
+            _node("representation-register", {"addPurposes": ["proxy/viewing"]}),
+        ]
+        assert validate_no_self_loop(triggers, body).is_valid
+        assert validate_no_self_loop([_compound(DIARIZATION, PROXY)], [_sync("conn-x")]).is_valid
+
+
+# ---------------------------------------------------------------------------
+# Review self-trigger warning (Q28)
+# ---------------------------------------------------------------------------
+
+
+def _review_trigger(event_types=None, *, service="media-lake.reviews", alias="reviews"):
+    cfg = {"service": service}
+    if event_types is not None:
+        cfg["event_types"] = event_types
+    return _node("service-event-trigger", cfg, alias=alias)
+
+
+class TestSelfReviewWarning:
+    def test_review_trigger_plus_human_review_warns(self):
+        triggers = [_review_trigger(["ReviewCreated", "ReviewChangesRequested"])]
+        body = [_node("human-review", {"reviewType": "qc"}, alias="qc")]
+        result = self_review_warnings(triggers, body)
+        assert [w.code for w in result.errors] == [SELF_REVIEW_CODE]
+        message = result.errors[0].message
+        assert "this pipeline's own reviews never start it" in message
+        assert "'reviews'" in message and "'qc'" in message
+
+    def test_identity_review_also_warns(self):
+        result = self_review_warnings([_review_trigger()], [_node("identity-review")])
+        assert [w.code for w in result.errors] == [SELF_REVIEW_CODE]
+
+    def test_warning_is_not_a_self_loop_error(self):
+        triggers = [_review_trigger(["ReviewCreated"])]
+        body = [_node("human-review")]
+        assert validate_no_self_loop(triggers, body).is_valid
+
+    def test_review_trigger_without_review_nodes_is_clean(self):
+        body = [_node("update-asset-metadata", {"namespace": "qc.notes"})]
+        assert self_review_warnings([_review_trigger()], body).is_valid
+
+    def test_review_nodes_without_review_trigger_are_clean(self):
+        triggers = [_review_trigger(service="media-lake.assets"), _ingest()]
+        assert self_review_warnings(triggers, [_node("human-review")]).is_valid
+
+    def test_one_warning_for_many_review_nodes(self):
+        body = [_node("human-review", alias="a"), _node("identity-review", alias="b")]
+        result = self_review_warnings([_review_trigger()], body)
+        assert len(result.errors) == 1
+        assert "'a'" in result.errors[0].message and "'b'" in result.errors[0].message

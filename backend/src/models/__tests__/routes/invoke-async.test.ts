@@ -168,8 +168,8 @@ describe('POST /models/invoke?async=true', () => {
                     input: {},
                     prompt: {
                         type: 'prompt_service',
-                        promptRef: { promptId: 'p-1', alias: 'live' },
-                        slots: {},
+                        promptRef: { promptId: 'p-1', label: 'live' },
+                        variables: {},
                     },
                 }),
                 { async: 'true' },
@@ -179,7 +179,7 @@ describe('POST /models/invoke?async=true', () => {
         );
 
         expect(mockEnqueueJob.mock.calls[0][0].prompt).toMatchObject({
-            promptRef: { promptId: 'p-1', alias: 'live' },
+            promptRef: { promptId: 'p-1', label: 'live' },
         });
     });
 });

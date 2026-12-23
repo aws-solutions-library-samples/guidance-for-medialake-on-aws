@@ -21,6 +21,7 @@ from shared_utilities.permissions import (
     RESOURCES,
     RETENTION_ACTIONS,
     REVIEW_ACTIONS,
+    SPACE_ACTIONS,
     WILDCARD_ACTIONS,
     matches_resource,
     parse_permission,
@@ -127,7 +128,9 @@ class TestActionRegistry:
         # read because log lines can disclose payload detail that a status or
         # timing read never exposes. read_run_content reads another user's
         # recorded agent-run content, the same tier.
-        assert {"export", "view_audit", "read_logs", "read_run_content"} == AUDIT_ACTIONS
+        # view_audit was retired with the activity rebuild; the activity routes
+        # use read/list/export on the activity resource instead.
+        assert {"export", "read_logs", "read_run_content"} == AUDIT_ACTIONS
 
     def test_review_actions(self) -> None:
         # Review-service verbs (NFR-S2): assign / decide / admin, and approve
@@ -167,6 +170,7 @@ class TestActionRegistry:
             | NOTIFICATION_ACTIONS
             | PROVENANCE_ACTIONS
             | REGISTRATION_ACTIONS
+            | SPACE_ACTIONS
             | WILDCARD_ACTIONS
         )
         assert expected == ACTIONS
@@ -234,6 +238,7 @@ class TestResourceHierarchy:
             "assets.versions",
             "assets.metadata",
             "assets.comments",
+            "assets.representations",
             "assets.media-timeline",
         ):
             assert sub in RESOURCES

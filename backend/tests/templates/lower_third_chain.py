@@ -158,7 +158,7 @@ class Classifier:
     def invoke(self, model, input, *, mode="chat", prompt=None, **_):
         self.calls += 1
         verdicts = []
-        for candidate in json.loads(prompt["slots"]["candidates"]):
+        for candidate in json.loads(prompt["variables"]["candidates"]):
             kind, canonical, org_type = self.table.get(
                 candidate["name"], ("not_found", candidate["name"], "none")
             )

@@ -132,6 +132,17 @@ def test_stored_numbers_on_the_stamp_read_back_as_numbers():
     assert c["inlinePrompt"]["length"] == 118 and c["parameters"] == {"seed": 42, "cfg": 7.5}
 
 
+def test_the_asset_read_names_its_source_file():
+    from api.models import AssetTreeResponse
+
+    tree = {"asset_id": "a1", "tenant_id": "t1", "source_representation_id": "rep-1"}
+    payload = AssetTreeResponse.from_tree(tree).model_dump(mode="json", by_alias=True)
+    assert payload["sourceRepresentationId"] == "rep-1"
+
+    bare = AssetTreeResponse.from_tree({"asset_id": "a1", "tenant_id": "t1"})
+    assert bare.model_dump(mode="json", by_alias=True)["sourceRepresentationId"] is None
+
+
 class TestTheLocationCarriesItsStorageTieringFacts:
     """The Files rail derives its tier pill from the asset tree, not from a second read. The three
     facts the derivation needs beyond the class

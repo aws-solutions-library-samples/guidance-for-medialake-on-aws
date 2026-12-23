@@ -299,9 +299,9 @@ describe('generateElevenLabsAudio', () => {
             },
         });
         _setFetchFn(vi.fn(async () => new Response(echoed, { status: 422 })) as unknown as typeof fetch);
-        const error = await generateElevenLabsAudio(model('eleven_v3'), CREDS, { prompt: 'x' }).catch(
-            (e: Error) => e,
-        );
+        const error = (await generateElevenLabsAudio(model('eleven_v3'), CREDS, {
+            prompt: 'x',
+        }).catch((e: Error) => e)) as Error;
         expect(error.message).toContain('422');
         expect(error.message).toContain('text_too_long');
         expect(error.message).not.toContain('JANE');
@@ -473,9 +473,9 @@ describe('transcribeWithElevenLabs', () => {
                     status: 422,
                 }),
         );
-        const error = await transcribeWithElevenLabs(model('scribe_v2'), CREDS, {
+        const error = (await transcribeWithElevenLabs(model('scribe_v2'), CREDS, {
             audioUrl: AUDIO_URL,
-        }).catch((e: Error) => e);
+        }).catch((e: Error) => e)) as Error;
         expect(error.message).toContain('bad_edit');
         expect(error.message).not.toContain('SECRET-NAME');
     });

@@ -136,6 +136,24 @@ class PlatformObservability:
     #: alarm watches the former because an alarm needs one exact dimension set.
     PUBLISH_FAILED_NAMESPACE = "MediaLake/Events"
     PUBLISH_FAILED_METRIC = "PublishFailed"
+
+    # ------------------------------------------------------------------
+    # Release flag reads (every service that reads a flag)
+    # ------------------------------------------------------------------
+
+    #: Namespace/metric ``shared_utilities.release_flags`` emits each time a reader
+    #: could not get the flag list (no answer, a refused call, a function with no API
+    #: address, a call with no tenant). The reader then answers each flag's catalog
+    #: default and tells its caller nothing, so this count is the only sign. Written as
+    #: an undimensioned series plus a (Service) series, like the publisher's.
+    RELEASE_FLAG_READ_FAILED_NAMESPACE = "MediaLake/ReleaseFlags"
+    RELEASE_FLAG_READ_FAILED_METRIC = "ReadFailed"
+    #: One slow answer is harmless (the reader keeps its last good values and tries
+    #: again after 5 seconds). A reader that keeps failing is broken: alarm on more
+    #: than this many failed reads in a period, for this many periods in a row.
+    RELEASE_FLAG_READ_FAILED_PERIOD_MINUTES = 5
+    RELEASE_FLAG_READ_FAILED_THRESHOLD = 3
+    RELEASE_FLAG_READ_FAILED_EVALUATION_PERIODS = 2
     # ------------------------------------------------------------------
     # Run verification (provenance of pipeline-made writes)
     # ------------------------------------------------------------------
@@ -263,6 +281,8 @@ class PlatformObservability:
     DOMAIN_API_PATHS = {
         "schema": "schemas",
         "dashboard": "dashboards",
+        # The audit domain's API mounts on /activity (the user-facing name).
+        "audit": "activity",
         # The runtime admin API's health route is /models/runtime/health
         # (runtime-models-huggingface correction 148), registered under the
         # ``models-runtime`` health domain.

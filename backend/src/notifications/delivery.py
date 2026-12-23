@@ -105,7 +105,7 @@ def deliver(request: NotificationRequest, *, metrics: Any = None) -> DeliveryOut
 def _push_realtime(
     request: NotificationRequest, notification: Notification, channels: set[str], metrics: Any
 ) -> None:
-    """Best-effort realtime toast on the recipient's personal channel (WST-4)."""
+    """Best-effort realtime toast on the recipient's personal channel."""
     from shared_utilities.events import publish_realtime
 
     payload = {

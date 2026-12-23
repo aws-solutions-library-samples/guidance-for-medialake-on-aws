@@ -27,13 +27,13 @@ from dataclasses import dataclass
 
 from aws_cdk import aws_ssm as ssm
 
-from constants import PipelinesService
+from constants import BuildPlaceholders, PipelinesService
 
 from .._cdk import Construct
 
 #: Placeholder ARN used until CodeBuild publishes the real layer version.
 #: Follows the same convention as ``SharedUtilitiesLayerConstruct``.
-_PLACEHOLDER_ARN = "arn:aws:lambda:REGION:PLACEHOLDER:layer:pending:1"
+_PLACEHOLDER_ARN = BuildPlaceholders.LAYER_ARN
 
 
 @dataclass(frozen=True)

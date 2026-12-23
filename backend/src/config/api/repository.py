@@ -17,12 +17,13 @@ from typing import Any
 
 import boto3
 from aws_lambda_powertools import Logger
-from shared_utilities.dynamo_utils import strip_dynamo_keys
+from shared_utilities.dynamo_utils import safe_decimal, strip_dynamo_keys
 
 from domain.models import (
     SystemOnboardingState,
     SystemSettings,
     TenantOnboardingPolicy,
+    TenantPolicy,
     ThemePolicy,
 )
 
@@ -37,6 +38,7 @@ SYSTEM_ONBOARDING_SK = "STATE"
 THEME_POLICY_SK = "THEME_POLICY"
 # Per-tenant onboarding policy, in the tenant's own partition (next to THEME_POLICY).
 ONBOARDING_POLICY_SK = "ONBOARDING_POLICY"
+TENANT_POLICY_SK = "TENANT_POLICY"
 
 
 def theme_policy_key(tenant_id: str) -> dict[str, str]:
@@ -60,7 +62,7 @@ class ConfigRepository:
     def get_system_settings(self, tenant_id: str) -> "SystemSettings | None":
         """Get system settings for a tenant.
 
-        Accepts legacy camelCase keys (``featureFlags``, ``defaultTenantId``) as
+        Accepts camelCase keys (``tenantDefaults``, ``defaultTenantId``) as
         well as the new snake_case storage shape produced by the refactor.
         ``InternalModel.extra="ignore"`` discards any non-field keys such as
         ``PK``/``SK``/``tenant_id``/``entity_type``.
@@ -85,7 +87,7 @@ class ConfigRepository:
 
         A fresh install has no SYSTEM_SETTINGS record until an admin first saves the
         tenant-default catalog, and those defaults are what the platform applies in the
-        meantime (tenant features default the same way). Returning nothing made the
+        meantime (tenant settings default the same way). Returning nothing made the
         Tenant Defaults page report "could not be loaded" on every new deployment, with
         no way to save a first value.
         """
@@ -96,8 +98,9 @@ class ConfigRepository:
     ) -> "SystemSettings":
         """Apply a partial update to the system settings and return the result.
 
-        Platform-plane "tenant defaults": these feature flags are the catalog new
-        tenants inherit.
+        Platform-plane "tenant defaults": these settings are the catalog new
+        tenants inherit. A record that still holds the old ``feature_flags`` map is read
+        as having no defaults of its own (the model defaults apply).
 
         WHY AN UpdateExpression AND NOT read-modify-write
         -------------------------------------------------
@@ -114,7 +117,7 @@ class ConfigRepository:
         written settings.
         """
         key = {"PK": f"TENANT#{tenant_id}#SYSTEM_SETTINGS", "SK": "SETTINGS"}
-        incoming_flags = changes.get("feature_flags")
+        incoming_flags = changes.get("tenant_defaults")
         supplied = (
             {k: v for k, v in incoming_flags.items() if v is not None}
             if isinstance(incoming_flags, dict)
@@ -128,7 +131,7 @@ class ConfigRepository:
             UpdateExpression=(
                 "SET entity_type = if_not_exists(entity_type, :et), "
                 "tenant_id = if_not_exists(tenant_id, :tid), "
-                "feature_flags = if_not_exists(feature_flags, :empty)"
+                "tenant_defaults = if_not_exists(tenant_defaults, :empty)"
             ),
             ExpressionAttributeValues={
                 ":et": "SYSTEM_SETTINGS",
@@ -140,7 +143,7 @@ class ConfigRepository:
         if supplied:
             names = {f"#f{i}": name for i, name in enumerate(supplied)}
             values = {f":v{i}": value for i, value in enumerate(supplied.values())}
-            sets = [f"feature_flags.{alias} = :v{i}" for i, alias in enumerate(names)]
+            sets = [f"tenant_defaults.{alias} = :v{i}" for i, alias in enumerate(names)]
             sets.append("updated_at = :now")
             values[":now"] = datetime.now(UTC).isoformat()
             if actor:
@@ -155,6 +158,85 @@ class ConfigRepository:
 
         # Read back so the caller returns server state rather than its own guess.
         return self.read_system_settings(tenant_id)
+
+    # =========================================================================
+    # Release flags (the ``release_flags`` map of the system settings row)
+    # =========================================================================
+
+    def read_release_flags(self, tenant_id: str) -> dict[str, Any]:
+        """The stored release flag values (only flags a platform admin has set).
+
+        Values are returned as stored. The resolve function ignores any that is not a
+        boolean. A failed read raises: serving the catalog defaults for a storage fault
+        would flip every flag a platform admin turned on, so the caller answers 5xx and
+        readers keep their last good value.
+        """
+        item = self._table.get_item(
+            Key={"PK": f"TENANT#{tenant_id}#SYSTEM_SETTINGS", "SK": "SETTINGS"},
+            ProjectionExpression="release_flags",
+            ConsistentRead=True,
+        ).get("Item")
+        stored = (item or {}).get("release_flags")
+        return dict(stored) if isinstance(stored, dict) else {}
+
+    def update_release_flags(
+        self, tenant_id: str, changes: dict[str, bool | None], *, actor: str | None = None
+    ) -> dict[str, Any]:
+        """SET (``True``/``False``) or REMOVE (``None``) individual release flags.
+
+        Returns the map as it was immediately BEFORE this write, which the caller needs to
+        publish one event per key that changed.
+
+        Same reasoning as :meth:`update_system_settings`: each key is written on its own, never
+        read-modify-write, so two admins changing different flags at the same moment both
+        survive. The map is seeded with ``if_not_exists`` in a separate call because DynamoDB
+        cannot create a map and set its members in one expression. The write itself returns the
+        old item (``ALL_OLD``), so the pre-image is exact for this write even under concurrency.
+        """
+        if not changes:
+            return {}
+        key = {"PK": f"TENANT#{tenant_id}#SYSTEM_SETTINGS", "SK": "SETTINGS"}
+        self._table.update_item(
+            Key=key,
+            UpdateExpression=(
+                "SET entity_type = if_not_exists(entity_type, :et), "
+                "tenant_id = if_not_exists(tenant_id, :tid), "
+                "release_flags = if_not_exists(release_flags, :empty)"
+            ),
+            ExpressionAttributeValues={
+                ":et": "SYSTEM_SETTINGS",
+                ":tid": tenant_id,
+                ":empty": {},
+            },
+        )
+
+        names: dict[str, str] = {}
+        values: dict[str, Any] = {":now": datetime.now(UTC).isoformat()}
+        sets = ["updated_at = :now"]
+        removes: list[str] = []
+        if actor:
+            sets.append("updated_by = :actor")
+            values[":actor"] = actor
+        for index, (flag_key, value) in enumerate(changes.items()):
+            alias = f"#r{index}"
+            names[alias] = flag_key
+            if value is None:
+                removes.append(f"release_flags.{alias}")
+            else:
+                sets.append(f"release_flags.{alias} = :r{index}")
+                values[f":r{index}"] = value
+        expression = "SET " + ", ".join(sets)
+        if removes:
+            expression += " REMOVE " + ", ".join(removes)
+        response = self._table.update_item(
+            Key=key,
+            UpdateExpression=expression,
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_OLD",
+        )
+        previous = (response.get("Attributes") or {}).get("release_flags")
+        return dict(previous) if isinstance(previous, dict) else {}
 
     # =========================================================================
     # System Onboarding Operations (platform-level, single record)
@@ -299,6 +381,61 @@ class ConfigRepository:
         )
         return policy
 
+    # =========================================================================
+    # Tenant policy (per tenant; library flags and cost confirmation)
+    # =========================================================================
+
+    def get_tenant_policy(self, tenant_id: str) -> "TenantPolicy":
+        """A tenant's own policy record, or the inherit-everything default when none is stored."""
+        try:
+            response = self._table.get_item(
+                Key={"PK": f"TENANT#{tenant_id}", "SK": TENANT_POLICY_SK}
+            )
+            item = response.get("Item")
+            if not item:
+                return TenantPolicy()
+            return TenantPolicy.model_validate(
+                strip_dynamo_keys(item, extra_keys=frozenset({"tenant_id", "entity_type"}))
+            )
+        except Exception as e:  # noqa: BLE001 — a policy read must never break a request
+            logger.error(
+                "Failed to get tenant policy", extra={"tenant_id": tenant_id, "error": str(e)}
+            )
+            return TenantPolicy()
+
+    def update_tenant_policy(
+        self, tenant_id: str, changes: dict[str, Any], *, actor: str | None
+    ) -> "TenantPolicy":
+        """Merge ``changes`` (snake_case fields of :class:`TenantPolicy`) into the record."""
+        current = self.get_tenant_policy(tenant_id)
+        merged_data = current.model_dump()
+        for key, value in changes.items():
+            if key == "cost_confirmation" and isinstance(value, dict):
+                merged_data["cost_confirmation"] = {
+                    **merged_data.get("cost_confirmation", {}),
+                    **{k: v for k, v in value.items() if v is not None},
+                }
+            else:
+                merged_data[key] = value
+        merged_data["updated_by"] = actor
+        merged_data["updated_at"] = datetime.now(UTC).isoformat()
+        policy = TenantPolicy.model_validate(merged_data)
+        item = policy.model_dump(mode="json")
+        # DynamoDB takes no float; the threshold is the one non-integer number here.
+        item["cost_confirmation"]["threshold_usd"] = safe_decimal(
+            policy.cost_confirmation.threshold_usd
+        )
+        self._table.put_item(
+            Item={
+                "PK": f"TENANT#{tenant_id}",
+                "SK": TENANT_POLICY_SK,
+                "entity_type": "TENANT_POLICY",
+                "tenant_id": tenant_id,
+                **item,
+            }
+        )
+        return policy
+
 
 # ---------------------------------------------------------------------------
 # Internal helpers — input normalization for Simple_Domain Pydantic hydration
@@ -318,11 +455,8 @@ def _split_camel(name: str) -> str:
 
 
 _SETTINGS_CAMEL_TO_SNAKE: dict[str, str] = {
-    "featureFlags": "feature_flags",
+    "tenantDefaults": "tenant_defaults",
     "defaultTenantId": "default_tenant_id",
-    "semanticSearch": "semantic_search",
-    "workflowCanvas": "workflow_canvas",
-    "apiKeys": "api_keys",
 }
 
 
@@ -331,7 +465,7 @@ def _normalize_settings_keys(item: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in item.items():
         snake_key = _SETTINGS_CAMEL_TO_SNAKE.get(key, _split_camel(key))
-        if isinstance(value, dict) and snake_key in ("buckets", "feature_flags"):
+        if isinstance(value, dict) and snake_key in ("buckets", "tenant_defaults"):
             out[snake_key] = {
                 _SETTINGS_CAMEL_TO_SNAKE.get(k, _split_camel(k)): v for k, v in value.items()
             }

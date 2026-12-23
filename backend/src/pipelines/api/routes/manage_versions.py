@@ -19,6 +19,11 @@ from domain.models import PipelineConfiguration
 from domain.services import VersionDiffEngine
 from domain.version_graph import NoGraphToRestore, configuration_to_restore
 from infra.authorization import authorize
+
+try:
+    from routes._run_as import require_run_as_authority
+except ImportError:  # pragma: no cover — direct-module import path in tests
+    from ._run_as import require_run_as_authority
 from infra.repositories import PipelineRepository
 from pydantic import Field
 
@@ -154,6 +159,9 @@ def register_version_routes(app: APIGatewayRestResolver) -> None:
         # One decision point: rollback repoints the live version —
         # a PROMOTE surface.
         authorize("promote", pipeline)
+        # A rollback changes what the pipeline does, to a version anyone may have saved
+        # before its run-as was set.
+        require_run_as_authority(ctx, pipeline, "roll this pipeline back")
 
         if body.target_version >= pipeline.current_version:
             from aws_lambda_powertools.event_handler.exceptions import BadRequestError
@@ -228,5 +236,9 @@ def register_version_routes(app: APIGatewayRestResolver) -> None:
                 "pipeline_id": pipelineId,
                 "new_version": new_version,
                 "rolled_back_to": body.target_version,
+                # The restored definition runs once the pipeline is deployed again;
+                # the UI offers Deploy.
+                "configuration_restored": True,
+                "redeploy_required": True,
             }
         )

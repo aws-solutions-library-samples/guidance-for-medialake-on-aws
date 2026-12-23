@@ -124,3 +124,20 @@ describe('higgsfieldImageExtra', () => {
         ).toEqual({});
     });
 });
+
+describe('the Higgsfield image branch', () => {
+    it('uploads the source image like the video branch does', async () => {
+        // The image branch builds its endpoint input inside generateImageStep's
+        // adapter closure, which no fixture reaches without a live queue; the
+        // defect was that the closure never read `requestPayload.image`. Assert
+        // the wiring at the source so a refactor that drops it fails here.
+        const { readFileSync } = await import('node:fs');
+        const source = readFileSync(
+            new URL('../../workers/async-job-worker/image-generator.ts', import.meta.url),
+            'utf8',
+        );
+        const branch = source.slice(source.indexOf("higgsfieldQueuedAdapter(resolvedModel, credentials, 'image'"));
+        const closure = branch.slice(0, branch.indexOf('})'));
+        expect(closure).toContain('higgsfieldInputImage(payload, requestPayload, credentials)');
+    });
+});

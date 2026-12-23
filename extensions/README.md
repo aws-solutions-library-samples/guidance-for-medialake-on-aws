@@ -9,6 +9,7 @@ contract every one of them follows. The per-family pages say what is specific:
 - [`extensions/connectors/AUTHORING.md`](connectors/AUTHORING.md) — connectors
 - [`extensions/agents/AUTHORING.md`](agents/AUTHORING.md) — agents
 - [`extensions/images/AUTHORING.md`](images/AUTHORING.md) — shared container images (bases, serving images)
+- [`extensions/spaces/AUTHORING.md`](spaces/AUTHORING.md) — Spaces (screen areas built from the Spaces SDK)
 
 If you only remember one thing: **the version directory is the only declaration
 site.** Nothing about a version lives in a central constant, a parallel registry,
@@ -35,13 +36,30 @@ extensions/<family>/<id>/
 | agent | `extensions/agents/<id>` | `agent-manifest.json` | `src/`, `Dockerfile` |
 | image | `extensions/images/<image_id>` | `image-manifest.json` | `Dockerfile`, `src/` |
 | model | `extensions/models/<model_id>` | `manifest.yaml` (`ModelPackage`) | — (pins weights; references an image and trusted runtime drivers) |
+| space | `extensions/spaces/<id>` | `space-manifest.json` (`SpaceManifest`) | `src/index.tsx` (the Space's root component); copied into `frontend/src/spaces/<id>/` by the sync step, never edited there |
+| space (Console) | `extensions/spaces/console` | `space-manifest.json` | `src/index.tsx` only sends `/s/console/` to `/`; the root routes it stands for are framed and gated by the shell, not copied from here |
+
+`extensions/spaces/` also holds two files that are not artifacts: `first-party.yaml` (the committed list of
+first-party Space ids; a customer Space with one of those ids is dropped by the sync step, with a warning)
+and `space-manifest.schema.json` (generated from the model by `make gen-schemas`; the sync step validates
+manifests against it). A Space's `scopes` are checked by gate G29.
+
+**The sync step.** `frontend/scripts/sync-spaces.mjs` copies the highest version of each Space into
+`frontend/src/spaces/<id>/` (generated, git-ignored, replaced wholesale, same bytes for the same
+input). It runs before `dev`, `build`, `typecheck`, `lint` and the test scripts (package `pre*`
+hooks, and the vitest global setup), and inside the CDK app before the UI source asset is created
+(`infra/space_sync.py`), so a changed Space changes the asset hash. It fails on a manifest that
+does not satisfy the schema, drops a customer Space whose id is in `first-party.yaml` with a
+warning, leaves the copy alone when there is no `extensions/` folder (the UI build), and skips
+`example: true` Spaces when `MEDIALAKE_SPACES_EXCLUDE_EXAMPLES=1` (CDK context
+`spaces_exclude_examples`).
 
 The directory name **is** the id, and the version directory name **is** the version
 (G5). No `v` prefix.
 
 ## 2. `release.yaml` — the release record
 
-Every version directory carries one. Same schema for all five families
+Every version directory carries one. Same schema for all families
 (`shared_utilities.release.ReleaseRecord`; JSON Schema at `docs/api/release.schema.json`).
 
 ```yaml
@@ -162,7 +180,7 @@ All static, no AWS. Run `make lint-extensions` (warn) or `make lint-extensions S
 | G6 | build set, hydrated set, agent versions derive cleanly | `build.source_path 'src' does not exist` | fix the block |
 | G7 | `description` ≤ 200; README at root with the right H1; none in version dirs | `description is 638 chars (cap 200)` | move prose to README |
 | G8 | anti-regression: a parsed record carries `released_at` | — | never fires unless the base model changed |
-| G9 | `change_kind` ⇔ version delta; `breaking` ⇔ kind; `supersedes` present | `change_kind 'feature' does not fit 1.2.0 → 1.2.1` | it is a `fix`, or bump the minor |
+| G9 | `change_kind` ⇔ version delta; `breaking` ⇔ kind; `supersedes` present; a first version is `breaking` only past major 1 (its earlier majors were removed) | `change_kind 'feature' does not fit 1.2.0 → 1.2.1` | it is a `fix`, or bump the minor |
 | G10 | one node range per type per shipped pipeline; every range satisfiable in-repo | `range '~2.0.0' is satisfied by no shipped node version` | pin a version that exists |
 | G11 | committed generated docs equal the generator output | `stale; run make gen-docs` | run it |
 | G12 | user-guide examples parse; every link/route/id named exists | `app:/workflows/templates/x: no shipped template 'x'` | fix the doc |
@@ -175,6 +193,7 @@ All static, no AWS. Run `make lint-extensions` (warn) or `make lint-extensions S
 | G25 | `sections` unique, used and not titled "Required" or "Other options"; `section` declared and not on a required parameter; conditions name a sibling (in the same group for a child) and a legal value; `visible_when` or `applies_when`, not both; `derived` has options covering its values, no default, no chain; `model_capability` binds a sibling `model_reference` with a key that fits the type; `decides_failure` sentences differ | `parameters.mode.applies_when: 'nope' is not a sibling parameter` | name the parameter that exists |
 | G26 | `fires_when` only on data output ports and naming parameters; every derived value leaves a data port firing; each newest version's data output ports declare `output_schema`, except the frozen backlog `scripts/extlint/g26_pending_port_schemas.json` (shrink-only) | `output port 'result' declares no output_schema` | declare the fields, and drop the backlog entry |
 | G27 | `compute` declared exactly when the `execution_pattern` runs node code, of the matching type, parsing under that type's keys and bounds; a Lambda runs at most 900 s | `compute.type: 'fargate' does not run execution_pattern 'lambda'; use 'lambda'` | declare the pattern's type |
+| G29 | every Space `scopes` entry parses under the permission grammar (resource catalogued or `spaces.<id>`, action catalogued); `first-party.yaml` is a sorted list of unique, well-formed ids | `scope 'assets:nope' does not parse: Invalid action` | use a catalogued permission; sort the list |
 
 ## 8. Automation
 

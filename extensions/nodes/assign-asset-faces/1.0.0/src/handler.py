@@ -432,6 +432,31 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         )
 
 
+def participant_link_action(
+    subject: str, interview_id: str, person_id: str, speaker: str
+) -> dict[str, Any]:
+    """The batch operation that links ``person_id`` to the interview they were seen in.
+
+    The metadata keys are ``has-participant`` fields (``evidenceModality`` is a platform
+    key, ``speakerId`` and ``nameSource`` are declared); the Entity Service refuses any
+    other, so a test pins them against the shipped relationship type.
+    """
+    return {
+        "ref": f"face-{subject}",
+        "type": "addRelationship",
+        "payload": {
+            "entityId": interview_id,
+            "relationshipType": "has-participant",
+            "targetEntityId": person_id,
+            "metadata": {
+                "evidenceModality": "face",
+                "speakerId": speaker,
+                "nameSource": "face_match",
+            },
+        },
+    }
+
+
 def _assign(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:  # noqa: C901, PLR0912, PLR0915
     log = ctx.logger or logger
     config = ctx.config or {}
@@ -778,20 +803,7 @@ def _assign(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:  # noqa: C901, P
             )
             if interview is not None and persistent:
                 links_to_add.append(
-                    {
-                        "ref": f"face-{subject}",
-                        "type": "addRelationship",
-                        "payload": {
-                            "entityId": interview["entity_id"],
-                            "relationshipType": "has-participant",
-                            "targetEntityId": face_person,
-                            "metadata": {
-                                "evidenceModality": "face",
-                                "speakerId": speaker,
-                                "nameSource": "face_match",
-                            },
-                        },
-                    }
+                    participant_link_action(subject, interview["entity_id"], face_person, speaker)
                 )
             # A link is written only under persistent; hour_only reports what it held back.
             outcome = ("linked" if persistent else "not_persistent") if interview else "no_interview"

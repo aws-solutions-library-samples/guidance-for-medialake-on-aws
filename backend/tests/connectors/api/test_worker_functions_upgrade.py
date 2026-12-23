@@ -219,15 +219,17 @@ def test_a_function_the_connector_lacks_is_not_capped(flow):
     prov.lambda_client.list_event_source_mappings.assert_not_called()
 
 
-COPY_ENV = {"COPY_TARGET_BUCKET": "target-bucket", "COPY_TARGET_PREFIX": "shared/t-1/box/c1/"}
+#: A variable the platform set at create (the landing bucket's name) rides along on a
+#: version change: it is read back from the worker's own environment, never rebuilt.
+COPY_ENV = {"LANDING_BUCKET": "ml-dev-connector-c1-x1234567"}
 
 
 @pytest.mark.parametrize("version", ["box#1.0.1", "box#1.0.0"], ids=["upgrade", "rollback"])
-def test_the_copy_target_survives_a_version_change_on_the_main_and_the_copy_function(
+def test_the_landing_bucket_survives_a_version_change_on_the_main_and_the_copy_function(
     flow, monkeypatch, version
 ):
-    """Upgrade and rollback both run ``deploy_connector_version``: the target's bucket and
-    path are read back from the worker's own environment and written to both functions."""
+    """Upgrade and rollback both run ``deploy_connector_version``: the landing bucket's name
+    is read back from the worker's own environment and written to both functions."""
     module, prov = flow
     lam = prov.lambda_client
     lam.get_function_configuration.return_value = {

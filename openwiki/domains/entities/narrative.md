@@ -110,12 +110,16 @@ with `location`.
 
 ### Edge values
 
-`validate_edge_metadata` in `domain/edge_metadata.py` checks an edge's values after the pair stamp, on
-every path that writes an edge. A declared enum value outside its vocabulary, a date that is not
-ISO-8601 (`2009`, `2009-04` or `2009-04-17`, with an optional time after a full date), a number that
-is not a number and a boolean that is not a boolean are each refused with `ENT_EDGE_METADATA_INVALID`
-(422). Undeclared keys are accepted and required fields are not enforced. A contract whose type row
-carries no field summary is not checked.
+`validate_edge_metadata` in `domain/edge_metadata.py` checks an edge's keys and values after the pair
+stamp, on every path that writes an edge. A key the relationship type does not declare, and that is not
+one of the platform keys (`PLATFORM_EDGE_KEYS`: the calendar and position anchors `startDate`, `endDate`,
+`startTime`, `endTime`, `parts`, `guestStartTime`, the open-identity keys `positionIdentity`,
+`sourceAssetId` and `hourAssetId`, `live`, `confidence` and `evidenceModality`), is refused with
+`ENT_EDGE_METADATA_INVALID` (422); the message names each unknown key and lists what the type accepts.
+A declared enum value outside its vocabulary, a date that is not ISO-8601 (`2009`, `2009-04` or
+`2009-04-17`, with an optional time after a full date), a number that is not a number and a boolean that
+is not a boolean are refused with the same code. Required fields are not enforced. A contract whose type
+row carries no field summary is not checked at all, keys included.
 
 `GET /entities/relationship-types` serves each pair as `source`, `target` and `edgeValues`, the
 contract's `edgeFields` (`null` when unknown), its `endpointPairs` and its `ontologyRefs`. The link
@@ -262,7 +266,7 @@ The route `POST` `/entities/import/omc` maps to `entities:create`. A request tha
 | Code | Status | Condition |
 |---|---|---|
 | `SCHEMA-023` | 422 | The source and target types are not a pair the contract lists. |
-| `ENT_EDGE_METADATA_INVALID` | 422 | An edge value is outside its declared enum, date, number or boolean form. |
+| `ENT_EDGE_METADATA_INVALID` | 422 | An edge key is neither declared by the type nor a platform key, or an edge value is outside its declared enum, date, number or boolean form. |
 | `ENT_NOT_AN_IDENTITY` | 422 | An identity route names a `character` or `narrative-location`. |
 | `FACE_INDEX_TYPE_NOT_ROUTABLE` | 422 | A face index is routed to a narrative type. |
 

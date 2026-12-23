@@ -83,7 +83,6 @@ Implementation result: `{'tenantId': tenant_id, 'role': role, 'status': 'accepte
 | PUT | `/tenants/<tenant_id>/delegation/<capability>` | Set a capability's delegation posture (platform-only). | path: `tenant_id`, `capability`<br>body: `SetDelegationRequest` | 200; standard envelope |
 | GET | `/tenants/<tenant_id>/display` | Get a tenant's presentational identity (name, default flag, branding). | path: `tenant_id` | 200; standard envelope |
 | POST | `/tenants/<tenant_id>/erasure/redrive` | Re-run the cascade erasure of a tenant that was deleted but never verified. | path: `tenant_id` | 202; standard envelope |
-| PATCH | `/tenants/<tenant_id>/features` | Update tenant feature flags. | path: `tenant_id`<br>body: `UpdateTenantFeaturesRequest` | 200; standard envelope |
 | GET | `/tenants/<tenant_id>/invitations` | List the tenant's invitations (status derived; expired past TTL). | path: `tenant_id` | defined by return path; delegated/direct |
 | POST | `/tenants/<tenant_id>/invitations` | Invite a person by email to the tenant (7-day TTL). | path: `tenant_id`<br>body: `CreateInvitationRequest` | 201; standard envelope |
 | DELETE | `/tenants/<tenant_id>/invitations/<email>` | Revoke a pending invitation. | path: `tenant_id`, `email` | defined by return path; delegated/direct |
@@ -97,9 +96,11 @@ Implementation result: `{'tenantId': tenant_id, 'role': role, 'status': 'accepte
 | POST | `/tenants/<tenant_id>/members/<user_id>/suspend` | Suspend a membership: access to this tenant pauses, nothing is deleted. | path: `tenant_id`, `user_id` | 200; standard envelope |
 | POST | `/tenants/<tenant_id>/reactivate` | Reactivate a tenant (from inactive OR suspended → active). | path: `tenant_id` | 200; standard envelope |
 | GET | `/tenants/<tenant_id>/settings` | The tenant's per-domain settings. No return annotation, as the sibling routes. | path: `tenant_id` | 200; standard envelope |
+| PATCH | `/tenants/<tenant_id>/settings` | Update tenant settings. | path: `tenant_id`<br>body: `UpdateTenantSettingsRequest` | 200; standard envelope |
 | GET | `/tenants/<tenant_id>/summary` | Get a lightweight summary of a tenant for the admin dashboard. | path: `tenant_id` | 200; standard envelope |
 | POST | `/tenants/<tenant_id>/suspend` | Suspend a tenant. | path: `tenant_id` | 200; standard envelope |
 | GET | `/tenants/displays` | Resolve MANY tenants' display records in one request. | none | 200; standard envelope |
+| GET | `/tenants/member-settings` | The caller's tenant's on/off settings. No return annotation, as the sibling routes. | none | 200; standard envelope |
 
 <details>
 <summary><code>GET /tenants</code> — request/response example</summary>
@@ -140,7 +141,7 @@ Content-Type: application/json
 ```
 
 Body model: `CreateTenantRequest` from `backend/src/tenants/api/models.py`. Required fields are shown above.
-Optional fields: `limits`, `featureFlags`, `branding`.
+Optional fields: `limits`, `settings`, `branding`.
 
 **Response — 201 (standard envelope)**
 
@@ -434,40 +435,6 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'tenantId': tenant_id, 'status': 'erasure-redriven'}`.
-
-</details>
-
-<details>
-<summary><code>PATCH /tenants/&lt;tenant_id&gt;/features</code> — request/response example</summary>
-
-Source: `backend/src/tenants/api/routes/manage_tenants.py`
-
-**Request**
-
-```http
-PATCH /tenants/tenant-id-123/features HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{}
-```
-
-Body model: `UpdateTenantFeaturesRequest` from `backend/src/tenants/api/models.py`. Required fields are shown above.
-Optional fields: `semanticSearch`, `workflowCanvas`, `apiKeys`, `onboardingEnabled`, `collectionsTenantWideGrantsEnabled`, `collectionsMaxPerTenant`.
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of TenantResponse.from_domain(updated).model_dump(mode='json', by_alias=True)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `TenantResponse.from_domain(updated).model_dump(mode='json', by_alias=True)`.
 
 </details>
 
@@ -831,7 +798,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of {'tenantId': tenant.tenant_id, 'collections': {'tenantWideGrantsEnabled': features.collections_tena\u2026>",
+  "data": "<result of {'tenantId': tenant.tenant_id, 'collections': {'tenantWideGrantsEnabled': settings.collections_tena\u2026>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -839,7 +806,41 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `{'tenantId': tenant.tenant_id, 'collections': {'tenantWideGrantsEnabled': features.collections_tena…`.
+Implementation result: `{'tenantId': tenant.tenant_id, 'collections': {'tenantWideGrantsEnabled': settings.collections_tena…`.
+
+</details>
+
+<details>
+<summary><code>PATCH /tenants/&lt;tenant_id&gt;/settings</code> — request/response example</summary>
+
+Source: `backend/src/tenants/api/routes/manage_tenants.py`
+
+**Request**
+
+```http
+PATCH /tenants/tenant-id-123/settings HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{}
+```
+
+Body model: `UpdateTenantSettingsRequest` from `backend/src/tenants/api/models.py`. Required fields are shown above.
+Optional fields: `apiKeysEnabled`, `collectionsTenantWideGrantsEnabled`, `collectionsMaxPerTenant`, `pipelineMaxItemsPerStateChange`, `pipelineMaxNotificationRecipients`, `pipelineShareLinksEnabled`, `pipelineMaxShareLinkHours`, `pipelineMaxGenerationsPerRun`, `pipelineMaxVisionItemsPerStep`.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of TenantResponse.from_domain(updated).model_dump(mode='json', by_alias=True)>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `TenantResponse.from_domain(updated).model_dump(mode='json', by_alias=True)`.
 
 </details>
 
@@ -927,6 +928,35 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'items': []} or {'items': items}`.
+
+</details>
+
+<details>
+<summary><code>GET /tenants/member-settings</code> — request/response example</summary>
+
+Source: `backend/src/tenants/api/routes/get_member_settings.py`
+
+**Request**
+
+```http
+GET /tenants/member-settings HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'tenantId': tenant.tenant_id, 'apiKeysEnabled': tenant.settings.api_keys_enabled}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'tenantId': tenant.tenant_id, 'apiKeysEnabled': tenant.settings.api_keys_enabled}`.
 
 </details>
 

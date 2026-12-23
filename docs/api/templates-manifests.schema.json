@@ -155,7 +155,7 @@
     },
     "ModelRequirementDecl": {
       "additionalProperties": false,
-      "description": "A self-hosted model the package's content needs (runtime-models).\n\nDeclared beside ``node_requirements`` and planned the same way, but it is not a\nresource: there is no ``model`` resource kind, and an uninstall leaves the model\n(it is deployment-wide). The import plan reports whether a matching model is\ninstalled; when the job finalizes, a missing one is installed (an out-of-range one\nupgraded) through the Models Service, and the outcome is recorded in the\ninstallation. An import succeeds either way. ``model_id`` is the model package id\n(``extensions/models/<model_id>``) and ``version_range`` the semver range its\ninstalled version must satisfy.",
+      "description": "A self-hosted model some content needs (runtime-models).\n\nDeclared on a package or on a standalone resource, beside ``node_requirements``,\nand planned the same way, but it is not a resource: there is no ``model`` resource\nkind, and an uninstall leaves the model (it is deployment-wide). The import plan\ngathers the declarations of everything it creates, merges them to one row per model\n(``domain.model_requirements``) and reports whether a matching model is installed;\nwhen the job finalizes, a missing one is installed (an out-of-range one upgraded)\nthrough the Models Service, and the outcome is recorded in the installation.\n``model_id`` is the model package id (``extensions/models/<model_id>``) and\n``version_range`` the semver range its installed version must satisfy.",
       "properties": {
         "model_id": {
           "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
@@ -583,6 +583,13 @@
             "$ref": "#/$defs/NodeRequirementDecl"
           },
           "title": "Node Requirements",
+          "type": "array"
+        },
+        "model_requirements": {
+          "items": {
+            "$ref": "#/$defs/ModelRequirementDecl"
+          },
+          "title": "Model Requirements",
           "type": "array"
         },
         "hydration": {

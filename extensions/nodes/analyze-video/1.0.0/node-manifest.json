@@ -222,9 +222,9 @@
             "description": "The prompt the job runs."
           },
           {
-            "path": "metadata.alias",
+            "path": "metadata.binding",
             "type": "string",
-            "description": "The prompt alias that was resolved."
+            "description": "The binding the prompt ran under: a range (^1), a label or an exact version."
           },
           {
             "path": "metadata.asset_id",
@@ -346,11 +346,11 @@
       "name": "prompt",
       "type": "prompt_reference",
       "label": "Prompt",
-      "description": "Video-analysis prompt. A prompt whose output contract is segment_definition_array (for example News Segment Metadata) returns time-coded segments; a plain prompt returns one text answer over the video. Referenced by id or slug.",
+      "description": "The prompt the model runs, from the Prompt Service, bound to a major range (default ^1: every compatible version), a label such as production, or an exact version. An inline prompt is content this node carries (standard type only; not allowed in shipped pipeline templates). Variables the node supplies itself are listed in the node's supplied variables; the rest are mapped in Variables.",
       "required": true,
       "default": {
         "promptId": "news-segment-metadata",
-        "alias": "latest"
+        "range": "^1"
       },
       "face": true,
       "value_schema": {
@@ -360,22 +360,31 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "inline": {
+            "type": "object"
           }
-        },
-        "required": [
-          "promptId"
-        ]
+        }
       },
       "source": "prompts-service"
     },
     {
-      "name": "slots",
+      "name": "variables",
       "type": "prompt_slots",
-      "label": "Prompt Slots",
-      "description": "Values for the slots the selected prompt declares. Each value may reference upstream data with {{path.to.value}}. Rows come from the prompt; a slot the prompt does not declare, or a required slot left unmapped, is refused when the pipeline is saved.",
+      "label": "Prompt Variables",
+      "description": "Values for the variables the selected prompt declares, by name. Each value may reference upstream data with {{path.to.value}}; a media variable takes an asset reference. Rows come from the prompt; a variable the prompt does not declare, or a required one left unmapped, is refused when the pipeline is saved. Variables the node supplies itself need no row.",
       "default": {},
       "face": false
     },
@@ -423,6 +432,24 @@
       "description": "Explicit s3:// URI to analyze, bypassing representation resolution. Pass the object, not a presigned URL: Amazon Bedrock reads it from S3 in its own Region, and for TwelveLabs the Models Service presigns it with a TTL that survives the provider task queue. Ignored when parts is set.",
       "default": "",
       "placeholder": "s3://bucket/path/news.mp4",
+      "face": false
+    },
+    {
+      "name": "timeSource",
+      "type": "select",
+      "label": "Time Source",
+      "description": "How segments get their times. video_model (default): Pegasus watches the video and measures them. transcript_cues: the configured TEXT model reads the transcript cues the prompt's instructions body receives as variables (map them under Prompt Variables, e.g. transcript: {{nodes.load_transcript.output.transcript}}) and answers with cue timecodes; no video is sent. The same definitions run under either, and the output shape is identical.",
+      "default": "video_model",
+      "options": [
+        {
+          "value": "video_model",
+          "label": "Video model (Pegasus)"
+        },
+        {
+          "value": "transcript_cues",
+          "label": "Transcript cues (text model)"
+        }
+      ],
       "face": false
     },
     {
@@ -502,22 +529,6 @@
       "face": false
     },
     {
-      "name": "minSegmentDurationSec",
-      "type": "number",
-      "label": "Min Segment Length (s)",
-      "description": "Segmentation only: the shortest segment Pegasus may return (minimum 2).",
-      "face": false,
-      "min": 2
-    },
-    {
-      "name": "maxSegmentDurationSec",
-      "type": "number",
-      "label": "Max Segment Length (s)",
-      "description": "Segmentation only: long continuous sections are split into segments no longer than this (minimum 2).",
-      "face": false,
-      "min": 2
-    },
-    {
       "name": "payloadMapping",
       "type": "json",
       "label": "Lane Payload Mapping",
@@ -553,6 +564,14 @@
       "type": "boolean",
       "label": "Fail On Missing Video",
       "description": "When on (default), an unresolvable video fails the node. When off, the node reports status skipped with a reason and emits no segments.",
+      "default": true,
+      "face": false
+    },
+    {
+      "name": "safetyChecker",
+      "type": "boolean",
+      "label": "Safety Checker",
+      "description": "Keep the provider's content safety checks on (default). Turning them off needs the models:disable_safety permission and is recorded on the invocation.",
       "default": true,
       "face": false
     }

@@ -13,10 +13,7 @@ import type { ChangePasswordRequest } from '../types/me.types';
 
 /** Why a password change failed, for choosing the message to show. */
 export type ChangePasswordFailure =
-  | 'WRONG_CURRENT_PASSWORD'
-  | 'PASSWORD_POLICY'
-  | 'TOO_MANY_ATTEMPTS'
-  | 'FAILED';
+  'WRONG_CURRENT_PASSWORD' | 'PASSWORD_POLICY' | 'TOO_MANY_ATTEMPTS' | 'FAILED';
 
 /** Classify an error from {@link useChangePassword}. */
 export function changePasswordFailure(error: unknown): ChangePasswordFailure {

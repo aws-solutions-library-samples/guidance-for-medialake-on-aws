@@ -19,7 +19,13 @@ from aws_cdk import aws_logs as logs
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_sns as sns
 
-from constants import CloudWatch, EventsV2
+from constants import CloudWatch, EnvVars, EventsV2
+from constructs.core.private_access import (
+    grant_network_interface_access,
+    import_core_lambda_sg,
+    import_core_vpc,
+    private_deployment,
+)
 
 from .._cdk import Construct
 from .api_lambda import ApiLambdaConstruct, ApiLambdaProps
@@ -28,6 +34,7 @@ from .container_lambda import ContainerLambdaConstruct, ContainerLambdaProps
 from .lambda_profiles import LambdaProfile, LambdaProfiles
 from .lambda_settings import LambdaSettings
 from .node_lambda import NodeLambdaConstruct, NodeLambdaProps
+from .platform_api_address import factory_api_address
 from .python_lambda import PythonLambdaConstruct, PythonLambdaProps
 from .shared_function_role import shared_function_role
 
@@ -95,6 +102,7 @@ class LambdaFactory(Construct):
         self._alarm_topic: sns.ITopic | None = None
         self._event_bus_arn: str | None = None
         self._event_bus_arn_resolved = False
+        self._private_api_vpc: VpcConfig | None = None
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -253,6 +261,18 @@ class LambdaFactory(Construct):
         if self._props.primary_account is not None:
             env.setdefault("PRIMARY_ACCOUNT_ID", self._props.primary_account)
 
+        # The shared API's address, so the function can read release flags. A stack
+        # that passed one keeps it. None in a private deployment, so this never moves
+        # a function into the VPC (constructs.compute.platform_api_address).
+        if EnvVars.PLATFORM_API_BASE_URL not in env:
+            address = factory_api_address(
+                self,
+                resource_prefix=self._props.resource_prefix,
+                environment=self._props.environment,
+            )
+            if address is not None:
+                env[EnvVars.PLATFORM_API_BASE_URL] = address
+
         return env
 
     def _build_vpc_config(self) -> VpcConfig:
@@ -274,6 +294,53 @@ class LambdaFactory(Construct):
             subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
             security_groups=[self._props.lambda_sg],
         )
+
+    def _vpc_config_for(
+        self, vpc: bool, env: dict[str, str], execution_role: iam.IRole | None = None
+    ) -> VpcConfig | None:
+        """The VPC attachment for one function, or ``None`` to leave it outside.
+
+        ``vpc=True`` is the function's own need (OpenSearch, Neptune). The second
+        reason is the environment's: with ``network.private_deployment`` on, the shared REST
+        API answers only through the ``execute-api`` endpoint in the VPC, so every
+        function that is handed the API's URL (``EnvVars.API_ADDRESS_ENV_KEYS``) is
+        attached too. Decided here, once, so that a stack cannot forget it.
+
+        A stack with no VPC functions of its own gives the factory no VPC. The
+        factory then imports the core VPC and Lambda security group itself, from the
+        SSM parameters CoreStack writes, and memoises them.
+        """
+        if vpc:
+            return self._build_vpc_config()
+        if not EnvVars.API_ADDRESS_ENV_KEYS.intersection(env):
+            return None
+        if not private_deployment(
+            resource_prefix=self._props.resource_prefix, environment=self._props.environment
+        ):
+            return None
+        # A function that brings its own role needs the network-interface policy on it.
+        grant_network_interface_access(execution_role)
+        if self._props.vpc is not None and self._props.lambda_sg is not None:
+            return self._build_vpc_config()
+        if self._private_api_vpc is None:
+            self._private_api_vpc = VpcConfig(
+                vpc=import_core_vpc(
+                    self,
+                    "PrivateApiVpc",
+                    resource_prefix=self._props.resource_prefix,
+                    environment=self._props.environment,
+                ),
+                subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
+                security_groups=[
+                    import_core_lambda_sg(
+                        self,
+                        "PrivateApiLambdaSg",
+                        resource_prefix=self._props.resource_prefix,
+                        environment=self._props.environment,
+                    )
+                ],
+            )
+        return self._private_api_vpc
 
     def _resolve_profile(
         self,
@@ -411,7 +478,7 @@ class LambdaFactory(Construct):
             extras.insert(0, domain_layer)
         self._layer_guard(extras)
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = ApiLambdaProps(
             function_name=function_name or f"{resource_path}-api",
@@ -473,7 +540,7 @@ class LambdaFactory(Construct):
             extras.insert(0, domain_layer)
         self._layer_guard(extras)
         env = self._inject_env(environment_variables or {}, publishes_events=publishes_events)
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = PythonLambdaProps(
             function_name=function_name or construct_id.lower().replace(" ", "-"),
@@ -527,7 +594,7 @@ class LambdaFactory(Construct):
             extras.insert(0, domain_layer)
         self._layer_guard(extras)
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = PythonLambdaProps(
             function_name=function_name or construct_id.lower().replace(" ", "-"),
@@ -620,7 +687,7 @@ class LambdaFactory(Construct):
             extras.insert(0, domain_layer)
         self._layer_guard(extras)
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = PythonLambdaProps(
             function_name=function_name or construct_id.lower().replace(" ", "-"),
@@ -718,7 +785,7 @@ class LambdaFactory(Construct):
             profile, memory_size_mb, timeout, reserved_concurrent_executions
         )
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = ContainerLambdaProps(
             function_name=function_name or construct_id.lower().replace(" ", "-"),
@@ -774,7 +841,7 @@ class LambdaFactory(Construct):
         extras = layers_extra or []
         self._node_layer_guard(extras, include_powertools_layer)
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         node_props = NodeLambdaProps(
             function_name=f"{resource_path}-api",
@@ -828,7 +895,7 @@ class LambdaFactory(Construct):
         extras = layers_extra or []
         self._node_layer_guard(extras, include_powertools_layer)
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = NodeLambdaProps(
             function_name=function_name or construct_id.lower().replace(" ", "-"),
@@ -918,7 +985,7 @@ class LambdaFactory(Construct):
         extras = layers_extra or []
         self._node_layer_guard(extras, include_powertools_layer)
         env = self._inject_env(environment_variables or {})
-        vpc_config = self._build_vpc_config() if vpc else None
+        vpc_config = self._vpc_config_for(vpc, env, execution_role)
 
         props = NodeLambdaProps(
             function_name=function_name or construct_id.lower().replace(" ", "-"),

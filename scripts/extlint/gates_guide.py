@@ -62,11 +62,13 @@ def _route_paths() -> set[str]:
         parts = [
             seg for seg in rel.split("/") if not seg.startswith("_") and seg != "index"
         ]
-        # dotted segments are nested routes: "templates.$entryId" → templates/$entryId
+        # dotted segments are nested routes: "templates.$entryId" → templates/$entryId.
+        # A dotted file can end in "index" ("schema.blocks.index" is /schema/blocks), so the
+        # index and route markers are dropped after the split as well.
         flat: list[str] = []
         for seg in parts:
             flat.extend(seg.split("."))
-        out.add("/" + "/".join(s for s in flat if s and s != "route"))
+        out.add("/" + "/".join(s for s in flat if s and s not in ("route", "index")))
     return out
 
 

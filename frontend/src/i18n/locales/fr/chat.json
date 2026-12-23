@@ -9,8 +9,7 @@
   "MESSAGE": {
     "YOU": "Vous",
     "ASSISTANT": "Assistant IA",
-    "EDIT": "Modifier le message",
-    "PLACEHOLDER": "Écrivez un message, ou @ pour mentionner…"
+    "EDIT": "Modifier le message"
   },
   "PANEL": {
     "OPEN": "Ouvrir le chat",
@@ -148,12 +147,9 @@
     "ANALYZING": "Analyse du contenu...",
     "CREATING": "Création...",
     "WORKING": "En cours...",
-    "RUNNING": "en cours…",
-    "FAILED": "échec",
     "ARGUMENTS": "Arguments",
     "RESULT": "Résultat",
     "ERROR": "Erreur",
-    "REASONING": "Raisonnement",
     "SKILL_LOADED": "Compétence {{name}} utilisée",
     "SKILL_REFERENCE_READ": "{{path}} lu dans la compétence {{name}}"
   },
@@ -247,7 +243,7 @@
     "SAVE_DEFAULT": "En faire mon modèle par défaut pour {{agent}}"
   },
   "RUN": {
-    "FAILED": "La réponse n'a pas pu aboutir. Utilisez Réessayer sur le message.",
+    "FAILED": "La réponse n'a pas pu aboutir.",
     "STILL_WORKING": "Toujours en cours…",
     "STALLED": "Cette réponse est bloquée."
   },
@@ -282,9 +278,47 @@
     "CHILD_FAILED": "en échec",
     "CHILD_CANCELLED": "annulée",
     "CHILD_PARTIAL": "partiellement terminée",
-    "CHILD_OUTCOME_UNKNOWN": "résultat inconnu",
-    "SUMMARY_one": "{{count}} étape",
-    "SUMMARY_other": "{{count}} étapes"
+    "CHILD_OUTCOME_UNKNOWN": "résultat inconnu"
+  },
+  "TURN": {
+    "WORKING_one": "En cours · {{count}} étape",
+    "WORKING_other": "En cours · {{count}} étapes",
+    "WORKED_one": "Terminé · {{count}} étape",
+    "WORKED_other": "Terminé · {{count}} étapes",
+    "WORKED_FOR_one": "Travaillé pendant {{seconds}} s · {{count}} étape",
+    "WORKED_FOR_other": "Travaillé pendant {{seconds}} s · {{count}} étapes"
+  },
+  "STEP": {
+    "RUNNING": "En cours",
+    "FAILED": "Échec",
+    "WAITING": "Attend votre réponse",
+    "DONE": "Terminé",
+    "DETAILS": "Détails",
+    "RESULTS_one": "{{count}} résultat",
+    "RESULTS_other": "{{count}} résultats",
+    "OPEN_RESULTS": "Résultats"
+  },
+  "CODE": {
+    "COPY": "Copier",
+    "COPY_CODE": "Copier le code",
+    "COPIED": "Copié",
+    "PLAIN": "texte"
+  },
+  "THOUGHT": {
+    "PLAIN": "Réflexion",
+    "FOR": "Réflexion de {{seconds}} s"
+  },
+  "BRANCH": {
+    "PREVIOUS": "Version précédente",
+    "NEXT": "Version suivante"
+  },
+  "LIVE": {
+    "FINISHED": "Réponse terminée",
+    "NEEDS_INPUT": "Votre réponse est attendue",
+    "FAILED": "La réponse a échoué"
+  },
+  "THREAD": {
+    "SCROLL_TO_END": "Aller au dernier message"
   },
   "CONSENT": {
     "ACCESS": "Accès demandé : {{scopes}}",
@@ -328,7 +362,9 @@
     }
   },
   "COMPOSER": {
-    "NO_MODEL": "Aucun modèle n'est disponible pour cet assistant. Demandez à un administrateur d'en autoriser un."
+    "NO_MODEL": "Aucun modèle n'est disponible pour cet assistant. Demandez à un administrateur d'en autoriser un.",
+    "PLACEHOLDER": "Écrivez à l'agent, ou tapez # pour mentionner",
+    "MENTION": "Mentionner une ressource ou une collection"
   },
   "DOCK": {
     "LABEL": "Demander à l'assistant",
@@ -353,5 +389,28 @@
   "CONFIRM": {
     "REMEMBER": "Ne plus demander dans cette conversation",
     "DECLINE": "Refuser"
+  },
+  "PROMPT": {
+    "OPEN": "Utiliser un prompt",
+    "TITLE": "Utiliser un prompt",
+    "DESC": "Choisissez un prompt du catalogue, renseignez ses variables et l'assistant l'utilisera avec les médias de cette conversation. Tapez /prompt dans la zone de message pour l'ouvrir au clavier.",
+    "SEARCH": "Rechercher des prompts…",
+    "SEARCH_FAILED": "Le catalogue de prompts n'a pas pu être chargé.",
+    "NO_VERSION": "Ce prompt n'a pas encore de version publiée.",
+    "MODE_APPLY": "L'assistant appliquera ce prompt lui-même",
+    "MODE_RUN": "Ce prompt sera exécuté sur un modèle (l'assistant vous demandera d'approuver l'exécution)",
+    "RUN_REASON": {
+      "PRODUCES_MEDIA": "Il produit un média, ce qui nécessite un modèle de génération.",
+      "SEGMENTATION": "Il segmente une vidéo, ce qui nécessite un modèle vidéo.",
+      "LIBRARY": "Il utilise une bibliothèque de référence, ce qui nécessite une exécution sur un modèle.",
+      "STRICT_JSON": "Il exige une sortie JSON stricte.",
+      "MEDIA_MISSING": "Une variable média n'a encore aucun média de cette conversation."
+    },
+    "FORCE_RUN": "Exécuter sur un modèle au lieu d'appliquer",
+    "MODEL": "Modèle",
+    "MODEL_DEFAULT": "Modèle recommandé",
+    "MISSING": "Obligatoire : {{names}}",
+    "SEND_APPLY": "Appliquer",
+    "SEND_RUN": "Exécuter"
   }
 }

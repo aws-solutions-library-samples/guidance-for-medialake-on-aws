@@ -5,9 +5,8 @@ AC #1 requires that every service resolves the *caller's* tenant from the token
 — ``get_current_context().tenant_id`` (snake_case, sourced from the
 ``custom:tenant_id`` claim by ``api_middleware``) — and never from a request
 body or path/query parameter. A body/param ``tenantId`` may only ever be a
-*resource* tenant to be compared against the token tenant (the
-``enforce_tenant_isolation`` guard), never the *caller* tenant that scopes a
-read or write.
+*resource* tenant to be compared against the token tenant, never the *caller*
+tenant that scopes a read or write.
 
 This test is already structurally true across the codebase; its job is to
 **lock the invariant** so a regression is impossible. It mirrors the AST-scan
@@ -37,16 +36,6 @@ approved cross-tenant write surfaces:
 - ``tenants/api/routes/manage_tenants.py`` — ``POST /tenants`` (platform-admin
   tenant creation). The body ``tenantId`` names the tenant being created; there
   is no caller tenant to override.
-
-**Allowlist path-drift note (Open Question #2):** the ``tenant_guard``
-``_DEFAULT_ALLOWLIST`` (``tenant_guard.py:31-36``) lists ``/me/tenants/switch``
-and ``/me/tenants``, but the live switch route is ``PUT /me/active-tenant``.
-That entry is stale-but-harmless today (the switch route uses
-``get_current_context`` directly and is not decorated with
-``enforce_tenant_isolation``). Reconciling the allowlist strings is a low-risk
-consistency fix intentionally **not** made here — this guardrail keys off the
-route *file*, not the guard allowlist, so the two do not need to agree for this
-invariant to hold.
 """
 
 from __future__ import annotations
@@ -238,7 +227,7 @@ def test_detector_ignores_context_tenant_and_non_repo_calls(tmp_path: pathlib.Pa
 
     A route that reads the caller tenant from context (snake_case
     ``ctx.tenant_id``) and passes it to the repository — and a body ``tenantId``
-    used only for a non-repository comparison (``enforce_tenant_isolation``) —
+    used only for a non-repository comparison (``assert_same_tenant``) —
     must NOT be flagged. This bounds the detector so the real-route scan cannot
     be dismissed as over-eager.
 
@@ -249,7 +238,7 @@ def test_detector_ignores_context_tenant_and_non_repo_calls(tmp_path: pathlib.Pa
         "def update_thing():\n"
         "    ctx = get_current_context()\n"
         "    body = parse_request_body(UpdateThing)\n"
-        "    enforce_tenant_isolation(ctx, lambda: body.tenantId)\n"
+        "    assert_same_tenant(ctx, lambda: body.tenantId)\n"
         "    return _repository.update(ctx.tenant_id, body.name)\n",
         encoding="utf-8",
     )

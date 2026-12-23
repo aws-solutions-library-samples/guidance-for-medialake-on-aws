@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Deletes an entity's relationships by id, or every relationship of one
+  type to one other end, with a tenant cap and a dry run. A link already gone is unchanged.

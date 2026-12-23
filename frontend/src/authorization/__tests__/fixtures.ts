@@ -194,12 +194,12 @@ const ADMIN_SCOPES = [
   'users:*',
   'teams:*',
   'integrations:*',
-  // `apikeys:*` and `audit:*` are PHANTOM scopes (the backend issues
-  // `auth.apikeys:*` and `activity:*` / `integrations.audit:*`); kept until the
-  // ApiKey / AuditLog subject mappings are fixed — see
+  // `apikeys:*` is a PHANTOM scope (the backend issues `auth.apikeys:*`);
+  // kept until the ApiKey subject mapping is fixed — see
   // fixtureScopesParity.test.ts KNOWN_PHANTOM_MAPPINGS.
   'apikeys:*',
-  'audit:*',
+  // The activity stream (the backend's real `activity` resource → `Activity`).
+  'activity:*',
   'settings:*',
   'reviews:*',
   // `groups:*` / `roles:*` are PHANTOM scopes too (no backend resource; the

@@ -11,6 +11,11 @@ from unittest.mock import MagicMock, patch
 import handler as h
 import pytest
 from medialake_node_core.output_contract import assert_output_matches_manifest, load_manifest
+from medialake_node_core.service_errors import (
+    ServiceDeniedError,
+    ServiceFailedError,
+    ServiceRefusedError,
+)
 from node_middleware import NodeContractError, NodeInput
 
 _run = h.handler.__wrapped__
@@ -166,11 +171,21 @@ def test_aborted_upload_fails_the_run(sfn, ddb, register):
     sfn.send_task_success.assert_not_called()
 
 
-def test_asset_deleted_404_fails_the_run(sfn, ddb, register):
-    ctx = FakeCtx(assets=FakeAssets(RuntimeError("Asset lookup failed for 'x' with status 404.")))
+def _refused(status: int, code: str) -> ServiceRefusedError:
+    return ServiceRefusedError(
+        f"Asset Service: list_representations failed (HTTP {status}, {code})",
+        status_code=status,
+        code=code,
+    )
 
-    with pytest.raises(NodeContractError):
+
+def test_asset_deleted_404_fails_the_run(sfn, ddb, register):
+    ctx = FakeCtx(assets=FakeAssets(_refused(404, "NOT_FOUND")))
+
+    assert h.ingest_state(ctx, ASSET) == "gone"
+    with pytest.raises(NodeContractError, match="aborted"):
         _run(ctx, _inputs())
+    register.assert_not_called()
 
 
 def test_abort_during_registration_drops_the_row_and_fails(sfn, ddb, register):
@@ -181,9 +196,19 @@ def test_abort_during_registration_drops_the_row_and_fails(sfn, ddb, register):
     ddb.delete_item.assert_called_once()
 
 
-def test_unreadable_asset_keeps_waiting(sfn, ddb, register):
-    ctx = FakeCtx(assets=FakeAssets(RuntimeError("status 503")))
+@pytest.mark.parametrize(
+    "error",
+    [
+        ServiceFailedError("HTTP 503", status_code=503, code="HTTP_503"),
+        ServiceDeniedError("HTTP 403", status_code=403, code="FORBIDDEN"),
+        _refused(400, "BAD_REQUEST"),
+    ],
+    ids=["5xx", "403", "other-4xx"],
+)
+def test_unreadable_asset_keeps_waiting(sfn, ddb, register, error):
+    ctx = FakeCtx(assets=FakeAssets(error))
 
+    assert h.ingest_state(ctx, ASSET) == "unknown"
     out = _run(ctx, _inputs())
 
     register.assert_called_once()

@@ -85,3 +85,9 @@ spec:
       target: topic-entity-type
     - type: references
       target: organization-entity-type
+    - type: depends_on
+      target: interview-segment-schema
+      version_range: ^1.0.0
+    - type: depends_on
+      target: speech-diarization-output-schema
+      version_range: ^1.0.0

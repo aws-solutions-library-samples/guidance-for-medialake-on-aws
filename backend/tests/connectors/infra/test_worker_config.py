@@ -224,12 +224,11 @@ class TestHooksVariables:
         assert worker_variables(ITEM, lambda_client_resolver=lambda item: client) == self.CURRENT
 
 
-def test_a_settings_push_keeps_the_copy_target_and_the_queue_url():
+def test_a_settings_push_keeps_the_landing_bucket_and_the_queue_url():
     """A copying type's worker reads where to write from its environment; a settings push
     merges into what Lambda reports and never rebuilds it."""
     target = {
-        "COPY_TARGET_BUCKET": "target-bucket",
-        "COPY_TARGET_PREFIX": "shared/t-1/box/c1/",
+        "LANDING_BUCKET": "ml-dev-connector-c1-x1234567",
         "COPY_QUEUE_URL": "https://sqs.example/copy",
     }
     client = _client({"CONNECTOR_ID": "c-1", "CONNECTOR_CONFIG": "{}", **target})
@@ -241,8 +240,62 @@ def test_a_settings_push_keeps_the_copy_target_and_the_queue_url():
     assert written["CONNECTOR_CONFIG"] == '{"pollIntervalMinutes":5}'
 
 
-def test_a_variables_only_push_keeps_the_copy_target_too():
-    target = {"COPY_TARGET_BUCKET": "target-bucket", "COPY_TARGET_PREFIX": "p/"}
+LANDING_ITEM = {
+    **ITEM,
+    "lambda_function_name": "ml-dev-connector-c1-poll",
+    "worker_function_names": "ml-dev-connector-c1-fn-copy,ml-dev-connector-c1-fn-report",
+}
+
+
+def _written(client: MagicMock) -> dict[str, dict]:
+    return {
+        call.kwargs["FunctionName"]: call.kwargs["Environment"]["Variables"]
+        for call in client.update_function_configuration.call_args_list
+    }
+
+
+def test_a_settings_push_reaches_the_copy_and_report_functions_too():
+    """Seen on a real Azure connector: the client id typed after the customer's deployment
+    reached the control function only, and no copy could sign in."""
+    client = _client({"CONNECTOR_ID": "c-1", "CONNECTOR_CONFIG": "{}", "LANDING_BUCKET": "b"})
+    push_worker_config(
+        LANDING_ITEM, {"clientId": "abc"}, lambda_client_resolver=lambda _item: client
+    )
+    written = _written(client)
+    assert list(written) == [
+        "ml-dev-connector-c1-poll",
+        "ml-dev-connector-c1-fn-copy",
+        "ml-dev-connector-c1-fn-report",
+    ]
+    for variables in written.values():
+        assert variables["CONNECTOR_CONFIG"] == '{"clientId":"abc"}'
+        assert variables["LANDING_BUCKET"] == "b"
+
+
+def test_a_variables_only_push_goes_to_the_control_function_alone():
+    # The hooks variables are the control function's; the other functions never read them.
+    client = _client({"CONNECTOR_ID": "c-1"})
+    push_worker_config(
+        LANDING_ITEM,
+        None,
+        lambda_client_resolver=lambda _item: client,
+        set_variables={"HOOKS_QUEUE_URL": "https://sqs.example/hooks"},
+        remove_variables=("OLD",),
+    )
+    assert list(_written(client)) == ["ml-dev-connector-c1-poll"]
+
+
+def test_a_settings_push_that_fails_on_a_later_function_raises():
+    client = _client({"CONNECTOR_ID": "c-1"})
+    client.update_function_configuration.side_effect = [None, RuntimeError("ResourceConflict")]
+    with pytest.raises(RuntimeError):
+        push_worker_config(
+            LANDING_ITEM, {"clientId": "abc"}, lambda_client_resolver=lambda _item: client
+        )
+
+
+def test_a_variables_only_push_keeps_the_landing_bucket_too():
+    target = {"LANDING_BUCKET": "ml-dev-connector-c1-x1234567"}
     client = _client({"CONNECTOR_ID": "c-1", **target})
     push_worker_config(
         ITEM, None, lambda_client_resolver=lambda _item: client, set_variables={"X": "1"}

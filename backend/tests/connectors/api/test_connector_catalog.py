@@ -215,7 +215,9 @@ class TestTheCatalogRoute:
                 "sourceConfigSchema": None,
                 "defaults": {},
                 "sourceDefaults": {},
-                "copyTarget": None,
+                "landingBucket": None,
+                "sourceStorage": None,
+                "setup": None,
             }
         ]
 

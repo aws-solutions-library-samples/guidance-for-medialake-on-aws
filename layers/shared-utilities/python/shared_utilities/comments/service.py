@@ -14,6 +14,7 @@ comment.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 
 from shared_utilities.api_helpers import to_camel_case_dict
@@ -28,9 +29,11 @@ from shared_utilities.comments.events import (
     realtime_channel,
 )
 from shared_utilities.comments.models import (
+    MAX_AUTHOR_LABEL_LEN,
     MAX_COMMENT_BODY_LEN,
     MAX_COMMENTS_PER_ASSET,
     MAX_COMMENTS_PER_SUBJECT,
+    MAX_IDEMPOTENCY_KEY_LEN,
     MAX_MENTIONS_PER_COMMENT,
     Comment,
     MentionTarget,
@@ -106,6 +109,35 @@ class CommentService:
         return text
 
     @staticmethod
+    def _validate_idempotency_key(value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not text or len(text) > MAX_IDEMPOTENCY_KEY_LEN:
+            raise ValidationError(
+                f"idempotencyKey must be 1 to {MAX_IDEMPOTENCY_KEY_LEN} characters",
+                field="idempotencyKey",
+            )
+        return text
+
+    @staticmethod
+    def _validate_author_label(ctx, value: str | None) -> str | None:
+        # ``principal_type == "service"`` means the request arrived signed with SigV4 as a
+        # platform service. It does not mean the caller is a pipeline: any signing service may
+        # set a label. A person's token never can.
+        if value is None:
+            return None
+        if getattr(ctx, "principal_type", "user") != "service":
+            raise ForbiddenError("authorLabel may only be set by a service caller")
+        text = value.strip()
+        if not text or len(text) > MAX_AUTHOR_LABEL_LEN:
+            raise ValidationError(
+                f"authorLabel must be 1 to {MAX_AUTHOR_LABEL_LEN} characters",
+                field="authorLabel",
+            )
+        return text
+
+    @staticmethod
     def _validate_mentions(mentions: list[MentionTarget]) -> list[MentionTarget]:
         if len(mentions) > MAX_MENTIONS_PER_COMMENT:
             raise ValidationError(
@@ -142,12 +174,29 @@ class CommentService:
         body: str,
         parent_comment_id: str | None = None,
         mentions: list[MentionTarget] | None = None,
+        idempotency_key: str | None = None,
+        author_label: str | None = None,
     ) -> Comment:
-        """Create a root or reply comment."""
+        """Create a root or reply comment.
+
+        ``idempotency_key``: the same key on the same subject by the same author returns the
+        first comment and writes no second row (safe retry). ``author_label`` is a display
+        label for a service author; only a service caller may send it.
+        """
         ref = self._subject(subject)
         self._require_read(ctx, ref)
         key = subject_key(ref)
         owner = self._adapter.owner_id(ref)
+        idem_key = self._validate_idempotency_key(idempotency_key)
+        label = self._validate_author_label(ctx, author_label)
+        idem_hash = None
+        if idem_key is not None:
+            idem_hash = hashlib.sha256(
+                "\x1f".join((key, ctx.user_id, idem_key)).encode()
+            ).hexdigest()
+            first = self._repo.find_idempotent(ctx.tenant_id, owner, idem_hash)
+            if first is not None:
+                return first
         text = self._validate_body(body)
         clean_mentions = self._validate_mentions(list(mentions or []))
         if self._mention_validator is not None and clean_mentions:
@@ -185,6 +234,7 @@ class CommentService:
             subject_key=key,
             tenant_id=ctx.tenant_id,
             author=Principal(id=ctx.user_id),
+            author_label=label,
             body=text,
             parent_comment_id=parent_comment_id,
             depth=depth,
@@ -192,7 +242,14 @@ class CommentService:
             created_at=now,
             updated_at=now,
         )
-        self._repo.put(comment, owner_id=owner)
+        if idem_hash is not None:
+            comment, created = self._repo.put_idempotent(
+                comment, owner_id=owner, idem_hash=idem_hash
+            )
+            if not created:
+                return comment
+        else:
+            self._repo.put(comment, owner_id=owner)
 
         self._publish_event(
             CommentCreated(

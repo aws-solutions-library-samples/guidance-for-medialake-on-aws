@@ -599,7 +599,7 @@ class ActionApplier:
         owner = list_of or target_id
         counterpart = source_id if owner == target_id else target_id
         rows = self._links_between(owner, rel, counterpart, listed)
-        start = metadata.get("startTime", metadata.get("start_time"))
+        start = metadata.get("startTime")
         for row in rows:
             if str(row.get("relationshipType") or "") != rel:
                 continue
@@ -608,7 +608,7 @@ class ActionApplier:
             if str(row.get("targetId") or "") != target_id:
                 continue
             row_meta = row.get("metadata") or {}
-            row_start = row_meta.get("startTime", row_meta.get("start_time"))
+            row_start = row_meta.get("startTime")
             if start is None or _plain(row_start) == _plain(start):
                 return str(row.get("relationshipId") or "")
         return ""

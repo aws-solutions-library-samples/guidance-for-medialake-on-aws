@@ -3,7 +3,7 @@
  *
  * One component for both because the fields overlap almost entirely and the
  * validation must not drift between them. The difference is what the API accepts:
- * **the type is fixed at creation** (a later block upgrade has its own route), so in edit
+ * **the type is fixed at creation**, so in edit
  * mode the control is shown disabled with a reason rather than hidden. An edit sends the
  * collection's `version` as `expectedVersion`.
  */
@@ -33,7 +33,6 @@ import {
   useCollectionTypeSchema,
   useCreateCollection,
   useUpdateCollection,
-  useUpgradeCollectionType,
 } from '../api';
 import type { CollectionSummary } from '../types';
 import { CoverPicker } from '../cover';
@@ -85,32 +84,19 @@ function CollectionFormBody({
 
   const createCollection = useCreateCollection();
   const updateCollection = useUpdateCollection();
-  const upgradeType = useUpgradeCollectionType();
   const { data: types } = useCollectionTypes();
 
   // Seeded from props; the keyed remount above is what makes a fresh open clean.
   const [name, setName] = useState(collection?.name ?? '');
   const [description, setDescription] = useState(collection?.description ?? '');
   const [typeId, setTypeId] = useState<string>(collection?.typeId ?? 'default');
-  // Metadata is edited against the block major the collection was written with (a type's
-  // current major when creating). `null` until the user edits: the shown value is then the
-  // stored metadata with the schema defaults filled in.
-  const { data: typeSchema } = useCollectionTypeSchema(
-    typeId,
-    isEdit ? collection?.blockMajor : undefined
-  );
+  // Metadata is edited against the newest live major of the type's block. `null` until the
+  // user edits: the shown value is then the stored metadata with the schema defaults filled in.
+  const { data: typeSchema } = useCollectionTypeSchema(typeId);
   const schema = (typeSchema?.schema ?? null) as JsonSchema | null;
   const [metadataEdits, setMetadataEdits] = useState<Record<string, unknown> | null>(null);
   const [metadataErrors, setMetadataErrors] = useState<Record<string, string>>({});
   const metadata = schema ? (metadataEdits ?? withDefaults(schema, collection?.metadata)) : {};
-
-  const typeBlockMajor = types?.find((ct) => ct.typeId === typeId)?.block?.major ?? null;
-  const upgradeTo =
-    isEdit && collection?.blockMajor != null && typeBlockMajor !== null
-      ? typeBlockMajor > collection.blockMajor
-        ? typeBlockMajor
-        : null
-      : null;
 
   const trimmed = name.trim();
   const isValid = trimmed.length >= 1 && trimmed.length <= NAME_MAX;
@@ -172,24 +158,6 @@ function CollectionFormBody({
         onError: (error) => {
           onMetadataError(error);
           toast.error(t('CREATE.ERROR'));
-        },
-      }
-    );
-  };
-
-  const handleUpgrade = () => {
-    if (!collection || upgradeTo === null) return;
-    upgradeType.mutate(
-      { id: collection.id, major: upgradeTo, expectedVersion: collection.version },
-      {
-        onSuccess: () => {
-          toast.success(t('METADATA_FORM.UPGRADE_SUCCESS', { major: upgradeTo }));
-          onClose();
-        },
-        onError: (error) => {
-          const fromServer = serverMetadataErrors(error);
-          if (fromServer) setMetadataErrors(fromServer);
-          toast.error(t('METADATA_FORM.UPGRADE_ERROR'));
         },
       }
     );
@@ -264,11 +232,6 @@ function CollectionFormBody({
           {schema && (
             <section aria-label={t('METADATA_FORM.TITLE')} className="space-y-3">
               <h3 className="text-sm font-medium text-text">{t('METADATA_FORM.TITLE')}</h3>
-              {isEdit && collection?.blockMajor != null && (
-                <p className="text-xs text-text-secondary" data-testid="metadata-major">
-                  {t('METADATA_FORM.VERSION', { major: collection.blockMajor })}
-                </p>
-              )}
               <SchemaForm
                 schema={schema}
                 value={metadata}
@@ -277,23 +240,6 @@ function CollectionFormBody({
                 isDisabled={isPending}
                 idPrefix="collection-metadata"
               />
-              {upgradeTo !== null && (
-                <div className="space-y-1">
-                  <p className="text-xs text-text-secondary">
-                    {t('METADATA_FORM.UPGRADE_HINT', { major: upgradeTo })}
-                  </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onPress={handleUpgrade}
-                    isDisabled={isPending || upgradeType.isPending}
-                    isPending={upgradeType.isPending}
-                    data-testid="collection-upgrade-type"
-                  >
-                    {t('METADATA_FORM.UPGRADE', { major: upgradeTo })}
-                  </Button>
-                </div>
-              )}
             </section>
           )}
         </div>

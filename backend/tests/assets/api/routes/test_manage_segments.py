@@ -93,13 +93,27 @@ class FakeResolver:
         self.configs[namespace] = cfg
         return self
 
+    def refuse(self, namespace, exc):
+        self.configs[namespace] = exc
+        return self
+
     def resolve(self, applied_schemas, namespace):
-        return dict(self.configs.get(namespace, {"write_mode": "direct"}))
+        from shared_utilities.namespace_governance import NamespaceNotGoverned
+
+        cfg = self.configs.get(namespace)
+        if cfg is None:
+            raise NamespaceNotGoverned(namespace)
+        if isinstance(cfg, Exception):
+            raise cfg
+        return dict(cfg)
 
 
 class FakeValidator:
-    def __init__(self, resolvable=True, editable_fields=("label", "notes")):
-        self.artifact = object() if resolvable else None
+    def __init__(self, resolvable=True, editable_fields=("label", "notes"), version=None):
+        # A compiled artifact always carries its schema; this one names no field and is open.
+        self.artifact = (
+            SimpleNamespace(resolved_version=version, compiled_schema={}) if resolvable else None
+        )
         self._editable_fields = list(editable_fields)
 
     def artifact_for_bindings(self, bindings):
@@ -801,14 +815,152 @@ def test_missing_asset_404(mock_ctx, plane):
 
 
 @patch("routes.manage_segments.get_current_context")
-def test_unknown_namespace_404_and_wrong_grain_422(mock_ctx, plane):
-    _, resolver = plane
+def test_unknown_namespace_is_refused_422_and_wrong_grain_422(mock_ctx, plane):
+    lanes, resolver = plane
     mock_ctx.return_value = _ctx()
     status, out = _post(FILE_ASSET, "", _write_body(namespace="no.such"))
-    assert status == 404
+    assert status == 422 and out["error"]["code"] == "METADATA_NAMESPACE_NOT_GOVERNED"
+    assert lanes.list_lanes(T, FILE_ASSET) == []
     resolver.segment_ns("whole.ns", grain="whole")
     status, out = _post(FILE_ASSET, "", _write_body(namespace="whole.ns"))
     assert status == 422 and out["error"]["code"] == "SEGMENT_GRAIN_MISMATCH"
+
+
+@patch("routes.manage_segments.get_current_context")
+def test_a_block_with_no_usable_major_is_refused_422_and_nothing_is_stored(mock_ctx, plane):
+    from shared_utilities.namespace_governance import NamespaceNoUsableMajor
+
+    lanes, resolver = plane
+    resolver.refuse("draft.only", NamespaceNoUsableMajor("draft.only"))
+    mock_ctx.return_value = _ctx()
+    status, out = _post(FILE_ASSET, "", _write_body(namespace="draft.only"))
+    assert status == 422 and out["error"]["code"] == "METADATA_NAMESPACE_NO_USABLE_MAJOR"
+    assert lanes.list_lanes(T, FILE_ASSET) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("", None),
+        (
+            "/edit",
+            {
+                "namespace": "technical.video",
+                "segmentId": "s1",
+                "startMs": 0,
+                "baseDigest": "d",
+                "changes": {"label": "x"},
+            },
+        ),
+        ("/commit", {"namespace": "technical.video", "version": 1}),
+        ("/promote", {"namespace": "technical.video", "version": 1}),
+        ("/reject", {"namespace": "technical.video", "version": 1}),
+        ("/revert", {"namespace": "technical.video", "version": 1}),
+        ("/restore", {"namespace": "technical.video", "toVersion": 1}),
+    ],
+)
+@patch("routes.manage_segments.get_current_context")
+def test_a_per_file_namespace_is_refused_422_wrong_scope_and_nothing_is_stored(
+    mock_ctx, plane, path, body
+):
+    """A segment write to a `representation` namespace is refused on every path that takes one."""
+    lanes, resolver = plane
+    resolver.segment_ns("technical.video", scope="representation")
+    mock_ctx.return_value = _ctx()
+    status, out = _post(FILE_ASSET, path, body or _write_body(namespace="technical.video"))
+    assert status == 422 and out["error"]["code"] == "METADATA_NAMESPACE_WRONG_SCOPE", out
+    assert lanes.list_lanes(T, FILE_ASSET) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "body_extra"),
+    [("", {}), ("/commit", {"version": 1})],
+)
+@patch("routes.manage_segments.get_current_context")
+def test_an_unavailable_schema_service_is_a_503_and_nothing_is_stored(
+    mock_ctx, plane, path, body_extra
+):
+    """The old degraded branch stored a candidate with validation skipped."""
+    from shared_utilities.schema_client import SchemaUnavailableError
+
+    lanes, resolver = plane
+    resolver.refuse("audio.transcript", SchemaUnavailableError("down"))
+    mock_ctx.return_value = _ctx()
+    body = _write_body() if not path else {"namespace": "audio.transcript", **body_extra}
+    status, out = _post(FILE_ASSET, path, body)
+    assert status == 503 and out["error"]["code"] == "SCHEMA_UNAVAILABLE"
+    assert lanes.list_lanes(T, FILE_ASSET) == []
+
+
+@patch("routes.manage_segments.get_current_context")
+def test_a_segment_edit_while_the_schema_service_is_down_is_a_503(mock_ctx, plane):
+    from shared_utilities.schema_client import SchemaUnavailableError
+
+    lanes, resolver = plane
+    resolver.refuse("audio.transcript", SchemaUnavailableError("down"))
+    mock_ctx.return_value = _ctx()
+    status, out = _edit(FILE_ASSET, {"id": "x", "startMs": 0, "digest": "d"})
+    assert status == 503 and out["error"]["code"] == "SCHEMA_UNAVAILABLE"
+    assert lanes.list_lanes(T, FILE_ASSET) == []
+
+
+@pytest.mark.parametrize("path", ["/promote", "/reject"])
+@patch("routes.manage_segments.get_current_context")
+def test_promote_and_reject_while_the_schema_service_is_down_are_503_and_move_nothing(
+    mock_ctx, plane, path
+):
+    from shared_utilities.schema_client import SchemaUnavailableError
+
+    lanes, resolver = plane
+    mock_ctx.return_value = _ctx()
+    status, out = _post(
+        FILE_ASSET, "", _write_body(namespace="audio.transcript", destination="candidate")
+    )
+    assert status == 201
+    version = out["data"]["version"]
+    before = lanes.get_state(T, FILE_ASSET, "audio.transcript")
+    resolver.refuse("audio.transcript", SchemaUnavailableError("down"))
+
+    status, out = _post(FILE_ASSET, path, {"namespace": "audio.transcript", "version": version})
+
+    assert status == 503 and out["error"]["code"] == "SCHEMA_UNAVAILABLE"
+    assert lanes.get_state(T, FILE_ASSET, "audio.transcript") == before
+    assert lanes.get_version(T, FILE_ASSET, "audio.transcript", version)["outcome"] == "pending"
+
+
+@patch("routes.manage_segments.get_current_context")
+def test_promote_of_a_namespace_with_no_block_is_404_and_with_no_major_422(mock_ctx, plane):
+    from shared_utilities.namespace_governance import NamespaceNoUsableMajor
+
+    _, resolver = plane
+    mock_ctx.return_value = _ctx()
+    status, _ = _post(FILE_ASSET, "/promote", {"namespace": "no.block", "version": 1})
+    assert status == 404
+    resolver.refuse("draft.only", NamespaceNoUsableMajor("draft.only"))
+    status, _ = _post(FILE_ASSET, "/promote", {"namespace": "draft.only", "version": 1})
+    assert status == 422
+
+
+@patch("routes.manage_segments.get_current_context")
+def test_a_crowded_chunk_is_written_and_one_oversized_segment_is_refused(
+    mock_ctx, plane, published
+):
+    """Rows that together pass one item's limit are stored whole; only a single segment
+    larger than an item is refused, and the refusal says to make the segment smaller."""
+    mock_ctx.return_value = _ctx()
+    crowded = [
+        {"timeRange": _tr(s), "payload": {"label": f"{s} " + "w" * 4000}} for s in range(120)
+    ]
+    status, body = _post(FILE_ASSET, "", {"namespace": "audio.transcript", "items": crowded})
+    assert status == 201, body
+    status, body = _get(FILE_ASSET, namespace="audio.transcript", limit=200)
+    assert status == 200 and len(body["data"]["segments"]["items"]) == 120
+
+    huge = [{"timeRange": _tr(0), "payload": {"label": "x" * 400_000}}]
+    status, out = _post(FILE_ASSET, "", {"namespace": "audio.transcript", "items": huge})
+    assert status == 422 and out["error"]["code"] == "SEGMENT_CHUNK_TOO_LARGE", out
+    message = json.dumps(out)
+    assert "make the segment smaller" in message and "chunking" not in message
 
 
 @patch("routes.manage_segments.get_current_context")
@@ -1346,3 +1498,22 @@ def test_the_lane_read_names_its_review_hold(mock_ctx, plane, published, reviews
     assert body["data"]["segments"]["reviewHold"] == hold
     [group] = body["data"]["groups"]
     assert group["reviewHold"] == hold
+
+
+@patch("routes.manage_segments.get_current_context")
+def test_each_segment_version_records_the_block_version_it_was_checked_against(
+    mock_ctx, plane, monkeypatch
+):
+    lanes, _ = plane
+    monkeypatch.setattr("routes.manage_segments._validator", FakeValidator(version="1.3.0"))
+    mock_ctx.return_value = _ctx()
+
+    status, body = _post(FILE_ASSET, "", _write_body((0, 1, 2)))
+    assert status == 201, body
+    assert lanes.get_version(T, FILE_ASSET, "audio.transcript", 1)["block_version"] == "1.3.0"
+
+    _, read = _get(FILE_ASSET, namespace="audio.transcript")
+    monkeypatch.setattr("routes.manage_segments._validator", FakeValidator(version="1.4.0"))
+    status, out = _edit(FILE_ASSET, read["data"]["segments"]["items"][1])
+    assert status == 201, out
+    assert lanes.get_version(T, FILE_ASSET, "audio.transcript", 2)["block_version"] == "1.4.0"

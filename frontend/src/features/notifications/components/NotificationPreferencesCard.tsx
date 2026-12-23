@@ -46,6 +46,7 @@ const TUNABLE_TYPES: { type: NotificationType; labelKey: string }[] = [
     type: 'integration_authorization_lost',
     labelKey: 'PREFERENCES.CARD.TYPE_INTEGRATION_AUTHORIZATION_LOST',
   },
+  { type: 'pipeline_message', labelKey: 'PREFERENCES.CARD.TYPE_PIPELINE_MESSAGE' },
   { type: 'system_announcement', labelKey: 'PREFERENCES.CARD.TYPE_SYSTEM_ANNOUNCEMENT' },
 ];
 

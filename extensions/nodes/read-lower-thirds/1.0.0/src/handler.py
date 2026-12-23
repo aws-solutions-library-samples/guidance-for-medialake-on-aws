@@ -91,11 +91,10 @@ __all__ = ["handler", "read_one_frame", "readings_from_map"]
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_ALIAS = "production"
 
-#: Slot the resolved image URL is written into. The lower-third prompt's
-#: ``image_ref`` segment reads ``{{image_url}}`` unless configured otherwise.
-_DEFAULT_IMAGE_SLOT = "image_url"
+#: The prompt variable this node fills itself (its manifest's ``supplied_variables``):
+#: the frame, as a fetchable URL.
+_IMAGE_VARIABLE = "image"
 
 #: Presign window: the Models Service fetches the image right after compile, so
 #: a short life is plenty and a credential should not linger.
@@ -109,6 +108,42 @@ _DEFAULT_MAX_TOKENS = 1024
 #: Module-level client cache — reused across warm invocations, monkeypatched in tests.
 _s3_client: Any = None
 
+
+
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
+
+
+def _prompt_reference(config: dict[str, Any]) -> dict[str, Any]:
+    """The ``promptRef`` the Models service compiles: id plus ONE of range, label, version.
+
+    A reference with none of the three binds the current major (``^1``), never a
+    moving ``latest``: a prompt's major is its contract with the node.
+    """
+    prompt_cfg = config.get("prompt")
+    if not isinstance(prompt_cfg, dict) or not prompt_cfg.get("promptId"):
+        raise ValueError("read-lower-thirds: 'prompt' must reference a prompt by promptId")
+    ref: dict[str, Any] = {"promptId": str(prompt_cfg["promptId"])}
+    for key in ("version", "label", "range"):
+        value = prompt_cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            return ref
+    ref["range"] = _DEFAULT_RANGE
+    return ref
+
+
+def _prompt_label(ref: dict[str, Any]) -> str:
+    """How the binding is described in logs and attribution (``^1``, ``production``, ``1.2.0``)."""
+    return str(ref.get("version") or ref.get("label") or ref.get("range") or "")
+
+
+def _invoke_metadata(config: dict[str, Any]) -> dict[str, Any]:
+    """Request metadata: the safety-checker setting rides with the call."""
+    metadata: dict[str, Any] = {}
+    if config.get("safetyChecker") is False:
+        metadata["safetyChecker"] = False
+    return metadata
 
 def _get_s3_client() -> Any:
     """Return a SigV4 S3 client (mirrors analyze-image / presign-url)."""
@@ -350,15 +385,16 @@ def read_one_frame(
     *,
     model_ref: Any,
     prompt_id: str,
-    alias: str,
-    image_slot: str,
+    prompt_ref: dict[str, Any],
+    binding: str,
+    safety_metadata: dict[str, Any],
     max_tokens: int | None,
     reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Read one frame's on-screen text via the vision model; return its analysis.
 
-    The image travels as a slot value (never ``input.messages`` — a compiled
-    prompt owns the whole message structure), exactly as ``analyze-image`` does.
+    The image travels as the ``image`` media variable (never ``input.messages`` — a
+    compiled prompt owns the whole message structure), exactly as ``analyze-image`` does.
     """
     image_url = _fetchable_url(frame_uri)
     invoke_input: dict[str, Any] = {}
@@ -373,11 +409,12 @@ def read_one_frame(
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": {image_slot: image_url},
+            "promptRef": prompt_ref,
+            "variables": {_IMAGE_VARIABLE: image_url},
         },
+        metadata=safety_metadata,
     )
-    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
     text = _analysis_text(result)
     parsed = _parse_json_object(text)
     return parsed if isinstance(parsed, dict) else {**_EMPTY_CARD, "text": text}
@@ -394,17 +431,12 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if not model_ref:
         raise ValueError("read-lower-thirds: 'model' config field is required")
 
-    prompt_cfg = config.get("prompt")
-    prompt_id = prompt_cfg.get("promptId") if isinstance(prompt_cfg, dict) else None
-    if not prompt_id:
-        raise ValueError("read-lower-thirds: 'prompt' must reference a prompt by promptId")
-    alias = (prompt_cfg.get("alias") if isinstance(prompt_cfg, dict) else None) or _DEFAULT_ALIAS
+    prompt_ref = _prompt_reference(config)
+    prompt_id = prompt_ref["promptId"]
+    binding = _prompt_label(prompt_ref)
 
     frames_path = config.get("framesPath") or "frames"
     frame_uri_field = str(config.get("frameUriField") or "frameUri")
-    image_slot = config.get("imageSlot")
-    if not isinstance(image_slot, str) or not image_slot.strip():
-        image_slot = _DEFAULT_IMAGE_SLOT
     max_tokens = _resolve_max_tokens(config)
     reasoning_effort = _resolve_reasoning_effort(config)
     fail_on_error = bool(config.get("failOnError", False))
@@ -460,8 +492,9 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                 frame_uri,
                 model_ref=model_ref,
                 prompt_id=prompt_id,
-                alias=alias,
-                image_slot=image_slot,
+                prompt_ref=prompt_ref,
+                binding=binding,
+                safety_metadata=_invoke_metadata(config),
                 max_tokens=max_tokens,
                 reasoning_effort=reasoning_effort,
             )

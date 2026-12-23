@@ -1,0 +1,13 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First release of the Google Cloud Storage connector. It copies the objects of one bucket
+  into a landing bucket Media Lake makes for the connector and keeps the copy in step:
+  new objects, overwrites (a new version of the same asset) and deletes, found from Pub/Sub
+  notices that are only hints and are checked against Google before anything is copied.
+  Sign-in is keyless (the connector's AWS role is trusted by a workload identity pool in the
+  customer's project). The customer deploys the Terraform in customer/ and presses Check
+  connection; the connector then counts the bucket and a person starts the first copy.

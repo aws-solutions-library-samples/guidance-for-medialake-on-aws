@@ -12,6 +12,9 @@ import {
   formatFieldValue,
   formatSampleRate,
   humanizeFieldLabel,
+  formatOfKey,
+  type FieldFormat,
+  type FormatSource,
 } from '@/shared/utils/fieldValue';
 import type {
   ChannelDetail,
@@ -44,8 +47,8 @@ export function readTechnicalShape(
   return { general, video, audio, text };
 }
 
-function num(value: unknown, key?: string): number | null {
-  return coerceFieldNumber(value, key);
+function num(value: unknown): number | null {
+  return coerceFieldNumber(value);
 }
 
 /** `1920×1080 · 29.97 fps · progressive`, from the parts the entry has. */
@@ -111,36 +114,52 @@ export function segmentDuration(shape: TechnicalShape): number | null {
   return seconds !== null && seconds > 0 ? seconds : null;
 }
 
-function factValue(key: string, value: unknown): string {
+function factValue(value: unknown, format?: FieldFormat): string {
   if (value == null) return '';
   if (typeof value === 'object') return JSON.stringify(value);
-  return formatFieldValue(value, key);
+  return formatFieldValue(value, format);
 }
 
 /** The key/value rows of a facts object's `data`, in the provider's order. */
-export function providerFactRows(facts: ProviderFacts): Array<[string, string]> {
+export function providerFactRows(
+  facts: ProviderFacts,
+  /** Where a key's format comes from, most specific first; a key none declares has none. */
+  sources: readonly FormatSource[] = []
+): Array<[string, string]> {
   const data = facts.data && typeof facts.data === 'object' ? facts.data : {};
   return Object.entries(data)
-    .map(([key, value]): [string, string] => [humanizeFieldLabel(key), factValue(key, value)])
+    .map(([key, value]): [string, string] => [
+      humanizeFieldLabel(key),
+      factValue(value, formatOfKey(key, ...sources)),
+    ])
     .filter(([, value]) => value !== '');
 }
 
-/** The `general` keys the summary shows, in this order, when present. */
-const GENERAL_KEYS = [
-  'format',
-  'durationSeconds',
-  'avgBitRate',
-  'maxBitRate',
-  'videoTrackCount',
-  'audioTrackCount',
-  'textTrackCount',
-] as const;
+/**
+ * The `general` keys the summary shows, in this order, with the unit of each.
+ *
+ * The rendition `general` probe is a fixed data shape written by the service (no block governs
+ * it), so this table is the data model: the unit is part of what the key IS, not a guess from
+ * its name. A key with no unit is text or a plain count.
+ */
+const GENERAL_FORMATS: ReadonlyArray<readonly [string, FieldFormat]> = [
+  ['format', { type: 'string' }],
+  ['durationSeconds', { type: 'number', unit: 'seconds' }],
+  ['avgBitRate', { type: 'number', unit: 'bps' }],
+  ['maxBitRate', { type: 'number', unit: 'bps' }],
+  ['videoTrackCount', { type: 'integer', unit: 'plain' }],
+  ['audioTrackCount', { type: 'integer', unit: 'plain' }],
+  ['textTrackCount', { type: 'integer', unit: 'plain' }],
+];
 
 /** Spec rows from a rendition's `general` block (primitive values only). */
 export function generalRows(general: Record<string, unknown> | null | undefined) {
   if (!general) return [];
-  return GENERAL_KEYS.filter((key) => {
+  return GENERAL_FORMATS.filter(([key]) => {
     const value = general[key];
     return value != null && ['string', 'number', 'boolean'].includes(typeof value);
-  }).map((key): [string, string] => [humanizeFieldLabel(key), formatFieldValue(general[key], key)]);
+  }).map(([key, format]): [string, string] => [
+    humanizeFieldLabel(key),
+    formatFieldValue(general[key], format),
+  ]);
 }

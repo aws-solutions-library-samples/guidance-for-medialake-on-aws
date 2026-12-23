@@ -1104,6 +1104,9 @@ class TestProjectReadPlane:
         presentation PATCH can move the display-role bindings without a
         publish, and the worker diffs the event's own before/after to decide
         whether a sweep is needed.
+
+        `BlockSettingsUpdated` is the fourth: an index flag turned on in place can add a
+        filterable asset field, so the worker re-reads the asset predicate set.
         """
         template.has_resource_properties(
             "AWS::Events::Rule",
@@ -1114,7 +1117,26 @@ class TestProjectReadPlane:
                         "detail-type": [
                             "BlockVersionPublished",
                             "BlockPresentationUpdated",
+                            "BlockSettingsUpdated",
                         ],
+                    }
+                }
+            ),
+        )
+
+    def test_content_index_reconciled_rule(self, template: Template) -> None:
+        """A tenant catches up after a SYSTEM publish through its own reconcile run.
+
+        The schema rule's publish names the reserved partition and is skipped by the worker,
+        so without this rule a tenant's asset predicates and display values stay stale.
+        """
+        template.has_resource_properties(
+            "AWS::Events::Rule",
+            Match.object_like(
+                {
+                    "EventPattern": {
+                        "source": ["media-lake.indexes"],
+                        "detail-type": ["ContentIndexReconciled"],
                     }
                 }
             ),

@@ -1,6 +1,6 @@
 /** Remembered state of the Provenance & activity panel (tab and width, per browser). */
 
-export type ActivityPanelTab = 'origin' | 'activity';
+export type ActivityPanelTab = 'origin' | 'activity' | 'identity';
 
 export const TAB_STORAGE = 'ml.entity.activityPanel.tab';
 export const WIDTH_STORAGE = 'ml.entity.activityPanel.width';
@@ -14,13 +14,29 @@ export const MAX_WIDTH = 960;
  * Provenance is the default because the panel is now the only place it is stated (the
  * page no longer carries a "created by" or a prompt line), so a first press has to
  * land on it. A reader who works in Activity keeps landing there once they pick it.
+ *
+ * `identity` is remembered like the others, but only counts for an entity that has the
+ * tab (`hasIdentityTab`). The choice is per browser, not per entity, so a reader who last
+ * worked in Identity on a person and then opens an organisation lands on Provenance
+ * rather than on a tab that organisation does not have.
  */
-export function rememberedTab(): ActivityPanelTab {
+export function rememberedTab(hasIdentityTab = false): ActivityPanelTab {
   try {
-    return window.localStorage.getItem(TAB_STORAGE) === 'activity' ? 'activity' : 'origin';
+    const stored = window.localStorage.getItem(TAB_STORAGE);
+    if (stored === 'activity') return 'activity';
+    if (stored === 'identity' && hasIdentityTab) return 'identity';
+    return 'origin';
   } catch {
     return 'origin';
   }
+}
+
+/**
+ * The tab to draw for a requested one. A request for the Identity tab (a remembered
+ * choice, a `?panel=identity` link) on an entity that has no such tab shows Provenance.
+ */
+export function effectiveTab(tab: ActivityPanelTab, hasIdentityTab: boolean): ActivityPanelTab {
+  return tab === 'identity' && !hasIdentityTab ? 'origin' : tab;
 }
 
 export function rememberedWidth(): number {

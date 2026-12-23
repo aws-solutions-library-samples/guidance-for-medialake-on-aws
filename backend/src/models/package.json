@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
         "test": "vitest run",
         "build": "tsx esbuild.config.ts"
     },

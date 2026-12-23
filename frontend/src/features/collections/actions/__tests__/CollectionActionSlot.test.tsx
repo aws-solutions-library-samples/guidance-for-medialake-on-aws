@@ -28,6 +28,7 @@ vi.mock('@/shared/components/ui/primitives', async (importOriginal) => ({
 }));
 
 import { AbilityContext, createAbilityFor } from '@/authorization/ability';
+import { PathMapProvider } from '@/shared/components/navigation/spaceLinks';
 import { createUser } from '@/authorization/__tests__/fixtures';
 import { makeCollection } from '../../__tests__/fixtures';
 import { toCollectionSummary } from '../../mappers';
@@ -139,5 +140,20 @@ describe('CollectionActionSlot', () => {
     expect(m.push).toHaveBeenCalledWith(`/reports/${collection.id}`);
     expect(m.run).not.toHaveBeenCalled();
     expect(screen.queryByTestId('status')).toBeNull();
+  });
+
+  it('inside a Space that re-hosts the pages, a link action opens the Space address', async () => {
+    (
+      m.type as { actions: { toolbar: { target: { route: string } }[] } }
+    ).actions.toolbar[2].target.route = '/collections/{collectionId}';
+    renderSlot(
+      <PathMapProvider
+        map={[{ from: '/collections/$collectionId', to: '/s/library/collections/$collectionId' }]}
+      >
+        <CollectionActionSlot slot="toolbar" collection={collection} />
+      </PathMapProvider>
+    );
+    await userEvent.click(screen.getByTestId('collection-action-open'));
+    expect(m.push).toHaveBeenCalledWith(`/s/library/collections/${collection.id}`);
   });
 });

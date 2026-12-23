@@ -4,7 +4,7 @@
 
 import type { NodeCategory, NodeSummary } from '../api/nodeTypes';
 
-/** The 10 categories in display order matching the backend NodeCategory enum. */
+/** The 11 categories in display order matching the backend NodeCategory enum. */
 const CATEGORY_DISPLAY_ORDER: NodeCategory[] = [
   'trigger',
   'media_processing',
@@ -14,6 +14,7 @@ const CATEGORY_DISPLAY_ORDER: NodeCategory[] = [
   'review',
   'entities',
   'asset_operations',
+  'collections',
   'third_party_integration',
   'flow',
 ];

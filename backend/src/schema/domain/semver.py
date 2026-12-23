@@ -20,6 +20,7 @@ from domain.errors import SchemaValidationError
 __all__ = [
     "Version",
     "padded_major",
+    "padded_version",
 ]
 
 
@@ -51,6 +52,14 @@ class Version:
 
     def __str__(self) -> str:
         return f"{self.major}.{self.minor}.{self.patch}"
+
+
+def padded_version(major: int, minor: int, patch: int) -> str:
+    """Zero-pad all three parts so lexical order of a key equals version order.
+
+    (1, 2, 0) -> "00001.00002.00000"
+    """
+    return f"{major:0{_PAD_WIDTH}d}.{minor:0{_PAD_WIDTH}d}.{patch:0{_PAD_WIDTH}d}"
 
 
 def padded_major(major: int) -> str:

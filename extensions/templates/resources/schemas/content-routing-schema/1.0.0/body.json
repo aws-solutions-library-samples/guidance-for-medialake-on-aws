@@ -4,6 +4,23 @@
   "plane": "asset",
   "displayName": "Content Routing",
   "description": "Content routing labels for a video \u2014 content type, programme form and production stage with the model's confidence, how the label was reached (first pass or second tier) and the evidence it saw.",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "editorialDomain", "show": "card" },
+      { "name": "editorialDomainConfidence", "show": "card" },
+      { "name": "programForm", "show": "card" },
+      { "name": "programFormConfidence", "show": "card" },
+      { "name": "productionStage", "show": "card" },
+      { "name": "productionStageConfidence", "show": "card" },
+      { "name": "routingStatus", "show": "more" },
+      { "name": "routingTier", "show": "more" },
+      { "name": "routingModel", "show": "more" },
+      { "name": "routingQuestionSet", "show": "more" },
+      { "name": "routingPolicy", "show": "more" },
+      { "name": "routingEvidence", "show": "more" },
+      { "name": "routingAudioLanguage", "show": "more" }
+    ]
+  },
   "fields": [
     {
       "fieldId": "fld-11e12421-4eb1-4e13-b92a-a03bef992684",

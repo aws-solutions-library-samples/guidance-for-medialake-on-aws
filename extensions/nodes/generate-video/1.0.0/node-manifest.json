@@ -1,0 +1,377 @@
+{
+  "node_id": "generate-video",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_generation",
+  "title": "Generate Video",
+  "summary": "Makes video from a prompt with a Models Service model, under a per-run cap.",
+  "description": "Generate a video from a prompt or a first frame through the Models Service. Counted against the run's generation cap; checks the cap first and has a dry run.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "timeout_seconds": 900
+  },
+  "max_retries": 1,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "trigger",
+        "kinds": [
+          "any"
+        ],
+        "shape": "async_job_result",
+        "label": "Trigger",
+        "description": "Upstream data for prompt variables, or, in asynchronous mode, the completion payload from Wait for Async Job, which makes this instance read the finished job instead of submitting a new one."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "kinds": [
+          "video",
+          "media"
+        ],
+        "label": "Generated Video",
+        "description": "The saved video files (inline mode, or the collect step after Wait for Async Job), or the estimate on a dry run.",
+        "output_schema": [
+          {
+            "path": "artifact_uri",
+            "type": "string",
+            "description": "S3 URI of the first saved video file. Null on a dry run."
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The first job. Null on a dry run."
+          },
+          {
+            "path": "files",
+            "type": "array",
+            "description": "One row per saved video file, in submit order. Empty on a dry run."
+          },
+          {
+            "path": "files[].artifact_uri",
+            "type": "string",
+            "description": "S3 URI of the saved file."
+          },
+          {
+            "path": "files[].job_id",
+            "type": "string",
+            "description": "The job that made it."
+          },
+          {
+            "path": "files[].content_type",
+            "type": "string",
+            "description": "The file's MIME type.",
+            "example": "video/mp4"
+          },
+          {
+            "path": "files[].duration_seconds",
+            "type": "number",
+            "description": "Requested length in seconds, when set."
+          },
+          {
+            "path": "files[].provider",
+            "type": "string",
+            "description": "Provider that ran the model."
+          },
+          {
+            "path": "files[].model",
+            "type": "string",
+            "description": "Provider model id."
+          },
+          {
+            "path": "job_ids",
+            "type": "array",
+            "description": "Every job saved, in submit order."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "How many files were saved."
+          },
+          {
+            "path": "duration_seconds",
+            "type": "number",
+            "description": "Requested length of each file in seconds, when set."
+          },
+          {
+            "path": "prompt",
+            "type": "string",
+            "description": "The prompt after variable substitution."
+          },
+          {
+            "path": "source_asset_id",
+            "type": "string",
+            "description": "The source image asset, when one was given."
+          },
+          {
+            "path": "provider",
+            "type": "string",
+            "description": "Provider that ran the first job."
+          },
+          {
+            "path": "model",
+            "type": "string",
+            "description": "Provider model id of the first job."
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "Whether the file was collected after Wait for Async Job."
+          },
+          {
+            "path": "dry_run",
+            "type": "boolean",
+            "description": "True when nothing was submitted."
+          },
+          {
+            "path": "estimate",
+            "type": "object",
+            "description": "What the step asks for, read before any call."
+          },
+          {
+            "path": "estimate.generations",
+            "type": "number",
+            "description": "Generations this step submits."
+          },
+          {
+            "path": "estimate.video_seconds",
+            "type": "number",
+            "description": "Total seconds of video asked for, when a length is set."
+          },
+          {
+            "path": "estimate.max_generations_per_run",
+            "type": "number",
+            "description": "The tenant's per-run cap (pipelines.maxGenerationsPerRun)."
+          }
+        ]
+      },
+      {
+        "name": "job_handle",
+        "kinds": [
+          "job"
+        ],
+        "shape": "async_job_handle",
+        "label": "Job Handle",
+        "description": "Asynchronous mode only: wire into Wait for Async Job, then place Generate Video again after the wait to collect the file.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "event_source",
+            "type": "string",
+            "description": "Always media-lake.models.",
+            "example": "media-lake.models"
+          },
+          {
+            "path": "job_id",
+            "type": "string",
+            "description": "The queued Models Service job."
+          },
+          {
+            "path": "metadata",
+            "type": "object",
+            "description": "Carried through the wait so the collect step can read the job back."
+          },
+          {
+            "path": "metadata.job_id",
+            "type": "string",
+            "description": "The queued job."
+          },
+          {
+            "path": "metadata.prompt",
+            "type": "string",
+            "description": "The prompt after variable substitution."
+          },
+          {
+            "path": "metadata.duration_seconds",
+            "type": "number",
+            "description": "Requested length in seconds, when set."
+          },
+          {
+            "path": "metadata.estimate",
+            "type": "object",
+            "description": "The estimate the submit step read."
+          },
+          {
+            "path": "metadata.source_asset_id",
+            "type": "string",
+            "description": "The source image asset, when one was given."
+          },
+          {
+            "path": "status",
+            "type": "string",
+            "description": "The job's status at submit.",
+            "example": "queued"
+          },
+          {
+            "path": "async",
+            "type": "boolean",
+            "description": "Always true."
+          },
+          {
+            "path": "estimated_completion_seconds",
+            "type": "number",
+            "description": "The Models Service's estimate, when it gives one."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a setup error, count over the cap, the run's cap reached mid-step (names the jobs already submitted), or a failed job."
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "prompt",
+      "type": "textarea",
+      "label": "Prompt",
+      "description": "What the video shows. Optional with a source image. {{path}} variables are filled from upstream data.",
+      "required": false,
+      "default": "",
+      "face": true,
+      "placeholder": "A slow pan across a misty forest at dawn."
+    },
+    {
+      "name": "model",
+      "type": "model_reference",
+      "label": "Model",
+      "description": "Model to use. Pick an alias or an onboarded provider model with video generation; the Models Service resolves it and applies policy and cost tracking.",
+      "required": true,
+      "face": true,
+      "value_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "Alias",
+            "properties": {
+              "kind": {
+                "const": "alias"
+              },
+              "aliasId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "aliasId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "title": "Provider Model",
+            "properties": {
+              "kind": {
+                "const": "providerModel"
+              },
+              "providerId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "providerModelId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "region": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "providerId",
+              "providerModelId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference String"
+          }
+        ]
+      },
+      "source": "models-service",
+      "capability": "video",
+      "allow_direct": true
+    },
+    {
+      "name": "duration_seconds",
+      "type": "number",
+      "integer": true,
+      "label": "Length (Seconds)",
+      "description": "Length of each file, 1 to 60. Empty uses the model's default.",
+      "required": false,
+      "face": true,
+      "min": 1,
+      "max": 60,
+      "help": "Shorter costs less. Empty: the model's default."
+    },
+    {
+      "name": "source_asset_id",
+      "type": "text",
+      "label": "Source image asset",
+      "description": "Optional. An image asset to animate (image-to-video). Supports {{nodes.*}} expressions. Not with Image URL.",
+      "default": "",
+      "face": true,
+      "placeholder": "{{nodes.manual_trigger.output.asset_id}}"
+    },
+    {
+      "name": "image_url",
+      "type": "text",
+      "label": "Image URL",
+      "description": "Optional. An https or data: URI of a first frame. Not with Source image asset.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "count",
+      "type": "number",
+      "integer": true,
+      "label": "Count",
+      "description": "Generations in this step, 1 to 50. Over the tenant's pipelines.maxGenerationsPerRun fails before any call.",
+      "required": false,
+      "default": 1,
+      "face": true,
+      "min": 1,
+      "max": 50,
+      "help": "Each one is billed. The run's cap counts every step."
+    },
+    {
+      "name": "async",
+      "type": "boolean",
+      "label": "Asynchronous",
+      "description": "Queue one job and emit Job Handle instead of waiting. Wire it into Wait for Async Job, then place this node again after the wait.",
+      "default": true,
+      "face": false,
+      "help": "Takes count 1. Use for models slower than the step's wait."
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Preview Only",
+      "description": "Check the settings and the cap and report the estimate. Submits nothing.",
+      "default": false,
+      "face": true,
+      "help": "Submits nothing and spends nothing."
+    }
+  ],
+  "tags": [
+    "ai",
+    "async",
+    "creative",
+    "generation",
+    "video",
+    "media"
+  ]
+}

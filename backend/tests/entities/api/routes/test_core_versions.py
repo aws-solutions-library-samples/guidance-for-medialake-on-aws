@@ -10,7 +10,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from moto import mock_aws
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import create_entity_tables
 
 CONTRACTS = Path(__file__).resolve().parents[5] / "contracts" / "entity-activity"
@@ -33,9 +33,9 @@ def repo(monkeypatch):
         r = repositories.EntityRepository()
         r.create(
             {"tenant_id": T, "entity_id": "e1", "name": "Old", "entity_type_id": "person"},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
-        r.update(T, "e1", {"name": "New", "aliases": ["N"]}, ctx=test_ctx())
+        r.update(T, "e1", {"name": "New", "aliases": ["N"]}, ctx=make_test_ctx())
         yield r
 
 
@@ -112,7 +112,7 @@ class TestActivityView:
             target_id="e1",
             target_type="person",
             metadata={"confidence": 0.5},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         from infra.repositories import _table
 

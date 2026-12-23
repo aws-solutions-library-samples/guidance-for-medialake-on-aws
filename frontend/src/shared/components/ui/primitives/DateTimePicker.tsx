@@ -70,8 +70,7 @@ import { useI18n } from '@/i18n';
  * is caught at the call site rather than by a sweep.
  */
 type DateTimePickerLabel =
-  | { label: string; 'aria-label'?: never }
-  | { label?: never; 'aria-label': string };
+  { label: string; 'aria-label'?: never } | { label?: never; 'aria-label': string };
 
 export type DateTimePickerProps = DateTimePickerLabel & {
   value: CalendarDateTime | null;

@@ -72,6 +72,16 @@ ingest state (`enabled`, `paused` or `deleted`) and its read state.
   `managed:uploads` is for catalogue-only records such as onboarding sample data; a file that
   lands in the uploads bucket is registered once by the connector that watches it, under that
   connector's own root.
+- **Source roots.** A lifecycle event that carries `source_storage` (`{provider, bucket?,
+  account?}`: the system, bucket or container and account a copying connector reads from)
+  also makes a second root, `source:{connectorId}`, with the provider from the event. It
+  follows the connector's tenant, name and deleted state, but its ingest state is never
+  `enabled`, so nothing registers through it, and no location in it resolves for bytes: a
+  request naming it is refused with `422 ROOT_NOT_READABLE`, and no storage adapter serves it.
+  It exists so the asset's [Original location](data-model.md#original-location) names a root.
+  An event may carry `source_storage` without `storage`; it then makes only the source root.
+  A connector id that starts with `source:` is refused, like the `managed:` ids. A repair for
+  `source:{connectorId}` reads that connector's snapshot.
 
 ### Naming a location
 
@@ -116,11 +126,11 @@ not own it. The two are tied together by the **source copy tags**
 - **Registration.** When a connector worker registers an object whose `objectTags` carry the four
   required copy tags (`medialake-copy-source-system`, `-connector-id`, `-file-id`, `-version-id`),
   the asset records `source_facts.system`, `connector_id`, `file_id` and `version_id`. Tags sent
-  by anyone but a connector worker are ignored. The tags count only when the connector they name
-  copies into the registering connector and the key is under that copier's path, read from
-  `GET /connectors/{id}/copy-targets` (see [copy targets](../connectors/provisioning.md#copy-targets));
-  otherwise the asset is registered without source facts. When that read fails, a new asset's
-  registration answers 503 so the worker retries. A later `new_version` of the same file moves
+  by anyone but a connector worker are ignored. Tags count only when the connector they name is
+  the registering worker's own connector (its `callerConnectorId` from the authorizer, which the
+  caller cannot set): a connector that copies into its landing bucket registers its own copies.
+  Tags naming any other connector are ignored and the asset is registered without source facts;
+  nothing else is looked up. A later `new_version` of the same file moves
   `version_id`; it never changes the connector or file.
 - **`PUT /assets/<asset_id>/source-facts`.** The connector recorded as the asset's source reports
   the file's name, display path, owner, created and modified times, description, and whether the
@@ -132,6 +142,16 @@ not own it. The two are tied together by the **source copy tags**
   with `onRemoved: trash` (default `keep`) trashes it with the cause `source_removed`.
   `removedAtSource: false` clears the mark and restores the asset only if it is trashed with that
   cause.
+- **Where the file is.** `location: {key, versionId?, state}` (`key` 1 to 1,024 bytes, kept byte
+  for byte; `state` `available` or `deleted`) writes or updates the asset's
+  [Original location](data-model.md#original-location) on its `source/original` component, under
+  the caller's source root `source:{callerConnectorId}`, in the same transaction as the facts.
+  The same connector rule gates it: another connector's worker gets 403 and nothing is written.
+  `removedAtSource: true` makes the Original `deleted`, and a restore at the source makes it
+  `available` again; a new `versionId` moves its `objectVersionId`. The copy's own location never
+  changes. A report whose source root is not projected yet answers `409 SOURCE_ROOT_NOT_FOUND`,
+  and one for an asset without a source component `409 SOURCE_COMPONENT_NOT_FOUND`; both change
+  nothing and can be sent again.
 - **Idempotent and ordered.** A repeat changes nothing. A report whose `sequence` (or, when
   neither side has one, the source's modified time) is older than the stored one is refused with
   `409 SOURCE_FACTS_STALE`; an equal one is accepted. A `fileId` that differs from the recorded

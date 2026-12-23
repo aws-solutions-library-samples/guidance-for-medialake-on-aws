@@ -1,17 +1,12 @@
 /**
- * Display formatting for arbitrary metadata field values.
+ * Display formatting for metadata field values, keyed on the catalog type and unit.
  *
- * Metadata reaching the UI is loosely typed — `Record<string, unknown>` maps from
- * a probe, a pipeline, or a namespace mirror — so the component rendering it has
- * no schema to format against and historically fell back to `String(value)`.
- * That prints a bitrate as `8000000`, a byte count as `612000000`, a boolean as
- * `true`, and a timestamp as a raw ISO string.
- *
- * This module infers presentation from the field NAME plus the value's runtime
- * type, so every surface showing untyped field values formats them the same way.
- * Where a component does know the type of a field, prefer an explicit formatter
- * (`MetadataField`'s `type` prop, `formatDuration`, …) — inference is for the
- * untyped case, not a replacement for knowing.
+ * Metadata reaching the UI is loosely typed (`Record<string, unknown>` maps from a probe, a
+ * pipeline or a namespace mirror). A field that a block governs has a catalog type and, for a
+ * number, a unit; those two things, and nothing about the field's NAME, choose the
+ * presentation: `8000000` on a `bps` field reads `8 Mbps`, a `bytes` field reads `583.65 MB`.
+ * A value with no governed field is shown by its runtime type only (booleans as Yes or No,
+ * numbers grouped, text as written). There is no guess from a key or from the shape of a string.
  *
  * The media-unit primitives live here rather than in `format.ts` because they
  * are deliberately NOT locale-formatted: `Mbps`, `kHz` and binary byte units are
@@ -23,10 +18,7 @@
  * Localising them is a deliberate, app-wide change — `formatFileSize` has been
  * English-only since it was written and is used by uploads, the players and the
  * asset detail panels — so it belongs in its own change with the FR unit set
- * decided once, not smuggled in behind a spec grid. Field LABELS are likewise
- * untranslated because they are dynamic probe keys (`codec`, `bitrate`) with no
- * translation to look up; the one label here that is prose rather than a wire
- * key, `Size`, is supplied by the calling component from i18n.
+ * decided once.
  *
  * Boolean text IS translated, via the `i18n` singleton rather than the `useI18n`
  * hook — the repo's established pattern for a non-component module (see
@@ -34,6 +26,8 @@
  */
 
 import i18n from '@/i18n/i18n';
+import { FIELD_UNITS, type FieldUnit } from '@/features/schema/jobs';
+import { pickLocalized } from './localizedName';
 import { formatDate, formatDateTime, formatDuration, formatMilliseconds } from './format';
 
 // Media-unit primitives
@@ -88,16 +82,7 @@ export function formatSampleRate(hz: number): string {
   return `${khz % 1 === 0 ? khz : khz.toFixed(1)} kHz`;
 }
 
-// Key classification
-
-/**
- * Strip a key to comparable letters+digits: `size_bytes` → `sizebytes`,
- * `sampleRate` → `samplerate`. Lets one classifier cover snake_case, camelCase,
- * kebab-case and spaced keys without three sets of patterns.
- */
-function normalizeKey(key: string): string {
-  return key.replace(/[^a-zA-Z0-9]+/g, '').toLowerCase();
-}
+// Type and unit
 
 /** A complete decimal number, with nothing else attached. */
 const NUMERIC_RE = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
@@ -110,96 +95,58 @@ const ISO_DATE_RE =
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Millisecond suffix as a WORD, not as trailing letters: `duration_ms` and
- * `latency-ms` qualify, `rms` does not.
+ * What the catalog says about a field: its type and, for a number, its unit. This is the whole
+ * input to formatting. A value with no governed field has no format.
  */
-const MS_KEY_RE = /(^|[_\-\s])ms$|milliseconds?$/i;
-
-/**
- * The camelCase form, matched case-SENSITIVELY: `latencyMs` and `elapsedMs`
- * qualify because the capital M is the word boundary. Deliberately separate from
- * {@link MS_KEY_RE} — folding it in under `/i` would make `rms` match.
- */
-const MS_CAMEL_KEY_RE = /[a-z0-9]Ms$/;
-
-/** True when a field name marks its value as a millisecond count. */
-function isMillisecondKey(key: string): boolean {
-  return MS_KEY_RE.test(key) || MS_CAMEL_KEY_RE.test(key);
+export interface FieldFormat {
+  type?: string;
+  unit?: FieldUnit | null;
+  /**
+   * An enum field's names for its values: stored value to locale to text. A value is drawn by
+   * its name in the user's language, else English, else as stored.
+   */
+  valueNames?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /**
+   * A list of objects' item keys, in order, from the catalog: one item is drawn as those
+   * keys' values joined by ` · ` (`Anna Wong · Chief U.S. Economist`).
+   */
+  itemLabel?: readonly string[];
 }
 
-type NumericKind =
-  | 'bytes'
-  | 'bitrate'
-  | 'kilobitrate'
-  | 'sampleRate'
-  | 'frameRate'
-  | 'seconds'
-  | 'milliseconds'
-  | 'bare'
-  | 'grouped';
-
-/**
- * What kind of number a field name implies.
- *
- * `bare` means "an integer the reader compares digit for digit" — pixel
- * dimensions, years, versions, ports. Grouping separators actively hurt there: a
- * frame height reads as `1080`, and `1,080` invites a double-take about whether
- * it is the same number as the `1080` in the probe output.
- */
-function numericKind(key: string | undefined): NumericKind {
-  if (!key) return 'grouped';
-  const k = normalizeKey(key);
-
-  if (k.endsWith('bytes') || k === 'size' || k === 'filesize' || k === 'contentlength') {
-    return 'bytes';
-  }
-  // A self-describing kbps field already carries kilobits, so do not divide it
-  // by 1,000 as though it were bits-per-second (`8000` means 8 Mbps).
-  if (k.endsWith('kbps') || k.endsWith('kilobitspersecond')) return 'kilobitrate';
-  if (k.includes('bitrate') || k === 'bps') return 'bitrate';
-  if (k.includes('samplerate')) return 'sampleRate';
-  if (k.includes('framerate') || k === 'fps') return 'frameRate';
-  if (isMillisecondKey(key)) return 'milliseconds';
-  if (k === 'duration' || k === 'runtime' || k.endsWith('seconds') || k.endsWith('sec')) {
-    return 'seconds';
-  }
-  if (
-    k === 'year' ||
-    k.endsWith('year') ||
-    k === 'version' ||
-    k === 'revision' ||
-    k === 'port' ||
-    k === 'x' ||
-    k === 'y' ||
-    k.endsWith('width') ||
-    k.endsWith('height')
-  ) {
-    return 'bare';
-  }
-  return 'grouped';
+/** One object item drawn by its catalog `itemLabel` keys; empty when none of them is set. */
+export function formatItemLabel(item: unknown, keys: readonly string[]): string {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
+  const record = item as Record<string, unknown>;
+  return keys
+    .map((key) => record[key])
+    .filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
+    .map((part) => String(part).trim())
+    .filter(Boolean)
+    .join(' · ');
 }
 
+/** A set of formats by field name: a block's `Map`, or a read's plain object. */
+export type FormatSource =
+  ReadonlyMap<string, FieldFormat> | Readonly<Record<string, FieldFormat>> | null | undefined;
+
 /**
- * True for fields whose value is an opaque token rather than a quantity, so a
- * digits-only one is never regrouped or re-based.
- *
- * Matched on the key's TAIL (`assetId`, `run_id`, `uuid`) rather than as a
- * substring, because `video` and `width` both contain "id"/"dt" fragments that a
- * looser test would catch.
+ * The one lookup every screen uses to find a key's format: the first source that declares the
+ * key answers, so a caller lists its sources from most to least specific (a rendition's own
+ * `technicalFormats`, then the `technical.*` blocks). A key no source declares has no format and
+ * is drawn by its runtime type. A unit outside the closed set is read as no unit.
  */
-function isOpaqueKey(key: string | undefined): boolean {
-  if (!key) return false;
-  const k = normalizeKey(key);
-  return (
-    k === 'id' ||
-    k.endsWith('id') ||
-    k.endsWith('ids') ||
-    k.endsWith('hash') ||
-    k.endsWith('checksum') ||
-    k.endsWith('etag') ||
-    k.endsWith('arn') ||
-    k.endsWith('code')
-  );
+export function formatOfKey(key: string, ...sources: FormatSource[]): FieldFormat | undefined {
+  for (const source of sources) {
+    if (!source) continue;
+    const format =
+      typeof (source as ReadonlyMap<string, FieldFormat>).get === 'function'
+        ? (source as ReadonlyMap<string, FieldFormat>).get(key)
+        : (source as Readonly<Record<string, FieldFormat>>)[key];
+    if (!format || typeof format !== 'object') continue;
+    const unit = format.unit && FIELD_UNITS.includes(format.unit) ? format.unit : null;
+    return { ...format, unit };
+  }
+  return undefined;
 }
 
 /** Localised number with the active locale's grouping separators. */
@@ -211,7 +158,7 @@ function grouped(value: number): string {
 
 /**
  * Turn a raw field key into a display label: `sample_rate` → `Sample Rate`,
- * `videoCodec` → `Video Codec`.
+ * `videoCodec` → `Video Codec`. A transform of any key, not a list of names.
  */
 export function humanizeFieldLabel(key: string): string {
   return key
@@ -227,16 +174,11 @@ export function humanizeFieldLabel(key: string): string {
 /**
  * The number this value represents, or null when it is not a quantity.
  *
- * Exported because callers that special-case a field's LABEL need to agree with
- * how the value was actually rendered. `specEntries` shortens `size_bytes` to
- * `Size` only when a size is what came out, and re-deriving "is this numeric?"
- * on its side is exactly the drift this module exists to prevent.
- *
- * Two guards on the string form: an opaque key is a token that happens to be
- * digits, and a leading zero is significant (`"00123"`, `"0755"`) — reading
- * either as a number would alter the value the operator sees.
+ * A leading zero on the string form is significant (`"00123"`, `"0755"`), so it is never read
+ * as a number: doing so would alter the value the operator sees. Whether a string may be read
+ * as a number at all is the caller's decision, made from the field's catalog type.
  */
-export function coerceFieldNumber(value: unknown, key?: string): number | null {
+export function coerceFieldNumber(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
 
@@ -244,40 +186,53 @@ export function coerceFieldNumber(value: unknown, key?: string): number | null {
   if (trimmed === '' || !NUMERIC_RE.test(trimmed)) return null;
   // The sign is optional in the padding check: `"-0042"` is as padded as
   // `"0042"`, and reading it as -42 would drop the padding the writer meant.
-  if (isOpaqueKey(key) || /^[+-]?0\d/.test(trimmed)) return null;
+  if (/^[+-]?0\d/.test(trimmed)) return null;
 
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
- * Format a single numeric field value according to what its key implies.
- * Exported for callers that already know the value is a number.
+ * Format a number by the unit of its catalog field. No unit gets grouping separators.
  */
-export function formatFieldNumber(value: number, key?: string): string {
+export function formatFieldNumber(value: number, unit?: FieldUnit | null): string {
   if (!Number.isFinite(value)) return '';
-  switch (numericKind(key)) {
+  switch (unit) {
     case 'bytes':
       return formatBytes(value);
-    case 'bitrate':
+    case 'bps':
       return formatBitrate(value);
-    case 'kilobitrate':
+    case 'kbps':
+      // A kbps field already carries kilobits: `8000` means 8 Mbps.
       return formatBitrate(value * 1000);
-    case 'sampleRate':
+    case 'Hz':
       return formatSampleRate(value);
-    case 'frameRate':
+    case 'fps':
       // Trailing zeros stripped so 30 stays `30 fps` while 29.97 keeps its detail.
       return `${Number(value.toFixed(3))} fps`;
     case 'seconds':
       return formatDuration(value);
-    case 'milliseconds':
+    case 'ms':
       return formatMilliseconds(value);
-    case 'bare':
+    case 'px':
+    case 'plain':
+      // An integer the reader compares digit for digit: grouping would invite a double-take.
       return String(value);
-    case 'grouped':
+    case 'LUFS':
     default:
       return grouped(value);
   }
+}
+
+const NUMBER_TYPES: readonly string[] = ['number', 'integer'];
+
+/** A typed `date` or `datetime` string is drawn by its type; a string not date-shaped as written. */
+function formatTypedDate(text: string, type: string): string {
+  if (!ISO_DATE_RE.test(text)) return text;
+  if (type === 'date' || DATE_ONLY_RE.test(text)) {
+    return DATE_ONLY_RE.test(text) ? formatDate(text) : formatDateTime(text);
+  }
+  return formatDateTime(text);
 }
 
 /**
@@ -288,46 +243,42 @@ export function formatFieldNumber(value: number, key?: string): string {
  * decisions, and the caller owns the second one (`formatFieldValue(v) || '—'`).
  *
  * @param value Anything a loosely-typed metadata map can hold.
- * @param key   The field's name. Optional, but it is what selects units —
- *   without it numbers only get grouping separators.
+ * @param format The field's catalog type and unit. Without one the value is shown by its
+ *   runtime type only. A string is never read as a number or a date unless the catalog says
+ *   the field is one.
  */
-export function formatFieldValue(value: unknown, key?: string): string {
+export function formatFieldValue(value: unknown, format?: FieldFormat): string {
   if (value == null) return '';
 
   if (typeof value === 'boolean') {
     return String(i18n.t(value ? 'common:LABELS.YES' : 'common:LABELS.NO'));
   }
 
-  if (typeof value === 'number') return formatFieldNumber(value, key);
+  if (typeof value === 'number') return formatFieldNumber(value, format?.unit);
 
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (trimmed === '') return '';
-
-    // An opaque key means "this is a token, show it as written" — so it returns
-    // before any inference, date detection included. A `batch_code` of
-    // `"2026-08-17"` is an identifier that happens to look like a date, and
-    // rewriting it as `Aug 17, 2026` would change the string being quoted.
-    if (isOpaqueKey(key)) return trimmed;
-
-    if (ISO_DATE_RE.test(trimmed)) {
-      return DATE_ONLY_RE.test(trimmed) ? formatDate(trimmed) : formatDateTime(trimmed);
+    const type = format?.type;
+    // Backends routinely stringify numbers (DynamoDB `N`, Decimal -> JSON), so a numeric string
+    // of a number field is formatted like the number it is; `coerceFieldNumber` keeps a padded
+    // value out. A `string` field stays a string whatever it looks like.
+    if (type && NUMBER_TYPES.includes(type)) {
+      const asNumber = coerceFieldNumber(trimmed);
+      if (asNumber !== null) return formatFieldNumber(asNumber, format?.unit);
     }
-
-    // Backends routinely stringify numbers (DynamoDB `N`, Decimal → JSON), so a
-    // numeric string is formatted like the number it is — see
-    // `coerceFieldNumber` for the guards that keep tokens and padded values out.
-    const asNumber = coerceFieldNumber(trimmed, key);
-    if (asNumber !== null) return formatFieldNumber(asNumber, key);
-
+    if (type === 'date' || type === 'datetime') return formatTypedDate(trimmed, type);
+    if (type === 'enum' && format?.valueNames?.[trimmed]) {
+      return pickLocalized(format.valueNames[trimmed], i18n?.language, trimmed);
+    }
     return trimmed;
   }
 
   if (Array.isArray(value)) {
-    // Formatted element-wise under the same key, so `[1024, 2048]` on a
-    // `*_bytes` field reads as `1 KB, 2 KB` rather than as raw integers.
+    // Each item by the field's unit, so `[1024, 2048]` on a `bytes` field reads `1 KB, 2 KB`.
+    const item: FieldFormat | undefined = format?.unit ? { unit: format.unit } : undefined;
     return value
-      .map((entry) => formatFieldValue(entry, key))
+      .map((entry) => formatFieldValue(entry, item))
       .filter((entry) => entry !== '')
       .join(', ');
   }

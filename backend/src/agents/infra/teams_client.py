@@ -5,12 +5,13 @@ service-only AWS_IAM routes, never through the teams table:
 
 * ``POST /teams/keep-existing`` with ``{tenantId, teamIds}`` — which teams exist?
 * ``GET  /teams/{teamId}/member-ids?tenantId&pageSize&cursor`` — a team's members.
+* ``GET  /teams/{teamId}/admin-check?tenantId&userId`` — is this user a team admin?
 
 Each request is SigV4-signed (``execute-api``) with ``X-Source-Service`` and
 ``X-Tenant-ID`` inside the signature, and sent through the shared
 ``HttpClient``. The base URL is ``PLATFORM_API_BASE_URL``.
 
-Failure handling: a
+Failure handling: an admin check or a
 keep-existing call that fails raises ``TeamsUnavailable`` (503 with
 Retry-After, never an allow); a member lookup that fails returns what it has,
 because it must never block a pause.
@@ -55,7 +56,7 @@ class TeamsUnavailable(FabricError):
 
 
 class TeamsClient:
-    """teams read client over the three AWS_IAM routes."""
+    """teams read client over the three service routes."""
 
     def __init__(self, base_url: str | None = None) -> None:
         self._base_url = (base_url or os.environ.get(_PLATFORM_API_BASE_URL_ENV, "")).strip()
@@ -86,6 +87,28 @@ class TeamsClient:
                 if isinstance(t, dict)
             }
         return [t for t in ordered if t in existing]
+
+    def is_team_admin(self, team_id: str, user_id: str, *, tenant_id: str) -> bool:
+        """Whether *user_id* is an admin of *team_id*, as the Teams service answers.
+
+        An authorization decision (team skills and team MCP servers), so it fails
+        closed: a refused, failed or malformed answer raises TeamsUnavailable (503
+        with Retry-After), never an allow. A blank id is simply not an admin.
+        """
+        if not (tenant_id and team_id and user_id):
+            return False
+        body = self._call(
+            "GET",
+            f"/teams/{urllib.parse.quote(team_id, safe='')}/admin-check",
+            tenant_id=tenant_id,
+            params={"tenantId": tenant_id, "userId": user_id},
+        )
+        data = body.get("data") if isinstance(body, dict) else None
+        answer = data.get("isAdmin") if isinstance(data, dict) else None
+        if not isinstance(answer, bool):
+            _logger.warning("teams admin-check answered no boolean", extra={"team_id": team_id})
+            raise TeamsUnavailable("the team-admin check gave no answer")
+        return answer
 
     def members(self, team_id: str, *, tenant_id: str) -> list[str]:
         """A team's member ids, paged, up to 50; best-effort."""

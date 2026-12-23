@@ -74,6 +74,16 @@ def validate_origin_verify(event: dict[str, Any]) -> bool:
     Returns:
         True if the header is valid, False otherwise
     """
+    # network.private_deployment: there is no CloudFront to add the header. The front door is
+    # the execute-api VPC endpoint (the API's resource policy refuses any other), and
+    # API Gateway records which endpoint a request came through. A request through that
+    # endpoint passes; with the variable unset (public mode) this path never opens.
+    front_door_vpce = os.environ.get("ORIGIN_VPC_ENDPOINT_ID", "").strip()
+    if front_door_vpce:
+        identity = (event.get("requestContext") or {}).get("identity") or {}
+        if identity.get("vpceId") == front_door_vpce:
+            return True
+
     # Extract headers (case-insensitive)
     headers = event.get("headers") or {}
 

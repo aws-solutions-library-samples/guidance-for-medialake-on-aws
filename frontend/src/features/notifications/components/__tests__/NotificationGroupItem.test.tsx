@@ -64,4 +64,44 @@ describe('NotificationGroupItem — dismiss all in group', () => {
     expect(dismissMutate).toHaveBeenCalledWith('b');
     expect(dismissMutate).toHaveBeenCalledWith('c');
   });
+
+  it('renders the count chip, the latest title and the unread dot', () => {
+    const { container } = render(<NotificationGroupItem group={group(['a', 'b', 'c'])} />);
+    expect(screen.getByText('×3')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 4 }).textContent).toBe('Export failed');
+    expect(container.querySelector('[aria-hidden].bg-primary')).not.toBeNull();
+  });
+
+  it('shows no unread dot when nothing in the group is unread', () => {
+    const g = { ...group(['a', 'b']), unreadCount: 0 };
+    const { container } = render(<NotificationGroupItem group={g} />);
+    expect(container.querySelector('[aria-hidden].bg-primary')).toBeNull();
+  });
+
+  it('expands to one row per occurrence and collapses again', () => {
+    render(<NotificationGroupItem group={group(['a', 'b', 'c'])} />);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    const toggle = screen.getByLabelText('GROUP.EXPAND');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    const open = screen.getByLabelText('GROUP.COLLAPSE');
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(open);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+
+  it('dismisses only the clicked occurrence from the expanded list', () => {
+    render(<NotificationGroupItem group={group(['a', 'b', 'c'])} />);
+    fireEvent.click(screen.getByLabelText('GROUP.EXPAND'));
+    fireEvent.click(screen.getAllByLabelText('ACTIONS.DISMISS')[1]);
+    expect(dismissMutate).toHaveBeenCalledTimes(1);
+    expect(dismissMutate).toHaveBeenCalledWith('b');
+  });
+
+  it('lists at most five occurrences', () => {
+    render(<NotificationGroupItem group={group(['1', '2', '3', '4', '5', '6', '7'])} />);
+    fireEvent.click(screen.getByLabelText('GROUP.EXPAND'));
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
+  });
 });

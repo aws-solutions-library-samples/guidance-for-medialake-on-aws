@@ -28,7 +28,12 @@ from domain.metadata_service import (
 )
 
 from shared_utilities.metadata_grants import MetadataGrant
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
+from tests.entities.domain.metadata_fakes import (
+    AcceptingValidator,
+    ArtifactValidator,
+    BindingResolver,
+)
 
 
 class _FakeRepo:
@@ -90,8 +95,8 @@ class _NoopValidator:
     def __init__(self, status=ComplianceStatus.UNVALIDATED):
         self._status = status
 
-    def validate(self, applied_schemas, patch):  # noqa: ARG002
-        return self._status, []
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+        return self._status, [], {}
 
 
 def _write_grant(namespaces=("*",)):
@@ -174,15 +179,14 @@ def test_editable_false_returns_422_nothing_persists():
     repo = _FakeRepo(_entity([{"schema_id": "person-core", "major": 1}]))
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {"locked": "v"}},
         user_id="u1",
-        validator=_NoopValidator(ComplianceStatus.COMPLIANT),
+        validator=ArtifactValidator({"person-core": {"locked": {"editable": False}}}),
         write_mode_resolver=_DirectResolver(),
         grants=_write_grant(),
-        capabilities_by_namespace={"person-core": {"locked": {"editable": False}}},
     )
     assert not result.ok
     assert result.validation_errors[0]["rule"] == "editable"
@@ -194,7 +198,7 @@ def test_missing_write_grant_raises_403():
     with pytest.raises(MetadataGrantDenied):
         apply_metadata_patch(
             repo,
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
             tenant_id="t1",
             entity_id="e1",
             patch={"person-core": {"birthplace": "Oslo"}},
@@ -206,27 +210,56 @@ def test_missing_write_grant_raises_403():
     assert repo.updated is None
 
 
-def test_validation_precedes_editability_and_grants():
-    """A non-compliant patch returns 422 before grant/editability are consulted."""
+def test_grants_precede_validation():
+    """A caller without the grant is refused before the value is checked."""
+    repo = _FakeRepo(_entity())
+    calls = []
+
+    class _FailValidator:
+        def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+            calls.append(values)
+            return (
+                ComplianceStatus.NON_COMPLIANT,
+                [{"field": "person-core.age", "rule": "type", "message": "bad"}],
+                {},
+            )
+
+    with pytest.raises(MetadataGrantDenied):
+        apply_metadata_patch(
+            repo,
+            ctx=make_test_ctx(),
+            tenant_id="t1",
+            entity_id="e1",
+            patch={"person-core": {"age": "notanumber"}},
+            user_id="u1",
+            validator=_FailValidator(),
+            write_mode_resolver=_DirectResolver(),
+            grants=[],
+        )
+    assert calls == []
+
+
+def test_validation_precedes_editability():
     repo = _FakeRepo(_entity())
 
     class _FailValidator:
-        def validate(self, applied_schemas, patch):  # noqa: ARG002
-            return ComplianceStatus.NON_COMPLIANT, [
-                {"field": "person-core.age", "rule": "type", "message": "bad"}
-            ]
+        def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+            return (
+                ComplianceStatus.NON_COMPLIANT,
+                [{"field": "person-core.age", "rule": "type", "message": "bad"}],
+                {},
+            )
 
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {"age": "notanumber"}},
         user_id="u1",
         validator=_FailValidator(),
         write_mode_resolver=_DirectResolver(),
-        grants=[],  # would 403, but validation fails first → 422
-        capabilities_by_namespace={"person-core": {"age": {"editable": False}}},
+        grants=_write_grant(),
     )
     assert not result.ok
     assert result.validation_errors[0]["rule"] == "type"
@@ -236,7 +269,7 @@ def test_successful_patch_advances_production_and_mirror():
     repo = _FakeRepo(_entity())
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {"birthplace": "Oslo"}},
@@ -260,7 +293,7 @@ def test_versioning_disabled_user_patch_simple_write_no_version():
     repo = _FakeRepo(_entity())
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {"birthplace": "Oslo"}},
@@ -289,13 +322,14 @@ def test_versioning_disabled_system_dry_run_rejected():
     with pytest.raises(NonVersionedDryRunRejected):
         record_system_namespace_write(
             repo,
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
             tenant_id="t1",
             entity_id="e1",
             namespace="person-core",
             value={"birthplace": "Oslo"},
             principal="run-1",
             write_mode_resolver=_DirectResolver(versioning_enabled=False),
+            validator=AcceptingValidator(),
             force_candidate=True,
         )
     assert repo.versions == {}
@@ -307,13 +341,14 @@ def test_versioning_disabled_system_write_simple():
     )
     outcome = record_system_namespace_write(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         namespace="person-core",
         value={"birthplace": "Oslo"},
         principal="run-1",
         write_mode_resolver=_DirectResolver(versioning_enabled=False),
+        validator=AcceptingValidator(),
         force_candidate=False,
     )
     assert outcome["versioned"] is False
@@ -369,8 +404,9 @@ def test_own_type_namespace_write_refreshes_the_flat_minted_keys(versioning):
         namespace="entity.interview",
         value=final,
         principal="run-1",
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         write_mode_resolver=_DirectResolver(versioning_enabled=versioning),
+        validator=AcceptingValidator(),
         force_candidate=False,
     )
     metadata = repo._entity["metadata"]
@@ -393,8 +429,9 @@ def test_another_namespace_never_overwrites_the_flat_keys():
         namespace="editorial.summary",
         value={"description": "something else", "analysisStatus": "final"},
         principal="run-1",
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         write_mode_resolver=_DirectResolver(),
+        validator=AcceptingValidator(),
         force_candidate=False,
     )
     metadata = repo._entity["metadata"]
@@ -411,8 +448,9 @@ def test_a_held_candidate_write_leaves_the_flat_keys():
         namespace="entity.interview",
         value={"analysisStatus": "final", "description": "candidate"},
         principal="run-1",
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         write_mode_resolver=_DirectResolver(),
+        validator=AcceptingValidator(),
         force_candidate=True,
     )
     assert repo._entity["metadata"]["analysisStatus"] == "live"
@@ -431,7 +469,7 @@ def test_clear_fields_removes_in_the_same_version_as_the_sets():
     repo = _FakeRepo(entity)
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {"birthplace": "Bergen"}},
@@ -454,7 +492,7 @@ def test_clear_fields_alone_is_a_write_with_an_empty_set_map():
     repo = _FakeRepo(entity)
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {}},
@@ -473,15 +511,14 @@ def test_clearing_a_locked_field_is_held_to_the_editability_floor():
     repo = _FakeRepo(_entity([{"schema_id": "person-core", "major": 1}]))
     result = apply_metadata_patch(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         patch={"person-core": {}},
         user_id="u1",
-        validator=_NoopValidator(ComplianceStatus.COMPLIANT),
+        validator=ArtifactValidator({"person-core": {"locked": {"editable": False}}}),
         write_mode_resolver=_DirectResolver(),
         grants=_write_grant(),
-        capabilities_by_namespace={"person-core": {"locked": {"editable": False}}},
         clear_fields={"person-core": {"locked"}},
     )
     assert not result.ok
@@ -497,7 +534,7 @@ def test_system_write_records_execution_and_prompt_attribution():
     )
     record_system_namespace_write(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         namespace="person-core",
@@ -505,6 +542,7 @@ def test_system_write_records_execution_and_prompt_attribution():
         principal="run-1",
         run_id="run-1",
         write_mode_resolver=_DirectResolver(),
+        validator=AcceptingValidator(),
         execution_id="exec-1",
         provenance={
             "origin": "pipeline",
@@ -540,7 +578,7 @@ def test_system_write_without_attribution_stores_none():
     )
     record_system_namespace_write(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         namespace="person-core",
@@ -548,7 +586,265 @@ def test_system_write_without_attribution_stores_none():
         principal="run-1",
         run_id="run-1",
         write_mode_resolver=_DirectResolver(),
+        validator=AcceptingValidator(),
     )
     [record] = repo.versions["person-core"].values()
     assert "execution_id" not in record
     assert "generated_by" not in record
+
+
+# ---------------------------------------------------------------------------
+# The namespace rule on the domain write functions
+# ---------------------------------------------------------------------------
+
+
+class _RuleRepo:
+    """Records every write so a refusal can be shown to have stored nothing."""
+
+    def __init__(self):
+        self.writes = []
+        self.entity = {"entity_id": "e1", "schemas": [], "metadata": {}}
+
+    def get(self, tenant_id, entity_id, **_):  # noqa: ARG002
+        return dict(self.entity)
+
+    def get_meta_alias(self, *_a, **_k):
+        return None
+
+    def list_meta_aliases(self, *_a, **_k):
+        return []
+
+    def list_meta_versions(self, *_a, **_k):
+        return []
+
+    def write_metadata(self, *args, **kwargs):  # noqa: ARG002
+        self.writes.append((args, kwargs))
+        return []
+
+
+def _rule_refusals():
+    from shared_utilities.namespace_governance import NamespaceNotGoverned, NamespaceNoUsableMajor
+    from shared_utilities.schema_client import SchemaUnavailableError
+    from tests.entities.domain.metadata_fakes import no_block, no_usable_major, unavailable
+
+    return [
+        (no_block, NamespaceNotGoverned, 422, "METADATA_NAMESPACE_NOT_GOVERNED"),
+        (no_usable_major, NamespaceNoUsableMajor, 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR"),
+        (unavailable, SchemaUnavailableError, 503, "SCHEMA_UNAVAILABLE"),
+    ]
+
+
+@pytest.mark.parametrize("case", range(3))
+def test_a_user_patch_is_refused_and_nothing_is_stored(case):
+    from domain.metadata_service import apply_metadata_patch
+
+    make, exc_type, status, code = _rule_refusals()[case]
+    repo = _RuleRepo()
+    with pytest.raises(exc_type) as raised:
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            entity_id="e1",
+            patch={"person-core": {"k": "v"}, "other": {"a": 1}},
+            user_id="u1",
+            write_mode_resolver=make(only={"other"}),
+            validator=AcceptingValidator(),
+            ctx=None,
+        )
+    assert (raised.value.status_code, raised.value.error_code) == (status, code)
+    assert repo.writes == []
+
+
+@pytest.mark.parametrize("case", range(3))
+def test_a_system_write_is_refused_and_nothing_is_stored(case):
+    from domain.metadata_service import record_system_namespace_write
+
+    make, exc_type, status, code = _rule_refusals()[case]
+    repo = _RuleRepo()
+    with pytest.raises(exc_type) as raised:
+        record_system_namespace_write(
+            repo,
+            tenant_id="t1",
+            entity_id="e1",
+            namespace="person-core",
+            value={"k": "v"},
+            principal="u1",
+            ctx=None,
+            write_mode_resolver=make(),
+            validator=AcceptingValidator(),
+        )
+    assert (raised.value.status_code, raised.value.error_code) == (status, code)
+    assert repo.writes == []
+
+
+def test_an_unexpected_resolver_exception_is_a_503_not_a_candidate_write():
+    from domain.metadata_service import apply_metadata_patch
+
+    from shared_utilities.schema_client import SchemaUnavailableError
+
+    class _Exploding:
+        def resolve(self, applied_schemas, namespace):  # noqa: ARG002
+            raise RuntimeError("boom")
+
+    repo = _RuleRepo()
+    with pytest.raises(SchemaUnavailableError):
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            entity_id="e1",
+            patch={"person-core": {"k": "v"}},
+            user_id="u1",
+            write_mode_resolver=_Exploding(),
+            validator=AcceptingValidator(),
+            ctx=None,
+        )
+    assert repo.writes == []
+
+
+def test_the_write_functions_have_no_default_resolver():
+    import inspect
+
+    import domain.metadata_service as service
+
+    for fn in (service.apply_metadata_patch, service.record_system_namespace_write):
+        assert (
+            inspect.signature(fn).parameters["write_mode_resolver"].default
+            is inspect.Parameter.empty
+        )
+    assert not hasattr(service, "SchemaBindingWriteModeResolver")
+    assert not hasattr(service, "_DEFAULT_WRITE_MODE_RESOLVER")
+
+
+# ---------------------------------------------------------------------------
+# The value checked is the value stored; the version stamp; no pins
+# ---------------------------------------------------------------------------
+
+
+def _governed_resolver(major=1):
+    return BindingResolver([{"schema_id": "person-core", "major": major}])
+
+
+def test_a_patch_is_checked_as_merged_into_the_stored_value_and_clears_are_applied():
+    repo = _FakeRepo({"entity_id": "e1", "metadata": {"person-core": {"a": 1, "b": 2, "c": 3}}})
+    validator = AcceptingValidator()
+    apply_metadata_patch(
+        repo,
+        ctx=make_test_ctx(),
+        tenant_id="t1",
+        entity_id="e1",
+        patch={"person-core": {"b": 5}},
+        clear_fields={"person-core": {"c"}},
+        user_id="u1",
+        validator=validator,
+        write_mode_resolver=_governed_resolver(3),
+    )
+    [seen] = validator.seen
+    assert seen["values"] == {"person-core": {"a": 1, "b": 5}}
+    assert seen["sent_keys"] == {"person-core": frozenset({"b", "c"})}
+    assert seen["bindings"] == {"person-core": [{"schemaId": "person-core", "major": 3}]}
+
+
+def test_each_write_records_the_full_block_version_beside_the_value():
+    repo = _FakeRepo({"entity_id": "e1", "metadata": {}})
+    for version, birthplace in (("1.0.0", "Oslo"), ("1.1.0", "Bergen")):
+        apply_metadata_patch(
+            repo,
+            ctx=make_test_ctx(),
+            tenant_id="t1",
+            entity_id="e1",
+            patch={"person-core": {"birthplace": birthplace}},
+            user_id="u1",
+            validator=ArtifactValidator({"person-core": {}}, version=version),
+            write_mode_resolver=_governed_resolver(),
+        )
+    versions = repo.versions["person-core"]
+    assert [versions[n]["block_version"] for n in (1, 2)] == ["1.0.0", "1.1.0"]
+    assert "block_version" not in versions[2]["value"]
+
+
+def test_a_system_write_is_checked_whole_and_stamped():
+    from domain.metadata_service import MetadataValidationFailed, record_system_namespace_write
+
+    repo = _FakeRepo({"entity_id": "e1", "metadata": {}})
+    record_system_namespace_write(
+        repo,
+        ctx=make_test_ctx(),
+        tenant_id="t1",
+        entity_id="e1",
+        namespace="person-core",
+        value={"birthplace": "Oslo"},
+        principal="svc",
+        validator=ArtifactValidator({"person-core": {}}, version="2.0.1"),
+        write_mode_resolver=_governed_resolver(),
+    )
+    assert repo.versions["person-core"][1]["block_version"] == "2.0.1"
+
+    class _Refusing:
+        def validate(self, bindings, values, *, sent_keys=None):
+            assert sent_keys is None
+            return ComplianceStatus.NON_COMPLIANT, [{"field": "x", "rule": "type"}], {}
+
+    with pytest.raises(MetadataValidationFailed):
+        record_system_namespace_write(
+            repo,
+            ctx=make_test_ctx(),
+            tenant_id="t1",
+            entity_id="e1",
+            namespace="person-core",
+            value={"x": 1},
+            principal="svc",
+            validator=_Refusing(),
+            write_mode_resolver=_governed_resolver(),
+        )
+    assert sorted(repo.versions["person-core"]) == [1]
+
+
+def test_the_writers_read_no_pin_off_the_row():
+    import inspect
+
+    from domain import metadata_service
+
+    for fn in (
+        metadata_service.apply_metadata_patch,
+        metadata_service.record_system_namespace_write,
+        metadata_service._resolve_gate_cfg,
+    ):
+        source = inspect.getsource(fn)
+        for pin in ("_binding_major", "_ensure_pinned", "_pinned_major", 'entity.get("schemas"'):
+            assert pin not in source, (fn.__name__, pin)
+
+
+def test_an_entity_write_to_a_namespace_that_is_not_entity_scope_is_refused():
+    from shared_utilities.namespace_governance import NamespaceWrongScope
+
+    repo = _FakeRepo({"entity_id": "e1", "metadata": {}})
+    with pytest.raises(NamespaceWrongScope) as refused:
+        apply_metadata_patch(
+            repo,
+            ctx=make_test_ctx(),
+            tenant_id="t1",
+            entity_id="e1",
+            patch={"descriptive.base": {"description": "x"}},
+            user_id="u1",
+            validator=AcceptingValidator(),
+            write_mode_resolver=BindingResolver(
+                [{"schema_id": "descriptive.base", "scope": "asset"}]
+            ),
+        )
+    assert refused.value.error_code == "METADATA_NAMESPACE_WRONG_SCOPE"
+    assert repo.versions == {} and repo.updated is None
+
+
+def test_an_entity_write_to_an_entity_scope_namespace_is_accepted():
+    repo = _FakeRepo({"entity_id": "e1", "metadata": {}})
+    result = apply_metadata_patch(
+        repo,
+        ctx=make_test_ctx(),
+        tenant_id="t1",
+        entity_id="e1",
+        patch={"person-core": {"birthplace": "Oslo"}},
+        user_id="u1",
+        validator=AcceptingValidator(),
+        write_mode_resolver=BindingResolver([{"schema_id": "person-core", "scope": "entity"}]),
+    )
+    assert result.ok

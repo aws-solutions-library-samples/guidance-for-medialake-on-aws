@@ -1,0 +1,122 @@
+{
+  "_comment": "Ruff findings in extensions/ that predate the gate. A ceiling: it may shrink, never grow. Regenerate with scripts/pre-commit/check-ruff-extensions.py --update.",
+  "ruff": "0.15.21",
+  "total": 75,
+  "findings": {
+    "extensions/agents/interface-agent/1.0.0/src/server.py": {
+      "ARG001": 2,
+      "E402": 2
+    },
+    "extensions/agents/interface-agent/1.0.0/tests/test_agui_runtime.py": {
+      "E402": 1
+    },
+    "extensions/connectors/azure-blob/1.0.0/src/azure_store.py": {
+      "ARG001": 1
+    },
+    "extensions/connectors/azure-blob/1.0.0/src/report_handler.py": {
+      "ARG001": 1
+    },
+    "extensions/connectors/box/2.0.0/src/box_webhooks.py": {
+      "SIM113": 1
+    },
+    "extensions/connectors/box/2.0.0/src/copy_handler.py": {
+      "ARG002": 1
+    },
+    "extensions/connectors/box/2.0.0/src/handler.py": {
+      "ARG002": 8
+    },
+    "extensions/connectors/box/2.0.0/src/report_handler.py": {
+      "ARG001": 1
+    },
+    "extensions/connectors/gcs/1.0.0/src/report_handler.py": {
+      "ARG001": 1
+    },
+    "extensions/images/decider-inference/1.0.0/src/decider_runtime.py": {
+      "C416": 1,
+      "E741": 2
+    },
+    "extensions/images/decider-inference/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/images/decider-inference/1.0.0/tests/test_runtime.py": {
+      "E741": 1
+    },
+    "extensions/images/hf-diffusers-serving/1.0.0/src/serve.py": {
+      "ARG001": 1,
+      "SIM102": 1
+    },
+    "extensions/images/hf-diffusers-serving/1.0.0/tests/test_serve.py": {
+      "ARG003": 2
+    },
+    "extensions/images/hf-diffusers-serving/1.0.0/tests/test_serve_video.py": {
+      "ARG003": 2,
+      "ARG004": 2
+    },
+    "extensions/nodes/assign-asset-faces/1.0.0/src/handler.py": {
+      "E741": 3,
+      "F841": 1
+    },
+    "extensions/nodes/audio-proxy/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/nodes/blend-to-glb/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/nodes/document-proxy/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/nodes/face-window-detect/1.0.0/src/handler.py": {
+      "SIM102": 1
+    },
+    "extensions/nodes/face-window-detect/1.0.0/tests/test_handler.py": {
+      "ARG004": 3
+    },
+    "extensions/nodes/identity-apply/1.0.0/src/handler.py": {
+      "SIM212": 1
+    },
+    "extensions/nodes/identity-apply/1.0.0/tests/test_handler.py": {
+      "C416": 1
+    },
+    "extensions/nodes/image-metadata/1.0.0/src/format_metadata.py": {
+      "SIM105": 2
+    },
+    "extensions/nodes/image-metadata/1.0.0/src/handler.py": {
+      "ARG001": 1,
+      "SIM115": 1
+    },
+    "extensions/nodes/image-metadata/1.0.0/tests/test_format_metadata.py": {
+      "B017": 1
+    },
+    "extensions/nodes/image-metadata/1.0.0/tests/test_handler.py": {
+      "ARG004": 8
+    },
+    "extensions/nodes/image-proxy/1.0.0/src/exr_decode.py": {
+      "SIM108": 1
+    },
+    "extensions/nodes/image-proxy/1.0.0/src/handler.py": {
+      "ARG001": 1,
+      "SIM115": 1
+    },
+    "extensions/nodes/image-proxy/1.0.0/src/pillow_decode.py": {
+      "SIM105": 1
+    },
+    "extensions/nodes/image-proxy/1.0.0/tests/test_handler.py": {
+      "ARG004": 7
+    },
+    "extensions/nodes/mediaconvert-proxy-finalize/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/nodes/model-proxy/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/nodes/office-to-pdf/1.0.0/src/handler.py": {
+      "ARG001": 1
+    },
+    "extensions/nodes/tests/test_face_imaging_access_mode.py": {
+      "ARG004": 2
+    },
+    "extensions/nodes/transcribe-audio/1.0.0/src/handler.py": {
+      "SIM105": 1
+    }
+  }
+}

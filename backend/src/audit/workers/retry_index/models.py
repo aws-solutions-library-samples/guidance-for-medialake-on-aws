@@ -14,3 +14,5 @@ class IntegrationAuditRecord:
     detail: dict
     timestamp: str
     expires_at: int
+    source_region: str | None = None
+    source_account_id: str | None = None

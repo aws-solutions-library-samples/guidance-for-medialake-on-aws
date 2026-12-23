@@ -133,6 +133,8 @@ function renderInspector(selection: Selection, overrides: Partial<InspectorPaneP
     onSetGroup: vi.fn(),
     onSetZone: vi.fn(),
     onSetSpan: vi.fn(),
+    onSetGroupColumns: vi.fn(),
+    onSetPageColumns: vi.fn(),
     onCreateGroup: vi.fn(),
     onDeleteGroup: vi.fn(),
     onRenameGroup: vi.fn(),
@@ -140,6 +142,8 @@ function renderInspector(selection: Selection, overrides: Partial<InspectorPaneP
     onSetProfile: vi.fn(),
     onSetStyle: vi.fn(),
     onSetInlineEditing: vi.fn(),
+    onSetEmptyFlag: vi.fn(),
+    onSetSectionDefault: vi.fn(),
     onSetLinking: vi.fn(),
     onSetHelpText: vi.fn(),
     onSetHeaderBinding: vi.fn(),
@@ -195,6 +199,8 @@ function StatefulInspector({
       onSetGroup={vi.fn()}
       onSetZone={vi.fn()}
       onSetSpan={vi.fn()}
+      onSetGroupColumns={vi.fn()}
+      onSetPageColumns={vi.fn()}
       onCreateGroup={vi.fn()}
       onDeleteGroup={vi.fn()}
       onRenameGroup={vi.fn()}
@@ -206,6 +212,8 @@ function StatefulInspector({
       }
       onSetStyle={vi.fn()}
       onSetInlineEditing={vi.fn()}
+      onSetEmptyFlag={vi.fn()}
+      onSetSectionDefault={vi.fn()}
       onSetLinking={vi.fn()}
       onSetHelpText={vi.fn()}
       onSetHeaderBinding={vi.fn()}
@@ -530,8 +538,9 @@ describe('the relationship profile', () => {
   });
 
   it('offers edge fields as free rows, and says why there is no picker', async () => {
-    const bound = withProfile({ relationshipType: 'performedIn' });
-    renderInspector(sectionOf('credits'), { body: bound });
+    // On the LIST: a table's columns are one list of their own (see the columns editor).
+    const bound = withProfileOn('cast', { relationshipType: 'performedIn' });
+    renderInspector(sectionOf('cast'), { body: bound });
     expect(await screen.findByTestId('inspector-profile-edge-note')).toHaveTextContent(
       'VIEW_BUILDER.INSPECTOR.EDGE_FIELDS_HINT'
     );
@@ -580,11 +589,11 @@ describe('the relationship profile', () => {
         });
       return Promise.resolve({ data: {} });
     });
-    const bound = withProfile({
+    const bound = withProfileOn('cast', {
       relationshipType: 'performedIn',
       edgeFields: ['role', 'nickname'],
     });
-    renderInspector(sectionOf('credits'), { body: bound });
+    renderInspector(sectionOf('cast'), { body: bound });
 
     expect(await screen.findByTestId('inspector-profile-edge-fields-row-role')).toBeInTheDocument();
     expect(screen.getByTestId('inspector-profile-edge-fields-unresolved')).toHaveTextContent(
@@ -1437,9 +1446,9 @@ describe('the controls survive a real edit loop', () => {
       key never changes and the defect is invisible — which is exactly why the first version
       of this test passed with the bug in place.
     */
-    const bound = withProfile({ relationshipType: 'performedIn', edgeFields: ['ro'] });
+    const bound = withProfileOn('cast', { relationshipType: 'performedIn', edgeFields: ['ro'] });
     const user = userEvent.setup();
-    renderStateful(sectionOf('credits'), bound);
+    renderStateful(sectionOf('cast'), bound);
     const field = await screen.findByTestId('inspector-profile-edge-field-0');
     const input = field;
     await user.click(input);
@@ -1642,6 +1651,8 @@ describe('the tab resets with the selection', () => {
             onSetGroup: vi.fn(),
             onSetZone: vi.fn(),
             onSetSpan: vi.fn(),
+            onSetGroupColumns: vi.fn(),
+            onSetPageColumns: vi.fn(),
             onCreateGroup: vi.fn(),
             onDeleteGroup: vi.fn(),
             onRenameGroup: vi.fn(),
@@ -1649,6 +1660,8 @@ describe('the tab resets with the selection', () => {
             onSetProfile: vi.fn(),
             onSetStyle: vi.fn(),
             onSetInlineEditing: vi.fn(),
+            onSetEmptyFlag: vi.fn(),
+            onSetSectionDefault: vi.fn(),
             onSetLinking: vi.fn(),
             onSetHelpText: vi.fn(),
             onSetHeaderBinding: vi.fn(),
@@ -1816,5 +1829,499 @@ describe('the second hop (relationshipProfile.via, narrative-location §7.2)', (
 
     await user.click(screen.getByTestId('inspector-profile-via-relationship-clear'));
     expect(props.onSetProfile).toHaveBeenCalledWith('credits', { via: null });
+  });
+});
+
+describe('empty-handling controls', () => {
+  /** Pick one option of a SelectField by its visible label. */
+  async function choose(testId: string, optionLabel: string) {
+    const user = userEvent.setup();
+    const field = await screen.findByTestId(testId);
+    await user.click(within(field).getByRole('button'));
+    await user.click(await screen.findByRole('option', { name: optionLabel }));
+  }
+
+  it('offers both choices on a table and writes the picked value, with null for the page default', async () => {
+    const onSetEmptyFlag = vi.fn();
+    renderInspector(sectionOf('credits'), { onSetEmptyFlag });
+    expect(await screen.findByTestId('inspector-hide-empty-fields')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-hide-when-empty')).toBeInTheDocument();
+
+    await choose('inspector-hide-empty-fields', 'VIEW_BUILDER.INSPECTOR.EMPTY_OFF');
+    expect(onSetEmptyFlag).toHaveBeenLastCalledWith('credits', 'hideEmptyFields', false);
+    await choose('inspector-hide-when-empty', 'VIEW_BUILDER.INSPECTOR.EMPTY_ON');
+    expect(onSetEmptyFlag).toHaveBeenLastCalledWith('credits', 'hideWhenEmpty', true);
+  });
+
+  it('offers only hide-when-empty on a gallery, and neither on a map', async () => {
+    renderInspector(sectionOf('gallery'));
+    expect(await screen.findByTestId('inspector-hide-when-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('inspector-hide-empty-fields')).toBeNull();
+  });
+
+  it('offers neither on a component that cannot honour them', () => {
+    renderInspector(sectionOf('where'));
+    expect(screen.queryByTestId('inspector-empty-group')).toBeNull();
+  });
+
+  it('offers a field picker on a metadata table only', async () => {
+    renderInspector(sectionOf('meta'));
+    expect(await screen.findByTestId('inspector-binding-shown-fields')).toBeInTheDocument();
+  });
+
+  it('writes the page defaults from switches that show the effective state', async () => {
+    const user = userEvent.setup();
+    const onSetSectionDefault = vi.fn();
+    renderInspector({ kind: 'view' }, { onSetSectionDefault });
+    const hideFields = await screen.findByTestId('inspector-default-hide-empty-fields');
+    const hideSection = screen.getByTestId('inspector-default-hide-when-empty');
+    // Built-ins: fields hidden, sections kept.
+    expect(within(hideFields).getByRole('switch')).toBeChecked();
+    expect(within(hideSection).getByRole('switch')).not.toBeChecked();
+
+    await user.click(within(hideFields).getByRole('switch'));
+    expect(onSetSectionDefault).toHaveBeenLastCalledWith('hideEmptyFields', false);
+    await user.click(within(hideSection).getByRole('switch'));
+    expect(onSetSectionDefault).toHaveBeenLastCalledWith('hideWhenEmpty', true);
+  });
+});
+
+describe('the facts-strip and segment-bar widgets', () => {
+  const withExtra = (sections: Record<string, unknown>[]): ViewDefinitionBody =>
+    ({ ...BODY, sections: [...(BODY.sections ?? []), ...sections] }) as ViewDefinitionBody;
+
+  it('offers the tiles renderer on a bound relationship list', async () => {
+    const user = userEvent.setup();
+    renderInspector(sectionOf('credits'), {
+      body: withProfile({ relationshipType: 'performedIn' }),
+    });
+    await user.click(await screen.findByTestId('inspector-profile-renderer'));
+    expect(await screen.findByText('VIEW_BUILDER.RENDERER.TILES')).toBeInTheDocument();
+  });
+
+  it('gives a facts strip a namespace, its fields and the six-fact note, and no segment fields', async () => {
+    renderInspector(sectionOf('quick-facts'), {
+      body: withExtra([{ id: 'quick-facts', component: 'facts-strip' }]),
+    });
+    expect(await screen.findByTestId('inspector-binding-namespace')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-binding-fields')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-facts-cap')).toHaveTextContent(
+      'VIEW_BUILDER.INSPECTOR.FACTS_CAP'
+    );
+    expect(screen.queryByTestId('inspector-binding-startField')).toBeNull();
+    expect(screen.queryByTestId('inspector-profile-relationship')).toBeNull();
+  });
+
+  it('gives a segment bar a relationship, direction and range fields, and no renderer', async () => {
+    renderInspector(sectionOf('bar'), {
+      body: withExtra([
+        {
+          id: 'bar',
+          component: 'segment-bar',
+          relationshipProfile: { relationshipType: 'performedIn' },
+        },
+      ]),
+    });
+    expect(await screen.findByTestId('inspector-profile-relationship')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-binding-direction')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-binding-startField')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-binding-endField')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-segment-fields-note')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-profile-segments-note')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-profile-page-size')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-profile-preview-size')).toBeInTheDocument();
+    // A segment bar draws no list: a renderer or target fields would be dead controls.
+    expect(screen.queryByTestId('inspector-profile-renderer')).toBeNull();
+    expect(screen.queryByTestId('inspector-profile-target-fields')).toBeNull();
+    expect(screen.queryByTestId('inspector-binding-fields')).toBeNull();
+  });
+
+  it('writes the range fields as bindings, and clearing one restores the default', async () => {
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('bar'), {
+      body: withExtra([
+        {
+          id: 'bar',
+          component: 'segment-bar',
+          relationshipProfile: { relationshipType: 'performedIn' },
+          bindings: { endField: 'finish' },
+        },
+      ]),
+    });
+    const start = await screen.findByTestId('inspector-binding-startField');
+    await user.type(start, 'a');
+    expect(props.onSetBinding).toHaveBeenCalledWith('bar', 'startField', 'a');
+    const end = screen.getByTestId('inspector-binding-endField');
+    await user.clear(end);
+    expect(props.onSetBinding).toHaveBeenCalledWith('bar', 'endField', null);
+  });
+});
+
+describe('column presets and widths', () => {
+  const STACKED = (columns?: string): ViewDefinitionBody =>
+    ({
+      schemaVersion: '1',
+      entityTypeId: 'person',
+      arrangement: 'stacked',
+      groups: [{ id: 'g', label: 'Group', ...(columns ? { columns } : {}) }],
+      sections: [
+        { id: 's', component: 'field-group', placement: { group: 'g', zone: 'b', span: 2 } },
+      ],
+    }) as unknown as ViewDefinitionBody;
+
+  it('offers the five presets in the group inspector, marking the effective one', async () => {
+    renderInspector({ kind: 'group', groupId: 'g' }, { body: STACKED('three') });
+    const picker = await screen.findByTestId('inspector-group-columns');
+    for (const preset of ['one', 'two', 'three', 'wide-left', 'wide-right']) {
+      expect(within(picker).getByTestId(`inspector-group-columns-${preset}`)).toBeInTheDocument();
+    }
+    expect(within(picker).getByTestId('inspector-group-columns-three')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(picker.querySelectorAll('[data-schematic]')).toHaveLength(5);
+  });
+
+  it('shows two as the effective preset of a group that states none', async () => {
+    renderInspector({ kind: 'group', groupId: 'g' }, { body: STACKED() });
+    const two = await screen.findByTestId('inspector-group-columns-two');
+    expect(two).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('writes the chosen preset', async () => {
+    const user = userEvent.setup();
+    const onSetGroupColumns = vi.fn();
+    renderInspector({ kind: 'group', groupId: 'g' }, { body: STACKED(), onSetGroupColumns });
+    await user.click(await screen.findByTestId('inspector-group-columns-wide-left'));
+    expect(onSetGroupColumns).toHaveBeenCalledWith('g', 'wide-left');
+  });
+
+  it('offers the page preset in the view settings of a groupless view only', async () => {
+    const groupless = { ...STACKED(), groups: undefined } as unknown as ViewDefinitionBody;
+    const onSetPageColumns = vi.fn();
+    const user = userEvent.setup();
+    renderInspector({ kind: 'view' }, { body: groupless, onSetPageColumns });
+    await user.click(await screen.findByTestId('inspector-page-columns-three'));
+    expect(onSetPageColumns).toHaveBeenCalledWith('three');
+  });
+
+  it('does not offer it when the view has groups (each group has its own)', async () => {
+    renderInspector({ kind: 'view' }, { body: STACKED() });
+    await screen.findByTestId('inspector-arrangement');
+    expect(screen.queryByTestId('inspector-page-columns')).toBeNull();
+  });
+
+  it('offers only the columns the preset has, for Column and for Width', async () => {
+    const user = userEvent.setup();
+    renderInspector(sectionOf('s'), { body: STACKED('two') });
+    const zone = await screen.findByTestId('inspector-zone');
+    await user.click(zone);
+    const options = (await screen.findAllByRole('option')).map((option) => option.textContent);
+    expect(options).toEqual(['VIEW_BUILDER.INSPECTOR.ZONE_A', 'VIEW_BUILDER.INSPECTOR.ZONE_B']);
+  });
+
+  it('offers zone C and three widths under three columns, and writes them', async () => {
+    const user = userEvent.setup();
+    const onSetZone = vi.fn();
+    renderInspector(sectionOf('s'), { body: STACKED('three'), onSetZone });
+    const zone = await screen.findByTestId('inspector-zone');
+    await user.click(zone);
+    await user.click(await screen.findByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.ZONE_C' }));
+    expect(onSetZone).toHaveBeenCalledWith('s', 'c');
+  });
+
+  it('offers widths one to three under three columns, and writes the pick', async () => {
+    const user = userEvent.setup();
+    const onSetSpan = vi.fn();
+    renderInspector(sectionOf('s'), { body: STACKED('three'), onSetSpan });
+    await user.click(await screen.findByTestId('inspector-span'));
+    const options = await screen.findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      'VIEW_BUILDER.INSPECTOR.SPAN_1',
+      'VIEW_BUILDER.INSPECTOR.SPAN_2',
+      'VIEW_BUILDER.INSPECTOR.SPAN_3',
+    ]);
+    await user.click(options[2]);
+    expect(onSetSpan).toHaveBeenCalledWith('s', 3);
+  });
+
+  it('offers only two widths under wide-left', async () => {
+    const user = userEvent.setup();
+    renderInspector(sectionOf('s'), { body: STACKED('wide-left') });
+    await user.click(await screen.findByTestId('inspector-span'));
+    expect(await screen.findAllByRole('option')).toHaveLength(2);
+  });
+
+  it('shows no Column or Width choice for a single-column region', async () => {
+    renderInspector(sectionOf('s'), { body: STACKED('one') });
+    await screen.findByTestId('inspector-rail');
+    expect(screen.queryByTestId('inspector-zone')).toBeNull();
+    expect(screen.queryByTestId('inspector-span')).toBeNull();
+  });
+
+  it('shows the zone a section is DRAWN in, not one its preset lacks', async () => {
+    const body = STACKED('two');
+    (body.sections![0].placement as { zone: string }).zone = 'c';
+    renderInspector(sectionOf('s'), { body });
+    const zone = await screen.findByTestId('inspector-zone');
+    expect(zone).toHaveTextContent('ZONE_B');
+  });
+});
+
+describe('the columns of a relationship table', () => {
+  /** The catalog with `performedIn` listing the fields its links carry. */
+  function listEdgeFields() {
+    mockGet.mockImplementation((url: string) => {
+      const path = String(url).split('?')[0];
+      if (path === 'schemas/capabilities') return Promise.resolve({ data: CAPABILITIES });
+      if (path === 'entities/types') return Promise.resolve({ data: { items: ENTITY_TYPES } });
+      if (path === 'entities/relationship-types')
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                ...RELATIONSHIP_TYPES[0],
+                edgeFields: [
+                  { name: 'role', displayName: 'Role', type: 'string', allowedValues: null },
+                  { name: 'note', displayName: 'Note', type: 'string', allowedValues: null },
+                ],
+              },
+            ],
+          },
+        });
+      return Promise.resolve({ data: {} });
+    });
+  }
+
+  it('replaces the two field pickers with one list of columns', async () => {
+    const bound = withProfile({ relationshipType: 'performedIn' });
+    renderInspector(sectionOf('credits'), { body: bound });
+
+    expect(await screen.findByTestId('inspector-table-columns')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-table-columns-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('inspector-profile-target-fields')).toBeNull();
+    expect(screen.queryByTestId('inspector-profile-edge-fields')).toBeNull();
+  });
+
+  it('is not offered on a component that draws no table', async () => {
+    const bound = withProfileOn('cast', { relationshipType: 'performedIn' });
+    renderInspector(sectionOf('cast'), { body: bound });
+
+    await screen.findByTestId('inspector-profile-renderer');
+    expect(screen.queryByTestId('inspector-table-columns')).toBeNull();
+  });
+
+  it('starts from the edge fields a table drew before it had columns', async () => {
+    const bound = withProfile({ relationshipType: 'performedIn', edgeFields: ['role', 'note'] });
+    renderInspector(sectionOf('credits'), { body: bound });
+
+    expect(await screen.findByTestId('inspector-table-column-0')).toHaveAttribute(
+      'data-column-source',
+      'edge'
+    );
+    expect(screen.getByTestId('inspector-table-column-fields-0-row-role')).toBeInTheDocument();
+    expect(screen.getByTestId('inspector-table-column-fields-1-row-note')).toBeInTheDocument();
+  });
+
+  it('adds a finished column from one pick, and moves the list off edgeFields', async () => {
+    listEdgeFields();
+    const bound = withProfile({ relationshipType: 'performedIn', edgeFields: ['role'] });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+
+    await user.click(
+      within(await screen.findByTestId('inspector-table-column-add')).getByRole('button')
+    );
+    await user.click(
+      await screen.findByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_ADD_TYPE' })
+    );
+
+    expect(props.onSetProfile).toHaveBeenCalledWith('credits', {
+      tableColumns: [{ source: 'edge', fields: ['role'] }, { source: 'type' }],
+      edgeFields: null,
+    });
+  });
+
+  it('offers each field of the linked item and of the link by name', async () => {
+    listEdgeFields();
+    const bound = withProfile({ relationshipType: 'performedIn' });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+
+    await user.click(
+      within(await screen.findByTestId('inspector-table-column-add')).getByRole('button')
+    );
+    // `performedIn` reaches `title` from a person page, and `title` declares `name`.
+    expect(
+      await screen.findByRole('option', {
+        name: 'VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_ADD_TARGET:name',
+      })
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_ADD_EDGE:note' })
+    );
+
+    expect(props.onSetProfile).toHaveBeenCalledWith('credits', {
+      tableColumns: [{ source: 'edge', fields: ['note'] }],
+      edgeFields: null,
+    });
+  });
+
+  it('does not offer a second type or linked column', async () => {
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      tableColumns: [{ source: 'type' }, { source: 'linked' }],
+    });
+    const user = userEvent.setup();
+    renderInspector(sectionOf('credits'), { body: bound });
+
+    await user.click(
+      within(await screen.findByTestId('inspector-table-column-add')).getByRole('button')
+    );
+    await screen.findByRole('option', {
+      name: 'VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_ADD_TARGET:name',
+    });
+    expect(
+      screen.queryByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_ADD_TYPE' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('option', { name: 'VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_ADD_LINKED' })
+    ).toBeNull();
+  });
+
+  it('reorders and removes columns', async () => {
+    const columns = [
+      { source: 'type' },
+      { source: 'target', fields: ['name'], label: 'Title' },
+      { source: 'linked' },
+    ];
+    const bound = withProfile({ relationshipType: 'performedIn', tableColumns: columns });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+
+    await user.click(await screen.findByTestId('inspector-table-column-down-0'));
+    expect(props.onSetProfile).toHaveBeenLastCalledWith('credits', {
+      tableColumns: [columns[1], columns[0], columns[2]],
+      edgeFields: null,
+    });
+    await user.click(screen.getByTestId('inspector-table-column-remove-2'));
+    expect(props.onSetProfile).toHaveBeenLastCalledWith('credits', {
+      tableColumns: [columns[0], columns[1]],
+      edgeFields: null,
+    });
+    expect(screen.getByTestId('inspector-table-column-up-0')).toBeDisabled();
+  });
+
+  it('clears the key when the last column is removed', async () => {
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      tableColumns: [{ source: 'type' }],
+    });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+
+    await user.click(await screen.findByTestId('inspector-table-column-remove-0'));
+
+    expect(props.onSetProfile).toHaveBeenLastCalledWith('credits', {
+      tableColumns: null,
+      edgeFields: null,
+    });
+  });
+
+  it('lets a header be TYPED, and keeps the row mounted while it is', async () => {
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      tableColumns: [{ source: 'type' }],
+    });
+    const user = userEvent.setup();
+    renderStateful(sectionOf('credits'), bound);
+
+    const input = await screen.findByTestId('inspector-table-column-label-0');
+    await user.click(input);
+    await user.type(input, 'Kind');
+
+    expect(screen.getByTestId('inspector-table-column-label-0')).toHaveValue('Kind');
+  });
+
+  it('adds a length only once a start and an end are both chosen', async () => {
+    const bound = withProfile({ relationshipType: 'performedIn' });
+    renderInspector(sectionOf('credits'), { body: bound });
+
+    expect(await screen.findByTestId('inspector-table-column-length-add')).toBeDisabled();
+  });
+
+  it('takes a typed link field when the catalog lists none', async () => {
+    const bound = withProfile({ relationshipType: 'performedIn' });
+    const user = userEvent.setup();
+    const { props } = renderInspector(sectionOf('credits'), { body: bound });
+
+    const input = await screen.findByTestId('inspector-table-column-edge-name-input');
+    expect(screen.getByTestId('inspector-table-column-edge-name-add')).toBeDisabled();
+    await user.click(input);
+    await user.type(input, 'role');
+    await user.click(screen.getByTestId('inspector-table-column-edge-name-add'));
+
+    expect(props.onSetProfile).toHaveBeenLastCalledWith('credits', {
+      tableColumns: [{ source: 'edge', fields: ['role'] }],
+      edgeFields: null,
+    });
+  });
+
+  it('does not say saving flags an alternative the linked types here lack', async () => {
+    // `performedIn` reaches `title`, which has `name` and no `startsAt`. The list is tried
+    // in order, so the spare name is an alternative for another type, not a mistake.
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      tableColumns: [{ source: 'target', fields: ['name', 'startsAt'] }],
+    });
+    renderInspector(sectionOf('credits'), { body: bound });
+
+    expect(
+      await screen.findByTestId('inspector-table-column-fields-0-unresolved')
+    ).toHaveTextContent('VIEW_BUILDER.INSPECTOR.TABLE_COLUMN_FIELDS_UNRESOLVED');
+  });
+
+  it('draws a column-list advisory beside its column, in warning tokens', async () => {
+    const bound = withProfile({
+      relationshipType: 'performedIn',
+      tableColumns: [
+        { source: 'target', fields: ['name'] },
+        { source: 'target', fields: ['startTmie'] },
+        { source: 'length', fields: ['startsAt'], endFields: ['endTmie'] },
+      ],
+    });
+    const warn = (field: string) => ({
+      code: 'ENTITYVIEW-050',
+      field: `sections.${bound.sections!.findIndex((s) => s.id === 'credits')}.${field}`,
+      rule: 'target-field-exists-partial',
+      message:
+        'no installed type declares any of names; scene is not installed and was not checked',
+      severity: 'warning' as const,
+      anchor: {
+        kind: 'section' as const,
+        sectionIndex: bound.sections!.findIndex((s) => s.id === 'credits'),
+        path: '',
+      },
+    });
+    const warnings = [
+      warn('relationshipProfile.tableColumns.1.fields'),
+      warn('relationshipProfile.tableColumns.2.endFields'),
+    ];
+    const { props } = renderInspector(sectionOf('credits'), {
+      body: bound,
+      findings: { blocking: [], warnings, fieldSetResolved: true, atSectionIds: [] },
+    });
+
+    const second = await screen.findByTestId('inspector-table-column-findings-1');
+    expect(second).toHaveTextContent('scene is not installed and was not checked');
+    expect(second.querySelector('li')).toHaveAttribute('data-severity', 'warning');
+    expect(second.querySelector('li')?.className).toContain('status-warning');
+    // The length column shows it under the END list only; the first column has none.
+    expect(screen.getByTestId('inspector-table-column-end-findings-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('inspector-table-column-findings-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('inspector-table-column-findings-0')).not.toBeInTheDocument();
+    // An advisory only reads; it writes nothing and disables nothing.
+    expect(props.onSetProfile).not.toHaveBeenCalled();
+    expect(screen.getByTestId('inspector-table-column-up-1')).toBeEnabled();
   });
 });

@@ -29,6 +29,7 @@ Actions:
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 from typing import Any
 
 from aws_lambda_powertools import Logger, Tracer
@@ -62,6 +63,16 @@ from domain.import_state import (
     update_terminal_state_for,
 )
 from domain.lineage import LandedResource, landed_resources
+from domain.model_wait import (
+    WAITING,
+    any_waiting,
+    checked_states,
+    failed_models,
+    gate_for,
+    model_failure_message,
+    requested_states,
+    wanted_models,
+)
 from domain.resolution import Action
 from domain.resource_refs import (
     UnresolvedResourceReferenceError,
@@ -85,8 +96,8 @@ from infra.imports_repository import ImportsRepository
 from infra.installation_effects import (
     TransientReleaseError,
     adopt_resource,
-    ensure_model_requirements,
     installation_key_of,
+    installation_models,
     land_created,
     land_upgraded,
     plan_row,
@@ -147,6 +158,16 @@ def _destinations() -> DestinationClient:
 _recorded_scope = recorded_destination_scope
 
 
+def _activation_version(planned: PlannedResource, entry: dict[str, Any]) -> str:
+    """The version an activation names: the publish's minted version, or — for a
+    destination that publishes the TEMPLATE's version (prompts) — the planned
+    resource's own resolved version."""
+    spec = _destinations().spec_for(planned.destination)
+    if spec is not None and spec.activate_version_source == "template":
+        return planned.resolved_version
+    return str(entry.get("seed_version") or "")
+
+
 def _actor_for(job: ImportJob) -> Actor:
     """Derive the acting identity from the job's recorded initiator.
 
@@ -182,7 +203,12 @@ def handler(event: dict[str, Any], _context: LambdaContext) -> dict[str, Any]:
     if action == "park_expired":
         return _park_expired(tenant_id, job_id)
     if action == "create":
-        return _create(tenant_id, job_id, str(event.get("resource_logical_id", "")))
+        return _create(
+            tenant_id,
+            job_id,
+            str(event.get("resource_logical_id", "")),
+            mode=str(event.get("mode") or RunMode.IMPORT.value),
+        )
     if action == "activate":
         return _activate(
             tenant_id,
@@ -193,9 +219,134 @@ def handler(event: dict[str, Any], _context: LambdaContext) -> dict[str, Any]:
             # `_activate`.
             mode=str(event.get("mode", RunMode.IMPORT.value)),
         )
+    if action == "ensure_models":
+        return _ensure_models(tenant_id, job_id)
+    if action == "ensure_models_failed":
+        return _ensure_models_failed(tenant_id, job_id)
+    if action == "check_models":
+        return _check_models(tenant_id, job_id)
     if action == "finalize":
         return _finalize(tenant_id, job_id)
     raise ValueError(f"unknown import task action {action!r}")
+
+
+# ---------------------------------------------------------------------------
+# ensure_models / check_models — the self-hosted models the plan needs
+# ---------------------------------------------------------------------------
+
+#: The ``mode`` of the pass that runs after the model wait: it touches only the rows
+#: held back for a model (``waiting_for_models``), creating deferred upgrades and
+#: activating held-back resources. A cross-boundary contract with the state machine.
+MODELS_PASS = "models"
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(moment: datetime) -> str:
+    return moment.isoformat().replace("+00:00", "Z")
+
+
+def _models_result(job: ImportJob, states: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "job_id": job.job_id,
+        "tenant_id": job.tenant_id,
+        "has_models": bool(states),
+        "waiting": any_waiting(states),
+        "failed": failed_models(states),
+    }
+
+
+def _wanted(job: ImportJob) -> list[tuple[str, str, tuple[str, ...]]]:
+    if str(job.kind) == JobKind.UNINSTALL.value:
+        # An uninstall leaves the models: they are deployment-wide, and another package
+        # or another tenant may run them.
+        return []
+    return wanted_models(job.run_parameters.plan or {})
+
+
+def _ensure_models(tenant_id: str, job_id: str) -> dict[str, Any]:
+    """Ask the Models Service for every model the frozen plan needs. Runs before creation.
+
+    One call for all of them, as the importing user, so the Models Service decides what
+    this user's import may install. A model that is already ready is ``ready``; one being
+    installed is ``waiting``; one that waiting cannot fix has ``failed``, and the
+    resources that need it will not be turned on. Resets the wait clock, so a retry or a
+    reactivation waits afresh.
+
+    An unreachable Models Service raises ``TransientDestinationError`` for the machine's
+    retrier; when the retries run out, ``ensure_models_failed`` records every model failed.
+    """
+    repo = _imports_repo()
+    job = _require_job(repo, tenant_id, job_id)
+    wanted = _wanted(job)
+    if not wanted:
+        return _models_result(job, {})
+    outcomes = _destinations().ensure_runtime_models(
+        actor=_actor_for(job),
+        requirements=[(model_id, version_range) for model_id, version_range, _ in wanted],
+    )
+    if outcomes is None:
+        raise TransientDestinationError("the Models Service could not be asked for the models")
+    states = requested_states(wanted, outcomes, now=_iso(_utc_now()))
+    repo.set_model_states(tenant_id=tenant_id, job_id=job_id, model_states=states, reset_wait=True)
+    logger.info(
+        "Asked for the models the plan needs",
+        extra={"models": {m: s["state"] for m, s in states.items()}},
+    )
+    return _models_result(job, states)
+
+
+def _ensure_models_failed(tenant_id: str, job_id: str) -> dict[str, Any]:
+    """The Models Service could not be reached after every retry: each model failed."""
+    repo = _imports_repo()
+    job = _require_job(repo, tenant_id, job_id)
+    wanted = _wanted(job)
+    states = requested_states(wanted, None, now=_iso(_utc_now()))
+    if states:
+        repo.set_model_states(
+            tenant_id=tenant_id, job_id=job_id, model_states=states, reset_wait=True
+        )
+    logger.error("Could not ask for the models the plan needs", extra={"models": sorted(states)})
+    return _models_result(job, states)
+
+
+def _check_models(tenant_id: str, job_id: str) -> dict[str, Any]:
+    """Ask again, with a dry run, about the models still being installed.
+
+    The machine calls this every ``CHECK_INTERVAL_SECONDS`` while it returns
+    ``waiting``. A failed read keeps a model waiting; only ``WAIT_LIMIT_SECONDS`` from
+    the first check ends the wait for it.
+    """
+    repo = _imports_repo()
+    job = _require_job(repo, tenant_id, job_id)
+    states = dict(job.model_states or {})
+    if _cancelled(job):
+        # Cancel stops the wait. The model keeps installing; the job page shows it as
+        # still installing, and Retry turns the pipeline on once it is ready.
+        return {**_models_result(job, states), "waiting": False}
+    if not any_waiting(states):
+        return _models_result(job, states)
+    now = _utc_now()
+    started = job.models_wait_started_at or _iso(now)
+    try:
+        waited = (now - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds()
+    except ValueError:
+        waited = 0.0
+    asks = [
+        (model_id, str(row.get("version_range") or ""))
+        for model_id, row in sorted(states.items())
+        if row.get("state") == WAITING
+    ]
+    outcomes = _destinations().ensure_runtime_models(
+        actor=_actor_for(job), requirements=asks, dry_run=True
+    )
+    checked = checked_states(states, outcomes, now=_iso(now), waited_seconds=waited)
+    repo.set_model_states(
+        tenant_id=tenant_id, job_id=job_id, model_states=checked, wait_started_at=started
+    )
+    return _models_result(job, checked)
 
 
 # ---------------------------------------------------------------------------
@@ -545,16 +696,32 @@ def _build_update_body(job: ImportJob, plan_row: dict[str, Any]) -> dict[str, An
     )
 
 
-def _create(tenant_id: str, job_id: str, resource_logical_id: str) -> dict[str, Any]:
+def _create(
+    tenant_id: str, job_id: str, resource_logical_id: str, *, mode: str = RunMode.IMPORT.value
+) -> dict[str, Any]:
     """Create one planned resource through the destination seam.
 
     On an **update** job this is the per-resource action state, and what it does is
     dispatched on the frozen plan's disposition: an ``ADD`` falls through to the ordinary
     create path below (unchanged — that is the point), and everything else goes to
     :func:`update.update_resource`.
+
+    An upgrade of a resource the tenant already runs waits for the models the new release
+    needs (:func:`_defer_for_models`), so the running version stays until they are ready.
+    The pass after the model wait (``mode == MODELS_PASS``) runs only those deferred rows.
     """
     repo = _imports_repo()
     job = _require_job(repo, tenant_id, job_id)
+    if _cancelled(job):
+        return {"resource_logical_id": resource_logical_id, "skipped_because": "cancelled"}
+
+    if mode == MODELS_PASS:
+        entry = job.resource_states.get(resource_logical_id) or {}
+        if not entry.get("waiting_for_models") or not _upgrades_in_place(job, resource_logical_id):
+            return {"resource_logical_id": resource_logical_id, "skipped_because": "not_deferred"}
+    deferred = _defer_for_models(repo, job, resource_logical_id)
+    if deferred is not None:
+        return deferred
 
     # What the frozen plan says to do with this resource.
     # Only `create` — and an upgrade job's `add` — falls through to the create path below.
@@ -856,6 +1023,89 @@ def _create(tenant_id: str, job_id: str, resource_logical_id: str) -> dict[str, 
 
 #: Job kinds whose plan phase, levels and outcome come from the update plan document.
 _UPDATE_PLAN_KINDS = frozenset({JobKind.UPDATE.value, JobKind.UNINSTALL.value})
+
+#: Update dispositions that change a resource the tenant already runs.
+_IN_PLACE_DISPOSITIONS = frozenset({Disposition.UPDATE.value, Disposition.CONFLICT.value})
+
+
+MODEL_FAILED_CODE = "TEMPLATE-037"
+
+
+def _drops_model_failure(job: ImportJob, resource_logical_id: str) -> dict[str, Any]:
+    """``clear_error`` for a row held again after a model failure, else nothing.
+
+    A Retry asks for a failed model again. While it installs, the row waits; keeping
+    the earlier ``TEMPLATE-037`` would show it as failed. Any other error stays.
+    """
+    row = job.resource_states.get(resource_logical_id) or {}
+    return {"clear_error": True} if row.get("error_code") == MODEL_FAILED_CODE else {}
+
+
+def _upgrades_in_place(job: ImportJob, resource_logical_id: str) -> bool:
+    """Whether this row changes a running resource rather than creating one.
+
+    On an upgrade job, an ``update`` or ``conflict`` disposition; on an import, a shared
+    resource the import moves to a newer release (other than a republishing ``add``).
+    """
+    if str(job.kind) == JobKind.UNINSTALL.value:
+        return False
+    upgrade = update_row(job, resource_logical_id) or {}
+    disposition = str(upgrade.get("disposition", ""))
+    if str(job.kind) == JobKind.UPDATE.value:
+        return disposition in _IN_PLACE_DISPOSITIONS
+    action = str(plan_row(job, resource_logical_id).get("action") or Action.CREATE.value)
+    return action == Action.UPGRADE.value and disposition != Disposition.ADD.value
+
+
+def _defer_for_models(
+    repo: ImportsRepository, job: ImportJob, resource_logical_id: str
+) -> dict[str, Any] | None:
+    """Hold an in-place upgrade until the models its new release needs are ready.
+
+    ``None`` lets the upgrade run now. While a model is installing the row stays
+    ``pending`` and records the models it waits for; the pass after the wait runs it.
+    A model that failed fails the row with ``TEMPLATE-037`` and calls no destination,
+    so the running version stays.
+    """
+    if not _upgrades_in_place(job, resource_logical_id):
+        return None
+    planned = _planned_resource(job, resource_logical_id)
+    gate = gate_for(planned.models if planned else (), job.model_states)
+    if gate.open:
+        if (job.resource_states.get(resource_logical_id) or {}).get("waiting_for_models"):
+            repo.set_resource_state(
+                tenant_id=job.tenant_id,
+                job_id=job.job_id,
+                resource_logical_id=resource_logical_id,
+                waiting_for_models=(),
+            )
+        return None
+    update_axis = str(job.kind) == JobKind.UPDATE.value
+    status_kwargs = (
+        {"update_status": (UpdateStatus.FAILED if gate.failed else UpdateStatus.PENDING).value}
+        if update_axis
+        else {"create_status": (CreateStatus.FAILED if gate.failed else CreateStatus.PENDING).value}
+    )
+    if gate.failed:
+        repo.set_resource_state(
+            tenant_id=job.tenant_id,
+            job_id=job.job_id,
+            resource_logical_id=resource_logical_id,
+            error_code=MODEL_FAILED_CODE,
+            error_message=model_failure_message(gate.failed, job.model_states),
+            waiting_for_models=(),
+            **status_kwargs,
+        )
+        return {"resource_logical_id": resource_logical_id, "skipped_because": "model_failed"}
+    repo.set_resource_state(
+        tenant_id=job.tenant_id,
+        job_id=job.job_id,
+        resource_logical_id=resource_logical_id,
+        waiting_for_models=gate.waiting,
+        **status_kwargs,
+        **_drops_model_failure(job, resource_logical_id),
+    )
+    return {"resource_logical_id": resource_logical_id, "skipped_because": "waiting_for_models"}
 
 
 def _dispatch_shared(
@@ -1317,6 +1567,13 @@ def _activate(
     repo = _imports_repo()
     job = _require_job(repo, tenant_id, job_id)
     entry = job.resource_states.get(resource_logical_id) or {}
+    if _cancelled(job):
+        # Created resources stay as they are, off; Retry or Roll back picks them up.
+        return {
+            "resource_logical_id": resource_logical_id,
+            "create_status": entry.get("create_status"),
+            "skipped_because": "cancelled",
+        }
 
     if str(job.kind) in _UPDATE_PLAN_KINDS:
         upgrade = update_row(job, resource_logical_id) or {}
@@ -1338,9 +1595,12 @@ def _activate(
     # Inert on the ordinary first run: activation is visited once per resource per
     # execution, so a row that lands `created_inactive` in this run is not revisited by
     # it. Reached only by a `reactivate` (or a retry) driving the machine again.
+    if str(mode) == MODELS_PASS and not entry.get("waiting_for_models"):
+        # The pass after the model wait touches only what was held back for a model.
+        return {"resource_logical_id": resource_logical_id, "skipped_because": "not_held_back"}
     activatable = (
         {CreateStatus.CREATED_INACTIVE.value}
-        if str(mode) == RunMode.REACTIVATE.value
+        if str(mode) in (RunMode.REACTIVATE.value, MODELS_PASS)
         else {CreateStatus.CREATED.value, CreateStatus.CREATED_INACTIVE.value}
     )
     if str(entry.get("create_status")) not in activatable:
@@ -1372,6 +1632,10 @@ def _activate(
     runtime_id = entry.get("runtime_resource_id")
     if planned is None or not runtime_id:
         return {"resource_logical_id": resource_logical_id, "skipped_because": "no_runtime_id"}
+
+    held = _hold_for_models(repo, job, resource_logical_id, planned, str(runtime_id))
+    if held is not None:
+        return held
 
     gap = _activation_scope_gap(job, resource_logical_id)
     if gap:
@@ -1418,7 +1682,7 @@ def _activate(
         # does not have the publish response, so it reads what `_create` recorded. Empty
         # for every destination whose activation needs no version, and `activate`
         # refuses by name for one that does and has none.
-        minted_version=str(entry.get("seed_version") or ""),
+        minted_version=_activation_version(planned, entry),
     )
 
     if outcome.kind == OutcomeKind.ACTIVATED.value:
@@ -1469,9 +1733,87 @@ def _activate(
     }
 
 
+def _hold_for_models(
+    repo: ImportsRepository,
+    job: ImportJob,
+    resource_logical_id: str,
+    planned: PlannedResource,
+    runtime_id: str,
+) -> dict[str, Any] | None:
+    """Keep a resource off until every model it needs is ready. ``None``: activate it.
+
+    A resource whose model is still installing stays created and inactive and records
+    the models it waits for; the pass after the wait activates it. A resource whose model
+    failed stays inactive with ``TEMPLATE-037``, which fails the import. Either way it is
+    a ``created_inactive`` row with a runtime id, so Retry, Reactivate and Rollback all
+    find it, including after a cancel stops the wait.
+    """
+    gate = gate_for(planned.models, job.model_states)
+    if gate.open:
+        if (job.resource_states.get(resource_logical_id) or {}).get("waiting_for_models"):
+            # No longer held back: whatever activation decides next is the row's story.
+            repo.set_resource_state(
+                tenant_id=job.tenant_id,
+                job_id=job.job_id,
+                resource_logical_id=resource_logical_id,
+                waiting_for_models=(),
+            )
+        return None
+    if gate.failed:
+        repo.set_resource_state(
+            tenant_id=job.tenant_id,
+            job_id=job.job_id,
+            resource_logical_id=resource_logical_id,
+            create_status=CreateStatus.CREATED_INACTIVE.value,
+            runtime_resource_id=runtime_id,
+            error_code=MODEL_FAILED_CODE,
+            error_message=model_failure_message(gate.failed, job.model_states),
+            waiting_for_models=(),
+        )
+        return {
+            "resource_logical_id": resource_logical_id,
+            "create_status": CreateStatus.CREATED_INACTIVE.value,
+            "skipped_because": "model_failed",
+        }
+    repo.set_resource_state(
+        tenant_id=job.tenant_id,
+        job_id=job.job_id,
+        resource_logical_id=resource_logical_id,
+        create_status=CreateStatus.CREATED_INACTIVE.value,
+        runtime_resource_id=runtime_id,
+        waiting_for_models=gate.waiting,
+        **_drops_model_failure(job, resource_logical_id),
+    )
+    return {
+        "resource_logical_id": resource_logical_id,
+        "create_status": CreateStatus.CREATED_INACTIVE.value,
+        "skipped_because": "waiting_for_models",
+    }
+
+
 # ---------------------------------------------------------------------------
 # finalize
 # ---------------------------------------------------------------------------
+
+
+def _cancelled(job: ImportJob) -> bool:
+    """Whether a person cancelled this job while its run was going.
+
+    Cancel writes the state; the run then winds itself down. Each step that would do
+    more work (create, activate, the model wait) checks this and does nothing, and
+    finalize records what landed, gives back the leases and leaves the state alone.
+    """
+    return str(job.state) == JobState.CANCELLED.value
+
+
+def _finalized_after_cancel(job: ImportJob) -> dict[str, Any]:
+    """The end of a cancelled run: everything finalize records, without the transition.
+
+    The job is already terminal, so moving it from ``in_progress`` would fail, and that
+    failure used to end every cancelled run as a failed execution.
+    """
+    logger.info("Cancelled import wound down", extra={"state": job.state})
+    return {"job_id": job.job_id, "tenant_id": job.tenant_id, "state": job.state}
 
 
 def _finalize(tenant_id: str, job_id: str) -> dict[str, Any]:
@@ -1480,7 +1822,7 @@ def _finalize(tenant_id: str, job_id: str) -> dict[str, Any]:
     job = _require_job(repo, tenant_id, job_id)
     if str(job.kind) in _UPDATE_PLAN_KINDS:
         return _finalize_update(repo, job)
-    outcome_state = terminal_state_for(job.resource_states)
+    outcome_state = terminal_state_for(job.resource_states, model_states=job.model_states)
 
     # Before the terminal transition, so `transition` remains the last write of the run
     # and a client that sees a terminal state knows the baselines are settled.
@@ -1489,10 +1831,11 @@ def _finalize(tenant_id: str, job_id: str) -> dict[str, Any]:
     # fold the outcome into the installation.
     installations = _installations()
     release_leases(installations, job)
-    # the models the release requires, installed unless met, and recorded with it.
-    models = ensure_model_requirements(_destinations(), job, _actor_for(job))
-    write_installation(installations, job, models=models)
+    # What the job's own model requests ended with, recorded on the installation.
+    write_installation(installations, job, models=installation_models(job))
 
+    if _cancelled(job):
+        return _finalized_after_cancel(job)
     final = repo.transition(
         tenant_id=tenant_id,
         job_id=job_id,
@@ -1525,14 +1868,14 @@ def _finalize_update(repo: ImportsRepository, job: ImportJob) -> dict[str, Any]:
     alternative is not.
     """
     tenant_id, job_id = job.tenant_id, job.job_id
-    outcome_state = update_terminal_state_for(job.resource_states)
+    outcome_state = update_terminal_state_for(job.resource_states, model_states=job.model_states)
     _baseline_landed_resources(repo, job)
     installations = _installations()
     release_leases(installations, job)
     uninstall = str(job.kind) == JobKind.UNINSTALL.value
-    # , as for an install. An uninstall leaves the models: they are deployment-wide
-    # and another package, or another tenant, may run them.
-    models = None if uninstall else ensure_model_requirements(_destinations(), job, _actor_for(job))
+    # An uninstall leaves the models: they are deployment-wide and another package, or
+    # another tenant, may run them.
+    models = None if uninstall else installation_models(job)
     write_installation(installations, job, uninstall=uninstall, models=models)
 
     update = job.run_parameters.update
@@ -1569,6 +1912,8 @@ def _finalize_update(repo: ImportsRepository, job: ImportJob) -> dict[str, Any]:
                 extra={"job_id": job_id, "to_version": update.to_version},
             )
 
+    if _cancelled(job):
+        return _finalized_after_cancel(job)
     final = repo.transition(
         tenant_id=tenant_id,
         job_id=job_id,
@@ -1802,6 +2147,7 @@ def _planned_resource(job: ImportJob, resource_logical_id: str) -> PlannedResour
                 level=int(row.get("level", 0)),
                 depends_on=tuple(row.get("depends_on") or ()),
                 variant=row.get("variant"),
+                models=tuple(row.get("models") or ()),
             )
     return None
 

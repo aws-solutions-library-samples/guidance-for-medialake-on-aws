@@ -32,11 +32,17 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "externalIds", "show": "card" },
+      { "name": "summary", "show": "card", "job": "subtitle" }
+    ],
     "icon": "film",
     "color": "violet",
     "pluralDisplayName": "Scenes",
-    "titleField": "name",
-    "subtitleField": "summary",
     "listColumns": ["name", "summary"],
     "facetOrder": ["name"]
   },

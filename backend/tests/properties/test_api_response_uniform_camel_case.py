@@ -140,7 +140,7 @@ class _OptionalFieldsResponse(BaseResponse):
     user_id: str = ""
     avatar_url: str | None = None
     last_login_at: str | None = None
-    feature_flags: dict[str, bool] | None = None
+    setting_values: dict[str, bool] | None = None
 
 
 class _DeeplyNestedResponse(BaseResponse):
@@ -197,7 +197,7 @@ _list_of_models = st.builds(
     member_items=st.lists(_flat_items, min_size=0, max_size=5),
 )
 
-# Dict keys for arbitrary ``feature_flags`` maps are user-supplied payload —
+# Dict keys for arbitrary ``setting_values`` maps are user-supplied payload —
 # Pydantic does NOT run alias conversion on dict[str, ...] keys, so whatever
 # the caller put in is what ships on the wire. Constrain the generator to
 # realistic camelCase ASCII identifiers (that's what handlers actually
@@ -210,7 +210,7 @@ _optional_fields = st.builds(
     user_id=_safe_id,
     avatar_url=_opt_text,
     last_login_at=_opt_text,
-    feature_flags=st.one_of(
+    setting_values=st.one_of(
         st.none(),
         st.dictionaries(
             keys=_camel_ascii_key,

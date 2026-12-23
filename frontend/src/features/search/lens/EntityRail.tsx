@@ -19,7 +19,7 @@
  * - `variant="grid"` — the full entity grid (the Entities lens). Pressing opens the entity.
  */
 import { useMemo, type ReactNode } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 

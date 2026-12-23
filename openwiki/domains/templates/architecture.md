@@ -142,7 +142,7 @@ Confirmed emitted via direct `publish_event(Class(...))` (2): `PackagePublished`
 
 ## Consumed events (registry)
 
-`contracts/consumers.json` registers this domain as consuming: `agent-deleted`, `skill-deleted`. Corroborate with the domain CDK rule before treating as live.
+`contracts/consumers.json` registers this domain as consuming: `agent-deleted`, `prompt-archived`, `prompt-restored`, `skill-deleted`. Corroborate with the domain CDK rule before treating as live.
 
 ## CDK EventBridge detail-type patterns
 
@@ -156,9 +156,9 @@ Literal/symbolic patterns from the service stack; symbolic constants are not rew
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (30)
+## Python domain modules (32)
 
-`availability`, `bindings`, `body_render`, `catalog_query`, `compat`, `dependency_graph`, `errors`, `events`, `facets`, `import_job`, `import_plan`, `import_state`, `installations`, `lineage`, `logical_id_stability`, `manifests`, `models`, `partitions`, `permissions`, `reconcile`, `resolution`, `resource_refs`, `rollback`, `security_scan`, `semver`, `sharing`, `substitution`, `update_availability`, `update_plan`, `validation`
+`availability`, `bindings`, `body_render`, `catalog_query`, `compat`, `dependency_graph`, `errors`, `events`, `facets`, `import_job`, `import_plan`, `import_state`, `installations`, `lineage`, `logical_id_stability`, `manifests`, `model_requirements`, `model_wait`, `models`, `partitions`, `permissions`, `reconcile`, `resolution`, `resource_refs`, `rollback`, `security_scan`, `semver`, `sharing`, `substitution`, `update_availability`, `update_plan`, `validation`
 
 ## DynamoDB tables (declared in service stack)
 

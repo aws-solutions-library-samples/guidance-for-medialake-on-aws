@@ -35,12 +35,13 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | Name | Label | Type | Mode | Default | Help | Description |
 |---|---|---|---|---|---|---|
 | `model` | Model | `model_reference` | config | `{"kind": "providerModel", "providerId": "bedrock", "provider…` |  | Vision model that labels the video. The evaluated default is Amazon Nova 2 Lite. |
-| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "alias": "latest"}` |  | The routing prompt for this tier (content-routing-first-pass-prompt or content-routing-second-tier-prompt): rubric, decision rules, frame or sheet layout and the answer's shape. The node fills its slots; the Models Service compiles it via the Prompt Service. |
+| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "range": "^1"}` |  | The prompt the model runs, from the Prompt Service, bound to a major range (default ^1: every compatible version), a label such as production, or an exact version. An inline prompt is content this node carries (standard type only; not allowed in shipped pipeline templates). Variables the node supplies itself are listed in the node's supplied variables; the rest are mapped in Variables. |
 | `tier` | Tier | `select` | config | `first_pass` |  | first_pass: up to 16 frames, routes to escalate when unsure. second_tier: the evidence node's 32 sheet frames on two contact sheets plus the audio transcript, final. |
 | `reasoningEffort` | Reasoning Effort | `select` | config | `low` |  | Nova 2 extended reasoning. Evaluated: low for the first pass (makes its confidence meaningful), medium for the second tier. |
 | `escalationThreshold` | Escalation Threshold | `number` | config | `0.95` |  | First pass only: escalate when the content-type or programme-form confidence is below this (0.95 escalated ~39 % of the test corpus; 0.9 ~8 %). |
 | `evidenceNode` | Evidence Node Alias | `text` | config | `routing_evidence` |  | Alias of the content-routing-evidence node whose output to read when the upstream payload does not carry the evidence. |
 | `sheetNode` | Contact-Sheet Node Alias | `text` | config | `routing_contact_sheets` |  | Second tier only: alias of the contact-sheet node whose sheet_uris to use (default routing_contact_sheets). Ignored if the upstream payload already carries sheet_uris. |
+| `safetyChecker` | Safety Checker | `boolean` | config | `true` |  | Keep the provider's content safety checks on (default). Turning them off needs the models:disable_safety permission and is recorded on the invocation. |
 
 ## Versions
 

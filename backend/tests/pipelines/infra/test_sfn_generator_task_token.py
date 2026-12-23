@@ -182,8 +182,8 @@ class TestTaskTokenPropertyTests:
         timeout_seconds=st.integers(min_value=60, max_value=86400),
         heartbeat_seconds=st.integers(min_value=30, max_value=3600),
     )
-    def test_retry_and_catch_always_present(self, timeout_seconds: int, heartbeat_seconds: int):
-        """Retry and Catch blocks are always present."""
+    def test_retry_present_and_catch_absent(self, timeout_seconds: int, heartbeat_seconds: int):
+        """Retry is always present; there is no Catch, so a failure stays at this state."""
         state = _generate_task_token_asl(
             configuration={
                 "timeout_seconds": timeout_seconds,
@@ -191,8 +191,7 @@ class TestTaskTokenPropertyTests:
             }
         )
         assert "Retry" in state
-        assert "Catch" in state
-        assert len(state["Catch"]) >= 2  # At least heartbeat + timeout catches
+        assert "Catch" not in state
 
 
 # ---------------------------------------------------------------------------
@@ -408,100 +407,23 @@ class TestTaskTokenRetryBlocks:
         assert any("NodeThrottledError" in r.get("ErrorEquals", []) for r in retriers)
 
 
-class TestTaskTokenCatchBlocks:
-    """Test Catch blocks for States.HeartbeatTimeout and States.Timeout."""
+class TestTaskTokenFailureIsUncaught:
+    """A task_token node's failure ends the run AT the node, so Resume restarts the node.
 
-    def test_catch_block_has_heartbeat_entry(self):
-        """Catch includes States.HeartbeatTimeout routing to reconciliation."""
+    Heartbeat timeout, overall timeout, a provider's ``ExternalJobFailed`` and the node
+    errors all used to be caught into ``Handle_{id}_Error`` / ``Handle_{id}_Heartbeat``
+    ``Fail`` states. A redrive restarts at the state that failed last, which was that
+    ``Fail`` state, so a resumed run failed again at once.
+    """
+
+    def test_the_state_has_no_catch(self):
         state = _generate_task_token_asl()
-        catch = state["Catch"]
-        heartbeat_catches = [c for c in catch if "States.HeartbeatTimeout" in c["ErrorEquals"]]
-        assert len(heartbeat_catches) == 1
+        assert "Catch" not in state
 
-    def test_heartbeat_catch_routes_to_reconciliation(self):
-        """States.HeartbeatTimeout routes to Handle_{id}_Heartbeat state."""
-        state = _generate_task_token_asl()
-        catch = state["Catch"]
-        heartbeat_catch = next(c for c in catch if "States.HeartbeatTimeout" in c["ErrorEquals"])
-        assert heartbeat_catch["Next"] == "Handle_n_wait_001_Heartbeat"
-        assert heartbeat_catch["ResultPath"] == "$.nodes.n_wait_001.error"
-
-    def test_catch_block_has_timeout_entry(self):
-        """Catch includes States.Timeout routing to error handler."""
-        state = _generate_task_token_asl()
-        catch = state["Catch"]
-        timeout_catches = [c for c in catch if "States.Timeout" in c["ErrorEquals"]]
-        assert len(timeout_catches) == 1
-
-    def test_timeout_catch_routes_to_error_handler(self):
-        """States.Timeout routes to Handle_{id}_Error state."""
-        state = _generate_task_token_asl()
-        catch = state["Catch"]
-        timeout_catch = next(c for c in catch if "States.Timeout" in c["ErrorEquals"])
-        assert timeout_catch["Next"] == "Handle_n_wait_001_Error"
-
-    def test_catch_block_has_node_error_entry(self):
-        """Catch includes the contract error taxonomy entry."""
-        state = _generate_task_token_asl()
-        catch = state["Catch"]
-        node_error_catches = [c for c in catch if "NodeExecutionError" in c["ErrorEquals"]]
-        assert len(node_error_catches) == 1
-
-    def test_catch_order_heartbeat_first(self):
-        """Heartbeat catch is first (most specific), then timeout, external job, node errors."""
-        state = _generate_task_token_asl()
-        catch = state["Catch"]
-        assert catch[0]["ErrorEquals"] == ["States.HeartbeatTimeout"]
-        assert catch[1]["ErrorEquals"] == ["States.Timeout"]
-        assert catch[2]["ErrorEquals"] == ["ExternalJobFailed"]
-        # Node-error catch now routes the full taxonomy (correct NodeTimeoutError
-        # spelling) + the NodeExecutionError catch-all.
-        assert "NodeTimeoutError" in catch[3]["ErrorEquals"]
-        assert "NodeExecutionError" in catch[3]["ErrorEquals"]
-        assert "NodeTimeout" not in catch[3]["ErrorEquals"]
-
-    def test_external_job_failure_routes_to_node_error_handler(self):
-        """A terminal provider failure is handled as a node failure, not left unhandled.
-
-        Without this Catch entry ``ExternalJobFailed`` propagates as an unhandled Task
-        failure, so the step is never recorded and the UI shows no reason for the stop.
-        """
-        state = _generate_task_token_asl()
-        entry = next(c for c in state["Catch"] if "ExternalJobFailed" in c["ErrorEquals"])
-        assert entry["Next"] == "Handle_n_wait_001_Error"
-        assert entry["ResultPath"] == "$.nodes.n_wait_001.error"
-
-
-class TestTaskTokenErrorHandlerStates:
-    """Test that error handler states are generated for task_token nodes."""
-
-    def test_error_handler_state_exists(self):
-        """Handle_{id}_Error Fail state is generated."""
-        gen = SfnDefinitionGenerator()
-        node = _task_token_node()
-        asl = gen.generate([node], [], _settings())
-        assert "Handle_n_wait_001_Error" in asl["States"]
-        handler = asl["States"]["Handle_n_wait_001_Error"]
-        assert handler["Type"] == "Fail"
-        assert handler["Error"] == "NodeExecutionFailed"
-
-    def test_heartbeat_handler_state_exists(self):
-        """Handle_{id}_Heartbeat Fail state is generated for task_token nodes."""
-        gen = SfnDefinitionGenerator()
-        node = _task_token_node()
-        asl = gen.generate([node], [], _settings())
-        assert "Handle_n_wait_001_Heartbeat" in asl["States"]
-        handler = asl["States"]["Handle_n_wait_001_Heartbeat"]
-        assert handler["Type"] == "Fail"
-        assert handler["Error"] == "HeartbeatTimeout"
-
-    def test_heartbeat_handler_cause_message(self):
-        """Heartbeat handler has descriptive cause message."""
-        gen = SfnDefinitionGenerator()
-        node = _task_token_node()
-        asl = gen.generate([node], [], _settings())
-        handler = asl["States"]["Handle_n_wait_001_Heartbeat"]
-        assert "heartbeat" in handler["Cause"].lower()
+    def test_no_fail_handler_states_are_generated(self):
+        asl = SfnDefinitionGenerator().generate([_task_token_node()], [], _settings())
+        assert list(asl["States"]) == ["wait_for_job"]
+        assert all(s["Type"] != "Fail" for s in asl["States"].values())
 
 
 class TestTaskTokenInPipeline:

@@ -28,6 +28,9 @@ import { EmptyCell } from './CatalogBadges';
 import { errorCodeExplanationKey } from '../config/errorCodes';
 import type { JobResourceRow, PlannedResource } from '../types';
 
+/** Rollback outcomes after which the resource no longer exists. */
+const REMOVED_BY_ROLLBACK = new Set(['deleted', 'superseded']);
+
 export interface JobResourceTableProps {
   rows: JobResourceRow[];
   /**
@@ -91,7 +94,10 @@ export function JobResourceTable({ rows, plan }: JobResourceTableProps) {
           {rows.map((row, index) => {
             const errorId = `job-resource-error-${row.resourceLogicalId}`;
             const hasError = Boolean(row.errorMessage || row.errorCode);
-            const explanationKey = errorCodeExplanationKey(row.errorCode);
+            // A rollback removed the resource, so the catalog's advice ("retry to turn
+            // it on") no longer applies. The code and message stay as the record.
+            const removed = REMOVED_BY_ROLLBACK.has(row.rollbackStatus);
+            const explanationKey = removed ? null : errorCodeExplanationKey(row.errorCode);
             const detail = planned.get(row.resourceLogicalId);
             return (
               // The row and its error sub-row are one logical row, so the key belongs
@@ -177,6 +183,18 @@ export function JobResourceTable({ rows, plan }: JobResourceTableProps) {
                         {row.note}
                       </span>
                     )}
+                    {/* Held off until a self-hosted model is ready; the job turns it
+                        on itself once the model installs. */}
+                    {(row.waitingForModels?.length ?? 0) > 0 && (
+                      <span
+                        className="text-text-secondary mt-0.5 block text-[11px]"
+                        data-testid="job-row-waiting-for-models"
+                      >
+                        {t('templates:JOB.WAITING_FOR_MODELS', {
+                          models: (row.waitingForModels ?? []).join(', '),
+                        })}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 font-mono text-xs">
                     {row.runtimeResourceId ?? (
@@ -209,8 +227,18 @@ export function JobResourceTable({ rows, plan }: JobResourceTableProps) {
                           <p style={{ color: 'var(--tier-danger-ink)' }}>{t(explanationKey)}</p>
                         )}
                         <p
-                          className={explanationKey ? 'text-text-secondary mt-0.5' : undefined}
-                          style={explanationKey ? undefined : { color: 'var(--tier-danger-ink)' }}
+                          className={
+                            explanationKey
+                              ? 'text-text-secondary mt-0.5'
+                              : removed
+                                ? 'text-text-secondary'
+                                : undefined
+                          }
+                          style={
+                            explanationKey || removed
+                              ? undefined
+                              : { color: 'var(--tier-danger-ink)' }
+                          }
                         >
                           {row.errorMessage}
                           {row.errorCode && row.errorMessage ? ' · ' : ''}

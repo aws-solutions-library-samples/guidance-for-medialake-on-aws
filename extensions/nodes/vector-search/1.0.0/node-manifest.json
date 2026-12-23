@@ -1,0 +1,256 @@
+{
+  "node_id": "vector-search",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "content_analysis",
+  "title": "Vector Search",
+  "summary": "Finds the nearest indexed items to a vector through a vector route.",
+  "description": "Finds the indexed segments and assets nearest to a vector through a vector route. Can drop low scores and the run's own asset.",
+  "icon": "vector-square",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data. The vector arrives through the Vector setting.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "matches",
+        "kinds": [
+          "data"
+        ],
+        "label": "Matches",
+        "description": "The nearest hits, best first, after the node's own filters.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "alias",
+            "type": "string",
+            "description": "The route alias that was queried.",
+            "example": "video-visual-segment"
+          },
+          {
+            "path": "route_id",
+            "type": "string",
+            "description": "The route behind the alias."
+          },
+          {
+            "path": "strategy",
+            "type": "string",
+            "description": "The route's query strategy, single or a fan-out."
+          },
+          {
+            "path": "dimension",
+            "type": "number",
+            "description": "The width the route's indexes expect."
+          },
+          {
+            "path": "hits",
+            "type": "array",
+            "description": "The hits, best score first, with the route's own fields."
+          },
+          {
+            "path": "hits[].key",
+            "type": "string",
+            "description": "The vector's key in the index."
+          },
+          {
+            "path": "hits[].score",
+            "type": "number",
+            "description": "Similarity score; higher is nearer."
+          },
+          {
+            "path": "hits[].assetId",
+            "type": "string",
+            "description": "The asset the vector belongs to."
+          },
+          {
+            "path": "hits[].segmentId",
+            "type": "string",
+            "description": "The segment, for a segment vector."
+          },
+          {
+            "path": "hits[].representationId",
+            "type": "string",
+            "description": "The representation the vector was made from."
+          },
+          {
+            "path": "hits[].startMs",
+            "type": "number",
+            "description": "Segment start in milliseconds."
+          },
+          {
+            "path": "hits[].endMs",
+            "type": "number",
+            "description": "Segment end in milliseconds."
+          },
+          {
+            "path": "hits[].startSeconds",
+            "type": "number",
+            "description": "Segment start in seconds."
+          },
+          {
+            "path": "hits[].endSeconds",
+            "type": "number",
+            "description": "Segment end in seconds."
+          },
+          {
+            "path": "hits[].representation",
+            "type": "string",
+            "description": "The embedded family, for example visual or audio."
+          },
+          {
+            "path": "hits[].modality",
+            "type": "string",
+            "description": "The vector's modality."
+          },
+          {
+            "path": "hits[].granularity",
+            "type": "string",
+            "description": "segment or asset."
+          },
+          {
+            "path": "hits[].indexId",
+            "type": "string",
+            "description": "The index that answered the hit."
+          },
+          {
+            "path": "hit_count",
+            "type": "number",
+            "description": "How many hits are returned."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The hits as items, one per asset and representation, for the next node."
+          },
+          {
+            "path": "items[].asset_id",
+            "type": "string",
+            "description": "The asset id."
+          },
+          {
+            "path": "items[].representation_id",
+            "type": "string",
+            "description": "The representation id, when the hit names one."
+          },
+          {
+            "path": "excluded_self",
+            "type": "number",
+            "description": "Hits dropped because they were on the run's own asset."
+          },
+          {
+            "path": "below_min_score",
+            "type": "number",
+            "description": "Hits dropped because they scored below Minimum Score."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "routeAlias",
+      "type": "text",
+      "label": "Route Alias",
+      "description": "The vector route to query, for example video-visual-segment.",
+      "required": true,
+      "face": true,
+      "min_length": 1,
+      "max_length": 128,
+      "placeholder": "video-visual-segment",
+      "help": "The route alias to query. The query vector must come from the route's model."
+    },
+    {
+      "name": "vector",
+      "type": "array",
+      "label": "Vector",
+      "description": "The query vector: a {{...}} reference to a list of numbers from an upstream node.",
+      "required": true,
+      "face": false,
+      "input_mode": "wired",
+      "allow_expression": true,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "help": "A list of numbers, wired from the node that made the embedding."
+    },
+    {
+      "name": "top_k",
+      "type": "number",
+      "integer": true,
+      "label": "Top K",
+      "description": "How many hits to return, 1 to 100.",
+      "default": 10,
+      "min": 1,
+      "max": 100,
+      "face": true,
+      "help": "The most hits to return. Filters can leave fewer."
+    },
+    {
+      "name": "asset_ids",
+      "type": "array",
+      "label": "Only These Assets",
+      "description": "Search only within these assets, at most 100 ids. Empty searches every asset.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "max_items": 100,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "help": "Up to 100 asset ids to search within. Empty searches all."
+    },
+    {
+      "name": "min_score",
+      "type": "number",
+      "label": "Minimum Score",
+      "description": "Drop hits that score below this. Empty keeps every hit.",
+      "required": false,
+      "nullable": true,
+      "face": false,
+      "help": "Hits below this score are dropped after the query."
+    },
+    {
+      "name": "exclude_self",
+      "type": "boolean",
+      "label": "Leave Out This Asset",
+      "description": "Drop every hit on the run's own subject asset.",
+      "default": false,
+      "face": false,
+      "help": "Drops hits on the run's subject asset. Needs a subject asset."
+    }
+  ],
+  "tags": [
+    "vector",
+    "similarity",
+    "search",
+    "embeddings",
+    "nearest"
+  ]
+}

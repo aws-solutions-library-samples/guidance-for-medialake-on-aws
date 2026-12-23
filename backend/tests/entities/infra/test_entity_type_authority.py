@@ -298,6 +298,7 @@ class TestConfirmRelationshipType:
             "deprecated": False,
             "hierarchy": False,
             "source_schema_id": "blk-relationship.mentions",
+            "resolvable_major": 1,
         }
         assert len(called) == 2
         assert called[0].endswith("/blocks/by-namespace/relationship.mentions/config")

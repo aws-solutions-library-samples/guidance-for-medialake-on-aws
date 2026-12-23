@@ -394,6 +394,41 @@ export type JobStatus = 'queued' | 'processing' | 'succeeded' | 'failed';
 
 // ─── Catalog Entities ─────────────────────────────────────────────────
 
+/**
+ * One media input a model accepts, by purpose.
+ *
+ * `min`/`max` bound how many items of that purpose ONE request may carry;
+ * `inlineReference` says the model has an inline token for it (Kling `@Element1`,
+ * Pegasus `<@name>`), otherwise the media is attached by purpose. Declared by the
+ * curated catalogs and derived (with an override table) for the synced ones; a model
+ * with no `mediaInputs` has UNKNOWN limits and the fit check reports `unchecked`.
+ */
+export interface ModelMediaInput {
+    purpose: string;
+    type: 'image' | 'video' | 'audio' | 'file';
+    min: number;
+    max: number;
+    inlineReference?: boolean;
+}
+
+/**
+ * Per-model capabilities. These used to live on
+ * the provider PROFILE, which made every Bedrock model claim native structured
+ * output and caching.
+ */
+export interface ModelCapabilities {
+    structuredOutput?: boolean;
+    /** Prompt caching, with the shortest prefix (tokens) a cache point may follow. */
+    promptCaching?: { supported: boolean; minPrefixTokens?: number };
+    toolUse?: boolean;
+    reasoningEffort?: boolean;
+    /** Neutral settings the model's endpoint accepts. */
+    settings?: string[];
+    mediaInputs?: ModelMediaInput[];
+    /** Numeric ranges the fit check clamps to. */
+    limits?: { maxOutputCount?: number; maxDurationSeconds?: number; maxTokens?: number };
+}
+
 export interface ModelMetadata {
     maxInputTokens?: number;
     maxOutputTokens?: number;
@@ -405,6 +440,8 @@ export interface ModelMetadata {
     invocationMode?: 'async';
     /** The vector width a text-embedding model returns (self-hosted rows publish it). */
     embeddingDimension?: number;
+    /** Per-model capabilities and media limits (prompts v3). */
+    capabilities?: ModelCapabilities;
 }
 
 /**
@@ -711,6 +748,21 @@ export interface Alias {
     createdAt: string;
     updatedAt: string;
     version: number;
+    /**
+     * A platform alias seeded for every tenant: re-pointable,
+     * never deletable or disableable. Shipped prompts recommend these ids.
+     */
+    builtIn?: boolean;
+    /**
+     * `not_ready` while the built-in alias's default target is absent from the
+     * tenant's catalog; the fit check reports `cannot_run` with `readinessReason`
+     * until the model appears and a sync re-points it.
+     */
+    readiness?: 'ready' | 'not_ready';
+    readinessReason?: string;
+    /** Who saved a route change without the follower fit check, and when. */
+    fitCheckSkippedBy?: string;
+    fitCheckSkippedAt?: string;
 }
 
 /**
@@ -1147,27 +1199,26 @@ export interface ToolCall {
 /**
  * A reference to a Prompt Service prompt to compile for this invocation.
  *
- * `slots`, not `variables`: v2 splits the one old variable bag into two systems
- * that do not overlap. Template variables are import-time and frozen
- * into the stored version, so they are not accepted at invoke at all — only slots
- * are render-time values. Sending a template variable here is a client error, not
- * a silently-ignored key.
- *
- * `history` carries prior conversation turns for a prompt whose `history_policy`
- * asks for them; the Prompt Service applies the policy (windowing, summarizing)
- * during render, so the caller supplies raw turns and never decides the window.
+ * `promptRef` names a published prompt by id or slug plus ONE of `range` (`^2`),
+ * `label` or an exact `version`; none means the newest major. `draft: true`
+ * compiles the draft (playground; the Prompts service checks the person's edit
+ * permission). `inline` is content a pipeline node carries instead of a catalog
+ * reference. `variables` are the values; media values are asset references
+ * or URLs, never bytes. An async job pins the resolved `version` INSIDE this
+ * object at enqueue.
  */
 export interface PromptRef {
     type: 'prompt_service';
-    promptRef: { promptId: string; alias?: string; version?: number };
-    slots: Record<string, unknown>;
-    history?: PromptHistoryTurn[];
-}
-
-/** One prior conversation turn handed to the Prompt Service for rendering. */
-export interface PromptHistoryTurn {
-    role: 'system' | 'user' | 'assistant' | 'tool';
-    text: string;
+    promptRef?: {
+        promptId: string;
+        range?: string;
+        label?: string;
+        version?: string;
+        draft?: boolean;
+    };
+    /** Inline prompt content in the Prompts API shape (camelCase). */
+    inline?: Record<string, unknown>;
+    variables: Record<string, unknown>;
 }
 
 export interface RequestMetadata {
@@ -1515,4 +1566,19 @@ export interface RequestContext {
     estimatedInputTokens?: number;
     tags?: string[];
     requiredLatencyTier?: 'fast' | 'standard' | 'slow';
+    /**
+     * The person behind the call, forwarded on the signed models→prompts compile as
+     * `X-On-Behalf-Of-User` / `-Permissions` so the Prompts service checks THEIR
+     * permission (a draft compile needs edit permission; a Run needs
+     * `prompts:execute`). Absent for a pipeline run, which has no person.
+     */
+    onBehalfOf?: { userId: string; permissions: readonly string[] };
+    /**
+     * Why the model is being run: how the execution is recorded. `test` and
+     * the playground never enter usage rollups.
+     */
+    executionSource?: ExecutionSource;
 }
+
+/** Origin of a prompt execution. */
+export type ExecutionSource = 'pipeline' | 'models_service' | 'agent' | 'chat' | 'test';

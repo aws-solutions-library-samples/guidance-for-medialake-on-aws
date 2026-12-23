@@ -12,13 +12,20 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  DIRECTION_COMPONENTS,
   DUAL_SOURCE_COMPONENTS,
   FIELD_COMPONENTS,
   LINKABLE_COMPONENTS,
+  NAMESPACE_COMPONENTS,
   PROFILE_COMPONENTS,
+  SEGMENT_COMPONENTS,
+  SEGMENT_FIELD_DEFAULTS,
   SIZE_COMPONENTS,
+  authorablePlacementsFor,
+  hasBindings,
   hasDualSources,
   hasStylePresets,
+  readsDensity,
   readsLinking,
   readsRelationshipProfile,
   readsSize,
@@ -32,6 +39,7 @@ describe('the relationship-profile readers', () => {
         'map',
         'relationship-list',
         'relationship-table',
+        'segment-bar',
         'sequence-strip',
         'timeline',
       ].sort()
@@ -80,5 +88,35 @@ describe('the linking toggle', () => {
       // The link key IS the profile's relationship, so every linkable component reads one.
       expect(PROFILE_COMPONENTS.has(component)).toBe(true);
     }
+  });
+});
+
+describe('the facts strip and the segment bar', () => {
+  it('a facts strip binds a namespace and fields like a field group, and is not editable', () => {
+    expect(NAMESPACE_COMPONENTS.has('facts-strip')).toBe(true);
+    expect(FIELD_COMPONENTS.has('facts-strip')).toBe(true);
+    expect(hasBindings('facts-strip')).toBe(true);
+    expect(readsRelationshipProfile('facts-strip')).toBe(false);
+  });
+
+  it('a segment bar reads a relationship, a direction and two range fields, and joins no bus', () => {
+    expect(readsRelationshipProfile('segment-bar')).toBe(true);
+    expect(DIRECTION_COMPONENTS.has('segment-bar')).toBe(true);
+    expect(SEGMENT_COMPONENTS.has('segment-bar')).toBe(true);
+    expect(hasBindings('segment-bar')).toBe(true);
+    expect(readsLinking('segment-bar')).toBe(false);
+    expect(hasDualSources('segment-bar')).toBe(false);
+    expect(SEGMENT_FIELD_DEFAULTS).toEqual({ startField: 'startTime', endField: 'endTime' });
+  });
+
+  it('draws no density, no size and no row action slot on either', () => {
+    for (const component of ['facts-strip', 'segment-bar']) {
+      expect(hasStylePresets(component, undefined)).toBe(false);
+      expect(authorablePlacementsFor(component)).toEqual(['section']);
+    }
+  });
+
+  it('the tiles renderer reads no density preset (it is a fixed dense grid)', () => {
+    expect(readsDensity('relationship-list', 'tiles')).toBe(false);
   });
 });

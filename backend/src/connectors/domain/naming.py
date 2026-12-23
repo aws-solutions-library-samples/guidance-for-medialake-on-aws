@@ -26,7 +26,13 @@ by :meth:`ConnectorResourceNames.from_env` to read the same ``RESOURCE_PREFIX`` 
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
+
+#: S3's limit on a general-purpose bucket name, and the characters a new bucket may use.
+MAX_BUCKET_NAME_LENGTH = 63
+_BUCKET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*[a-z0-9]$")
 
 # First 8 characters of the connector id keep resource names short and stable.
 SHORT_ID_LENGTH = 8
@@ -168,6 +174,36 @@ class ConnectorResourceNames:
             f"{self._resource_prefix}-{self._environment}/{tenant_id}/{_COMPONENT}/"
             f"{connector_id}/webhook-key"
         )
+
+    def landing_bucket(self, connector_id: str, *, account_id: str, region: str) -> str:
+        """The S3 bucket a copying connector lands its files in.
+
+        ``{prefix}-{env}-connector-{short_id}-x{h}``, lower case, where ``h`` is the first
+        7 hex characters of the SHA-256 of ``{account_id}:{region}:{connector_id}``.
+
+        It starts with ``{prefix}-{env}-``, so :func:`is_media_lake_bucket` hides it from
+        the bucket picker. It never has the form ``{prefix}-{env}-{name}-{account7}-…`` that
+        the platform-bucket exclusion patterns match
+        (``infra/constants/_services/platform_buckets.py``): its last part is ``x`` and 7
+        hex characters, which can never equal ``-{7 digits}-``. A landing bucket that
+        matched would be unreadable by pipelines.
+
+        Raises:
+            ValueError: for an empty id, account or Region, a name S3 does not allow, or
+                a name longer than 63 characters.
+        """
+        if not connector_id or not account_id or not region:
+            raise ValueError("connector_id, account_id and region are required")
+        digest = hashlib.sha256(f"{account_id}:{region}:{connector_id}".encode()).hexdigest()
+        name = f"{self.base(connector_id)}-x{digest[:7]}".lower()
+        if len(name) > MAX_BUCKET_NAME_LENGTH:
+            raise ValueError(
+                f"landing bucket name {name!r} is {len(name)} characters; "
+                f"S3 allows {MAX_BUCKET_NAME_LENGTH}"
+            )
+        if not _BUCKET_NAME.match(name):
+            raise ValueError(f"landing bucket name {name!r} is not a valid S3 bucket name")
+        return name
 
     def role(self, connector_id: str) -> str:
         """Scoped IAM execution role name for the ingest Lambda."""

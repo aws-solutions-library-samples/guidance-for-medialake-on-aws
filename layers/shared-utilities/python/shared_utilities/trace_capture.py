@@ -12,7 +12,9 @@ instead (``handler_request`` / ``handler_response``). Every value goes through
 the same :func:`shared_utilities.log_redaction.redact` the log path uses, so a
 credential masked in CloudWatch is masked in X-Ray. A body whose redacted JSON
 exceeds :data:`TRACE_BODY_MAX_BYTES` is replaced by its shape: list counts,
-dict keys, and a short sample, never the full content.
+dict keys, and a short sample, never the full content. A handler that answers a
+value shown once (a new key) calls :func:`omit_response_body`; its response is
+then never summarised at all: redaction goes by key name and cannot know it.
 
 Both functions never raise: a trace is never worth a failed request.
 """
@@ -20,6 +22,7 @@ Both functions never raise: a trace is never worth a failed request.
 from __future__ import annotations
 
 import json
+from contextvars import ContextVar
 from typing import Any
 
 from shared_utilities.log_redaction import REDACTED, redact
@@ -118,6 +121,31 @@ def _headers(value: Any) -> Any:
     return redact(value) if isinstance(value, dict) else None
 
 
+#: What stands in for a response whose handler asked for it to stay out of the trace.
+BODY_NOT_TRACED = "[not traced: the handler answers a value shown once]"
+
+#: Set by :func:`omit_response_body` for the invocation in progress. The middlewares clear
+#: it before each handler call (:func:`reset_omit_response_body`).
+_OMIT_BODY: ContextVar[bool] = ContextVar("trace_omit_response_body", default=False)
+
+
+def omit_response_body() -> None:
+    """Keep this invocation's response out of the trace summary altogether.
+
+    For a handler that answers a value shown once (a new key). The redactor masks by key
+    name and cannot know such a value, so the handler says so itself and the summary then
+    carries the status and sizes only. Call it before anything that can fail, so an error
+    path is covered too. Other responses (a ``no-store`` media answer whose presigned URLs
+    the redactor does mask) keep their redacted summary.
+    """
+    _OMIT_BODY.set(True)
+
+
+def reset_omit_response_body() -> None:
+    """Forget :func:`omit_response_body`; the middlewares call this before each handler."""
+    _OMIT_BODY.set(False)
+
+
 def response_summary(response: Any) -> dict[str, Any]:
     """Redacted summary of a handler's return value.
 
@@ -129,17 +157,26 @@ def response_summary(response: Any) -> dict[str, Any]:
     try:
         if isinstance(response, dict) and "statusCode" in response:
             body = response.get("body")
+            if _OMIT_BODY.get():
+                # Checked first, so nothing below ever reads this body.
+                body_summary: Any = BODY_NOT_TRACED if body else None
+            elif response.get("isBase64Encoded"):
+                body_summary = None
+            else:
+                body_summary = _body_summary(body)
             summary: dict[str, Any] = {
                 "status_code": response.get("statusCode"),
                 "headers": _headers(response.get("headers")),
                 "multi_value_headers": _headers(response.get("multiValueHeaders")),
                 "body_bytes": len(body.encode("utf-8")) if isinstance(body, str) else 0,
                 "is_base64_encoded": bool(response.get("isBase64Encoded")),
-                "body": None if response.get("isBase64Encoded") else _body_summary(body),
+                "body": body_summary,
             }
             if summary["multi_value_headers"] is None:
                 del summary["multi_value_headers"]
             return _fit(summary)
+        if _OMIT_BODY.get():
+            return {"value": BODY_NOT_TRACED}
         return _fit({"value": summarise_value(response)})
     except Exception as exc:  # a trace is never worth a failed request
         return {"error": type(exc).__name__}
@@ -170,10 +207,13 @@ def request_summary(event: Any) -> dict[str, Any]:
 
 
 __all__ = [
+    "BODY_NOT_TRACED",
     "REDACTED",
     "TRACE_BODY_MAX_BYTES",
     "TRACE_METADATA_MAX_BYTES",
+    "omit_response_body",
     "request_summary",
+    "reset_omit_response_body",
     "response_summary",
     "summarise_value",
 ]

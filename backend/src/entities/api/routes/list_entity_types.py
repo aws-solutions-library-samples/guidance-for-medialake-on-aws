@@ -20,6 +20,7 @@ from domain.entity_types import (
     EntityTypePresentation,
     merge_entity_types,
 )
+from domain.field_summary import field_summaries_from_row
 from handler import app, tracer
 from infra.repositories import SYSTEM_TENANT_ID, EntityRepository
 
@@ -27,6 +28,28 @@ from models import EntityTypeResponse
 from shared_utilities import get_current_context, paginated_response
 
 _repository = EntityRepository()
+
+
+_FIELD_SHOW = ("card", "more", "hidden")
+
+
+def _field_display(raw: object) -> tuple[tuple[str, str], ...]:
+    """A stored display list as ``(name, show)`` pairs; a malformed entry is dropped.
+
+    A missing or unknown ``show`` reads as ``card``, the state of a field with no choice.
+    """
+    if not isinstance(raw, list):
+        return ()
+    pairs: list[tuple[str, str]] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        show = entry.get("show")
+        pairs.append((name, show if show in _FIELD_SHOW else "card"))
+    return tuple(pairs)
 
 
 def _presentation_from_item(item: dict) -> EntityTypePresentation | None:
@@ -47,6 +70,10 @@ def _presentation_from_item(item: dict) -> EntityTypePresentation | None:
         if isinstance(raw_columns, list)
         else []
     )
+    field_display = _field_display(item.get("field_display"))
+    summaries = field_summaries_from_row(item.get("fields")) or ()
+    field_formats = tuple((s.name, s.type, s.unit, s.value_names) for s in summaries)
+    unnamed_keys = "hidden" if item.get("unnamed_keys") == "hidden" else "more"
     presentation = EntityTypePresentation(
         title_field=item.get("title_field") or None,
         subtitle_field=item.get("subtitle_field") or None,
@@ -54,6 +81,9 @@ def _presentation_from_item(item: dict) -> EntityTypePresentation | None:
         color=item.get("color") or None,
         list_columns=tuple(list_columns),
         geo_field=item.get("geo_field") or None,
+        field_display=field_display,
+        field_formats=field_formats,
+        unnamed_keys=unnamed_keys,
     )
     return None if presentation.is_empty() else presentation
 

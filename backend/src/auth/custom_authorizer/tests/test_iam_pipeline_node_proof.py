@@ -17,10 +17,14 @@ from models import InvalidSignatureError
 from strategies.gateway_client_strategy import DependencyError
 from strategies.iam_strategy import IAMStrategy
 
+from .signed_identity import CONTEXT, IDENTITY_HEADERS, identified
+
 ACCOUNT = "123456789012"
 _ASSETS = f"arn:aws:execute-api:us-east-1:{ACCOUNT}:api123/v1/GET/assets/a1"
 NODE_ROLE = "m2-dev-pipe-role-Default-Image-Pipeline-5ec730d7c550"
 PREFIX = "m2-dev-pipe-role-"
+#: What the verified role is bound to: this suite tests the caller proof, not the binding.
+_SERVICES = ("pipeline-node", "live-source-node")
 
 
 class Verifier:
@@ -56,6 +60,7 @@ def _strategy(
                 metric=(metrics.append if metrics is not None else (lambda *_a: None)),
                 role_tenant=role_tenant,
             )
+    identified(s, role, _SERVICES)
     s._validate_rate_limit = lambda *_a, **_k: None
     s._get_service_identity = lambda sid: MagicMock(
         service_id=sid,
@@ -71,12 +76,13 @@ def _auth(s, *, proof="proof-url", tenant=None, service="pipeline-node"):
     headers = {
         "Authorization": "AWS4-HMAC-SHA256 Credential=AKIA/x, SignedHeaders=host, Signature=x",
         "X-Source-Service": service,
+        **IDENTITY_HEADERS,
     }
     if proof:
         headers["X-ML-Caller-Proof"] = proof
     if tenant:
         headers["X-Tenant-ID"] = tenant
-    return asyncio.run(s.authenticate(headers, request_context={}, method_arn=_ASSETS))
+    return asyncio.run(s.authenticate(headers, request_context=CONTEXT, method_arn=_ASSETS))
 
 
 def test_the_tag_is_the_tenant_when_no_header_is_sent():

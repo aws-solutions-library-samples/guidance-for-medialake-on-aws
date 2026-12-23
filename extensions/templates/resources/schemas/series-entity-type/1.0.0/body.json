@@ -32,11 +32,17 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "synopsis", "show": "card" },
+      { "name": "network", "show": "card", "job": "subtitle" },
+      { "name": "firstAirDate", "show": "card" },
+      { "name": "productionStatus", "show": "card" }
+    ],
     "icon": "tv",
     "color": "indigo",
     "pluralDisplayName": "Series",
-    "titleField": "name",
-    "subtitleField": "network",
     "listColumns": [
       "name",
       "network",

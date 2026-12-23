@@ -15,7 +15,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import handler as h  # noqa: E402
-from handler import select_subject, timeout_seconds_for  # noqa: E402
+from handler import timeout_seconds_for  # noqa: E402
 from medialake_node_core.async_jobs import DuplicateAsyncJobError  # noqa: E402
 from medialake_node_core.output_contract import (  # noqa: E402
     assert_output_matches_manifest,
@@ -75,6 +75,9 @@ class _Assets:
     def get_storage(self, asset_id):
         return self.storage
 
+    def list_representations(self, asset_id):
+        return self.storage["representations"]
+
     def request_retrieval(self, asset_id, rep_id, *, retrieval_tier=None, days=None):
         self.retrievals.append(
             {"asset_id": asset_id, "rep_id": rep_id, "tier": retrieval_tier, "days": days}
@@ -132,21 +135,7 @@ def _run(ctx, data=None):
     return h.handler.__wrapped__(ctx, NodeInput(data={"assetId": "a-1"} if data is None else data))
 
 
-class TestSelectSubject:
-    def test_config_wins_then_payload_then_subject(self):
-        assert select_subject(
-            {"representation_id": "rep-c"}, {"assetId": "a-1", "representationId": "rep-p"}
-        ) == ("a-1", "rep-c")
-        assert select_subject({}, {"asset_id": "a-1", "representation_id": "rep-p"}) == (
-            "a-1",
-            "rep-p",
-        )
-        assert select_subject({}, {"subject": {"assetId": "a-9", "representationId": "rep-s"}}) == (
-            "a-9",
-            "rep-s",
-        )
-        assert select_subject({}, {}) == ("", None)
-
+class TestTimeout:
     def test_timeout_defaults_to_the_documented_high_end_plus_an_hour(self):
         assert (
             timeout_seconds_for({}, storage_class="DEEP_ARCHIVE", retrieval_tier="Standard")
@@ -214,15 +203,98 @@ def test_intelligent_tiering_sends_no_days(wired):
     assert assets.retrievals[0]["days"] is None
 
 
-def test_the_source_representation_is_picked_unless_one_is_named(wired):
-    jobs, _ = wired
-    reps = [_rep("rep-proxy", purposes=("proxy/viewing",)), _rep("rep-src")]
-    _run(_ctx(_Assets(reps)))
-    assert jobs[-1]["metadata"]["representation_id"] == "rep-src"
-    _run(_ctx(_Assets(reps), representation_id="rep-proxy"))
-    assert jobs[-1]["metadata"]["representation_id"] == "rep-proxy"
-    with pytest.raises(NodePermanentError):
-        _run(_ctx(_Assets(reps), representation_id="rep-missing"))
+def _picked(jobs):
+    return jobs[-1]["metadata"]["representation_id"]
+
+
+class TestPickingTheRepresentation:
+    """The shared four settings; exactly one representation must resolve."""
+
+    REPS = [_rep("rep-proxy", purposes=("proxy/viewing",)), _rep("rep-src")]
+
+    def test_default_settings_on_a_bare_asset_id_pick_only_the_source(self, wired):
+        jobs, _ = wired
+        _run(_ctx(_Assets(self.REPS)), data={"assetId": "a-1"})
+        assert _picked(jobs) == "rep-src"
+        _run(_ctx(_Assets(self.REPS)), data={"subject": {"assetId": "a-1"}})
+        assert _picked(jobs) == "rep-src"
+        _run(_ctx(_Assets(self.REPS), items="a-1"), data={})
+        assert _picked(jobs) == "rep-src"
+
+    def test_scope_asset_resolves_every_file_so_two_files_fail_the_step(self, wired):
+        assets = _Assets(self.REPS)
+        with pytest.raises(NodePermanentError, match="Map Items") as err:
+            _run(_ctx(assets, scope="asset"))
+        assert not isinstance(err.value, NodeTransientError)
+        assert assets.retrievals == []
+
+    def test_scope_asset_on_a_single_file_asset_works(self, wired):
+        jobs, _ = wired
+        _run(_ctx(_Assets([_rep("rep-only")]), scope="asset"))
+        assert _picked(jobs) == "rep-only"
+
+    def test_explicit_representation_ids_win_over_purposes(self, wired):
+        jobs, _ = wired
+        _run(
+            _ctx(_Assets(self.REPS), representation_ids=["rep-proxy"], purposes=["source/original"])
+        )
+        assert _picked(jobs) == "rep-proxy"
+
+    def test_two_representations_resolved_fail_the_step_without_a_retry(self, wired):
+        assets = _Assets(self.REPS)
+        with pytest.raises(NodePermanentError, match="2 representations") as err:
+            _run(_ctx(assets, representation_ids=["rep-proxy", "rep-src"]))
+        assert "Map Items" in str(err.value)
+        assert not isinstance(err.value, NodeTransientError)
+        assert assets.retrievals == []
+
+    def test_two_items_resolved_fail_the_step(self, wired):
+        with pytest.raises(NodePermanentError, match="Map Items"):
+            _run(
+                _ctx(
+                    _Assets(self.REPS),
+                    items=["a-1", {"asset_id": "a-1", "representation_id": "rep-proxy"}],
+                ),
+                data={},
+            )
+
+    def test_an_item_carrying_its_own_representation_id_uses_it(self, wired):
+        jobs, _ = wired
+        _run(
+            _ctx(_Assets(self.REPS)),
+            data={
+                "params": {
+                    "batch": {"produced": [{"asset_id": "a-1", "representation_id": "rep-proxy"}]}
+                }
+            },
+        )
+        assert _picked(jobs) == "rep-proxy"
+
+    def test_purposes_that_match_nothing_fail_the_step_with_no_fallback(self, wired):
+        assets = _Assets(self.REPS)
+        with pytest.raises(NodePermanentError, match="no representation with purposes"):
+            _run(_ctx(assets, purposes=["proxy/reframe"]))
+        assert assets.retrievals == []
+
+    def test_an_asset_without_a_source_fails_instead_of_taking_another_file(self, wired):
+        assets = _Assets([_rep("rep-proxy", purposes=("proxy/viewing",))])
+        with pytest.raises(NodePermanentError, match="source/original"):
+            _run(_ctx(assets))
+
+    def test_nothing_picked_fails_the_step(self, wired):
+        # Ids that are not on the asset pick nothing; with no source file nothing is left.
+        assets = _Assets([_rep("rep-proxy", purposes=("proxy/viewing",))])
+        with pytest.raises(NodePermanentError):
+            _run(_ctx(assets, representation_ids=["rep-elsewhere"]))
+        with pytest.raises(NodePermanentError):
+            _run(_ctx(_Assets([])))
+
+    def test_a_representation_missing_from_the_storage_read_fails(self, wired):
+        assets = _Assets(self.REPS)
+        assets.storage = {"assetId": "a-1", "representations": [_rep("rep-other")]}
+        assets.list_representations = lambda _a: self.REPS
+        with pytest.raises(NodePermanentError, match="not on this asset"):
+            _run(_ctx(assets))
 
 
 def test_a_speed_the_class_does_not_offer_fails_before_asking(wired):
@@ -253,7 +325,7 @@ def test_a_duplicate_registration_is_not_an_error(wired, monkeypatch):
 
 
 def test_no_asset_is_a_permanent_error(wired):
-    with pytest.raises(NodePermanentError, match="assetId"):
+    with pytest.raises(NodePermanentError, match="No asset to retrieve"):
         _run(_ctx(_Assets([_rep()])), data={})
 
 
@@ -261,3 +333,10 @@ def test_no_task_token_means_nothing_to_resume(wired):
     _, sfn = wired
     _run(_ctx(_Assets([_rep(readability="readable", cls="STANDARD")]), task_token=""))
     sfn.send_task_success.assert_not_called()
+
+
+def test_no_asset_succeeds_empty_when_fail_when_empty_is_off(wired):
+    assets = _Assets([_rep()])
+    out = _run(_ctx(assets, fail_when_empty=False), data={})
+    assert out.data["asset_id"] == "" and out.data["readable"] is False
+    assert out.data["waited"] is False and out.data["request_id"] == ""

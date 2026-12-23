@@ -38,6 +38,11 @@ LIMIT_BOUNDS: dict[str, tuple[int, int, int]] = {
     "max_comments_per_subject": (1000, 1, 10000),
     # Comments: comments across all subjects of one asset.
     "max_comments_per_asset": (10000, 1, 100000),
+    # Assets: seconds a lane write may stay `applying` before it counts as dead. It reads as
+    # failed, and the lane maintenance worker rolls it back so a re-run can write again.
+    # The default is above the longest lane-writing Lambda timeout (the API's, and the
+    # maintenance worker's 15-minute resume).
+    "lane_applying_stale_seconds": (1800, 120, 86400),
 }
 
 
@@ -57,6 +62,7 @@ class DeploymentLimits:
     max_resolve_lanes_per_ref: int = _default("max_resolve_lanes_per_ref")
     max_comments_per_subject: int = _default("max_comments_per_subject")
     max_comments_per_asset: int = _default("max_comments_per_asset")
+    lane_applying_stale_seconds: int = _default("lane_applying_stale_seconds")
 
     def __post_init__(self) -> None:
         for f in fields(self):
@@ -82,6 +88,11 @@ class DeploymentLimits:
             "max_comments_per_subject",
             "max_comments_per_asset",
         )
+
+    def lane_maintenance_env(self) -> dict[str, str]:
+        """The Assets API (which shows a dead write as failed) and the lane maintenance
+        worker (which rolls it back): the stale-write limit."""
+        return self._env("lane_applying_stale_seconds")
 
     def pipelines_api_env(self) -> dict[str, str]:
         """The Pipelines API: the run-group cap."""

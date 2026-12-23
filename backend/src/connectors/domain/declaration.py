@@ -39,10 +39,16 @@ copy function). The shape itself (queue or poll) follows from ``capabilities``, 
 template written before ``resources`` existed declares none and is read as it always
 was (:class:`WorkerFunction`).
 
-And ``copy_target``: ``{connector, prefix}``, the two immutable top-level ``text``
-settings a type that copies files from another system names its target with (the S3
-connector whose bucket receives them, and the path there). The rules for a target are in
-:mod:`domain.copy_target`.
+And three blocks about where the files live and how the type is set up, parsed by
+:mod:`domain.storage_blocks`: ``landing_bucket`` (the connector copies into a bucket
+Media Lake makes for it), ``source_storage`` (where the
+files come from) and ``setup`` (the template the customer deploys; it comes together with
+the ``setup`` capability).
+
+And ``identity``: ``web_identity.audience``, the one audience of the AWS web identity token
+the type's worker signs in to the customer's cloud with. Only a type with a ``landing_bucket``
+may declare it. The connector's role is granted ``sts:GetWebIdentityToken`` for exactly that
+audience; no other type's role has the action.
 
 Settings are stored and served verbatim under the declared names. ``null`` means "not
 set" for any parameter that is not ``nullable``, so a form may send an empty optional
@@ -53,6 +59,7 @@ field as ``null`` and an update may clear a setting back to its default
 from __future__ import annotations
 
 import copy
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -69,21 +76,48 @@ from shared_utilities.parameters import (
     validate_parameters,
 )
 
-from .copy_target import TARGET_TYPES, CopyTarget
+from .profile_context import ContextError, parse_profile_context
 from .published_events import CONNECTOR_DETAIL_TYPES
+from .storage_blocks import (
+    BlockError,
+    LandingBucket,
+    Setup,
+    SetupSecret,
+    SetupValue,
+    SourceStorage,
+    parse_landing_bucket,
+    parse_setup,
+    parse_source_storage,
+)
 
 __all__ = [
     "CAPABILITIES",
     "CHECK_ERROR_CODES",
+    "S3_BUCKET_SETTING",
     "ConfigInvalid",
     "ConnectorDeclaration",
     "DeclarationError",
+    "Identity",
     "IntegrationCheck",
+    "LandingBucket",
+    "Setup",
+    "SetupSecret",
+    "SetupValue",
+    "SourceStorage",
     "WebhookDeclaration",
     "WorkerFunction",
     "declaration_of",
+    "endpoint_made_at_create",
+    "has_s3_storage_shape",
     "merge_patch",
+    "uses_store_webhook",
+    "version_policy_refusal",
+    "webhook_needs_own_key",
 ]
+
+#: The setting a type that watches a customer's S3 bucket names it with. A connector
+#: with this setting, or with a landing bucket, has S3 storage.
+S3_BUCKET_SETTING = "bucketName"
 
 #: What a connector's worker can be asked to do. Closed: the platform routes each to a
 #: generic endpoint, so a name it does not know is a capability nothing could call.
@@ -119,6 +153,10 @@ CAPABILITIES = frozenset(
         # The remote system's sources can be previewed before a connector of this type
         # exists (the media service's preview surface).
         "source_preview",
+        # The customer deploys a template before the connector can work (the ``setup``
+        # block). The worker answers a bounded, read-only ``check_setup`` action; the
+        # connector waits in ``awaiting_setup`` until the check passes.
+        "setup",
     }
 )
 
@@ -158,7 +196,7 @@ class IntegrationCheck:
         return CHECK_ERROR_CODES[self.purpose]
 
 
-_WEBHOOK_KEYS = frozenset({"profile", "signing_keys_from"})
+_WEBHOOK_KEYS = frozenset({"profile", "signing_keys_from", "context"})
 _PROFILE_NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
 
@@ -178,10 +216,30 @@ class WebhookDeclaration:
     #: A top-level ``integration_reference`` parameter, or ``None`` (a key secret of the
     #: connector's own).
     signing_keys_from: str | None = None
+    #: ``(field, template)`` pairs for the endpoint profile's context
+    #: (:mod:`domain.profile_context`), rendered when the endpoint is made.
+    context: tuple[tuple[str, str], ...] = ()
 
     @property
     def keys_on_integration(self) -> bool:
         return self.signing_keys_from is not None
+
+
+#: The longest ``identity.web_identity.audience``: the audience a token is asked for.
+MAX_AUDIENCE_LENGTH = 256
+
+
+@dataclass(frozen=True)
+class Identity:
+    """How a type's worker proves who it is to the customer's cloud with an AWS web identity
+    token (``identity.web_identity``). The platform grants the connector's role
+    ``sts:GetWebIdentityToken`` for exactly this audience, and for no other."""
+
+    #: The exact audience of the token (no wildcard).
+    web_identity_audience: str
+
+    def as_wire(self) -> dict[str, Any]:
+        return {"webIdentity": {"audience": self.web_identity_audience}}
 
 
 #: A worker function's name: lower-case letters, 2 to 12 of them. It becomes part of
@@ -272,8 +330,6 @@ class ConnectorDeclaration:
     integration_checks: tuple[IntegrationCheck, ...] = ()
     #: Extra worker functions the type's resources declare, in declaration order.
     functions: tuple[WorkerFunction, ...] = ()
-    #: The settings naming where a copying type writes, or ``None``.
-    copy_target: CopyTarget | None = None
     #: The detail types the worker publishes on the platform bus (``published_events``);
     #: empty for a version that declares none (the type's table in
     #: :mod:`published_events` then applies).
@@ -282,6 +338,21 @@ class ConnectorDeclaration:
     webhook: WebhookDeclaration | None = None
     #: Whether the template is on the declared model at all (it declares ``parameters``).
     declared: bool = False
+    #: The published worker that registers copies, when the connector copies into a
+    #: bucket Media Lake makes for it; else ``None``.
+    landing_bucket: LandingBucket | None = None
+    #: Where the files come from, for the record-only source root; else ``None``.
+    source_storage: SourceStorage | None = None
+    #: The template the customer deploys first; else ``None``.
+    setup: Setup | None = None
+    #: How the worker signs in with an AWS web identity token; else ``None``.
+    identity: Identity | None = None
+
+    @property
+    def token_audience(self) -> str:
+        """The one audience the connector's role may ask AWS for a web identity token for
+        (the landing policy's ``token_audience``), or ``""`` for a type that declares none."""
+        return self.identity.web_identity_audience if self.identity is not None else ""
 
     def config_schema(self) -> dict[str, Any]:
         """JSON Schema for the connector's settings. Unknown keys are refused at every depth."""
@@ -294,6 +365,24 @@ class ConnectorDeclaration:
     def validate_config(self, values: Mapping[str, Any] | None) -> dict[str, Any]:
         """The connector's settings with defaults applied, or :class:`ConfigInvalid`."""
         return _validated(self.parameters, self.config_schema(), values)
+
+    def with_optional_outputs(self) -> ConnectorDeclaration:
+        """This declaration with each setting ``setup.outputs`` names no longer required.
+
+        The customer types those settings back after they deploy their side, so the create
+        form cannot ask for them, the provisioning run has none to read, and an
+        ``awaiting_setup`` connector never has them: each of those validates with this.
+        """
+        outputs = set(self.setup.outputs) if self.setup is not None else set()
+        if not outputs:
+            return self
+        return dataclasses.replace(
+            self,
+            parameters=tuple(
+                p.model_copy(update={"required": False}) if p.name in outputs else p
+                for p in self.parameters
+            ),
+        )
 
     def validate_source_config(self, values: Mapping[str, Any] | None) -> dict[str, Any]:
         """One source's settings with defaults applied, or :class:`ConfigInvalid`."""
@@ -341,14 +430,14 @@ class ConnectorDeclaration:
             "defaults": _with_defaults(self.parameters, {}),
             "sourceDefaults": _with_defaults(self.source_parameters, {}),
         }
-        if self.copy_target is not None:
-            # Which two settings name the target, and the connector types it may be, so
-            # the wizard offers a picker for the first without knowing the type.
-            wire["copyTarget"] = {
-                "connector": self.copy_target.connector_parameter,
-                "prefix": self.copy_target.prefix_parameter,
-                "targetTypes": sorted(TARGET_TYPES),
-            }
+        if self.landing_bucket is not None:
+            wire["landingBucket"] = self.landing_bucket.as_wire()
+        if self.source_storage is not None:
+            wire["sourceStorage"] = self.source_storage.as_wire()
+        if self.setup is not None:
+            wire["setup"] = self.setup.as_wire()
+        if self.identity is not None:
+            wire["identity"] = self.identity.as_wire()
         return wire
 
 
@@ -369,14 +458,17 @@ def declaration_of(
             or template.get("immutable_parameters") is not None
             or template.get("integration_checks") is not None
             or template.get("resources") is not None
-            or template.get("copy_target") is not None
             or template.get("published_events") is not None
             or template.get("webhook") is not None
+            or template.get("landing_bucket") is not None
+            or template.get("source_storage") is not None
+            or template.get("setup") is not None
+            or template.get("identity") is not None
         ):
             raise DeclarationError(
                 "source_parameters, immutable_parameters, integration_checks, "
-                "resources, copy_target, published_events and webhook need parameters "
-                "(it may be [])"
+                "resources, published_events, webhook, landing_bucket, "
+                "source_storage, setup and identity need parameters (it may be [])"
             )
         return ConnectorDeclaration()
     try:
@@ -388,9 +480,22 @@ def declaration_of(
         immutable = _immutable(template.get("immutable_parameters"), parameters)
         checks = _integration_checks(template.get("integration_checks"), parameters)
         functions = _functions(template.get("resources"), parameters, capabilities)
-        copy_target = _copy_target(template.get("copy_target"), parameters, immutable)
         published = _published_events(template.get("published_events"), capabilities)
         webhook = _webhook(template.get("webhook"), parameters, capabilities)
+        landing_bucket = _blocks(lambda: parse_landing_bucket(template.get("landing_bucket")))
+        source_storage = _blocks(
+            lambda: parse_source_storage(template.get("source_storage"), parameters)
+        )
+        setup = _blocks(
+            lambda: parse_setup(
+                template.get("setup"),
+                parameters,
+                capabilities,
+                key_secret_exists="notify" in capabilities
+                and not (webhook is not None and webhook.keys_on_integration),
+            )
+        )
+        identity = _identity(template.get("identity"), landing_bucket)
     except DeclarationError:
         if strict:
             raise
@@ -402,11 +507,85 @@ def declaration_of(
         immutable_parameters=immutable,
         integration_checks=checks,
         functions=functions,
-        copy_target=copy_target,
         published_events=published,
         webhook=webhook,
         declared=True,
+        landing_bucket=landing_bucket,
+        source_storage=source_storage,
+        setup=setup,
+        identity=identity,
     )
+
+
+def has_s3_storage_shape(declaration: ConnectorDeclaration) -> bool:
+    """Whether a connector of this type will keep its files in an S3 bucket.
+
+    True for a type that declares a landing bucket, or a setting naming a customer's
+    bucket (:data:`S3_BUCKET_SETTING`). The version-retention and import-history
+    settings, and storage tiering, are for these connectors. The record-level answer
+    is :func:`domain.lifecycle_events.has_s3_storage`.
+    """
+    if declaration.landing_bucket is not None:
+        return True
+    return any(p.name == S3_BUCKET_SETTING for p in declaration.parameters)
+
+
+def endpoint_made_at_create(declaration: ConnectorDeclaration) -> bool:
+    """Whether the create run makes this type's public endpoint (design E20).
+
+    A landing type that declares ``notify`` and a ``setup`` block: its events are always
+    on, because the customer's own deployment needs the endpoint's address to be set up.
+    Every other ``notify`` type, a landing type without ``setup`` included, follows the
+    ingest-mode store-webhook lifecycle (:mod:`domain.ingest_mode`): its endpoint is made
+    when webhook mode is turned on and removed when it is turned off.
+    """
+    return (
+        declaration.landing_bucket is not None
+        and declaration.setup is not None
+        and declaration.supports("notify")
+    )
+
+
+def uses_store_webhook(declaration: ConnectorDeclaration) -> bool:
+    """Whether the type can have the ingest-mode store-webhook lifecycle: it declares
+    ``notify`` and its endpoint is not made by the create run."""
+    return declaration.supports("notify") and not endpoint_made_at_create(declaration)
+
+
+def webhook_needs_own_key(declaration: ConnectorDeclaration) -> bool:
+    """Whether the platform makes a key secret for this ``notify`` type's endpoint.
+
+    Never when the keys live on an integration. A type with a ``setup`` block gets one
+    only when that block hands the customer a secret (``from: webhook_key``): a profile
+    that proves the sender another way (a signed token) has no key to make. A type with no
+    ``setup`` block gets the platform's default, a key of its own.
+    """
+    if not declaration.supports("notify"):
+        return False
+    if declaration.webhook is not None and declaration.webhook.keys_on_integration:
+        return False
+    if declaration.setup is None:
+        return True
+    return bool(declaration.setup.secrets)
+
+
+def version_policy_refusal(
+    declaration: ConnectorDeclaration, *, version_retention: Any = None, import_history: Any = None
+) -> str | None:
+    """Why a request's version policy is refused for this type, or ``None`` when it is not.
+
+    ``versionRetention`` needs S3 storage. ``importHistory`` records an object's older
+    S3 versions as history, so it needs a customer's S3 bucket (not a landing bucket,
+    which holds only copies) and the batch-sync engine's listing; a type that copies
+    from another system has no older S3 versions to import.
+    """
+    if version_retention is None and import_history is None:
+        return None
+    if not has_s3_storage_shape(declaration):
+        return "versionRetention and importHistory apply to connectors with S3 storage only"
+    if import_history is not None and declaration.landing_bucket is not None:
+        return "importHistory does not apply to a connector that copies into a landing bucket"
+    return None
 
 
 def merge_patch(target: Any, patch: Any) -> Any:
@@ -505,26 +684,6 @@ def _immutable(raw: Any, parameters: Sequence[Parameter]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(raw))
 
 
-def _copy_target(
-    raw: Any, parameters: Sequence[Parameter], immutable: Sequence[str]
-) -> CopyTarget | None:
-    if raw is None:
-        return None
-    if not isinstance(raw, Mapping) or set(raw) != {"connector", "prefix"}:
-        raise DeclarationError("copy_target must be {connector, prefix}")
-    by_name = {p.name: p for p in parameters}
-    for key in ("connector", "prefix"):
-        name = raw[key]
-        param = by_name.get(name) if isinstance(name, str) else None
-        if param is None or param.type is not ParameterType.TEXT:
-            raise DeclarationError(f"copy_target.{key} must name a top-level text parameter")
-        if name not in immutable:
-            raise DeclarationError(f"copy_target.{key} must name an immutable parameter")
-    if raw["connector"] == raw["prefix"]:
-        raise DeclarationError("copy_target.connector and copy_target.prefix must differ")
-    return CopyTarget(connector_parameter=raw["connector"], prefix_parameter=raw["prefix"])
-
-
 def _integration_checks(raw: Any, parameters: Sequence[Parameter]) -> tuple[IntegrationCheck, ...]:
     if raw is None:
         return ()
@@ -613,7 +772,45 @@ def _webhook(
             raise DeclarationError(
                 "webhook.signing_keys_from must name a top-level integration_reference parameter"
             )
-    return WebhookDeclaration(profile=profile, signing_keys_from=source)
+    try:
+        context = parse_profile_context(raw.get("context"), [p.name for p in parameters])
+    except ContextError as exc:
+        raise DeclarationError(str(exc)) from exc
+    return WebhookDeclaration(profile=profile, signing_keys_from=source, context=context)
+
+
+def _blocks(parse: Any) -> Any:
+    """Run one block parser, answering its refusal as a :class:`DeclarationError`."""
+    try:
+        return parse()
+    except BlockError as exc:
+        raise DeclarationError(str(exc)) from exc
+
+
+def _identity(raw: Any, landing_bucket: LandingBucket | None) -> Identity | None:
+    """``identity: {web_identity: {audience}}``: the one audience a connector's role may ask
+    AWS for a web identity token for. Exact: a non-empty string of at most 256 characters
+    with no ``*``. Only a type with a ``landing_bucket`` may declare it (the grant is a
+    statement of the landing policy)."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping) or set(raw) != {"web_identity"}:
+        raise DeclarationError("identity must be {web_identity: {audience}}")
+    block = raw["web_identity"]
+    if not isinstance(block, Mapping) or set(block) != {"audience"}:
+        raise DeclarationError("identity.web_identity must be {audience}")
+    audience = block["audience"]
+    if not isinstance(audience, str) or not audience.strip():
+        raise DeclarationError("identity.web_identity.audience must be a non-empty text")
+    if len(audience) > MAX_AUDIENCE_LENGTH:
+        raise DeclarationError(
+            f"identity.web_identity.audience is at most {MAX_AUDIENCE_LENGTH} characters"
+        )
+    if "*" in audience:
+        raise DeclarationError("identity.web_identity.audience must be exact: no *")
+    if landing_bucket is None:
+        raise DeclarationError("identity needs a landing_bucket")
+    return Identity(web_identity_audience=audience)
 
 
 def _published_events(raw: Any, capabilities: Sequence[str]) -> tuple[str, ...]:

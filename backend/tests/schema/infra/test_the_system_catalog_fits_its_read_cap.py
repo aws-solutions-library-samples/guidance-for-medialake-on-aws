@@ -33,16 +33,13 @@ _HEADROOM = 0.5
 def _canonical_counts() -> dict[str, int]:
     """Every record type the seeder writes into the SYSTEM partition, by count.
 
-    Blocks, profiles and axes are read through the same unpaged path as fields, so each is
+    Blocks are read through the same unpaged path as fields, so they are
     subject to the same cap — fields is simply the one that got there first.
     """
     from domain import catalog
 
     counts = {"fields": len(CANONICAL_FIELDS)}
-    for attr, label in (
-        ("_BLOCK_IDS", "blocks"),
-        ("_PROFILE_IDS", "profiles"),
-    ):
+    for attr, label in (("_BLOCK_IDS", "blocks"),):
         value = getattr(catalog, attr, None)
         if value is not None:
             counts[label] = len(value)

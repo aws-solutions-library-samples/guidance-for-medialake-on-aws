@@ -18,13 +18,15 @@ import {
   snapshotLists,
 } from '@/shared/api';
 import type { ApiResponse, ApiItemsResponse, OptimisticContext } from '@/shared/api';
+import { useActiveTenant } from '@/features/config/api/configHooks';
 import type {
   Tenant,
   TenantFilters,
   CreateTenantInput,
   UpdateTenantInput,
   UpdateTenantLimitsInput,
-  UpdateTenantFeaturesInput,
+  UpdateTenantSettingsInput,
+  MemberTenantSettings,
   UpdateTenantBrandingInput,
   TenantMember,
   AddMemberInput,
@@ -184,17 +186,39 @@ export function useUpdateTenantLimits(tenantId: string) {
   });
 }
 
-/** Update a tenant's feature flags. */
-export function useUpdateTenantFeatures(tenantId: string) {
+/** Update a tenant's settings. */
+export function useUpdateTenantSettings(tenantId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: UpdateTenantFeaturesInput) => {
-      const response = await api.patch<ApiResponse<Tenant>>(`tenants/${tenantId}/features`, input);
+    mutationFn: async (input: UpdateTenantSettingsInput) => {
+      const response = await api.patch<ApiResponse<Tenant>>(`tenants/${tenantId}/settings`, input);
       return response.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: tenantKeys.all });
     },
+  });
+}
+
+/**
+ * The signed-in member's own active-tenant settings (`GET tenants/member-settings`).
+ *
+ * Any member may read it. The query key carries the active tenant id, so a tenant
+ * switch refetches. The screen only uses it to hide things: while it loads or if it
+ * fails, `data` is undefined and callers must show the screen as usual (the server
+ * is the gate).
+ */
+export function useMemberTenantSettings() {
+  const { data: activeTenant } = useActiveTenant();
+  const tenantId = activeTenant?.tenantId;
+  return useQuery({
+    queryKey: tenantKeys.custom('member-settings', tenantId ?? ''),
+    queryFn: async () => {
+      const response = await api.get<ApiResponse<MemberTenantSettings>>('tenants/member-settings');
+      return response.data;
+    },
+    enabled: Boolean(tenantId),
+    staleTime: 60 * 1000,
   });
 }
 

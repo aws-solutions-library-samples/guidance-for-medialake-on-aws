@@ -24,8 +24,14 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from aws_lambda_powertools import Logger
-from domain.errors import ActionUnavailableError
-from domain.import_plan import EntryRef, ImportPlan, build_plan, destination_for_kind
+from domain.errors import ActionUnavailableError, ModelRequirementBlockedError
+from domain.import_plan import (
+    MODEL_CONFLICT,
+    EntryRef,
+    ImportPlan,
+    build_plan,
+    destination_for_kind,
+)
 from domain.installations import Installation, InstalledResourceRecord
 from domain.resolution import (
     Action,
@@ -62,10 +68,26 @@ logger = Logger(child=True)
 __all__ = [
     "InstallationPlan",
     "InstallationPlanner",
+    "assert_models_installable",
     "catalog_resource_ref",
     "created_sibling_placeholder",
     "requested_resources",
 ]
+
+
+def assert_models_installable(planned: Any, *, verb: str) -> None:
+    """Refuse a plan whose models cannot be installed as planned (``TEMPLATE-036``).
+
+    Every submit path calls it after the resource blockers, so an import, an upgrade
+    and a re-install refuse the same plan for the same reason.
+    """
+    blockers = planned.model_blockers
+    if blockers:
+        raise ModelRequirementBlockedError(
+            f"{planned.installation_key} cannot be {verb}: "
+            + "; ".join(str(b.get("message", "")) for b in blockers),
+            blockers=blockers,
+        )
 
 
 def created_sibling_placeholder(logical_id: str) -> str:
@@ -176,8 +198,13 @@ class InstallationPlan:
         return out
 
     @property
+    def model_blockers(self) -> list[dict[str, Any]]:
+        """Models the plan cannot install as planned (``TEMPLATE-036`` on submit)."""
+        return [dict(b) for b in (self.plan.model_blockers if self.plan else ())]
+
+    @property
     def executable(self) -> bool:
-        return not self.blockers
+        return not self.blockers and not self.model_blockers
 
     @property
     def conflicted(self) -> tuple[str, ...]:
@@ -199,6 +226,7 @@ class InstallationPlan:
             "executable": self.executable,
             "resolution": self.resolution.to_api_response(),
             "blockers": self.blockers,
+            "model_blockers": self.model_blockers,
             "update": self.update_plan.to_api_response() if self.update_plan else None,
             "installed_version": self.installation.version if self.installation else None,
         }
@@ -221,14 +249,29 @@ class InstallationPlanner:
             destinations=self.destinations,
         )
 
-    def _installed_models(
-        self, loaded: LoadedPlanSource, actor: Actor
-    ) -> dict[str, list[str]] | None:
-        """The runtime inventory, read only when the entry declares model requirements."""
-        if not loaded.source.model_requirements:
-            return {}
-        reader = getattr(self.destinations, "list_runtime_models", None)
-        return reader(actor=actor) if reader is not None else None
+    def _build_plan(
+        self, loaded: LoadedPlanSource, variables: Mapping[str, Any], actor: Actor
+    ) -> ImportPlan:
+        """The plan, with each model it needs answered by a Models Service dry run.
+
+        The rows are merged and their ranges joined by the planner, so the plan is built
+        once to learn what to ask, and again with the answers. Planning is pure, so the
+        second build differs only in the model rows. The dry run is made as ``actor``:
+        whether a model can be installed depends on who is importing it.
+        """
+        plan = build_plan(loaded.source, supplied_variables=dict(variables))
+        asks = [
+            (m.model_id, m.version_range)
+            for m in plan.model_requirements
+            if m.status != MODEL_CONFLICT
+        ]
+        if not asks:
+            return plan
+        ensure = getattr(self.destinations, "ensure_runtime_models", None)
+        answers = (
+            ensure(actor=actor, requirements=asks, dry_run=True) if ensure is not None else None
+        )
+        return build_plan(loaded.source, supplied_variables=dict(variables), model_answers=answers)
 
     # -- entry points ---------------------------------------------------------
 
@@ -256,11 +299,7 @@ class InstallationPlanner:
                 f"{entry.entry_id!r} {existing.version} is already installed; upgrade the "
                 f"installation to {entry.version} instead of installing it again"
             )
-        plan = build_plan(
-            loaded.source,
-            supplied_variables=dict(variables),
-            installed_models=self._installed_models(loaded, actor),
-        )
+        plan = self._build_plan(loaded, variables, actor)
         return self._plan(
             tenant_id=tenant_id,
             actor=actor,
@@ -317,11 +356,7 @@ class InstallationPlanner:
             tenant_id=tenant_id,
         )
         variables = {**installation.variables, **supplied}
-        plan = build_plan(
-            loaded.source,
-            supplied_variables=variables,
-            installed_models=self._installed_models(loaded, actor),
-        )
+        plan = self._build_plan(loaded, variables, actor)
         declared = {v.name for v in plan.variables}
         unknown = sorted(name for name in supplied if name not in declared)
         if unknown:

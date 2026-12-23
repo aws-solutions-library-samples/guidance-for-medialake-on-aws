@@ -13,7 +13,7 @@ import pytest
 from moto import mock_aws
 
 from shared_utilities import entity_keys as ek
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import DATA_TABLE_NAME, create_entity_tables, partition, seed_core
 
 T = "tenant-a"
@@ -58,7 +58,7 @@ def _attach(repo, entity_id: str, face_id: str):
         crop_key="k",
         attached_by=BY,
         authorized_by=AUTH,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -83,7 +83,7 @@ class TestFaces:
 
     def test_deactivation_unregisters_the_vector_but_keeps_the_record(self, identity):
         _attach(identity, "e1", "f1")
-        identity.deactivate_face(T, "e1", "f1", ctx=test_ctx())
+        identity.deactivate_face(T, "e1", "f1", ctx=make_test_ctx())
         assert identity.registered_face_ids(T) == set()
         assert identity.list_faces(T, "e1") == []
         assert len(identity.list_faces(T, "e1", include_deactivated=True)) == 1
@@ -91,7 +91,7 @@ class TestFaces:
     def test_deactivation_hands_the_vector_to_the_sweeper(self, identity):
         _attach(identity, "e1", "f1")
         _attach(identity, "e2", "f2")
-        assert identity.deactivate_face(T, "e1", "f1", ctx=test_ctx()) is True
+        assert identity.deactivate_face(T, "e1", "f1", ctx=make_test_ctx()) is True
         orphans = identity.list_orphan_faces(T)
         assert [(o["rekognition_face_id"], o["reason"]) for o in orphans] == [("f1", "deactivated")]
         # identify filters on live pointers, so the vector stops matching at once
@@ -99,7 +99,7 @@ class TestFaces:
             ("coll-1", "f2")
         }
         # a second removal is not a silent success
-        assert identity.deactivate_face(T, "e1", "f1", ctx=test_ctx()) is False
+        assert identity.deactivate_face(T, "e1", "f1", ctx=make_test_ctx()) is False
 
     def test_a_trashed_identity_cannot_have_a_face_removed(self, identity, tables):
         """Face removal is a live-only write: only relationship and match-exclusion
@@ -114,7 +114,7 @@ class TestFaces:
             ExpressionAttributeValues={":d": "deleted"},
         )
         with pytest.raises(EntityWriteError) as info:
-            identity.deactivate_face(T, "e1", "f1", ctx=test_ctx())
+            identity.deactivate_face(T, "e1", "f1", ctx=make_test_ctx())
         assert info.value.code == ENTITY_TRASHED
 
     def test_erasure_removes_rows_pointers_and_membership(self, identity, tables):
@@ -144,13 +144,15 @@ class TestEvidenceAndExclusions:
             source_asset_id="a1",
             attached_by=BY,
             authorized_by=AUTH,
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         assert "EVIDENCE#celebrity#c9" in _sks(tables.data, ek.entity_pk(T, "e1"))
         assert identity.get_evidence_holder(T, "celebrity", "c9")["entity_id"] == "e1"
-        assert identity.deactivate_evidence(T, "e1", "celebrity", "c9", ctx=test_ctx()) is True
+        assert identity.deactivate_evidence(T, "e1", "celebrity", "c9", ctx=make_test_ctx()) is True
         assert identity.get_evidence_holder(T, "celebrity", "c9") is None
-        assert identity.deactivate_evidence(T, "e1", "celebrity", "c9", ctx=test_ctx()) is False
+        assert (
+            identity.deactivate_evidence(T, "e1", "celebrity", "c9", ctx=make_test_ctx()) is False
+        )
 
     def test_match_exclusion_is_written_in_both_entity_partitions(self, identity, tables):
         seed_core(DATA_TABLE_NAME, T, "e1")
@@ -162,7 +164,7 @@ class TestEvidenceAndExclusions:
             scope="tenant",
             expires_at="9999",
             decided_by=BY,
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         assert "MATCH-EXCLUSION#e2" in _sks(tables.data, ek.entity_pk(T, "e1"))
         assert "MATCH-EXCLUSION#e1" in _sks(tables.data, ek.entity_pk(T, "e2"))
@@ -181,10 +183,10 @@ class TestEvidenceAndExclusions:
             scope="tenant",
             expires_at="9999",
             decided_by=BY,
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         # Either order names the same exclusion.
-        assert identity.remove_match_exclusion(T, "e2", "e1", ctx=test_ctx()) is True
+        assert identity.remove_match_exclusion(T, "e2", "e1", ctx=make_test_ctx()) is True
         for a, b in (("e1", "e2"), ("e2", "e1")):
             assert f"MATCH-EXCLUSION#{b}" not in _sks(tables.data, ek.entity_pk(T, a))
         kinds = sorted(
@@ -197,7 +199,7 @@ class TestEvidenceAndExclusions:
             ("match_exclusion.removed", "mirror"),
             ("match_exclusion.removed", "primary"),
         ]
-        assert identity.remove_match_exclusion(T, "e1", "e2", ctx=test_ctx()) is False
+        assert identity.remove_match_exclusion(T, "e1", "e2", ctx=make_test_ctx()) is False
 
 
 class TestRollups:
@@ -251,7 +253,7 @@ class TestArt:
             height=1,
             origin="human",
             created_by="u1",
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         sks = _sks(tables.data, ek.entity_pk(T, "e1"))
         assert "ART#poster" in sks and any(sk.startswith("ACT#") for sk in sks)

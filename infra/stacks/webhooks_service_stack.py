@@ -480,10 +480,19 @@ class WebhooksServiceStack(Stack):
                 f"{p.resource_prefix}-{p.environment}-hooks-waf"
             ),
             rules=[
-                *waf_rules.managed_baseline_rules(metric_suffix="Hooks"),
+                # Azure Event Grid sends no User-Agent, so the Common Rule Set refused its
+                # subscription check (403) and the customer's deployment failed. The rule
+                # is counted here and enforced by HooksNoUserAgent for every other sender.
+                *waf_rules.managed_baseline_rules(
+                    metric_suffix="Hooks",
+                    common_extra_count_overrides=(waf_rules.NO_USER_AGENT_RULE,),
+                ),
                 waf_rules.ip_reputation_rule(4),
                 waf_rules.rate_limit_rule(
                     "HooksPerIpRateLimit", 5, p.webhooks.waf_rate_limit_per_5min
+                ),
+                waf_rules.no_user_agent_rule(
+                    "HooksNoUserAgent", 6, unless_header=WebhooksService.EVENT_GRID_HEADER
                 ),
             ],
         )

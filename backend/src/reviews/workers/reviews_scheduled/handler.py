@@ -35,7 +35,7 @@ from typing import Any
 
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.utilities.typing import LambdaContext
-from domain.events import ReviewSlaBreached
+from domain.events import ReviewSlaBreached, review_origin, review_subject
 from domain.models import Review, ReviewStatus, TimeoutAction
 from domain.state_machine import is_decision_finalizing
 
@@ -279,6 +279,8 @@ def _handle_sla(review: Review, _unused: Any = None) -> None:
             needs_staffing=unstaffed,
             title=review.title,
             requested_by=review.created_by,
+            **review_origin(review),
+            **review_subject(review),
         )
     )
     logger.info(

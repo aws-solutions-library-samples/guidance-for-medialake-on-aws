@@ -149,7 +149,8 @@ classify() {   # label status summary output
     fi
 }
 
-pytest_summary() { printf '%s' "$1" | grep -oE '[0-9]+ (passed|failed)|[0-9]+ errors?|no tests ran' | tr '\n' ' '; }
+# "skipped" is in the summary so a suite whose tests skip (a lost dependency) shows a count.
+pytest_summary() { printf '%s' "$1" | grep -oE '[0-9]+ (passed|failed|skipped)|[0-9]+ errors?|no tests ran' | tr '\n' ' '; }
 
 run_unit() {
     local kind="${1%%:*}" path="${1#*:}" output status label suite_path

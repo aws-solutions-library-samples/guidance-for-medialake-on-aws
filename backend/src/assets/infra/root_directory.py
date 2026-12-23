@@ -17,7 +17,13 @@ import time
 
 from aws_lambda_powertools import Logger, Metrics
 from aws_lambda_powertools.metrics import MetricUnit
-from domain.storage_roots import MANAGED_ROOT_IDS, RootEventRejected, StorageRoot
+from domain.storage_roots import (
+    MANAGED_ROOT_IDS,
+    SOURCE_ROOT_PREFIX,
+    RootEventRejected,
+    StorageRoot,
+    is_source_root_id,
+)
 from infra import connector_roots
 from infra.root_projection import apply_lifecycle
 from infra.storage_root_repository import StorageRootRepository
@@ -56,8 +62,12 @@ class RootDirectory:
         key = (tenant_id, root_id)
         if self._missed_recently(key):
             return None
+        # A source root (``source:{connectorId}``) comes from its connector's snapshot.
+        connector_id = root_id[len(SOURCE_ROOT_PREFIX) :] if is_source_root_id(root_id) else root_id
+        if not connector_id:
+            return None
         try:
-            snapshot = self._snapshots.get_snapshot(tenant_id, root_id)
+            snapshot = self._snapshots.get_snapshot(tenant_id, connector_id)
         except connector_roots.ConnectorsUnavailable as exc:
             # Fail closed: the Location is refused as unknown, and the next request asks
             # again (an outage is not remembered as a miss).
@@ -83,12 +93,20 @@ class RootDirectory:
             )
             self._remember_miss(key)
             return None
-        if applied.written:
-            logger.info(
-                "Storage root repaired from the connectors API",
-                extra={"root_id": root_id, "tenant_id": tenant_id, "outcome": applied.outcome},
-            )
-            metrics.add_metric(name="RootReadRepaired", unit=MetricUnit.Count, value=1)
-        if applied.root is None:
+        found: StorageRoot | None = None
+        for one in applied:
+            if one.written:
+                logger.info(
+                    "Storage root repaired from the connectors API",
+                    extra={
+                        "root_id": one.root.root_id if one.root else None,
+                        "tenant_id": tenant_id,
+                        "outcome": one.outcome,
+                    },
+                )
+                metrics.add_metric(name="RootReadRepaired", unit=MetricUnit.Count, value=1)
+            if one.root is not None and one.root.root_id == root_id:
+                found = one.root
+        if found is None:
             self._remember_miss(key)
-        return applied.root
+        return found

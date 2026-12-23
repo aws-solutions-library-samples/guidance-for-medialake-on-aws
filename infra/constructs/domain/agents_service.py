@@ -42,10 +42,8 @@ from aws_cdk import aws_ssm as ssm
 from constants import (
     AgentsServiceConstants,
     BedrockModels,
-    DynamoDB,
     EnvVars,
     OpenSearch,
-    ResourceNames,
     SSMPaths,
 )
 from constructs.compute.opensearch_client_layer import OpenSearchClientLayerConstruct
@@ -261,6 +259,14 @@ class AgentsServiceProps:
     vpc: ec2.IVpc | None = None
     lambda_vpc: ec2.IVpc | None = None
     lambda_sg: ec2.ISecurityGroup | None = None
+    #: ``network.private_deployment``: how the gateway targets reach the REST API. A private
+    #: API answers only through its execute-api endpoint, so the targets egress into
+    #: the VPC through VPC Lattice with that endpoint as the routing domain. None
+    #: (public API) leaves the targets on AgentCore's own network, as before.
+    gateway_private_endpoint: agentcore.CfnGatewayTarget.PrivateEndpointProperty | None = None
+    #: ``network.private_deployment``: the origin (``https://<site domain>``) the browser opens
+    #: runtime streams on. None = the public AgentCore data plane.
+    runtime_stream_origin: str | None = None
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
     _exclude: list[str] = field(
         default_factory=lambda: [
@@ -438,27 +444,11 @@ class AgentsService(Construct):
             f"arn:{cdk.Stack.of(self).partition}:execute-api:{cdk.Stack.of(self).region}:"
             f"{cdk.Stack.of(self).account}:{props.rest_api.rest_api_id}/v1"
         )
-        # Decided 2026-11-07 (C): team-admin authority is a point
-        # read of the ADMIN# row, keys only. Deterministic name, so no stack
-        # reference to the teams stack.
-        teams_table_name = ResourceNames.table_name(
-            DynamoDB.TEAMS_TABLE, props.environment, props.resource_prefix
-        )
-        self._api_fn.function.add_environment("TEAMS_TABLE_NAME", teams_table_name)
-        self._api_fn.function.add_to_role_policy(
-            iam.PolicyStatement(
-                sid="ReadTeamAdminRows",
-                actions=["dynamodb:GetItem"],
-                resources=[
-                    f"arn:{cdk.Stack.of(self).partition}:dynamodb:{cdk.Stack.of(self).region}:"
-                    f"{cdk.Stack.of(self).account}:table/{teams_table_name}"
-                ],
-                conditions={
-                    "ForAllValues:StringEquals": {"dynamodb:Attributes": ["PK"]},
-                    "StringEqualsIfExists": {"dynamodb:Select": "SPECIFIC_ATTRIBUTES"},
-                },
-            )
-        )
+        # Team-admin authority (team skills, team MCP servers) is asked of the
+        # Teams service, GET /teams/{id}/admin-check, never read from its table.
+        # /teams/{proxy+} is a CUSTOM method, so no execute-api grant applies: the
+        # authority is ``teams:read`` in the ``agents-api`` ceiling (api_stack.py),
+        # and the Teams guard scopes it to the service routes.
         # The copy made at publish reads the referenced prompt version.
         self._api_fn.function.add_to_role_policy(
             iam.PolicyStatement(
@@ -489,7 +479,7 @@ class AgentsService(Construct):
         # --- Health alarms ---
         self._create_gateway_tools_alarm()
 
-        # --- Agent Fabric alarms and dashboard ---
+        # --- Agent Fabric alarms ---
         fabric_observability = import_observability(
             self,
             "FabricMonitoringObservability",
@@ -503,7 +493,7 @@ class AgentsService(Construct):
                 environment=props.environment,
                 resource_prefix=props.resource_prefix,
                 alarm_topic=fabric_observability.alarm_topic,
-                interceptor=self._gateway_interceptor,
+                interceptor=self._gateway_interceptor_fn,
             ),
         )
 
@@ -588,6 +578,33 @@ class AgentsService(Construct):
             ),
         )
 
+    def _runtime_network(self) -> agentcore.RuntimeNetworkConfiguration:
+        """Public networking, or the VPC's private subnets when ``vpc`` is set.
+
+        Both runtimes in this construct share one security group, named here: left to
+        ``using_vpc``, each would create a ``SecurityGroup`` child of the same scope,
+        and the second fails synth. Outbound only; nothing calls into a runtime's
+        network interfaces (AgentCore invokes it).
+        """
+        if self._props.vpc is None:
+            return agentcore.RuntimeNetworkConfiguration.using_public_network()
+        group = getattr(self, "_runtime_sg", None)
+        if group is None:
+            group = ec2.SecurityGroup(
+                self,
+                "RuntimeSg",
+                vpc=self._props.vpc,
+                allow_all_outbound=True,
+                description="Media Lake agent runtimes - outbound only",
+            )
+            self._runtime_sg = group
+        return agentcore.RuntimeNetworkConfiguration.using_vpc(
+            self,
+            vpc=self._props.vpc,
+            vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
+            security_groups=[group],
+        )
+
     def _create_interface_agent_runtime(self) -> agentcore.Runtime:
         """Define the interface agent the UI/Chat Service talks to.
 
@@ -599,14 +616,7 @@ class AgentsService(Construct):
             self._image_build.image_tag,
         )
 
-        if self._props.vpc is not None:
-            network = agentcore.RuntimeNetworkConfiguration.using_vpc(
-                self,
-                vpc=self._props.vpc,
-                vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
-            )
-        else:
-            network = agentcore.RuntimeNetworkConfiguration.using_public_network()
+        network = self._runtime_network()
 
         # Inbound JWT authorization: AgentCore validates the caller's Cognito
         # token (against the user pool's OIDC discovery document + allowed app
@@ -709,14 +719,7 @@ class AgentsService(Construct):
             self._image_build.image_tag,
         )
 
-        if self._props.vpc is not None:
-            network = agentcore.RuntimeNetworkConfiguration.using_vpc(
-                self,
-                vpc=self._props.vpc,
-                vpc_subnets=ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS),
-            )
-        else:
-            network = agentcore.RuntimeNetworkConfiguration.using_public_network()
+        network = self._runtime_network()
 
         # IAM/SigV4 authorization — only platform services can invoke.
         authorizer = agentcore.RuntimeAuthorizerConfiguration.using_iam()
@@ -884,6 +887,12 @@ class AgentsService(Construct):
             },
         )
         interceptor_fn = interceptor.function
+        # What the gateways invoke: the ``live`` alias when provisioned concurrency is
+        # set (``infrastructure.lambda.provisioned_concurrency.functions
+        # ["agents-gateway-interceptor"]``, one warm environment by default), else the
+        # function. A cold interceptor took about 3 s, and Claude's first fetch of the
+        # inline player then ran past what it waits for.
+        interceptor_target = interceptor.invocable
         self._props.agents_table.grant_read_data(interceptor_fn)
         # The player reads the media domain at cold start (merge 5).
         interceptor_fn.add_to_role_policy(
@@ -936,7 +945,7 @@ class AgentsService(Construct):
             assumed_by=iam.ServicePrincipal("bedrock-agentcore.amazonaws.com"),
             description="Execution role for the interface-agent AgentCore Gateway",
         )
-        interceptor_fn.grant_invoke(gateway_role)
+        interceptor_target.grant_invoke(gateway_role)
         self._gateway_role = gateway_role
         # The Media Lake target authenticates with the gateway's OAuth token
         # so the role no longer signs SigV4 calls to the API.
@@ -1082,7 +1091,7 @@ class AgentsService(Construct):
                     interception_points=["REQUEST", "RESPONSE"],
                     interceptor=agentcore.CfnGateway.InterceptorConfigurationProperty(
                         lambda_=agentcore.CfnGateway.LambdaInterceptorConfigurationProperty(
-                            arn=interceptor_fn.function_arn
+                            arn=interceptor_target.function_arn
                         )
                     ),
                     input_configuration=agentcore.CfnGateway.InterceptorInputConfigurationProperty(
@@ -1125,6 +1134,7 @@ class AgentsService(Construct):
             "InterfaceAgentGatewayTarget",
             gateway_identifier=gateway.attr_gateway_identifier,
             name=_GATEWAY_TARGET_NAME,
+            private_endpoint=self._props.gateway_private_endpoint,
             # Carries the spec fingerprint so a content-only change is a real
             # CloudFormation diff — see where `spec_fingerprint` is computed.
             description=f"MediaLake REST API tools (openapi sha256:{spec_fingerprint[:16]})",
@@ -1166,7 +1176,9 @@ class AgentsService(Construct):
         target.node.add_dependency(spec_deployment)
 
         self._gateway = gateway
-        self._gateway_interceptor = interceptor_fn
+        self._gateway_interceptor = interceptor_target
+        # Alarms watch the function, every version and alias included.
+        self._gateway_interceptor_fn = interceptor_fn
 
     def _create_external_gateway(self) -> None:
         """The CDK-owned gateway for MCP clients on users'
@@ -1282,6 +1294,7 @@ class AgentsService(Construct):
             "ExternalAgentsGatewayTarget",
             gateway_identifier=gateway.attr_gateway_identifier,
             name="medialake-api",
+            private_endpoint=self._props.gateway_private_endpoint,
             description=f"MediaLake REST API tools (openapi sha256:{fingerprint[:16]})",
             target_configuration=agentcore.CfnGatewayTarget.TargetConfigurationProperty(
                 mcp=agentcore.CfnGatewayTarget.McpTargetConfigurationProperty(
@@ -2481,6 +2494,9 @@ class AgentsService(Construct):
             "AGENTS_GATEWAY_URL": self._gateway.attr_gateway_url,
             "RESOURCE_PREFIX": prefix,
         }
+        # The run routes hand the browser its stream URL (run_catalog.runtime_stream_origin).
+        if self._props.runtime_stream_origin:
+            env_values["AGENTS_RUNTIME_STREAM_ORIGIN"] = self._props.runtime_stream_origin
         if isinstance(api, lambda_.Function):
             for key, value in env_values.items():
                 api.add_environment(key, value)

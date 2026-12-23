@@ -121,7 +121,7 @@ describe('transcribeWithMeta with a long recording', () => {
         });
         _setFetchFn((async (url: unknown, init?: RequestInit) => {
             if (String(url).includes('/v1/asr/transcribe')) return asr(url, init);
-            return new Response(audio, {
+            return new Response(audio as unknown as BodyInit, {
                 status: 200,
                 headers: { 'content-length': String(audio.byteLength) },
             });

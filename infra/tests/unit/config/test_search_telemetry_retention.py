@@ -94,13 +94,13 @@ class TestALongRetentionIsAccepted:
         assert _delete_age(policy) == 1095
 
     def test_it_may_exceed_the_audit_stream(self):
-        """Telemetry outliving audit-logs is legitimate, and at the shipped default it now does.
+        """Telemetry outliving activity-events is legitimate, and at the shipped default it does.
 
         This test predates that: it was written when the default was 90d and this was the case the
         knob existed for. Keeping it still earns its place — it forbids a cap anywhere in the
-        chain, and the 730d it uses is past both the default and audit-logs' 180d."""
+        chain, and the 730d it uses is past both the default and activity-events' 30d."""
         policy = OsConst.search_telemetry_ism_policy_body(total_days=730)
-        assert _delete_age(policy) > _delete_age(OsConst.AUDIT_LOGS_ISM_POLICY_BODY)
+        assert _delete_age(policy) > _delete_age(OsConst.ACTIVITY_EVENTS_ISM_POLICY_BODY)
 
     def test_the_description_records_the_configured_retention(self):
         """So an operator reading the policy in OpenSearch can see what it will do without

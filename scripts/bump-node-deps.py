@@ -69,7 +69,6 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(REPO_ROOT / "layers" / "shared-utilities" / "python"))
 
 from extlint.discovery import Artifact, iter_artifacts  # noqa: E402
-
 from shared_utilities.release import parse_release_record  # noqa: E402
 
 
@@ -246,11 +245,72 @@ def _shipped_nodes() -> dict[str, list[tuple[str, Path]]]:
 #: Config keys a node MAJOR removed, by (node_type, major). ``--adopt-major`` applies
 #: them when it rewrites a body, so a template adopting the major does not carry
 #: parameters the node no longer declares (the manifest conformance test would refuse).
-MAJOR_MIGRATIONS: dict[tuple[str, int], dict[str, list[str]]] = {
+#: Prompt Service v3: the prompt binding is a major range, a label
+#: or an exact version instead of an alias; ``slots`` becomes ``variables``; variables the
+#: node supplies itself (``image``, the shot-window set) are no longer mapped; ``imageSlot``
+#: and the segment-duration knobs are gone. ``prompt_major`` is the major the shipped
+#: prompt the node binds now lives at, for the default range.
+_V3_SUPPLIED: dict[str, frozenset[str]] = {
+    "analyze-image": frozenset({"image", "image_url"}),
+    "read-lower-thirds": frozenset({"image", "image_url"}),
+    "analyze-shot-window": frozenset(
+        {"frames", "labels", "window_index", "required_shot_ids", "context_shot_id", "transcript"}
+    ),
+}
+
+
+def _shipped_prompt_major(prompt_id: str) -> int | None:
+    """The major of the newest shipped prompt ``prompt_id`` names, by slug or by a
+    ``{{ref:logical.id}}`` through the package manifests; None for a tenant prompt."""
+    prompts_root = REPO_ROOT / "extensions" / "templates" / "resources" / "prompts"
+    m = re.fullmatch(r"\{\{\s*ref:\s*([\w.]+)\s*\}\}", prompt_id)
+    slug = prompt_id
+    if m:
+        for manifest in (REPO_ROOT / "extensions" / "templates" / "packages").glob("*/*/manifest.yaml"):
+            data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+            for r in ((data.get("spec") or {}).get("resources")) or []:
+                if r.get("kind") == "prompt" and r.get("logical_id") == m.group(1):
+                    slug = str(r.get("resource_ref"))
+    root = prompts_root / slug
+    if not root.is_dir():
+        return None
+    versions = [p.name for p in root.iterdir() if p.is_dir() and p.name[:1].isdigit()]
+    return _semver_key(max(versions, key=_semver_key))[0] if versions else None
+
+
+def _prompts_v3_migration(prompt_major: int):
+    def migrate(config: dict) -> None:
+        prompt = config.get("prompt") if isinstance(config.get("prompt"), dict) else None
+        if prompt is not None:
+            prompt.pop("alias", None)
+            if not any(prompt.get(k) for k in ("range", "label", "version")):
+                shipped = _shipped_prompt_major(str(prompt.get("promptId") or ""))
+                prompt["range"] = f"^{shipped if shipped is not None else prompt_major}"
+        if "slots" in config:
+            slots = config.pop("slots")
+            variables = dict(slots) if isinstance(slots, dict) else {}
+            for name in _V3_SUPPLIED.get(config.get("_node_type", ""), ()):
+                variables.pop(name, None)
+            config["variables"] = variables
+        for key in ("imageSlot", "minSegmentDurationSec", "maxSegmentDurationSec"):
+            config.pop(key, None)
+
+    return {"rewrite_config": migrate}
+
+
+MAJOR_MIGRATIONS: dict[tuple[str, int], dict] = {
     # 3.0.0: the prompt is the contribution's snapshot, never hand-wired.
     ("update-asset-metadata", 3): {
         "drop_config_keys": ["producerPromptId", "producerPromptVersion"]
     },
+    ("analyze-image", 2): _prompts_v3_migration(2),
+    ("analyze-text", 2): _prompts_v3_migration(2),
+    ("generate-text", 2): _prompts_v3_migration(2),
+    ("read-lower-thirds", 2): _prompts_v3_migration(2),
+    ("content-routing-classify", 3): _prompts_v3_migration(2),
+    ("analyze-shot-window", 2): _prompts_v3_migration(3),
+    ("analyze-video", 2): _prompts_v3_migration(3),
+    ("agent-task", 3): _prompts_v3_migration(2),
 }
 
 
@@ -460,6 +520,11 @@ def write_release(plan: Plan) -> Path:
                 if isinstance(config, dict):
                     for key in migration.get("drop_config_keys", []):
                         config.pop(key, None)
+                    rewrite = migration.get("rewrite_config")
+                    if rewrite is not None:
+                        config["_node_type"] = t
+                        rewrite(config)
+                        config.pop("_node_type", None)
     body_text = json.dumps(body, indent=2, ensure_ascii=False) + "\n"
     (dst / "body.json").write_text(body_text, encoding="utf-8")
     # A variable whose ONLY references were in config a migration dropped is

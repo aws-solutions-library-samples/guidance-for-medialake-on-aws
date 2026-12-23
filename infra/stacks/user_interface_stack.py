@@ -15,12 +15,18 @@ from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_secretsmanager as secretsmanager
 from aws_cdk import aws_ssm as ssm
 
+from config.models.network_models import PrivateDeploymentConfig
 from constants import S3, CloudFront, CloudWatch, Edge, LifecycleConfig, SSMPaths
 from constants import Lambda as LambdaConstants
 from constructs._cdk import Construct
 from constructs.compute.custom_resource_provider import (
     CustomResourceProvider,
     CustomResourceProviderProps,
+)
+from constructs.core.private_access import (
+    api_host,
+    endpoint_network_interface_ids,
+    import_core_vpc,
 )
 from constructs.data.centralized_logs_bucket import (
     CentralizedLogsBucket,
@@ -31,9 +37,12 @@ from constructs.data.display_bucket import DisplayBucket
 from constructs.edge.automated_ui_deployment import (
     AutomatedUIDeployment,
     AutomatedUIDeploymentProps,
+    PrivateUiSettings,
 )
 from constructs.edge.cross_region_ssm import CrossRegionSsmValue
 from constructs.edge.media_delivery import MediaDelivery, MediaDeliveryProps
+from constructs.edge.media_gate import MediaGate, MediaGateProps
+from constructs.edge.private_ui import PrivateApiRoute, PrivateRuntimeRoute
 
 
 @dataclass
@@ -105,6 +114,12 @@ class UserInterfaceStackProps:
     #: Put MCP client access on this domain: /mcp to the AgentCore Gateway, /oauth/* and
     #: /.well-known/oauth-* to the OAuth front (McpAccessStack). Off with mcp_access.enabled=false.
     mcp_access_enabled: bool = True
+    #: ``network.private_deployment``: serve the UI from S3 behind an internal load balancer
+    #: instead of CloudFront. None keeps CloudFront.
+    private_deployment: PrivateDeploymentConfig | None = None
+    #: False with ``network.private_deployment``: no WebSocket API is deployed, so the web
+    #: app is built with no WebSocket endpoint and polls instead.
+    websocket_enabled: bool = True
     edge_region: str = Edge.REGION
     edge_fingerprint: str = ""
     price_class: str = CloudFront.DEFAULT_PRICE_CLASS
@@ -167,8 +182,12 @@ class UserInterfaceStack(Stack):
         # CloudFront only accepts us-east-1 certificates and CLOUDFRONT-scope WebACLs,
         # both of which EdgeStack owns. An explicit ARN wins; otherwise read the ARN
         # EdgeStack published (cross-region when this stack is not in us-east-1).
-        certificate_arn = props.certificate_arn or self._edge_value(
-            "EdgeCertificateArn", props.edge_certificate_arn_parameter, props
+        # network.private_deployment has no distribution, so none of this applies to it.
+        certificate_arn = (
+            None
+            if props.private_deployment
+            else props.certificate_arn
+            or self._edge_value("EdgeCertificateArn", props.edge_certificate_arn_parameter, props)
         )
         certificate = None
         if certificate_arn:
@@ -177,9 +196,13 @@ class UserInterfaceStack(Stack):
                 "Certificate",
                 certificate_arn,
             )
-        web_acl_arn = props.web_acl_arn or self._edge_value(
-            "EdgeWebAclArn", props.edge_web_acl_arn_parameter, props
+        web_acl_arn = (
+            None
+            if props.private_deployment
+            else props.web_acl_arn
+            or self._edge_value("EdgeWebAclArn", props.edge_web_acl_arn_parameter, props)
         )
+        private_site = self._private_site(props) if props.private_deployment else None
 
         # Resolve logs bucket: direct reference > SSM lookup > create new
         logs_bucket = props.logs_bucket
@@ -266,13 +289,19 @@ class UserInterfaceStack(Stack):
         # Resolve WebSocket endpoint for real-time notifications
         from constants import Notifications
 
-        websocket_endpoint = (
-            props.websocket_endpoint
-            or ssm.StringParameter.value_for_string_parameter(
-                self,
-                Notifications.SSMPaths.websocket_endpoint(props.resource_prefix, props.environment),
+        # None with network.private_deployment: there is no WebSocket API (and no SSM
+        # parameter to read); the build then sets no VITE_WS_ENDPOINT and the app polls.
+        websocket_endpoint: str | None = None
+        if props.websocket_enabled:
+            websocket_endpoint = (
+                props.websocket_endpoint
+                or ssm.StringParameter.value_for_string_parameter(
+                    self,
+                    Notifications.SSMPaths.websocket_endpoint(
+                        props.resource_prefix, props.environment
+                    ),
+                )
             )
-        )
 
         # Managed media delivery plane (/media/* signed behaviors over the Derived
         # and Display buckets). The signing keypair is auto-provisioned at deploy
@@ -295,7 +324,11 @@ class UserInterfaceStack(Stack):
                 removal_policy=props.removal_policy,
             ),
         )
-        media_behaviors = self._media_delivery.media_behaviors
+        # The signing key pair above is kept in the private UI too: the media service
+        # signs its cookies with it, and the media gate checks them with its public key.
+        # The CloudFront behaviors are not: there is no distribution, and the load
+        # balancer's /media/* rule sends those requests to the gate instead.
+        media_behaviors = {} if private_site else self._media_delivery.media_behaviors
 
         # MCP client access on this domain. The Gateway URL and the OAuth
         # front's API hostname come from SSM (AgentsServiceStack, McpAccessStack).
@@ -335,6 +368,7 @@ class UserInterfaceStack(Stack):
             "UIDeployment",
             props=AutomatedUIDeploymentProps(
                 additional_behaviors=media_behaviors,
+                private_site=private_site,
                 ui_source_path=ui_source_path,
                 # The Claude plugin is only useful with the MCP endpoint on this domain.
                 claude_plugin_source_path=(
@@ -389,6 +423,79 @@ class UserInterfaceStack(Stack):
             "DeploymentInstructions",
             value=f"UI deployed at: {self._ui_deployment.url}",
             description="Deployment complete - UI is accessible at this URL",
+        )
+
+    def _private_site(self, props: UserInterfaceStackProps) -> PrivateUiSettings:
+        """The network side of the private front, read from what CoreStack published.
+
+        The load balancer can only target addresses in the VPC: the S3 interface
+        endpoint for the UI's files, and the execute-api endpoint for ``/v1/*`` (the
+        REST API is private in the same deployment).
+        """
+        private = props.private_deployment
+        # Config validation guarantees these when private_deployment is enabled
+        # (PrivateDeploymentConfig._complete_when_enabled); asserted for the type checker.
+        if private is None or not private.domain_name or not private.certificate_arn:
+            raise ValueError("network.private_deployment needs domain_name and certificate_arn")
+        domain_name: str = private.domain_name
+        prefix, env = props.resource_prefix, props.environment
+        rest_api_id = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.api_gateway_rest_api_id(prefix, env)
+        )
+        api_route = PrivateApiRoute(
+            network_interface_ids=endpoint_network_interface_ids(
+                self,
+                SSMPaths.private_api_vpc_endpoint_eni_ids(prefix, env),
+                resource_prefix=prefix,
+                environment=env,
+            ),
+            host=api_host(rest_api_id),
+        )
+        return PrivateUiSettings(
+            vpc=import_core_vpc(self, "PrivateUiVpc", resource_prefix=prefix, environment=env),
+            domain_name=domain_name,
+            certificate_arn=private.certificate_arn,
+            allowed_cidrs=list(private.allowed_cidrs),
+            s3_endpoint_id=ssm.StringParameter.value_for_string_parameter(
+                self, SSMPaths.private_ui_s3_endpoint_id(prefix, env)
+            ),
+            s3_network_interface_ids=endpoint_network_interface_ids(
+                self,
+                SSMPaths.private_ui_s3_endpoint_eni_ids(prefix, env),
+                resource_prefix=prefix,
+                environment=env,
+            ),
+            hosted_zone_id=private.hosted_zone_id,
+            hosted_zone_name=private.hosted_zone_name,
+            api_route=api_route,
+            # /runtimes/*: the AI assistant's stream, through the bedrock-agentcore
+            # endpoint (the agents API names this site as the stream origin).
+            runtime_route=PrivateRuntimeRoute(
+                network_interface_ids=endpoint_network_interface_ids(
+                    self,
+                    SSMPaths.private_ui_agentcore_endpoint_eni_ids(prefix, env),
+                    resource_prefix=prefix,
+                    environment=env,
+                ),
+                host=f"bedrock-agentcore.{self.region}.amazonaws.com",
+            ),
+            # /media/* behind the load balancer: the signed-cookie check CloudFront does
+            # in public mode, against the same Derived and Display buckets.
+            media_gate=MediaGate(
+                self,
+                "MediaGate",
+                props=MediaGateProps(
+                    environment=env,
+                    resource_prefix=prefix,
+                    site_domain=domain_name,
+                    derived_bucket=DerivedBucket.from_ssm_lookup(
+                        self, "MediaGateDerivedBucket", env, prefix
+                    ),
+                    display_bucket=DisplayBucket.from_ssm_lookup(
+                        self, "MediaGateDisplayBucket", env, prefix
+                    ),
+                ),
+            ).function,
         )
 
     def _lock_intake_bucket_cors(self, props: UserInterfaceStackProps) -> None:

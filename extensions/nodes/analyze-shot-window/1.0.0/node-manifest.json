@@ -38,7 +38,7 @@
         ],
         "shape": "shot_window_documents",
         "label": "Shot Documents",
-        "description": "shot_documents[] in the order the ids were asked, plus window_index, context_shot_id, required_shot_ids, missing_shot_ids, unexpected_shot_ids, frame_count, usage and prompt_id. missing_shot_ids is a coverage gap for the assembler to record \u2014 never fabricated; unexpected_shot_ids holds ids that were not asked about and cannot be placed.",
+        "description": "shot_documents[] in the order the ids were asked, plus window_index, context_shot_id, required_shot_ids, missing_shot_ids, unexpected_shot_ids, frame_count, usage and prompt_id. missing_shot_ids is a coverage gap for the assembler to record — never fabricated; unexpected_shot_ids holds ids that were not asked about and cannot be placed.",
         "required": false
       },
       {
@@ -72,9 +72,9 @@
       "source": "prompts-service",
       "default": {
         "promptId": "shot-window-enrichment-prompt",
-        "alias": "production"
+        "range": "^1"
       },
-      "description": "Point it at shot-window-enrichment-prompt, whose 40 label/image_ref segment pairs are what carry the frames. Every message part comes from the compiled prompt \u2014 a prompt without those pairs sends text only, and the model answers from the labels alone.",
+      "description": "The prompt the model runs, from the Prompt Service, bound to a major range (default ^1: every compatible version), a label such as production, or an exact version. An inline prompt is content this node carries (standard type only; not allowed in shipped pipeline templates). Variables the node supplies itself are listed in the node's supplied variables; the rest are mapped in Variables.",
       "value_schema": {
         "type": "object",
         "properties": {
@@ -82,14 +82,23 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "inline": {
+            "type": "object"
           }
-        },
-        "required": [
-          "promptId"
-        ]
+        }
       }
     },
     {
@@ -107,7 +116,7 @@
         "providerId": "bedrock",
         "providerModelId": "anthropic.claude-sonnet-5-5"
       },
-      "description": "Must accept IMAGE input: the Models Service checks the declared modalities before the call and refuses a text-only model by name. Cost is dominated by the images: measured at ~1780 input tokens per 1080p frame across two full runs, so a 22-image window is ~38k input tokens. Name the model as an OBJECT ({kind, providerId, providerModelId}) using the provider model id the Models Service catalog holds \u2014 a string is forwarded verbatim as a model NAME, and a cross-region inference prefix (us.) is not a catalog id.",
+      "description": "Must accept IMAGE input: the Models Service checks the declared modalities before the call and refuses a text-only model by name. Cost is dominated by the images: measured at ~1780 input tokens per 1080p frame across two full runs, so a 22-image window is ~38k input tokens. Name the model as an OBJECT ({kind, providerId, providerModelId}) using the provider model id the Models Service catalog holds — a string is forwarded verbatim as a model NAME, and a cross-region inference prefix (us.) is not a catalog id.",
       "value_schema": {
         "oneOf": [
           {
@@ -161,19 +170,12 @@
       }
     },
     {
-      "name": "slots",
+      "name": "variables",
       "type": "prompt_slots",
-      "label": "Prompt Slots",
+      "label": "Prompt Variables",
       "face": false,
-      "default": {
-        "frames": "frames",
-        "labels": "labels",
-        "window_index": "window_index",
-        "required_shot_ids": "required_shot_ids",
-        "context_shot_id": "context_shot_id",
-        "transcript": "transcript"
-      },
-      "description": "Maps each PROMPT slot name to the value this node puts there. The node computes all of them \u2014 frames, labels, window_index, required_shot_ids, context_shot_id, transcript \u2014 so an author never supplies values, only names. It is required anyway because create_pipeline validates that a node supplies every slot its prompt declares required-with-no-default, and it reads the KEYS of this map; a node that filled its slots silently is refused with PIPE_020 on each one. It also stops the prompt's slot names being hardcoded in the handler: a prompt variant calling the frame map 'images' is {\"images\": \"frames\"} here rather than a new node version. `transcript` is the one slot whose value may legitimately be empty \u2014 a silent span, or no transcript wired upstream \u2014 and the prompt's segment for it is conditional, so an empty value renders nothing."
+      "default": {},
+      "description": "Optional renames for a prompt variant: prompt variable name -> the value this node computes (shots, window_index, required_shot_ids, context_shot_id, transcript). Empty means the node supplies every variable under its own name."
     },
     {
       "name": "maxTokens",
@@ -221,7 +223,15 @@
       "label": "Asynchronous",
       "face": false,
       "default": false,
-      "description": "Hand the queued job to a downstream wait-for-async-job node instead of waiting here. Off by default and only usable OUTSIDE a Map: a Map chunk admits exactly one processor, so no wait node can follow this one inside a fan-out. The call itself is always queued either way \u2014 the Models Service's synchronous route sits behind API Gateway's hard 29s ceiling, which a multi-image window exceeds."
+      "description": "Hand the queued job to a downstream wait-for-async-job node instead of waiting here. Off by default and only usable OUTSIDE a Map: a Map chunk admits exactly one processor, so no wait node can follow this one inside a fan-out. The call itself is always queued either way — the Models Service's synchronous route sits behind API Gateway's hard 29s ceiling, which a multi-image window exceeds."
+    },
+    {
+      "name": "safetyChecker",
+      "type": "boolean",
+      "label": "Safety Checker",
+      "description": "Keep the provider's content safety checks on (default). Turning them off needs the models:disable_safety permission and is recorded on the invocation.",
+      "default": true,
+      "face": false
     }
   ],
   "tags": [
@@ -232,5 +242,28 @@
     "vision",
     "multi-image",
     "episodic"
+  ],
+  "supplied_variables": [
+    {
+      "name": "shots",
+      "type": "list",
+      "description": "The window's shots in order: {shotId, context, frames}, frames as images."
+    },
+    {
+      "name": "window_index",
+      "type": "text"
+    },
+    {
+      "name": "required_shot_ids",
+      "type": "text"
+    },
+    {
+      "name": "context_shot_id",
+      "type": "text"
+    },
+    {
+      "name": "transcript",
+      "type": "text"
+    }
   ]
 }

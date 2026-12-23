@@ -17,6 +17,7 @@
 import { useCallback } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
+  DEGRADED_POLL_MS,
   useRealtimeChannel,
   type RealtimeChannelState,
   type RealtimeFrame,
@@ -92,5 +93,7 @@ export function useCollectionLive(collectionId: string | undefined): RealtimeCha
     onMessage,
     messageTypes: COLLECTION_MESSAGE_TYPES,
     onResubscribe,
+    // No socket (a private deployment): the open collection still follows changes.
+    pollWhileDegradedMs: DEGRADED_POLL_MS,
   });
 }

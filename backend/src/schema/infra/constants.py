@@ -94,7 +94,7 @@ RESOLVER_ROUTES: dict[str, dict[str, str] | None] = {
 
 
 # ===========================================================================
-# Key model — blocks, majors, mounts, profiles, axes
+# Key model — blocks, majors, fields
 # ===========================================================================
 # The point: the retired templates above were **dead strings**. The
 # repository re-implemented each one as an f-string at the call site, so the two
@@ -107,7 +107,7 @@ RESOLVER_ROUTES: dict[str, dict[str, str] | None] = {
 # ``SCHEMAID#{id}`` lookup row and two-to-three GetItems to resolve a definition
 # by id, plus an extra write on every create and update to keep that row in
 # step, because identity was ``(scope, grain, name)`` — none of which the caller
-# holds. A block id, profile id, axis id or field id resolves in ONE GetItem
+# holds. A block id or field id resolves in ONE GetItem
 # here, and there is no lookup row to maintain or to fall out of date.
 
 # -- record type discriminators (the ``Type`` attribute, and GSI1's partition) --
@@ -115,12 +115,7 @@ TYPE_FIELD = "Field"
 TYPE_BLOCK = "Block"
 TYPE_BLOCK_VERSION = "BlockVersion"
 TYPE_BLOCK_CONFIG = "BlockConfig"
-TYPE_MOUNT = "Mount"
-TYPE_PROFILE = "SchemaProfile"
-TYPE_AXIS = "Axis"
 TYPE_NAMESPACE_CLAIM = "NamespaceClaim"
-TYPE_DEPENDENT = "Dependent"
-TYPE_PATH_REMOVAL = "PathRemoval"
 
 # -- base-table sort keys ---------------------------------------------------
 SK_FIELD = "FIELD#{field_id}"
@@ -130,38 +125,21 @@ SK_BLOCK = "BLOCK#{block_id}"
 # ``begins_with(SK, "BLOCK#{id}#MAJOR#")`` returns just the majors in ascending
 # order. The major is zero-padded for exactly that ordering — ``MAJOR#10``
 # sorts before ``MAJOR#2`` unpadded.
-SK_BLOCK_VERSION = "BLOCK#{block_id}#MAJOR#{padded_major}"
-SK_BLOCK_VERSION_PREFIX = "BLOCK#{block_id}#MAJOR#"
+SK_BLOCK_VERSION = "BLOCK#{block_id}#VER#{padded_version}"
+SK_BLOCK_VERSION_PREFIX = "BLOCK#{block_id}#VER#"
+#: The rows of one major, for "the live row of major N" (its newest row).
+SK_BLOCK_MAJOR_PREFIX = "BLOCK#{block_id}#VER#{padded_major}."
+#: The one draft of a block. Outside the ``#VER#`` prefix so a version listing never
+#: returns it.
+SK_BLOCK_DRAFT = "BLOCK#{block_id}#DRAFT"
 # Per-tenant instance-plane configuration for a block. Sorts beneath the
 # block for the same reason, and outside the ``#MAJOR#`` prefix so a major
 # listing never has to filter it out.
 SK_BLOCK_CONFIG = "BLOCK#{block_id}#CONFIG"
-SK_PROFILE = "PROFILE#{profile_id}"
-# A mount is keyed on ``(profileId, path)`` — the path, NOT the block id,
-# because "which block sits here" is the question a path answers and two blocks
-# at one path is conflict class 4. The root mount's path is the empty string,
-# which sorts first.
-SK_MOUNT = "PROFILE#{profile_id}#MOUNT#{path}"
-SK_MOUNT_PREFIX = "PROFILE#{profile_id}#MOUNT#"
-# A slot mount has no authored path — its absolute path is derived per parent
-# mount — so it keys on the tuple that IS its identity.
-SK_SLOT_MOUNT = "PROFILE#{profile_id}#SLOT#{parent_block_id}#{slot_name}#{block_id}"
-SK_SLOT_MOUNT_PREFIX = "PROFILE#{profile_id}#SLOT#"
-SK_AXIS = "AXIS#{axis_id}"
 # Namespace uniqueness (SCHEMA-043) is a conditional put on a claim row, never a
 # GSI read followed by a write: a GSI is neither unique nor strongly consistent,
 # so two concurrent creates would both read "free" and both succeed.
 SK_NAMESPACE_CLAIM = "NSCLAIM#{namespace}"
-# Reverse-dependency index rows. **Key design and semantics are owned by story
-# 7.3** — the shape is fixed here so the key model is settled in one place, and
-# 7.3 decides what is written into it and what a two-hop query means.
-SK_DEPENDENT = "DEPENDENT#{target}#{dependent}"
-SK_DEPENDENT_PREFIX = "DEPENDENT#{target}#"
-# One recorded mount removal (``PathRemovalRequested``). The profile revision AFTER the
-# delete is in the key, so a mount re-created under the same id and removed again is a
-# second record rather than an overwrite, and a redelivered event is a no-op.
-SK_PATH_REMOVAL = "PATHREMOVAL#{profile_id}#{mount_id}#{profile_revision}"
-
 # -- GSI1: list a record kind, filtered by status ---------------------------
 # ``GSI1SK`` loses the retired model's ``GRAIN#`` prefix: grain is gone, and plane
 # is intrinsic to the block rather than a listing axis. It KEEPS the status,
@@ -174,7 +152,8 @@ GSI1SK_STATUS_NAME = "STATUS#{status}#NAME#{name}"
 #: The composite ``name`` segment for a major's GSI1 listing key. A template
 #: rather than an inline f-string so no key fragment — not even a separator — is
 #: spelled outside this module.
-GSI1_NAME_BLOCK_MAJOR = "{block_id}#{padded_major}"
+GSI1_NAME_BLOCK_VERSION = "{block_id}#{padded_version}"
+GSI1_NAME_BLOCK_DRAFT = "{block_id}#DRAFT"
 
 # -- GSI2: resolve a block by its namespace --------------------------------
 # ``GSI2PK`` loses the retired model's ``{scope}`` segment. A namespace is unique
@@ -182,6 +161,7 @@ GSI1_NAME_BLOCK_MAJOR = "{block_id}#{padded_major}"
 # claimed once per scope, which is precisely the collision the ``_block`` stamp
 # cannot express.
 GSI2PK_NAMESPACE = "TENANT#{tenant_id}#NS#{namespace}"
-GSI2SK_MAJOR = "MAJOR#{padded_major}"
+GSI2SK_BLOCK_VERSION = "VER#{padded_version}"
+GSI2SK_DRAFT = "DRAFT"
 #: Sort value for the block record itself, so it sorts before every major of it.
 GSI2SK_BLOCK = "BLOCK"

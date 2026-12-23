@@ -86,7 +86,7 @@ import type { ViewDefinitionBody } from '@/features/entities/view-renderer';
 import { GraphModal } from '@/features/entities/view-renderer/graph/GraphModal';
 import { useContextSummary, useEntity } from '@/features/entities/api';
 import { AppScrollProvider } from '@/shared/components/layout/AppScrollContext';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DEVICE_WIDTHS, type DeviceKind } from '../store';
 import type { PreviewAs, SampleOption } from '../model/preview';
 
@@ -151,15 +151,15 @@ export function PreviewSurface({
     appears or goes.
   */
   const [scrollportHeight, setScrollportHeight] = useState<number | null>(null);
+  // The first measurement is taken when the element attaches; the observer keeps it current.
+  const attachScroller = useCallback((node: HTMLDivElement | null) => {
+    setScroller(node);
+    if (node) setScrollportHeight(node.clientHeight);
+  }, []);
   useEffect(() => {
-    if (scroller === null) return;
-    if (typeof ResizeObserver === 'undefined') {
-      setScrollportHeight(scroller.clientHeight);
-      return;
-    }
+    if (scroller === null || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => setScrollportHeight(scroller.clientHeight));
     observer.observe(scroller);
-    setScrollportHeight(scroller.clientHeight);
     return () => observer.disconnect();
   }, [scroller]);
 
@@ -185,7 +185,7 @@ export function PreviewSurface({
       <div
         className="flex-1 overflow-y-auto px-5 pb-8 pt-4"
         data-testid="preview-scroller"
-        ref={setScroller}
+        ref={attachScroller}
       >
         {/*
           ONE shell for both outcomes. `unavailable` decides what goes in the frame, not
@@ -251,6 +251,7 @@ export function PreviewSurface({
             >
               <ViewComposition
                 body={body}
+                drawEmptySections
                 sections={composition.sections}
                 arrangement={composition.arrangement}
                 partition={composition.partition}

@@ -56,6 +56,18 @@ from infra.teams_client import TeamsClient
 _ALL_ACTIVE_RULE = {"rule": "all-active-chat-profiles"}
 
 
+def runtime_stream_origin(region: str) -> str:
+    """The origin a browser opens a runtime stream on.
+
+    A private-UI deployment sets ``AGENTS_RUNTIME_STREAM_ORIGIN`` to its own
+    site (``https://<site domain>``): the ALB forwards ``/runtimes/*`` to the
+    ``bedrock-agentcore`` interface endpoint. Otherwise the stream goes to the
+    public AgentCore data plane for the deployment's region.
+    """
+    origin = os.environ.get("AGENTS_RUNTIME_STREAM_ORIGIN", "").strip().rstrip("/")
+    return origin or f"https://bedrock-agentcore.{region}.amazonaws.com"
+
+
 class CatalogError(Exception):
     """A catalog could not be assembled because a required fact is missing.
 
@@ -387,7 +399,7 @@ class RunCatalogAssembler:
             from urllib.parse import quote
 
             stream["runtimeUrl"] = (
-                f"https://bedrock-agentcore.{deployment.region}.amazonaws.com/runtimes/"
+                f"{runtime_stream_origin(deployment.region)}/runtimes/"
                 f"{quote(deployment.endpoint_ref, safe='')}/invocations"
             )
         return stream

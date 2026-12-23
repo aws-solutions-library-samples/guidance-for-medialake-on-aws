@@ -2,23 +2,23 @@
   "schemaVersion": 1,
   "pages": {
     "/openwiki/concepts/frontend-architecture.md": {
-      "pageVersion": "sha256:8b1ef2f15103eb6a21186cfdb687f7ee5a4421d10cc59bdbd82262b0a029e9fd",
+      "gitHead": "41822bd41439f6be657b7c46834ec3f84e01ee06",
+      "sourceFingerprint": "sha256:837dceef46f3ffc18418162b0af65238e8f3dd8a59dbdc712f17b16419cacc44",
+      "pageVersion": "sha256:b787c7bb5fede1378b607c155e6158ae138c11f9fc4bd5a8fe3d2918c46eb866",
       "completedBy": "kiro",
-      "completedRunId": "41daae15-b5f4-4dad-8e06-ca0e56eac03f",
-      "gitHead": "9eb55b79efe0a8bd7d4e561d165ccdee326e2211",
-      "sourceFingerprint": "sha256:bbfeb1f1a8ecfe19180971e827a0b226d9d10dd8091d0676994222b2ffe865d3"
+      "completedRunId": "e8c6be69-5591-47d7-8228-976215999703"
     },
     "/openwiki/concepts/infrastructure-architecture.md": {
-      "pageVersion": "sha256:3de95c4cbb856a940091bff76c7c15f4aa553d37667683a3ce3cc2fbe29ef483",
       "gitHead": "2b2d0e37d2ebfd9357d515aa52f40c4ef59cf96f",
-      "sourceFingerprint": "sha256:74f3455360e788647d4918fc6c96ae5a7614ee23f3a2d0fa644442144efef012"
+      "sourceFingerprint": "sha256:74f3455360e788647d4918fc6c96ae5a7614ee23f3a2d0fa644442144efef012",
+      "pageVersion": "sha256:6bbf3cf5f6c282949f5479ea76b96b8bdfbcce3443435d0940d9bf9cf9d842a8"
     },
     "/openwiki/concepts/node-middleware.md": {
-      "gitHead": "513f906ba642f6deea538c070e5f36a1a14dc37a",
-      "sourceFingerprint": "sha256:347b47cc6aded8bd71f8477cbe0c250b16a74bc33cac9595d8cf5ec2c9fb0905",
-      "pageVersion": "sha256:1c86b763bb9e33052c6d6f433ee6509de2e13826be0c4791e6a29036f3a03024",
+      "pageVersion": "sha256:844bba8db8460b68ceb608e24e9f3b66dc0eb6bc524b7c9e637e9c8fea1f100d",
       "completedBy": "kiro",
-      "completedRunId": "9015c7aa-988e-4779-8292-db6dc2802624"
+      "completedRunId": "d81f809a-bd71-46f6-8692-9519b6c69d74",
+      "gitHead": "a464a597e8550e7ac77caa745657f62c6c0ec0e5",
+      "sourceFingerprint": "sha256:6659eb13b89edb8e949c83b0972b85d72293c3d42a184e15f0f7eb24139df0d0"
     },
     "/openwiki/concepts/persistence-projection-planes.md": {
       "gitHead": "bd6a3a49097adb1b1198dbb236f92e63eeeb9969",

@@ -194,13 +194,11 @@ export function useConstrainedEntitySearch(relationshipType: string | null, q: s
       const params = new URLSearchParams({ relationshipType: relationshipType! });
       if (q.trim()) params.set('q', q.trim());
       const response = await api.get<ApiResponse<{ items: RawPickerItem[] }>>(`entities?${params}`);
-      return (response.data?.items ?? []).map(
-        (raw): EntityPickerItem => ({
-          entityId: raw.entityId ?? raw.id ?? '',
-          name: raw.name ?? raw.entityId ?? raw.id ?? '',
-          entityType: raw.entityTypeId ?? raw.entityType ?? null,
-        })
-      );
+      return (response.data?.items ?? []).map((raw): EntityPickerItem => ({
+        entityId: raw.entityId ?? raw.id ?? '',
+        name: raw.name ?? raw.entityId ?? raw.id ?? '',
+        entityType: raw.entityTypeId ?? raw.entityType ?? null,
+      }));
     },
     enabled: !!relationshipType,
     staleTime: 15 * 1000,

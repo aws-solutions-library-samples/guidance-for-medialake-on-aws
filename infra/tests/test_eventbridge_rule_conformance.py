@@ -34,10 +34,10 @@ def test_no_eventbridge_rule_subscribes_to_nothing():
     assert not violations, "Orphan EventBridge rule(s) found:\n" + "\n".join(violations)
 
 
-def test_the_path_removal_rule_uses_an_emitted_detail_type():
-    """The schema path-removal recorder's PathRemovalRequested is in the emitted set."""
+def test_the_path_removal_detail_type_is_not_emitted():
+    """Profiles and mounts are gone, and so is the event that announced a mount removal."""
     emitted = _check.collect_emitted_detail_types()
-    assert "PathRemovalRequested" in emitted
+    assert "PathRemovalRequested" not in emitted
 
 
 def test_deleted_legacy_detail_types_are_not_emitted():

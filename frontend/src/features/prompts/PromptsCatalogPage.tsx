@@ -33,27 +33,7 @@ import {
 } from './api';
 import { usePromptPermissions } from './hooks/usePromptPermissions';
 import { formatDate } from './utils/format';
-import {
-  CAPABILITY_FACETS,
-  capabilityLabelKey,
-  categoryLabelKey,
-  INPUT_MODALITIES,
-  inputModalityLabelKey,
-  OUTPUT_MODALITIES,
-  outputModalityLabelKey,
-  PROMPT_CATEGORIES,
-} from './utils/labels';
-import type {
-  CapabilityFacet,
-  CreatePromptInput,
-  InputModality,
-  OutputModality,
-  Prompt,
-  PromptCategory,
-  PromptFilters,
-  PromptSort,
-  PromptStatus,
-} from './types';
+import type { CreatePromptInput, Prompt, PromptFilters, PromptSort, PromptType } from './types';
 import { CreatePromptDialog } from './components/CreatePromptDialog';
 import { DuplicatePromptDialog } from './components/DuplicatePromptDialog';
 import { ArchivePromptDialog } from './components/ArchivePromptDialog';
@@ -66,20 +46,6 @@ import { ArchivePromptDialog } from './components/ArchivePromptDialog';
  * in v1, and treating them as "active" hid exactly the prompts an author needs to
  * find.
  */
-const STATUS_CLASSES: Record<PromptStatus, string> = {
-  draft: 'bg-status-info-bg text-status-info-text',
-  active: 'bg-status-success-bg text-status-success-text',
-  deprecated: 'bg-status-warning-bg text-status-warning-text',
-  archived: 'bg-surface text-text-secondary',
-};
-
-const STATUS_KEYS: Record<PromptStatus, string> = {
-  draft: 'STATUS.DRAFT',
-  active: 'STATUS.ACTIVE',
-  deprecated: 'STATUS.DEPRECATED',
-  archived: 'STATUS.ARCHIVED',
-};
-
 interface FilterOption {
   id: string;
   label: string;
@@ -94,33 +60,26 @@ export function PromptsCatalogPage() {
   const { canCreate, canDelete } = usePromptPermissions();
 
   const [search, setSearch] = useState('');
-  // Default to "any" (backend excludes archived unless asked): a just-created
-  // prompt is status `draft`, and a default of 'active' made it vanish from the
-  // catalog the moment the author navigated back.
-  const [status, setStatus] = useState<PromptStatus | typeof ANY>(ANY);
+  const [archived, setArchived] = useState<'active' | 'archived'>('active');
   const [owner, setOwner] = useState<'anyone' | 'me'>('anyone');
   const [sort, setSort] = useState<PromptSort>('updatedAt');
-  const [category, setCategory] = useState<PromptCategory | typeof ANY>(ANY);
-  const [inputModality, setInputModality] = useState<InputModality | typeof ANY>(ANY);
-  const [outputModality, setOutputModality] = useState<OutputModality | typeof ANY>(ANY);
-  const [capability, setCapability] = useState<CapabilityFacet | typeof ANY>(ANY);
-
+  const [promptType, setPromptType] = useState<PromptType | typeof ANY>(ANY);
+  const [worksWith, setWorksWith] = useState('');
   // Debounce the search box into the query filter. Delay comes from deployment
   // config via the shared hook — see `useDebouncedValue`.
   const debouncedQ = useDebouncedValue(search.trim());
 
+  const debouncedWorksWith = useDebouncedValue(worksWith.trim());
   const filters = useMemo<PromptFilters>(
     () => ({
       q: debouncedQ || undefined,
-      status: status === ANY ? undefined : status,
-      owner: owner === 'me' ? 'me' : undefined,
+      archived: archived === 'archived' ? true : undefined,
+      owner: owner === 'me' ? 'mine' : undefined,
       sort,
-      category: category === ANY ? undefined : category,
-      inputModality: inputModality === ANY ? undefined : inputModality,
-      outputModality: outputModality === ANY ? undefined : outputModality,
-      capability: capability === ANY ? undefined : capability,
+      promptType: promptType === ANY ? undefined : promptType,
+      worksWith: debouncedWorksWith || undefined,
     }),
-    [debouncedQ, status, owner, sort, category, inputModality, outputModality, capability]
+    [debouncedQ, archived, owner, sort, promptType, debouncedWorksWith]
   );
 
   const [showCreate, setShowCreate] = useState(false);
@@ -204,74 +163,65 @@ export function PromptsCatalogPage() {
           const prompt = row.original;
           return (
             <div className="min-w-0">
-              <div className="truncate font-medium text-text">{prompt.name}</div>
+              <div className="truncate font-medium text-text" title={prompt.name}>
+                {prompt.name}
+              </div>
               {prompt.description ? (
-                <div className="truncate text-xs text-text-secondary">{prompt.description}</div>
+                <div className="truncate text-xs text-text-secondary" title={prompt.description}>
+                  {prompt.description}
+                </div>
               ) : null}
             </div>
           );
         },
       },
       {
-        id: 'category',
-        accessorFn: (row) => row.category ?? '',
-        header: t('CATALOG.COLUMN_CATEGORY'),
+        id: 'promptType',
+        accessorKey: 'promptType',
+        header: t('CATALOG.COLUMN_TYPE'),
         cell: ({ row }) => (
-          <span className="text-sm text-text-secondary">
-            {row.original.category ? t(categoryLabelKey(row.original.category)) : '—'}
-          </span>
+          <Chip size="sm" className="bg-status-info-bg text-status-info-text">
+            {t(`PROMPT_TYPE.${row.original.promptType.toUpperCase()}`)}
+          </Chip>
         ),
       },
       {
         id: 'modalities',
         header: t('CATALOG.COLUMN_MODALITIES'),
         cell: ({ row }) => {
-          // Input → output reads as the flow the prompt participates in, which is
-          // what the facet filters above are actually selecting on.
-          const io = row.original.modalityIo;
-          const input = io?.input ?? [];
-          const output = io?.output ?? [];
-          if (input.length === 0 && output.length === 0) {
-            return <span className="text-text-secondary">{'—'}</span>;
-          }
+          // Input → produces reads as the flow the prompt participates in.
+          const input = row.original.derived?.inputModalities ?? [];
+          const produces = row.original.derived?.produces ?? 'text';
           return (
             <div className="flex flex-wrap items-center gap-1">
               {input.map((modality) => (
                 <Chip key={`in-${modality}`} size="sm" className="bg-surface text-text-secondary">
-                  {t(inputModalityLabelKey(modality))}
+                  {t(`VARIABLE_TYPE.${modality.toUpperCase()}`)}
                 </Chip>
               ))}
               <span className="text-xs text-text-secondary">{'→'}</span>
-              {output.map((modality) => (
-                <Chip key={`out-${modality}`} size="sm" className="bg-primary/15 text-primary">
-                  {t(outputModalityLabelKey(modality))}
-                </Chip>
-              ))}
+              <Chip size="sm" className="bg-primary/15 text-primary">
+                {t(`PRODUCES.${produces.toUpperCase()}`)}
+              </Chip>
             </div>
           );
         },
       },
       {
-        id: 'capabilities',
-        header: t('CATALOG.COLUMN_CAPABILITIES'),
+        id: 'tags',
+        header: t('CATALOG.COLUMN_TAGS'),
         cell: ({ row }) => {
-          const required = CAPABILITY_FACETS.filter(
-            (facet) => row.original.capabilityRequirements?.[facet]
-          );
-          if (required.length === 0) {
-            return (
-              <span className="text-xs text-text-secondary">{t('CATALOG.NO_CAPABILITIES')}</span>
-            );
-          }
+          const tags = row.original.tags ?? [];
+          if (tags.length === 0) return <span className="text-xs text-text-secondary">—</span>;
           return (
             <div className="flex flex-wrap gap-1">
-              {required.slice(0, 3).map((facet) => (
-                <Chip key={facet} size="sm" className="bg-status-info-bg text-status-info-text">
-                  {t(capabilityLabelKey(facet))}
+              {tags.slice(0, 3).map((tag) => (
+                <Chip key={tag} size="sm" className="bg-surface text-text-secondary">
+                  {tag}
                 </Chip>
               ))}
-              {required.length > 3 ? (
-                <span className="text-xs text-text-secondary">{`+${required.length - 3}`}</span>
+              {tags.length > 3 ? (
+                <span className="text-xs text-text-secondary">{`+${tags.length - 3}`}</span>
               ) : null}
             </div>
           );
@@ -281,29 +231,28 @@ export function PromptsCatalogPage() {
         id: 'version',
         header: t('CATALOG.COLUMN_VERSION'),
         cell: ({ row }) => {
-          const latest = row.original.latestPublishedVersion;
+          const latest = row.original.latestVersion;
+          const labels = Object.keys(row.original.labels ?? {}).filter((l) => l !== 'latest');
           return latest ? (
-            <span className="font-mono text-xs text-text">
-              {t('CATALOG.VERSION_SHORT', { version: latest })}
+            <span className="flex flex-wrap items-center gap-1">
+              <span className="font-mono text-xs text-text">
+                {t('CATALOG.VERSION_SHORT', { version: latest })}
+              </span>
+              {labels.map((label) => (
+                <Chip
+                  key={label}
+                  size="sm"
+                  className="bg-status-success-bg text-status-success-text"
+                >
+                  {label}
+                </Chip>
+              ))}
             </span>
           ) : (
             <span className="text-xs text-text-secondary">{t('CATALOG.UNVERSIONED')}</span>
           );
         },
         meta: { align: 'center' },
-      },
-      {
-        id: 'status',
-        accessorKey: 'status',
-        header: t('CATALOG.COLUMN_STATUS'),
-        cell: ({ row }) => {
-          const value = row.original.status;
-          return (
-            <Chip size="sm" className={STATUS_CLASSES[value] ?? ''}>
-              {t(STATUS_KEYS[value] ?? 'STATUS.ACTIVE')}
-            </Chip>
-          );
-        },
       },
       {
         id: 'updatedAt',
@@ -338,14 +287,14 @@ export function PromptsCatalogPage() {
         icon: <Archive size={16} />,
         variant: 'danger',
         onAction: (prompt) => setArchiveTarget(prompt),
-        isHidden: (prompt) => !canDelete || prompt.status === 'archived',
+        isHidden: (prompt) => !canDelete || prompt.archived,
       },
       {
         id: 'restore',
         label: t('ACTIONS.RESTORE'),
         icon: <ArchiveRestore size={16} />,
         onAction: (prompt) => handleRestore(prompt),
-        isHidden: (prompt) => !canDelete || prompt.status !== 'archived',
+        isHidden: (prompt) => !canDelete || !prompt.archived,
       },
     ],
     [t, canCreate, canDelete, handleRestore]
@@ -365,12 +314,14 @@ export function PromptsCatalogPage() {
     'aria-label': t('CATALOG.ARIA_LABEL'),
   });
 
-  const statusOptions: FilterOption[] = [
-    { id: ANY, label: t('FILTERS.STATUS_ANY') },
-    { id: 'draft', label: t('FILTERS.STATUS_DRAFT') },
-    { id: 'active', label: t('FILTERS.STATUS_ACTIVE') },
-    { id: 'deprecated', label: t('FILTERS.STATUS_DEPRECATED') },
-    { id: 'archived', label: t('FILTERS.STATUS_ARCHIVED') },
+  const archivedOptions: FilterOption[] = [
+    { id: 'active', label: t('FILTERS.ARCHIVED_NO') },
+    { id: 'archived', label: t('FILTERS.ARCHIVED_YES') },
+  ];
+  const typeOptions: FilterOption[] = [
+    { id: ANY, label: t('FILTERS.TYPE_ANY') },
+    { id: 'standard', label: t('PROMPT_TYPE.STANDARD') },
+    { id: 'segmentation', label: t('PROMPT_TYPE.SEGMENTATION') },
   ];
   const ownerOptions: FilterOption[] = [
     { id: 'anyone', label: t('FILTERS.OWNER_ANYONE') },
@@ -381,23 +332,6 @@ export function PromptsCatalogPage() {
     { id: 'createdAt', label: t('FILTERS.SORT_CREATED') },
     { id: 'name', label: t('FILTERS.SORT_NAME') },
   ];
-  const categoryOptions: FilterOption[] = [
-    { id: ANY, label: t('FILTERS.CATEGORY_ANY') },
-    ...PROMPT_CATEGORIES.map((value) => ({ id: value, label: t(categoryLabelKey(value)) })),
-  ];
-  const inputModalityOptions: FilterOption[] = [
-    { id: ANY, label: t('FILTERS.MODALITY_ANY') },
-    ...INPUT_MODALITIES.map((value) => ({ id: value, label: t(inputModalityLabelKey(value)) })),
-  ];
-  const outputModalityOptions: FilterOption[] = [
-    { id: ANY, label: t('FILTERS.MODALITY_ANY') },
-    ...OUTPUT_MODALITIES.map((value) => ({ id: value, label: t(outputModalityLabelKey(value)) })),
-  ];
-  const capabilityOptions: FilterOption[] = [
-    { id: ANY, label: t('FILTERS.CAPABILITY_ANY') },
-    ...CAPABILITY_FACETS.map((value) => ({ id: value, label: t(capabilityLabelKey(value)) })),
-  ];
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -427,7 +361,7 @@ export function PromptsCatalogPage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[220px] flex-1">
+        <div className="w-full min-w-0 flex-1 sm:min-w-[220px]">
           <Input
             placeholder={t('CATALOG.SEARCH_PLACEHOLDER')}
             value={search}
@@ -436,47 +370,29 @@ export function PromptsCatalogPage() {
           />
         </div>
         <Select<FilterOption>
-          label={t('FILTERS.STATUS')}
-          items={statusOptions}
-          selectedKey={status}
-          onSelectionChange={(key) => setStatus(key as PromptStatus | typeof ANY)}
-          className="min-w-[140px]"
-        >
-          {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-        </Select>
-        <Select<FilterOption>
-          label={t('FILTERS.CATEGORY')}
-          items={categoryOptions}
-          selectedKey={category}
-          onSelectionChange={(key) => setCategory(key as PromptCategory | typeof ANY)}
+          label={t('FILTERS.TYPE')}
+          items={typeOptions}
+          selectedKey={promptType}
+          onSelectionChange={(key) => setPromptType(key as PromptType | typeof ANY)}
           className="min-w-[150px]"
         >
           {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
         </Select>
+        <div className="min-w-[180px]">
+          <Input
+            label={t('FILTERS.WORKS_WITH')}
+            placeholder={t('FILTERS.WORKS_WITH_PLACEHOLDER')}
+            value={worksWith}
+            onChange={setWorksWith}
+            size="sm"
+          />
+        </div>
         <Select<FilterOption>
-          label={t('FILTERS.INPUT_MODALITY')}
-          items={inputModalityOptions}
-          selectedKey={inputModality}
-          onSelectionChange={(key) => setInputModality(key as InputModality | typeof ANY)}
+          label={t('FILTERS.ARCHIVED')}
+          items={archivedOptions}
+          selectedKey={archived}
+          onSelectionChange={(key) => setArchived(key as 'active' | 'archived')}
           className="min-w-[140px]"
-        >
-          {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-        </Select>
-        <Select<FilterOption>
-          label={t('FILTERS.OUTPUT_MODALITY')}
-          items={outputModalityOptions}
-          selectedKey={outputModality}
-          onSelectionChange={(key) => setOutputModality(key as OutputModality | typeof ANY)}
-          className="min-w-[140px]"
-        >
-          {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-        </Select>
-        <Select<FilterOption>
-          label={t('FILTERS.CAPABILITY')}
-          items={capabilityOptions}
-          selectedKey={capability}
-          onSelectionChange={(key) => setCapability(key as CapabilityFacet | typeof ANY)}
-          className="min-w-[170px]"
         >
           {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
         </Select>
@@ -500,7 +416,12 @@ export function PromptsCatalogPage() {
         </Select>
       </div>
 
-      <DataGrid controller={controller} />
+      {/* A seven-column table cannot compress into a phone; it scrolls sideways at its natural width instead of stacking its text a letter per line. */}
+      <div className="overflow-x-auto">
+        <div className="min-w-[760px]">
+          <DataGrid controller={controller} />
+        </div>
+      </div>
 
       <CreatePromptDialog
         isOpen={showCreate}

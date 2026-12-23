@@ -1,7 +1,7 @@
 """List filters, sorting and the paging guard; optional If-Match on PATCH block and field.
 
 Post-deployment QA found the catalog GETs silently ignoring parameters (`sort`, `type`,
-multi-value `plane`/`scope`, profile `search`), a decoder message leaking through an invalid
+multi-value `plane`/`scope`), a decoder message leaking through an invalid
 cursor, and `pageSize=0` returning data. This file pins the contract the frontend codes
 against:
 
@@ -10,8 +10,6 @@ against:
 * ``GET schemas/blocks``: ``search``, and ``status``/``origin``/``plane``/``scope`` each
   comma-separated (OR within, AND across); ``sort`` in
   ``namespace|displayName|status|latestMajor``; every item carries ``resolvableMajor``.
-* ``GET schemas/profiles``: ``axisId``, ``search`` (displayName/profileId/axisValue,
-  case-insensitive), ``sort`` in ``displayName|profileId``.
 * An unknown sort key or filter value is 422 naming the parameter and the allowed values.
 * The paging guard: a read past the ceiling is 422 ``SCHEMA-066``, never a short page.
 
@@ -30,7 +28,7 @@ import pytest
 from api.app import app
 from api.preconditions import compute_etag
 from domain.errors import CatalogTooLargeError, StalePreconditionError
-from domain.records import Block, Field, SchemaProfile
+from domain.records import Block, Field
 from domain.vocabulary import BlockStatus, Origin, Plane, Scope, VersionStatus
 
 _FIELD_A = "fld-0a2504e0-4f89-41d3-9a0c-0305e82c3301"
@@ -90,7 +88,6 @@ def context():
     with (
         patch("api.routes.fields.get_current_context", return_value=ctx),
         patch("api.routes.blocks.get_current_context", return_value=ctx),
-        patch("api.routes.profiles.get_current_context", return_value=ctx),
     ):
         yield ctx
 
@@ -232,12 +229,11 @@ class TestCursorAndPageSize:
         assert "padding" not in message.lower()
         assert "Invalid pagination cursor" not in message
 
-    @pytest.mark.parametrize("path", ["/schemas/fields", "/schemas/blocks", "/schemas/profiles"])
+    @pytest.mark.parametrize("path", ["/schemas/fields", "/schemas/blocks"])
     def test_page_size_zero_is_refused_on_every_catalog_list(self, context, path):
         with (
             patch("api.routes.fields._repository.list_fields", return_value=[]),
             patch("api.routes.blocks._repository.list_blocks", return_value=[]),
-            patch("api.routes.profiles._repository.list_profiles", return_value=[]),
         ):
             status, body, _ = _resolve(_event("GET", path, query={"pageSize": "0"}))
         assert status == 422
@@ -358,71 +354,7 @@ class TestBlockList:
 
 
 # ---------------------------------------------------------------------------
-# GET schemas/profiles
-# ---------------------------------------------------------------------------
-
-
-def _profile(profile_id: str, name: str, axis_value: str, axis_id: str = "axs-1"):
-    profile = SchemaProfile(
-        profile_id=profile_id,
-        display_name=name,
-        axis_id=axis_id,
-        axis_value=axis_value,
-        origin=Origin.TENANT,
-        owner_tenant_id="t-acme",
-    )
-    object.__setattr__(profile, "mounts", [])
-    return profile
-
-
-class TestProfileList:
-    _PROFILES = [
-        _profile("prf-b", "Video", "video"),
-        _profile("prf-a", "audio files", "audio"),
-        _profile("prf-c", "Image", "still", axis_id="axs-2"),
-    ]
-
-    def _get(self, query=None):
-        with patch(
-            "api.routes.profiles._repository.list_profiles", return_value=list(self._PROFILES)
-        ):
-            return _resolve(_event("GET", "/schemas/profiles", query=query))
-
-    @pytest.mark.parametrize(
-        ("search", "expected"),
-        [("VID", ["prf-b"]), ("prf-a", ["prf-a"]), ("still", ["prf-c"]), ("o", ["prf-b", "prf-a"])],
-    )
-    def test_search_matches_name_id_or_axis_value_case_insensitively(
-        self, context, search, expected
-    ):
-        _status, body, _ = self._get({"search": search})
-        assert _ids(body, "profileId") == expected
-
-    @pytest.mark.parametrize(
-        ("sort", "expected"),
-        [
-            ("displayName", ["prf-a", "prf-c", "prf-b"]),
-            ("-displayName", ["prf-b", "prf-c", "prf-a"]),
-            ("profileId", ["prf-a", "prf-b", "prf-c"]),
-            ("-profileId", ["prf-c", "prf-b", "prf-a"]),
-        ],
-    )
-    def test_sort(self, context, sort, expected):
-        _status, body, _ = self._get({"sort": sort})
-        assert _ids(body, "profileId") == expected
-
-    def test_axis_id_and_search_combine(self, context):
-        _status, body, _ = self._get({"axisId": "axs-1", "search": "i"})
-        assert _ids(body, "profileId") == ["prf-b", "prf-a"]
-
-    def test_an_unknown_sort_key_is_422(self, context):
-        status, body, _ = self._get({"sort": "revision"})
-        assert status == 422
-        assert "sort" in body["error"]["message"]
-
-
-# ---------------------------------------------------------------------------
-# C-8 — optional If-Match on PATCH block and PATCH field
+# C-8 — required If-Match on PATCH block and PATCH field
 # ---------------------------------------------------------------------------
 
 
@@ -435,20 +367,17 @@ class TestPatchBlockIfMatch:
 
         return compute_etag(_serialize(block))
 
-    def test_without_if_match_the_write_is_unconditional(self, context):
-        block = self._block()
+    def test_a_missing_if_match_is_428_and_nothing_is_written(self, context):
         with (
-            patch("api.routes.blocks._repository.get_block", return_value=block),
-            patch(
-                "api.routes.blocks._repository.put_block", side_effect=lambda t, b, **k: b
-            ) as put,
+            patch("api.routes.blocks._repository.get_block", return_value=self._block()),
+            patch("api.routes.blocks._repository.put_block") as put,
         ):
-            status, _, headers = _resolve(
+            status, body, _ = _resolve(
                 _event("PATCH", f"/schemas/blocks/{_BLOCK_A}", body={"description": "x"})
             )
-        assert status == 200
-        assert "expected_revision" not in put.call_args.kwargs
-        assert headers.get("ETag")
+        assert status == 428
+        assert body["error"]["code"] == "SCHEMA-061"
+        put.assert_not_called()
 
     def test_a_matching_if_match_conditions_the_write_on_the_revision_read(self, context):
         block = self._block()
@@ -545,18 +474,17 @@ class TestPatchFieldIfMatch:
         assert status == 200
         assert headers.get("ETag") == self._etag(field)
 
-    def test_without_if_match_the_write_is_unconditional(self, context):
+    def test_a_missing_if_match_is_428_and_nothing_is_written(self, context):
         with (
             patch("api.routes.fields._repository.get_field", return_value=self._field()),
-            patch(
-                "api.routes.fields._repository.put_field", side_effect=lambda t, f, **k: f
-            ) as put,
+            patch("api.routes.fields._repository.put_field") as put,
         ):
-            status, _, _ = _resolve(
+            status, body, _ = _resolve(
                 _event("PATCH", f"/schemas/fields/{_FIELD_A}", body={"description": "x"})
             )
-        assert status == 200
-        assert "expected_revision" not in put.call_args.kwargs
+        assert status == 428
+        assert body["error"]["code"] == "SCHEMA-061"
+        put.assert_not_called()
 
     def test_a_matching_if_match_conditions_the_write(self, context):
         field = self._field()
@@ -593,55 +521,6 @@ class TestPatchFieldIfMatch:
         assert status == 412
         assert body["error"]["code"] == "SCHEMA-060"
         put.assert_not_called()
-
-
-class TestMountWriteLosingTheRaceIs412:
-    def test_a_commit_that_loses_its_condition_is_412(self, context):
-        """The route-level half of the QA reproduction: the compare passes for both writers,
-        and the second one's transaction is refused."""
-        from api.routes.profiles import _profile_etag
-        from domain.records import BlockFieldReference, BlockVersion
-
-        profile = _profile("prf-3f2504e0-4f89-41d3-9a0c-0305e82c3301", "Video", "video")
-        block = _block(_BLOCK_A, "a.asset")
-        with (
-            patch("api.routes.profiles._repository.get_profile", return_value=profile),
-            patch("api.routes.profiles._repository.get_block", return_value=block),
-            patch(
-                "api.routes.profiles._repository.get_block_version",
-                return_value=BlockVersion(
-                    block_id=_BLOCK_A,
-                    major=1,
-                    status=VersionStatus.ACTIVE,
-                    fields=[BlockFieldReference(field_id=_FIELD_A, name="x")],
-                ),
-            ),
-            patch("api.routes.profiles._repository.get_axis", return_value=None),
-            # The co-occurrence read (SCHEMA-051): no other profile to collide with.
-            patch("api.routes.profiles._repository.list_profiles", return_value=[]),
-            patch("api.routes.profiles._repository.list_axes", return_value=[]),
-            patch(
-                "api.routes.profiles._repository.commit_profile_change",
-                side_effect=StalePreconditionError("Profile changed (SCHEMA-060)."),
-            ) as commit,
-        ):
-            status, body, _ = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/profiles/{profile.profile_id}/mounts",
-                    body={
-                        "blockId": _BLOCK_A,
-                        "major": 1,
-                        "path": "a",
-                        "cardinality": "one",
-                    },
-                    headers={"If-Match": _profile_etag(profile, [])},
-                )
-            )
-        assert status == 412
-        assert body["error"]["code"] == "SCHEMA-060"
-        assert commit.call_args.kwargs["expected_revision"] == profile.revision
-        assert len(commit.call_args.kwargs["create_mounts"]) == 1
 
 
 class TestBlockConfigWriteIsConditional:

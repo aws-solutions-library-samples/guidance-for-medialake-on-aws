@@ -158,6 +158,8 @@ def delivery_outcome(status: int) -> str:
 
 
 def _connector_metrics(response: IngressResponse) -> None:
+    if response.code == "handshake":
+        return  # the sender's subscription check: not a delivery
     connector = LiveSourceMetrics(str(response.connector_id), namespace=DEFAULT_NAMESPACE)
     connector.webhook_delivery(delivery_outcome(response.status))
     if response.status == 401:

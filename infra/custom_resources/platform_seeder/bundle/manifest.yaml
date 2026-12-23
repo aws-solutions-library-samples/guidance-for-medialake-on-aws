@@ -7,7 +7,7 @@ interfaceAgent:
   displayName: Interface Agent
   # The published version. A content change is a new version: versions are
   # immutable (ENT-028), and the digest tells CloudFormation to re-run.
-  version: "3.13.1"
+  version: "3.14.0"
   instructionsFile: interface-instructions.md
   supportedModels: { rule: all-active-chat-profiles }
   acceptsUserSuppliedTools: true
@@ -34,8 +34,10 @@ specialists:
 gatewayTarget: medialake-api
 gatewaySpec: extensions/agents/interface-agent/gateway/medialake-openapi.json
 # Tools that pause the run for a person's approval (the runtime's HITL list).
+# The runtime's HITL_TOOL_SUFFIXES (agui_runtime.py), minus its local tools; a parity
+# test (infra/tests/test_seed_bundle_content.py) keeps the two lists in step.
 approvalAlways:
-  [update_asset_details, run_workflow_on_asset, save_generated_media, create_prompt, update_prompt_draft, publish_prompt, delete_pipeline]
+  [update_asset_details, run_workflow_on_asset, save_generated_media, create_collection, add_to_collection, remove_from_collection, update_asset, add_comment, create_prompt, update_prompt_draft, publish_prompt, delete_pipeline]
 
 # Each platform skill is an Agent Skills directory: skills/<name>/SKILL.md (name,
 # description, allowed-tools and the body) and optional skills/<name>/references/.
@@ -46,9 +48,9 @@ skills:
   - name: graph-search
     version: "1.2.1"
   - name: pipeline-authoring
-    version: "4.3.4"
+    version: "5.0.0"
   - name: pipeline-troubleshooting
-    version: "1.1.2"
+    version: "1.2.0"
 # Seeded skills no longer shipped: the seeder retires them.
 retiredSkills: [collection-management]
 
@@ -73,4 +75,3 @@ modelProfiles:
     displayName: Claude Opus 5.5
     providerModelId: anthropic.claude-opus-5-5
     modalities: [text, image]
-

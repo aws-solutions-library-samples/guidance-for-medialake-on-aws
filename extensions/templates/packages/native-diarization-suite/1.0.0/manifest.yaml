@@ -38,6 +38,11 @@ spec:
     mode: whole-package-only
     activation: none
   resources:
+    - logical_id: schema.speech.diarization
+      kind: schema
+      resource_ref: speech-diarization-schema
+      version_range: "^1.0.0"
+
     # The analysis WAV producer. Every new audio or video asset gets its 48 kHz WAV once,
     # after the default pipeline registers the audio proxy, and
     # Transcription & Diarization reads it. Resources are shared across packages, so a

@@ -190,6 +190,7 @@ class ConfigManager:
         merged["asset_versions"] = env_config.asset_versions.model_dump()
         # MediaConvert queue: concurrent Inference feeds (bounded by the account quota).
         merged["mediaconvert"] = env_config.mediaconvert.model_dump()
+        merged["connectors"] = env_config.connectors.model_dump()
         merged["connector_sync"] = env_config.connector_sync.model_dump()
         # Social reframing / smart crop on or off (and with it the MediaConvert queues).
         merged["reframe"] = env_config.reframe.model_dump()

@@ -18,7 +18,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 const connectorMock = vi.fn();
 vi.mock('@/features/connectors/api', () => ({
-  useConnector: (id: string | undefined) => connectorMock(id),
+  useConnector: (id: string | undefined, options?: unknown) => connectorMock(id, options),
 }));
 
 import { AssetRetentionLine } from '../AssetRetentionLine';
@@ -60,5 +60,11 @@ describe('AssetRetentionLine', () => {
     connectorMock.mockReturnValue({ data: { connectorId: 'c-1', name: 'x' } });
     const { container } = render(<AssetRetentionLine connectorId="c-1" />);
     expect(container.textContent).toBe('');
+  });
+
+  it('names a 403 as expected on its connector read: a user without the right sees no line', () => {
+    connectorMock.mockReturnValue({ data: undefined });
+    render(<AssetRetentionLine connectorId="c-1" />);
+    expect(connectorMock).toHaveBeenCalledWith('c-1', { expectedStatuses: [403] });
   });
 });

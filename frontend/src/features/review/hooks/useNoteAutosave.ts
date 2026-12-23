@@ -9,7 +9,7 @@
  * edited in one surface shows up in the other.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import type { Annotation } from '../types/review';
 import { useUpdateAnnotation } from '../api';
@@ -26,26 +26,28 @@ export function useNoteAutosave(
   const update = useUpdateAnnotation(reviewId, revisionCycle);
   const [body, setBody] = useState(annotation.body);
   const [saved, setSaved] = useState(false);
-  const lastSavedRef = useRef(annotation.body);
+  const [lastSaved, setLastSaved] = useState(annotation.body);
   const debouncedBody = useDebouncedValue(body, AUTOSAVE_DEBOUNCE_MS);
 
   // Adopt a newer server copy when nothing local is pending.
-  useEffect(() => {
-    if (body === lastSavedRef.current && annotation.body !== lastSavedRef.current) {
-      lastSavedRef.current = annotation.body;
+  // Reacts to the server copy changing only.
+  const [seenServerBody, setSeenServerBody] = useState(annotation.body);
+  if (annotation.body !== seenServerBody) {
+    setSeenServerBody(annotation.body);
+    if (body === lastSaved && annotation.body !== lastSaved) {
+      setLastSaved(annotation.body);
       setBody(annotation.body);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- react to the server copy only
-  }, [annotation.body]);
+  }
 
   useEffect(() => {
     if (!editable) return;
-    if (debouncedBody === lastSavedRef.current) return;
+    if (debouncedBody === lastSaved) return;
     update.mutate(
       { annotationId: annotation.annotationId, data: { body: debouncedBody } },
       {
         onSuccess: () => {
-          lastSavedRef.current = debouncedBody;
+          setLastSaved(debouncedBody);
           setSaved(true);
         },
       }
@@ -63,14 +65,14 @@ export function useNoteAutosave(
       { annotationId: annotation.annotationId, data: { body } },
       {
         onSuccess: () => {
-          lastSavedRef.current = body;
+          setLastSaved(body);
           setSaved(true);
         },
       }
     );
   };
 
-  const dirty = body !== lastSavedRef.current;
+  const dirty = body !== lastSaved;
   const state: NoteSaveState = update.isPending
     ? 'saving'
     : update.isError

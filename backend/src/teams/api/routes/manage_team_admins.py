@@ -14,6 +14,7 @@ more team admins, preventing privilege escalation):
 
 import os
 
+from agents_service_guard import refuse_scoped_service_callers
 from aws_lambda_powertools import Logger
 from domain.services import TeamsService
 from handler import app, tracer
@@ -52,6 +53,7 @@ def require_tenant_admin() -> None:
 @app.get("/teams/<team_id>/admins")
 @tracer.capture_method
 def list_team_admins(team_id: str):
+    refuse_scoped_service_callers()
     require_tenant_admin()
     ctx = get_current_context()
     service = _create_service(ctx.tenant_id)

@@ -379,7 +379,7 @@ def _create(runner: _Runner, op, payload, _expected) -> _Outcome:
                 "operations and the batch's run"
             )
     req = CreateEntityRequest.model_validate({**payload, "mintKey": runner._mint_key(op)})
-    item, status = mint_entity(runner.ctx, req)
+    item, status = mint_entity(runner.ctx, req, require_governed_type=True)
     return _Outcome(
         {
             "entityId": item["entity_id"],

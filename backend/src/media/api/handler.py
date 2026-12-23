@@ -15,6 +15,10 @@ Beside it, ``GET /media/tams/preview/{integrationId}/...`` (``routes/tams_previe
 plays a store Source before any connector exists, for a holder of ``connectors:create``,
 narrowed to a preview window.
 
+``GET /media/tams/{assetId}/window`` (``routes/tams_window.py``) answers one bounded part
+of a live-source asset as a flat segment list, for the MCP Apps viewer, which cannot
+speak TAMS: the assets service's ``get_playback`` route reads it for an MCP client.
+
 """
 
 from typing import Any
@@ -57,6 +61,7 @@ from routes import (  # noqa: E402, F401
     sign_url,
     tams_playback,
     tams_preview,
+    tams_window,
 )
 
 

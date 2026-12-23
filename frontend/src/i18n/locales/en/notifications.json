@@ -102,7 +102,8 @@
       "TYPE_SYSTEM_ANNOUNCEMENT": "System announcements",
       "TYPE_DOWNLOAD_RESTORE_STARTED": "Archived files being restored for a download",
       "TYPE_COLLECTION_GRANTED": "You were given access to a collection",
-      "TYPE_INTEGRATION_AUTHORIZATION_LOST": "An integration needs to be reconnected"
+      "TYPE_INTEGRATION_AUTHORIZATION_LOST": "An integration needs to be reconnected",
+      "TYPE_PIPELINE_MESSAGE": "Messages sent by a pipeline"
     }
   },
   "COUNTS": {

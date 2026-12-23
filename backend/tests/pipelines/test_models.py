@@ -61,7 +61,7 @@ class TestExecutionStatus:
 
 
 class TestNodeCategory:
-    # The 10 canonical intent-based categories.
+    # The 11 canonical intent-based categories.
     CANONICAL = {
         "trigger",
         "media_processing",
@@ -71,6 +71,7 @@ class TestNodeCategory:
         "review",
         "entities",
         "asset_operations",
+        "collections",
         "third_party_integration",
         "flow",
     }

@@ -5,7 +5,7 @@
  * permission matrix, and sidebar panels. Handles 409 conflict on save.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useI18n } from '@/i18n';
 import { Button, Input, Spinner, Dialog, toast } from '@/shared/components/ui/primitives';
@@ -82,14 +82,14 @@ export function PermissionSetDetail({ permissionSetId }: PermissionSetDetailProp
   });
 
   // Sync name/description when data loads
-  useEffect(() => {
-    if (ps) {
-      setEditName(ps.name);
-      setEditDescription(ps.description);
-      matrix.resetInitial(ps.permissions);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ps?.permissionSetId, ps?.version]);
+  const [syncedVersion, setSyncedVersion] = useState<string | null>(null);
+  const psVersionKey = ps ? `${ps.permissionSetId}:${ps.version}` : null;
+  if (ps && psVersionKey !== syncedVersion) {
+    setSyncedVersion(psVersionKey);
+    setEditName(ps.name);
+    setEditDescription(ps.description);
+    matrix.resetInitial(ps.permissions);
+  }
 
   const isDirty =
     matrix.isDirty || (ps ? editName !== ps.name || editDescription !== ps.description : false);
@@ -241,12 +241,12 @@ export function PermissionSetDetail({ permissionSetId }: PermissionSetDetailProp
             </span>
             {grantsAll && (
               <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
-                : * *
+                {'*:*'}
               </code>
             )}
             {grantsPlatform && (
               <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-secondary)]">
-                platform.*:*
+                {'platform.*:*'}
               </code>
             )}
           </div>

@@ -28,7 +28,6 @@ from domain.errors import SystemDefinedImmutableError
 from permissions import (
     DEFAULT_TENANT_ID,
     PERMISSIONS,
-    PLATFORM_SCHEMA_ADMIN_SCOPE,
     ROUTE_PERMISSIONS,
     has_platform_schema_authority,
     require_platform_schema_authority,
@@ -92,9 +91,6 @@ class TestPlatformSchemaAuthority:
         platform-plane action — strings alone can't cross the plane boundary."""
         ctx = _context(DEFAULT_TENANT_ID, ["schemas:admin"])
         assert has_platform_schema_authority(ctx) is False
-
-    def test_platform_scope_constant_is_carve_out_gated(self):
-        assert PLATFORM_SCHEMA_ADMIN_SCOPE == "platform.schemas:admin"
 
 
 # ---------------------------------------------------------------------------

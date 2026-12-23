@@ -188,7 +188,7 @@ describe("a tei-async embedding job", () => {
     expect(submitAsyncRequest).toHaveBeenCalledTimes(1);
     expect(pollAsyncInference).not.toHaveBeenCalled();
 
-    const handles = (first as { providerInvocations: never[] })
+    const handles = (first as unknown as { providerInvocations: never[] })
       .providerInvocations;
     objects.set(
       OUT,
@@ -204,7 +204,7 @@ describe("a tei-async embedding job", () => {
     const done = await processEmbedding(payload(items), handles, 1, 600_000);
     expect(done.outcome).toBe("completed");
     const result = (
-      done as {
+      done as unknown as {
         result: {
           embeddings: { id: string; vector: number[] }[];
           dimension: number;
@@ -219,7 +219,7 @@ describe("a tei-async embedding job", () => {
   it("prices a 1.1.0 envelope on compute seconds instead of tokens", async () => {
     const items = [text("a", "first"), text("b", "second")];
     const first = await processEmbedding(payload(items), [], 0, 600_000);
-    const handles = (first as { providerInvocations: never[] })
+    const handles = (first as unknown as { providerInvocations: never[] })
       .providerInvocations;
     objects.set(
       OUT,
@@ -240,7 +240,7 @@ describe("a tei-async embedding job", () => {
       handles,
       1,
       600_000,
-    )) as {
+    )) as unknown as {
       outcome: string;
       usage: Record<string, number>;
       expected: string[];
@@ -256,7 +256,7 @@ describe("a tei-async embedding job", () => {
   it("fails the job when the output breaks the contract", async () => {
     const items = [text("a", "first"), text("b", "second")];
     const first = await processEmbedding(payload(items), [], 0, 600_000);
-    const handles = (first as { providerInvocations: never[] })
+    const handles = (first as unknown as { providerInvocations: never[] })
       .providerInvocations;
     objects.set(OUT, JSON.stringify([[0.1, 0.2, 0.3]]));
     pollAsyncInference.mockResolvedValue({

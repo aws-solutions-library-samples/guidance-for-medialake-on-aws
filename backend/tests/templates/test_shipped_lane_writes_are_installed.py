@@ -6,8 +6,8 @@ _resolve_namespace_or_respond` raises an authoritative 404 when the resolver fin
     Namespace 'structure.scenes' has no record; the segment plane requires one
     (create it or use a seeded segment namespace)
 
-Only five lanes are seeded for every tenant — read from the catalog's
-`segment_lanes` (`schema/domain/catalog/profiles.json`, the one seeded catalog since the legacy
+Only five lanes are seeded for every tenant — the segment-plane blocks of the catalog's
+`blocks.json` (`schema/domain/catalog/blocks.json`, the one seeded catalog since the legacy
 namespace seeder was deleted) rather than hardcoded here, because the
 docstring in `assets.domain.namespace_eligibility` still says FOUR and predates
 `text.subtitles`. Every OTHER lane becomes writable by IMPORTING its schema: the import
@@ -45,9 +45,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _TEMPLATES = _REPO_ROOT / "extensions" / "templates"
 _RESOURCES = _TEMPLATES / "resources"
 _PACKAGES = _TEMPLATES / "packages"
-_PROFILES_MANIFEST = (
-    _REPO_ROOT / "backend" / "src" / "schema" / "domain" / "catalog" / "profiles.json"
-)
+_BLOCKS_MANIFEST = _REPO_ROOT / "backend" / "src" / "schema" / "domain" / "catalog" / "blocks.json"
 
 #: The reframe crop lanes ride their own reframe packages, so they are not counted here.
 _REFRAME_PREFIX = "reframe.crop."
@@ -62,7 +60,8 @@ def _versions(artifact: Path) -> list[str]:
 
 def seeded_lanes() -> set[str]:
     """The lanes every tenant gets, read from the catalog rather than restated."""
-    lanes = json.loads(_PROFILES_MANIFEST.read_text(encoding="utf-8"))["segment_lanes"]
+    blocks = json.loads(_BLOCKS_MANIFEST.read_text(encoding="utf-8"))["blocks"]
+    lanes = {b["namespace"] for b in blocks if b["plane"] == "segment"}
     assert lanes, "segment_lanes not found in the schema catalog"
     return {ns for ns in lanes if not ns.startswith(_REFRAME_PREFIX)}
 

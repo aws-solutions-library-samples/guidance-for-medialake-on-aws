@@ -11,6 +11,8 @@ import {
   addedByLabel,
   versionAttribution,
   shortModelId,
+  splitBase,
+  BASE_NAMESPACE,
 } from '../metadata-model';
 import type { MetadataNamespaceEntry } from '../../../../api/metadata';
 
@@ -34,9 +36,11 @@ describe('formatValue', () => {
     // A list of tags reads as a list. The JSON literal it used to render was the
     // wire shape leaking into the UI.
     expect(formatValue(['t1', 't2'])).toBe('t1, t2');
-    // Units come from the field name, which is why the key is worth passing.
-    expect(formatValue(8_000_000, 'bitrate')).toBe('8.0 Mbps');
-    expect(formatValue(1_048_576, 'frame_count')).toBe('1,048,576');
+    // Units come from the field's catalog format, never from its name.
+    expect(formatValue(8_000_000, { type: 'number', unit: 'bps' })).toBe('8.0 Mbps');
+    expect(formatValue(612_000_000, { type: 'integer', unit: 'bytes' })).toBe('583.65 MB');
+    expect(formatValue(8_000_000)).toBe('8,000,000');
+    expect(formatValue(1_048_576, { type: 'number', unit: null })).toBe('1,048,576');
   });
 
   it('keeps the editable text verbatim so display never round-trips into storage', () => {
@@ -46,6 +50,49 @@ describe('formatValue', () => {
     expect(editableValue(8_000_000)).toBe('8000000');
     expect(editableValue(['t1', 't2'])).toBe('["t1","t2"]');
     expect(editableValue(null)).toBe('');
+  });
+});
+
+describe('namespaceMatches — the text the reader sees', () => {
+  const values = { weight: 612_000_000, rate: 8_000_000, summary: 'x' };
+  const fields = {
+    formats: new Map([
+      ['weight', { type: 'integer', unit: 'bytes' as const }],
+      ['rate', { type: 'number', unit: 'bps' as const }],
+    ]),
+    labels: new Map([['summary', { displayName: 'Résumé' }]]),
+  };
+
+  it('finds a value by the text it is drawn as', () => {
+    expect(namespaceMatches('technical', values, '8.0 Mbps', undefined, fields)).toBe(true);
+    expect(namespaceMatches('technical', values, '583.65 MB', undefined, fields)).toBe(true);
+  });
+
+  it('still finds a value by what is stored', () => {
+    expect(namespaceMatches('technical', values, '8000000', undefined, fields)).toBe(true);
+    expect(namespaceMatches('technical', values, '612000000', undefined, fields)).toBe(true);
+  });
+
+  it('finds an enum value by its catalog name', () => {
+    const named = {
+      formats: new Map([
+        [
+          'state',
+          { type: 'enum', unit: null, valueNames: { live: { en: 'In progress' } } } as never,
+        ],
+      ]),
+    };
+    expect(namespaceMatches('x', { state: 'live' }, 'in progress', undefined, named)).toBe(true);
+    expect(namespaceMatches('x', { state: 'live' }, 'live', undefined, named)).toBe(true);
+  });
+
+  it('finds a field by the label it is drawn with', () => {
+    expect(namespaceMatches('technical', values, 'résumé', undefined, fields)).toBe(true);
+  });
+
+  it('does not find the drawn text of a value without the formats, nor a stray word', () => {
+    expect(namespaceMatches('technical', values, '8.0 Mbps')).toBe(false);
+    expect(namespaceMatches('technical', values, 'gigabit', undefined, fields)).toBe(false);
   });
 });
 
@@ -261,5 +308,24 @@ describe('versionAttribution — agent writes', () => {
       who: 'Media Lake Assistant',
       onBehalfOf: 'Rachel Avery',
     });
+  });
+});
+
+describe('splitBase', () => {
+  it('takes description and tags out of the namespace list, because the Identity card shows them', () => {
+    const base = entry({ namespace: BASE_NAMESPACE });
+    const technical = entry({ namespace: 'technical.video' });
+    const custom = entry({ namespace: 'acme.rights' });
+
+    expect(splitBase([technical, base, custom])).toEqual({
+      base,
+      others: [technical, custom],
+    });
+  });
+
+  it('reports no base entry when the asset has none', () => {
+    const technical = entry({ namespace: 'technical.video' });
+    expect(splitBase([technical])).toEqual({ base: null, others: [technical] });
+    expect(splitBase([])).toEqual({ base: null, others: [] });
   });
 });

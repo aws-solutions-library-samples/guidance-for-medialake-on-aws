@@ -234,11 +234,11 @@
       "name": "prompt",
       "type": "prompt_reference",
       "label": "Prompt",
-      "description": "The prompt a retry compiles. Set it to the partition step's prompt and alias.",
+      "description": "The prompt a retry compiles. Set it to the partition step's prompt and binding.",
       "required": true,
       "default": {
         "promptId": "",
-        "alias": "production"
+        "range": "^1"
       },
       "face": false,
       "value_schema": {
@@ -248,22 +248,28 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
-        },
-        "required": [
-          "promptId"
-        ]
+        }
       },
       "source": "prompts-service"
     },
     {
-      "name": "slots",
+      "name": "variables",
       "type": "prompt_slots",
-      "label": "Prompt Slots",
-      "description": "The partition step's slot values, as {{nodes.<alias>.output.<field>}} references. Sent as resolved; a reference relative to this step's input is not supported.",
+      "label": "Prompt Variables",
+      "description": "The partition step's variable values, as {{nodes.<alias>.output.<field>}} references. Sent as resolved; a reference relative to this step's input is not supported.",
       "default": {},
       "face": false
     },

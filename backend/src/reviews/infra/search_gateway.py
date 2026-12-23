@@ -28,6 +28,7 @@ from typing import Any
 
 from domain.access import PERM_ADMIN
 from domain.errors import SearchUnavailableError
+from domain.identity import PROPOSAL_GROUPS, proposal_group, proposal_kinds_in_group
 from domain.models import Filter, FilterAssignee, Priority
 from opensearchpy.exceptions import (
     AuthorizationException,
@@ -117,11 +118,21 @@ def _priority_value(priority: Priority | str) -> str:
 
 
 def _request_filters(filters: dict[str, Any] | None) -> list[dict]:
-    """Compile request-supplied filters (status/type/priority/assetId/requestedBy)."""
+    """Compile request-supplied filters (statuses/assignee/type/priority/assetId/requestedBy)."""
     filters = filters or {}
     compiled: list[dict] = []
-    if filters.get("status"):
-        compiled.append({"term": {"status": filters["status"]}})
+    statuses = list(filters.get("statuses") or [])
+    if len(statuses) == 1:
+        compiled.append({"term": {"status": statuses[0]}})
+    elif statuses:
+        compiled.append({"terms": {"status": statuses}})
+    # The saved filter's assignee rules: held by this user, or held by nobody, and open.
+    if filters.get("assignee_user"):
+        compiled.append({"term": {"assignees": filters["assignee_user"]}})
+        compiled.append({"terms": {"status": _ASSIGNMENT_OPEN_STATUSES}})
+    elif filters.get("unassigned"):
+        compiled.append({"term": {"unassigned": True}})
+        compiled.append({"terms": {"status": _ASSIGNMENT_OPEN_STATUSES}})
     if filters.get("type_id"):
         compiled.append({"term": {"type_id": filters["type_id"]}})
     if filters.get("priority"):
@@ -137,6 +148,12 @@ def _request_filters(filters: dict[str, Any] | None) -> list[dict]:
     if filters.get("proposal_kind"):
         # identity.proposal items only carry this projection field.
         compiled.append({"term": {"proposal_kind": filters["proposal_kind"]}})
+    if filters.get("proposal_group"):
+        # A family of kinds (``voice``): its kinds as terms, so the field stays a keyword
+        # match and an unknown family matches nothing.
+        compiled.append(
+            {"terms": {"proposal_kind": proposal_kinds_in_group(filters["proposal_group"])}}
+        )
     return compiled
 
 
@@ -320,6 +337,45 @@ def summary(
         "unassigned": count("unassigned"),
         "unstaffed": count("unstaffed"),
     }
+
+
+def proposal_group_counts(
+    ctx: RequestContext | None = None,
+    *,
+    member_queue_ids: list[str] | None = None,
+    request_filters: dict[str, Any] | None = None,
+) -> dict[str, int]:
+    """How many identity questions each family holds (``meta.proposalGroups``).
+
+    One size=0 aggregation over the listing's own composed filters, minus its kind and
+    family filters: the counts answer "what else is here", so they must not shrink to
+    the family already picked. Every family is present, zero included.
+    """
+    ctx = ctx or get_request_context()
+    scope = {
+        key: value
+        for key, value in (request_filters or {}).items()
+        if key not in ("proposal_kind", "proposal_group")
+    }
+    body = {
+        "size": 0,
+        "query": {
+            "bool": {
+                "filter": _compose_filters(
+                    ctx, member_queue_ids=member_queue_ids, request_filters=scope
+                )
+            }
+        },
+        "aggs": {"kinds": {"terms": {"field": "proposal_kind", "size": 50}}},
+    }
+    resp = _run_search(body)
+    buckets = ((resp.get("aggregations", {}) or {}).get("kinds", {}) or {}).get("buckets", [])
+    counts = dict.fromkeys(PROPOSAL_GROUPS, 0)
+    for bucket in buckets:
+        group = proposal_group(str(bucket.get("key", "")))
+        if group in counts:
+            counts[group] += int(bucket.get("doc_count", 0))
+    return counts
 
 
 def badge_counts(

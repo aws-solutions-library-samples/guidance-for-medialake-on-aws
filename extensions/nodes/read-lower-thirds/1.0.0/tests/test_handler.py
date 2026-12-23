@@ -1,4 +1,4 @@
-"""Unit tests for the read-lower-thirds node handler (1.2.0).
+"""Unit tests for the read-lower-thirds node handler (1.0.0).
 
 Verifies the node reads each extracted frame's on-screen card via the Models
 Service (presigning s3:// frame URIs, passing https:// through), attaches the
@@ -53,9 +53,17 @@ class FakeModels:
         self.invoke_calls: list[dict[str, Any]] = []
 
     def invoke(
-        self, *, model: Any, input: dict[str, Any], mode: str, prompt: dict[str, Any]
+        self,
+        *,
+        model: Any,
+        input: dict[str, Any],
+        mode: str,
+        prompt: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        self.invoke_calls.append({"model": model, "input": input, "mode": mode, "prompt": prompt})
+        self.invoke_calls.append(
+            {"model": model, "input": input, "mode": mode, "prompt": prompt, "metadata": metadata}
+        )
         idx = min(len(self.invoke_calls) - 1, len(self._responses) - 1)
         resp = self._responses[idx]
         if isinstance(resp, Exception):
@@ -116,7 +124,7 @@ def _make_ctx(
 ) -> NodeContext:
     config: dict[str, Any] = {
         "model": dict(_DIRECT_REF),
-        "prompt": {"promptId": "lower-third-extraction", "alias": "production"},
+        "prompt": {"promptId": "lower-third-extraction", "range": "^1"},
     }
     if config_overrides:
         config.update(config_overrides)
@@ -189,8 +197,8 @@ def test_s3_frames_are_presigned_and_fed_into_the_image_slot() -> None:
         ctx, NodeInput(data={"frames": [{"speaker_id": "S0", "frameUri": "s3://frames/a.jpg"}]})
     )
 
-    slots = models.invoke_calls[0]["prompt"]["slots"]
-    assert "X-Amz-Signature" in slots["image_url"]
+    slots = models.invoke_calls[0]["prompt"]["variables"]
+    assert "X-Amz-Signature" in slots["image"]
     assert fake_s3.calls[0]["params"] == {"Bucket": "frames", "Key": "a.jpg"}
 
 
@@ -201,23 +209,26 @@ def test_https_frame_uri_is_passed_through_unsigned() -> None:
 
     handler.__wrapped__(ctx, NodeInput(data={"frames": [{"speaker_id": "S0", "frameUri": url}]}))
 
-    assert models.invoke_calls[0]["prompt"]["slots"]["image_url"] == url
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"] == url
 
 
-def test_custom_image_slot_and_max_tokens_are_forwarded() -> None:
+def test_the_image_variable_and_max_tokens_are_forwarded() -> None:
     handler_module._s3_client = FakeS3Client()
     models = FakeModels(_resp(_card("X")))
-    ctx = _make_ctx(
-        models,
-        config_overrides={"imageSlot": "picture", "maxTokens": 256, "reasoningEffort": "none"},
-    )
+    ctx = _make_ctx(models, config_overrides={"maxTokens": 256, "safetyChecker": False, "reasoningEffort": "none"})
 
     handler.__wrapped__(
         ctx, NodeInput(data={"frames": [{"speaker_id": "S0", "frameUri": "s3://f/a.jpg"}]})
     )
 
-    assert "picture" in models.invoke_calls[0]["prompt"]["slots"]
+    # The frame goes as the ``image`` variable the node supplies; no slot name to configure.
+    assert set(models.invoke_calls[0]["prompt"]["variables"]) == {"image"}
+    assert models.invoke_calls[0]["prompt"]["promptRef"] == {
+        "promptId": "lower-third-extraction",
+        "range": "^1",
+    }
     assert models.invoke_calls[0]["input"] == {"maxTokens": 256}
+    assert models.invoke_calls[0]["metadata"] == {"safetyChecker": False}
 
 
 def test_max_tokens_defaults_when_unset_and_zero_defers_to_provider() -> None:

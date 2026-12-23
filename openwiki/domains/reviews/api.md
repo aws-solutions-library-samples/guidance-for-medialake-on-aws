@@ -32,7 +32,7 @@ models of the service's API package, `backend/src/reviews/api/`, which serves ev
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
-| GET | `/reviews` | Review CRUD + lifecycle routes. | query: `requestedBy`, `proposalKind`, `status`, `priority`, `type`, `typeId`, `assetId`, `queueId`, `cursor`, `q`, `search` | defined by return path; delegated/direct |
+| GET | `/reviews` | Review CRUD + lifecycle routes. | query: `proposalGroup`, `requestedBy`, `proposalKind`, `assignee`, `priority`, `status`, `type`, `typeId`, `assetId`, `queueId`, `cursor`, `q`, `search`, `include` | defined by return path; delegated/direct |
 | POST | `/reviews` | Review CRUD + lifecycle routes. | body: `CreateReviewRequest` | 201; standard envelope |
 | GET | `/reviews/<review_id>` | Review CRUD + lifecycle routes. | path: `review_id` | 200; standard envelope |
 | PUT | `/reviews/<review_id>` | Review CRUD + lifecycle routes. | path: `review_id`<br>body: `UpdateReviewRequest` | 200; standard envelope |
@@ -82,7 +82,7 @@ Source: `backend/src/reviews/api/routes/reviews.py`
 **Request**
 
 ```http
-GET /reviews?requestedBy=<requestedBy>&proposalKind=<proposalKind>&status=<status>&priority=<priority>&type=<type>&typeId=<typeId>&assetId=<assetId>&queueId=<queueId>&cursor=<cursor>&q=<q>&search=<search> HTTP/1.1
+GET /reviews?proposalGroup=<proposalGroup>&requestedBy=<requestedBy>&proposalKind=<proposalKind>&assignee=<assignee>&priority=<priority>&status=<status>&type=<type>&typeId=<typeId>&assetId=<assetId>&queueId=<queueId>&cursor=<cursor>&q=<q>&search=<search>&include=<include> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```

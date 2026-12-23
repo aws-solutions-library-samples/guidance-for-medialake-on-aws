@@ -32,8 +32,17 @@ def _env(monkeypatch):
 
 
 class _DirectResolver:
+    """The namespace config: direct, versioned, and the block at its newest live major."""
+
+    def __init__(self, major=1):
+        self._major = major
+
     def resolve(self, applied_schemas, namespace):  # noqa: ARG002
-        return {"write_mode": "direct", "versioning_enabled": True}
+        return {
+            "write_mode": "direct",
+            "versioning_enabled": True,
+            "schema_bindings": [{"schemaId": namespace, "major": self._major}],
+        }
 
 
 NS = "sch-system-entity-location"
@@ -71,6 +80,7 @@ class _Artifact:
     def __init__(self, caps, required=()):
         self._caps = caps
         self.compiled_schema = {"required": list(required)}
+        self.resolved_version = "1.0.0"
 
     def capabilities(self):
         return self._caps
@@ -89,16 +99,17 @@ class _Validator:
         self.resolved = []
         self.validated_bindings = None
 
-    def validate(self, applied_schemas, patch):
+    def validate(self, bindings_by_namespace, values, *, sent_keys=None):  # noqa: ARG002
         """REAL JSON Schema validation against a compiled-shaped schema built from
         the caps — not a stub that says COMPLIANT. The first cut of this suite
         stubbed it, which hid that the compiled schema rejects JSON ``null``
         (``{"type": "string"}`` does not admit ``None``) while the route was
         sending ``placeId: null`` on every manual edit — a 422 on every save in
         production that 15 green tests never saw."""
-        self.validated_bindings = applied_schemas
+        patch = values
+        self.validated_bindings = bindings_by_namespace
         if self.caps is None:
-            return ComplianceStatus.UNVALIDATED, []
+            return ComplianceStatus.UNVALIDATED, [], {}
 
         # Mirrors `schema/domain/compiler.py::field_to_json_schema` for the three field
         # types the location surface uses. `array` matters: `mapView` is an array of
@@ -134,16 +145,14 @@ class _Validator:
                 errors.append(
                     {"field": f"{namespace}.{path}", "rule": "schema", "message": err.message}
                 )
+        artifacts = {ns: _Artifact(self.caps, self.required) for ns in patch}
         if errors:
-            return ComplianceStatus.NON_COMPLIANT, errors
-        return ComplianceStatus.COMPLIANT, []
+            return ComplianceStatus.NON_COMPLIANT, errors, artifacts
+        return ComplianceStatus.COMPLIANT, [], artifacts
 
     def resolve_entity_artifact(self, tenant_id, schema_id, major=1):  # noqa: ARG002
         self.resolved.append((schema_id, major))
         return None if self.caps is None else _Artifact(self.caps, self.required)
-
-    def capabilities_for(self, applied_schemas, namespace):  # noqa: ARG002
-        return self.caps or {}
 
 
 class _Repo:
@@ -239,12 +248,12 @@ def wired(monkeypatch):
 
     state = {}
 
-    def _wire(repo=None, caps=_DEFAULT, grants=None, required=()):
+    def _wire(repo=None, caps=_DEFAULT, grants=None, required=(), major=1):
         repo = repo or _Repo()
         validator = _Validator(_caps() if caps is _DEFAULT else caps, required)
         monkeypatch.setattr("routes.location._repository", repo)
         monkeypatch.setattr("routes.location._validator", validator)
-        monkeypatch.setattr("routes.location._write_mode_resolver", _DirectResolver())
+        monkeypatch.setattr("routes.location._write_mode_resolver", _DirectResolver(major))
         monkeypatch.setattr(
             "routes.location.resolve_effective_grants",
             lambda ctx, **_: (
@@ -405,23 +414,28 @@ class TestGeoFieldByType:
         assert payload["error"]["code"] == "ENTITY_LOCATION_UNSUPPORTED"
 
 
-class TestPinning:
-    def test_the_type_schema_is_pinned_when_absent_so_validation_runs(self, wired, lambda_context):
+class TestNothingIsPinned:
+    def test_the_type_block_is_checked_without_pinning_it_on_the_row(self, wired, lambda_context):
         repo, validator = wired(repo=_Repo(schemas=None))
         status, _, _ = _call({"address": "x"}, lambda_context)
         assert status == 200
-        assert repo.updates[0] == {"schemas": [{"schema_id": NS, "major": 1}]}
-        assert validator.validated_bindings == [{"schema_id": NS, "major": 1}]
+        assert repo.updates == []
+        assert "schemas" not in repo.entity
+        assert validator.validated_bindings == {NS: [{"schemaId": NS, "major": 1}]}
         assert validator.resolved == [(NS, 1)]
 
-    def test_an_existing_pin_is_not_duplicated_and_its_major_is_resolved(
-        self, wired, lambda_context
-    ):
-        repo, validator = wired(repo=_Repo(schemas=[{"schema_id": NS, "major": 2}]))
-        _call({"address": "x"}, lambda_context)
-        assert repo.entity["schemas"] == [{"schema_id": NS, "major": 2}]
-        assert not any("schemas" in u for u in repo.updates)
+    def test_a_type_at_major_two_is_resolved_and_checked_at_major_two(self, wired, lambda_context):
+        repo = _Repo(schemas=None)
+        repo.type_row = {
+            "entity_type_id": "location",
+            "source_schema_id": NS,
+            "resolvable_major": 2,
+        }
+        _, validator = wired(repo=repo, major=2)
+        status, _, _ = _call({"address": "x"}, lambda_context)
+        assert status == 200
         assert validator.resolved == [(NS, 2)]
+        assert validator.validated_bindings == {NS: [{"schemaId": NS, "major": 2}]}
 
     def test_nothing_is_written_when_the_caller_lacks_the_grant(self, wired, lambda_context):
         """Review finding: the first cut pinned the schema BEFORE the grant check, so
@@ -446,7 +460,7 @@ class TestPinning:
         assert status == 422
         assert repo.updates == []
 
-    def test_an_empty_body_pins_nothing(self, wired, lambda_context):
+    def test_an_empty_body_writes_nothing(self, wired, lambda_context):
         repo, _ = wired(repo=_Repo(schemas=None))
         status, _, _ = _call({}, lambda_context)
         assert status == 200
@@ -591,6 +605,27 @@ class TestRefusals:
         assert status == 503
         assert payload["error"]["code"] == "ENTITY_SCHEMA_UNAVAILABLE"
         assert repo.updates == [] and repo.versions == {}
+
+    @pytest.mark.parametrize(
+        ("make", "status", "code"),
+        [
+            ("no_block", 422, "METADATA_NAMESPACE_NOT_GOVERNED"),
+            ("no_usable_major", 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR"),
+            ("unavailable", 503, "SCHEMA_UNAVAILABLE"),
+        ],
+    )
+    def test_a_namespace_refusal_persists_nothing(
+        self, wired, lambda_context, monkeypatch, make, status, code
+    ):
+        from tests.entities.domain import metadata_fakes
+
+        repo, _ = wired()
+        monkeypatch.setattr("routes.location._write_mode_resolver", getattr(metadata_fakes, make)())
+        got_status, payload, publish = _call({"address": "x"}, lambda_context)
+        assert got_status == status
+        assert payload["error"]["code"] == code
+        assert repo.versions == {} and repo.updates == []
+        publish.assert_not_called()
 
     def test_falls_back_to_the_capabilities_document_when_no_artifact_exists(
         self, wired, lambda_context, monkeypatch
@@ -888,7 +923,7 @@ class TestRequiredFieldsOfTheType:
         stored = repo.entity["metadata"][BLOCK_NS]
         assert stored["name"] == "Europe"
         assert stored["coordinates"] == MARYLAND["coordinates"]
-        assert validator.validated_bindings == [{"schema_id": BLOCK_NS, "major": 1}]
+        assert validator.validated_bindings == {BLOCK_NS: [{"schemaId": BLOCK_NS, "major": 1}]}
 
     def test_the_namespace_value_wins_over_the_entity_attribute(self, wired, lambda_context):
         repo, _ = wired(

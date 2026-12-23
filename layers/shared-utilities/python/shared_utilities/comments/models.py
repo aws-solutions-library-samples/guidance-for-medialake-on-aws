@@ -47,6 +47,10 @@ MAX_COMMENT_BODY_LEN = 10_000
 #: Maximum resolved mentions carried on one comment.
 MAX_MENTIONS_PER_COMMENT = 50
 
+#: Longest retry key and author label a caller may send.
+MAX_IDEMPOTENCY_KEY_LEN = 128
+MAX_AUTHOR_LABEL_LEN = 120
+
 #: Tombstone body shown for a deleted comment that still has replies.
 DELETED_BODY_MARKER = "[deleted]"
 
@@ -103,6 +107,8 @@ class Comment(BaseModel):
     subject_key: str
     tenant_id: str
     author: Principal
+    #: Display label for a service author ("Pipeline: <name>"); set only by a service caller.
+    author_label: str | None = None
     body: str
     parent_comment_id: str | None = None
     depth: int = 0

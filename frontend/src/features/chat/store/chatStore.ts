@@ -6,10 +6,12 @@
  * limited to the panel open state and active session pointer.
  */
 
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, subscribeWithSelector } from 'zustand/middleware';
 import { logger } from '@/utils/logger';
 import { i18n } from '@/i18n';
+import { getAuthSession, subscribeToAuthSession } from '@/features/auth/store/authStore';
 
 import type {
   ChatMessage,
@@ -32,9 +34,38 @@ const generateId = () => crypto.randomUUID();
  * the server has the session (the prompt dock opening the panel) can wait for that create.
  */
 const serverCreates = new Map<string, Promise<void>>();
+/**
+ * The sessions this page created whose server create has not failed. A list read that raced the
+ * create may not know one yet, even when its answer comes after the create succeeded.
+ */
+const creating = new Set<string>();
 
 // Per-session message cache — survives session switching within the same page lifecycle
 const sessionMessageCache = new Map<string, ChatMessage[]>();
+
+/**
+ * Bumped when the signed-in user or the tenant changes. A list call started before the change
+ * carries the old number and its answer, or its failure, is dropped: it belongs to the old
+ * tenant or the old user.
+ */
+let identityEpoch = 0;
+
+/** The current count, for a caller that holds work across an await and must drop it after a change. */
+export const getIdentityEpoch = () => identityEpoch;
+
+/** A new, empty conversation record with a fresh id (not yet known to any server). */
+function buildSession(title?: string): ChatSession {
+  return {
+    id: generateId(),
+    title: title || i18n.t('chat:SESSIONS.DEFAULT_TITLE'),
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    messageCount: 0,
+    // No explicit title was supplied, so the placeholder may later be
+    // replaced by one derived from the first user message.
+    titleIsPlaceholder: !title,
+  };
+}
 
 const useChatStore = create<ChatState & { actions: ChatActions }>()(
   subscribeWithSelector(
@@ -54,32 +85,93 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
         sessionsLoaded: false,
         unreadSessionIds: [],
         pendingPrompt: null,
+        launchSpaceId: null,
+        launchEmptyId: null,
+        localOnly: {},
+        sendAttempted: [],
+        reloadDraft: false,
 
         actions: {
+          markLaunch: (spaceId) => set({ launchSpaceId: spaceId }),
+          clearLaunch: () => set({ launchSpaceId: null }),
+          noteSent: (sessionId) =>
+            set((state) => ({
+              ...(state.launchEmptyId === sessionId ? { launchEmptyId: null } : {}),
+              ...(state.localOnly[sessionId] !== undefined &&
+              !state.sendAttempted.includes(sessionId)
+                ? { sendAttempted: [...state.sendAttempted, sessionId] }
+                : {}),
+            })),
+
+          openLaunchConversation: () => {
+            const { launchEmptyId, sessions, activeSessionId, actions } = get();
+            set({ launchSpaceId: null, reloadDraft: false });
+            // The conversation an earlier launch made, while nothing was sent in it: the store
+            // sets `messageCount` the moment a run starts (see `updateSessionMeta`). The list's
+            // count is not trusted, so "empty" is only this local fact.
+            const reusable = launchEmptyId
+              ? sessions.find((s) => s.id === launchEmptyId && s.messageCount === 0)
+              : undefined;
+            if (reusable) {
+              if (reusable.id !== activeSessionId) actions.selectSession(reusable.id);
+              return reusable.id;
+            }
+            // Made in the page only: the server hears of it at the first send
+            // (`ensureSessionOnServer`), so a press nobody follows leaves no row behind.
+            const fresh = buildSession();
+            set((state) => ({
+              sessions: [fresh, ...state.sessions],
+              activeSessionId: fresh.id,
+              messages: [],
+              toolSteps: [],
+              pendingActions: [],
+              launchEmptyId: fresh.id,
+              localOnly: { ...state.localOnly, [fresh.id]: fresh.title },
+            }));
+            return fresh.id;
+          },
+
+          ensureSessionOnServer: async (sessionId) => {
+            const { ensureServerSession } = await import('../api/sessionsClient');
+            const title = get().localOnly[sessionId];
+            if (title === undefined) {
+              await ensureServerSession(sessionId);
+              return;
+            }
+            // Kept for the list read, which may not know it yet; a failed create keeps it local.
+            creating.add(sessionId);
+            try {
+              await ensureServerSession(sessionId, title);
+            } catch (err) {
+              creating.delete(sessionId);
+              throw err;
+            }
+            set((state) => {
+              return {
+                localOnly: Object.fromEntries(
+                  Object.entries(state.localOnly).filter(([id]) => id !== sessionId)
+                ),
+              };
+            });
+          },
+
           openChat: () => set({ isOpen: true }),
           closeChat: () => set({ isOpen: false, chatViewVisible: false }),
           toggleChat: () => set((state) => ({ isOpen: !state.isOpen })),
           setChatViewVisible: (visible: boolean) => set({ chatViewVisible: visible }),
 
           createSession: (title) => {
-            const sessionId = generateId();
-            const defaultTitle = i18n.t('chat:SESSIONS.DEFAULT_TITLE');
-            const newSession: ChatSession = {
-              id: sessionId,
-              title: title || defaultTitle,
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-              messageCount: 0,
-              // No explicit title was supplied, so the placeholder may later be
-              // replaced by one derived from the first user message.
-              titleIsPlaceholder: !title,
-            };
+            const newSession = buildSession(title);
+            const sessionId = newSession.id;
+            const defaultTitle = newSession.title;
             set((state) => ({
               sessions: [newSession, ...state.sessions],
               activeSessionId: sessionId,
               messages: [],
               toolSteps: [],
               pendingActions: [],
+              launchSpaceId: null,
+              reloadDraft: false,
             }));
 
             // Start creating the session on the server up front, so it is usually
@@ -89,7 +181,9 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
               ensureServerSession(sessionId, title || defaultTitle)
             );
             serverCreates.set(sessionId, created);
+            creating.add(sessionId);
             created.catch((err) => {
+              creating.delete(sessionId);
               logger.warn('[Chat] Server session create failed:', err);
             });
 
@@ -99,6 +193,7 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
           startConversation: async (text, options = {}) => {
             const prompt = text.trim();
             if (!prompt) return false;
+            const epoch = identityEpoch;
             const sessionId = get().actions.createSession();
             stageRunContext(sessionId, options);
             set({ pendingPrompt: { sessionId, text: prompt } });
@@ -110,10 +205,17 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
                 error: err instanceof Error ? err.message : String(err),
               });
               dropRunContext(sessionId);
+              if (epoch !== identityEpoch) return false;
               set((state) => ({
                 pendingPrompt:
                   state.pendingPrompt?.sessionId === sessionId ? null : state.pendingPrompt,
               }));
+              return false;
+            }
+            // The identity changed while the create ran: the prompt belongs to the old one, and
+            // the reset already emptied it. Open nothing.
+            if (epoch !== identityEpoch) {
+              dropRunContext(sessionId);
               return false;
             }
             set({ isOpen: true });
@@ -153,6 +255,9 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
               messages: cached,
               toolSteps: [],
               pendingActions: [],
+              // An explicit choice of conversation (a row, the toast's View) beats a launch.
+              launchSpaceId: null,
+              reloadDraft: false,
               // Viewing a session clears its completed-turn indicator.
               unreadSessionIds: get().unreadSessionIds.filter((id) => id !== sessionId),
             });
@@ -161,14 +266,31 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
             get().actions.loadSessionMessages(sessionId);
           },
 
+          // No active session, nothing of it left on screen. The session itself stays on the
+          // server; used when the tenant changes and the old tenant's session no longer applies.
+          clearActiveSession: () => {
+            sessionMessageCache.clear();
+            set({
+              activeSessionId: null,
+              messages: [],
+              toolSteps: [],
+              pendingActions: [],
+              pendingPrompt: null,
+              error: null,
+            });
+          },
+
           deleteSession: (sessionId) => {
             // Capture the session for restore-on-failure before removing it
             const removedSession = get().sessions.find((s) => s.id === sessionId);
+            // Kept in this page only: the server has no such conversation to delete.
+            const wasLocalOnly = get().localOnly[sessionId] !== undefined;
             set((state) => {
               const newSessions = state.sessions.filter((s) => s.id !== sessionId);
               const newActiveId =
                 state.activeSessionId === sessionId
-                  ? newSessions[0]?.id || null
+                  ? // The next conversation to show is one the lists show, not a hidden draft.
+                    (newSessions.find((s) => state.localOnly[s.id] === undefined)?.id ?? null)
                   : state.activeSessionId;
               return {
                 sessions: newSessions,
@@ -176,13 +298,23 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
                 messages: state.activeSessionId === sessionId ? [] : state.messages,
                 toolSteps: [],
                 pendingActions: [],
+                localOnly: Object.fromEntries(
+                  Object.entries(state.localOnly).filter(([id]) => id !== sessionId)
+                ),
+                launchEmptyId: state.launchEmptyId === sessionId ? null : state.launchEmptyId,
               };
             });
             sessionMessageCache.delete(sessionId);
+            if (wasLocalOnly) {
+              creating.delete(sessionId);
+              return;
+            }
             // Delete on server — restore the session locally if it fails
+            const epoch = identityEpoch;
             import('../api/sessionsClient').then(({ deleteServerSession }) => {
               deleteServerSession(sessionId).catch(() => {
-                if (removedSession) {
+                // A failure that arrives after the identity changed is the old one's: restore nothing.
+                if (removedSession && epoch === identityEpoch) {
                   set((state) => ({
                     sessions: [...state.sessions, removedSession].sort(
                       (a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)
@@ -196,6 +328,11 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
 
           updateSessionMeta: (sessionId, meta) =>
             set((state) => ({
+              // A run started in it (its user message is counted): no longer an empty launch chat.
+              launchEmptyId:
+                state.launchEmptyId === sessionId && (meta.messageCount ?? 0) > 0
+                  ? null
+                  : state.launchEmptyId,
               sessions: state.sessions.map((s) =>
                 s.id === sessionId
                   ? {
@@ -219,7 +356,13 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
                   : s
               ),
             }));
+            // Not on the server yet: the new title is the one its first create carries.
+            if (get().localOnly[sessionId] !== undefined) {
+              set((state) => ({ localOnly: { ...state.localOnly, [sessionId]: title } }));
+              return;
+            }
             // Rename on server — revert the title locally if it fails
+            const epoch = identityEpoch;
             import('../api/sessionsClient').then(({ renameServerSession }) => {
               renameServerSession(sessionId, title).catch((err) => {
                 // Was silently swallowed, which hid the reason a derived title
@@ -231,7 +374,7 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
                   code: (err as { code?: string })?.code,
                   message: (err as Error)?.message,
                 });
-                if (previousTitle !== undefined) {
+                if (previousTitle !== undefined && epoch === identityEpoch) {
                   set((state) => ({
                     sessions: state.sessions.map((s) =>
                       s.id === sessionId ? { ...s, title: previousTitle } : s
@@ -245,6 +388,8 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
 
           addMessage: (message) =>
             set((state) => {
+              // No open chat (the identity changed and the reset closed it): nowhere to put it.
+              if (!state.activeSessionId) return state;
               const newMessage: ChatMessage = {
                 ...message,
                 id: generateId(),
@@ -370,9 +515,11 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
             ),
 
           loadSessions: async () => {
+            const epoch = identityEpoch;
             try {
               const { listServerSessions } = await import('../api/sessionsClient');
               const fetched = await listServerSessions();
+              if (epoch !== identityEpoch) return;
               // The list endpoint's message_count is frequently stale (0) — the
               // authoritative count comes from Memory via loadSessionMessages.
               // Preserve the highest count we've already learned for each session
@@ -395,6 +542,15 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
                   ? get().sessions.find((s) => s.id === pendingId)
                   : undefined;
               if (pendingLocal) normalized.push(pendingLocal);
+              // The same for any conversation this page created whose create has not failed: a
+              // read that raced the create may not list it yet, even when it answers later, and
+              // dropping it would move the panel off it (a launch's new conversation included).
+              for (const local of get().sessions) {
+                const kept = creating.has(local.id) || get().localOnly[local.id] !== undefined;
+                if (kept && !normalized.some((s) => s.id === local.id)) {
+                  normalized.push(local);
+                }
+              }
               const sessions = [...normalized].sort(
                 (a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)
               );
@@ -425,14 +581,19 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
               }
             } catch {
               // Fallback: keep local state
-              set({ sessionsLoaded: true });
+              if (epoch === identityEpoch) set({ sessionsLoaded: true });
             }
           },
 
           loadSessionMessages: async (sessionId) => {
+            // Kept in this page only: the server has nothing to read, and would answer 404.
+            if (get().localOnly[sessionId] !== undefined) return;
+            const epoch = identityEpoch;
             try {
               const { listServerMessages } = await import('../api/sessionsClient');
               const { messages } = await listServerMessages(sessionId);
+              // The identity changed while this ran: the answer is the old tenant's or user's.
+              if (epoch !== identityEpoch) return;
               // Update cache and state
               sessionMessageCache.set(sessionId, messages);
               // Only set if still on the same session
@@ -469,11 +630,77 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
         partialize: (state) => ({
           isOpen: state.isOpen,
           activeSessionId: state.activeSessionId,
+          // Only that an untouched local conversation was showing; it is not saved (its id would
+          // be unknown to the server, and another tab shares this storage).
+          // Kept while a reload's fresh draft is still waiting to start, so a second reload
+          // before the panel mounts does not fall back to an older conversation.
+          draftActive:
+            state.reloadDraft ||
+            (state.activeSessionId !== null &&
+              state.localOnly[state.activeSessionId] !== undefined),
         }),
+        merge: (persisted, current) => {
+          const saved = (persisted ?? {}) as {
+            isOpen?: boolean;
+            activeSessionId?: string | null;
+            draftActive?: boolean;
+          };
+          return {
+            ...current,
+            isOpen: saved.isOpen ?? current.isOpen,
+            // A draft is not in this page any more: start a new one when the panel opens.
+            activeSessionId: saved.draftActive ? null : (saved.activeSessionId ?? null),
+            reloadDraft: !!saved.draftActive,
+          };
+        },
       }
     )
   )
 );
+
+/**
+ * Everything the chat store holds about the old user or the old tenant goes when either changes:
+ * the session list, the open chat, the unread dots, the staged prompt. This is the one place: sign-out,
+ * a forced sign-out after a failed refresh, another user signing in and a tenant switch all change
+ * the auth session, and none of them reloads the page. The first sign-in after a page load (no
+ * user before) and a token refresh (same user, same tenant) keep what is there, so the open chat
+ * survives a reload.
+ */
+function resetForIdentityChange() {
+  identityEpoch += 1;
+  sessionMessageCache.clear();
+  useChatStore.setState({
+    sessions: [],
+    sessionsLoaded: false,
+    unreadSessionIds: [],
+    activeSessionId: null,
+    messages: [],
+    toolSteps: [],
+    pendingActions: [],
+    pendingPrompt: null,
+    launchSpaceId: null,
+    launchEmptyId: null,
+    localOnly: {},
+    sendAttempted: [],
+    reloadDraft: false,
+    error: null,
+  });
+}
+// Back and forward are never a tile press: a launch mark still waiting goes with them.
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => useChatStore.setState({ launchSpaceId: null }));
+}
+
+let lastIdentity = getAuthSession().user;
+subscribeToAuthSession((session) => {
+  const prev = lastIdentity;
+  const next = session.user;
+  lastIdentity = next;
+  if (!prev) return;
+  const userChanged = !next || next.id !== prev.id;
+  const tenantChanged = !!next && !!prev.tenantId && next.tenantId !== prev.tenantId;
+  if (userChanged || tenantChanged) resetForIdentityChange();
+});
 
 // PUBLIC API - Atomic Selectors (AGENTS.md rule F8)
 
@@ -481,7 +708,27 @@ const useChatStore = create<ChatState & { actions: ChatActions }>()(
 export const getChatState = () => useChatStore.getState();
 export const useChatIsOpen = () => useChatStore((state) => state.isOpen);
 export const useChatViewVisible = () => useChatStore((state) => state.chatViewVisible);
-export const useChatSessions = () => useChatStore((state) => state.sessions);
+/**
+ * Whether this conversation exists in the page only (a launch's new conversation before its
+ * first send). Reads of the server about it, such as its model choices, wait until it is made.
+ */
+export const useIsLocalOnly = (sessionId: string | null) =>
+  useChatStore((state) => (sessionId ? state.localOnly[sessionId] !== undefined : false));
+
+/**
+ * The conversations to list: all but a launch's new conversation that has not been sent in yet
+ * (the server has no row for it, and it is no use as a "recent" row). It is still the active
+ * conversation, found by `useActiveSession`.
+ */
+export const useChatSessions = () => {
+  const sessions = useChatStore((state) => state.sessions);
+  const local = useChatStore((state) => state.localOnly);
+  const attempted = useChatStore((state) => state.sendAttempted);
+  return useMemo(
+    () => sessions.filter((s) => local[s.id] === undefined || attempted.includes(s.id)),
+    [sessions, local, attempted]
+  );
+};
 export const useActiveSessionId = () => useChatStore((state) => state.activeSessionId);
 export const useChatMessages = () => useChatStore((state) => state.messages);
 export const useChatIsLoading = () => useChatStore((state) => state.isLoading);

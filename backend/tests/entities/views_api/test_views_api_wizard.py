@@ -131,9 +131,10 @@ _ARCHETYPE_EVENT = {
             "label": "Participants",
             "placement": {"zone": "a"},
             # `edgeFields` is carried because the SHIPPED archetype carries it, and it is
-            # the key that breaks the create: the shipped `hasParticipant` declares
-            # `participantRole`, not `role`, so an unpruned reference is a blocking
-            # ENTITYVIEW-028. The fixture dropped it and the suite could not see the defect.
+            # the key that breaks the create: a tenant whose `hasParticipant` does not
+            # declare `role` (see `_resolution_inputs`) makes an unpruned reference a
+            # blocking ENTITYVIEW-028. The fixture dropped it and the suite could not see
+            # the defect.
             "relationshipProfile": {
                 "relationshipType": "hasParticipant",
                 "edgeFields": ["role"],
@@ -257,11 +258,11 @@ def _event_shaped_inputs():
                 id="hasParticipant",
                 source_types=frozenset({"person"}),
                 target_types=frozenset({"person"}),
-                # What the SHIPPED contract carries. The archetype binds `role`, so the plan
-                # must prune it — and the plan can only see this because `_plan` resolves
+                # A tenant catalog whose `hasParticipant` carries no `role` (the shipped one
+                # does). The archetype binds `role`, so the plan must prune it — and the plan can only see this because `_plan` resolves
                 # its facts FROM THE ARCHETYPE BODY (the second resolve). It used to resolve
                 # from `{}`, which left `edge_fields=None` and skipped the pruning entirely.
-                edge_fields=frozenset({"participantRole", "confidence", "note"}),
+                edge_fields=frozenset({"confidence", "note"}),
             )
         },
         relationship_catalog_authoritative=True,
@@ -556,8 +557,8 @@ class TestThePlan:
     def test_it_prunes_an_edge_column_the_relationship_does_not_carry(
         self, tables, views_handler, lambda_context, stub_templates
     ):
-        """The shipped pairing: the event archetype binds ``role``, the shipped
-        ``hasParticipant`` carries ``participantRole``.
+        """The event archetype binds ``role``; this tenant's ``hasParticipant`` carries only
+        ``confidence`` and ``note``.
 
         The plan MUST prune it, because the create's semantic gate resolves edge fields for real
         and refuses an unbindable one with ENTITYVIEW-028. This only works because ``_plan``
@@ -592,7 +593,7 @@ class TestThePlan:
                     **section,
                     "relationshipProfile": {
                         "relationshipType": "hasParticipant",
-                        "edgeFields": ["participantRole"],
+                        "edgeFields": ["note"],
                     },
                 }
                 if section["id"] == "participants"

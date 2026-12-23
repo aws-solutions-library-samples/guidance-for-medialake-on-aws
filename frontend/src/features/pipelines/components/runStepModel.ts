@@ -39,18 +39,17 @@ export function formatRunTimestamp(value: Date | string | number | null | undefi
 
 /**
  * States the ASL compiler adds around an authored step: the Choice behind a
- * conditional branch, the join gates in front of a multi-input step, the error
- * handlers. They are recorded like any other state, so the timeline lists them
+ * conditional branch, the join gates in front of a multi-input step, the
+ * failure-output states (`x__failed`). They are recorded like any other state, so the timeline lists them
  * beside the steps the author placed.
  *
  * `__chunk` is deliberately NOT internal: a map's processor runs under the map's
  * compiled name (`fan_out__chunk`), so that row is the only record of real work.
  */
 const INTERNAL_SUFFIX = /__(?!chunk$)[a-z][a-z0-9_]*$/;
-const INTERNAL_HANDLER = /^Handle_.+_(Error|Heartbeat)$/;
 
 export function isInternalStep(stepName: string): boolean {
-  return INTERNAL_HANDLER.test(stepName) || INTERNAL_SUFFIX.test(stepName);
+  return INTERNAL_SUFFIX.test(stepName);
 }
 
 const FAILURE_STATUSES = new Set(['failed', 'timed_out']);

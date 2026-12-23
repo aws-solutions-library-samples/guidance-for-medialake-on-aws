@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -444,7 +445,15 @@ class TestWebhookConnector:
             (None, refusal) if refusal is not None else (written, None)
         )
         fake._transition_refused.return_value = {"statusCode": 409, "body": "{}"}
-        with patch.dict(sys.modules, {"routes.manage_connectors": fake}):
+        # A ``notify`` type that is not a landing type with a ``setup``: it has the
+        # store-webhook lifecycle.
+        store_webhook_type = SimpleNamespace(
+            landing_bucket=None, setup=None, supports=lambda name: name == "notify"
+        )
+        with (
+            patch.dict(sys.modules, {"routes.manage_connectors": fake}),
+            patch.object(manage_toggle, "declaration_for", lambda _item: store_webhook_type),
+        ):
             raw, repo, toggle = _run(enabled=enabled, connector_item=item, updated_item=written)
         return raw, repo, toggle, fake
 
@@ -477,3 +486,65 @@ class TestWebhookConnector:
         raw, _, _, fake = self._run_webhook(enabled=False, item=item)
         assert raw["statusCode"] == 409
         fake._pause_or_resume_webhook.assert_not_called()
+
+
+_AWAITING_ITEM: dict[str, Any] = {**_BASE_ITEM, "status": "awaiting_setup"}
+
+
+class TestAwaitingSetup:
+    """``awaiting_setup`` refuses pause and resume; only a passing setup check resumes it."""
+
+    @pytest.mark.parametrize("enabled", [True, False])
+    def test_it_refuses_enable_and_disable_with_a_stable_code(self, enabled):
+        raw, repo, toggle = _run(enabled=enabled, connector_item=dict(_AWAITING_ITEM))
+
+        assert raw.status_code == 409
+        assert json.loads(raw.body)["error"]["code"] == "CONNECTOR_AWAITING_SETUP"
+        toggle.assert_not_called()
+        repo.apply_change.assert_not_called()
+        repo.update_connector.assert_not_called()
+
+    @pytest.mark.parametrize("status", ["active", "inactive", "error"])
+    def test_every_other_status_is_still_toggled(self, status):
+        raw, _repo, toggle = _run(enabled=True, connector_item={**_BASE_ITEM, "status": status})
+
+        assert raw["statusCode"] == 200
+        toggle.assert_called_once()
+
+    def test_the_setup_check_resumes_it_through_toggle_record(self):
+        """``toggle_record`` is the resume path: it does not refuse ``awaiting_setup``."""
+        mock_repo = MagicMock()
+        mock_repo.apply_change.return_value = dict(_UPDATED_ACTIVE)
+        recorded: list = []
+
+        def _recording(detail_type, performed_by, **_kw):
+            recorded.append(detail_type)
+            return (lambda after: []), []
+
+        with (
+            patch.object(manage_toggle, "repository", mock_repo),
+            patch.object(
+                manage_toggle,
+                "set_connector_event_source_enabled",
+                return_value=ConnectorToggleResult(ConnectorToggleStatus.UPDATED, ESM_UUID),
+            ) as esm,
+            patch.object(manage_toggle, "recording", side_effect=_recording),
+            patch.object(manage_toggle.connector_outbox, "publish"),
+            patch.object(manage_toggle, "_to_detail", side_effect=dict),
+            patch.object(
+                manage_toggle,
+                "json_response",
+                side_effect=lambda data, status_code=200, **_kw: {
+                    "statusCode": status_code,
+                    "body": json.dumps(data),
+                },
+            ),
+        ):
+            raw = manage_toggle.toggle_record(
+                dict(_AWAITING_ITEM), tenant_id="tenant-test", user_id="user-test", enabled=True
+            )
+
+        assert raw["statusCode"] == 200
+        esm.assert_called_once()
+        assert mock_repo.apply_change.call_args.args[2]["status"] == "active"
+        assert recorded == ["ConnectorEnabled"]

@@ -463,6 +463,20 @@ class InstallBlockedError(ConflictError):
         self.blockers = list(blockers or [])
 
 
+class ModelRequirementBlockedError(ConflictError):
+    """TEMPLATE-036 — the import needs a self-hosted model it cannot install (409).
+
+    Refused before a job exists, like ``TEMPLATE-033``: a pipeline whose model cannot be
+    installed would be created and then fail on every run. Each blocker names the model,
+    the ranges asked for and the resources that asked.
+    """
+
+    def __init__(self, message: str, blockers: list[dict] | None = None) -> None:
+        super().__init__(message)
+        self.error_code = "TEMPLATE-036"
+        self.blockers = list(blockers or [])
+
+
 class NonMajorBreakingChangeError(UnprocessableEntityError):
     """TEMPLATE-035 — a non-major release breaks its predecessor's public contract (publish).
 

@@ -27,6 +27,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from domain.original_location import merged_location
+
 from shared_utilities.source_copy_tags import parse_source_copy_tags
 
 #: The core attribute holding the map, and the revision its writes are guarded by.
@@ -37,6 +39,10 @@ REVISION_KEY = "source_facts_rev"
 ON_REMOVED_KEEP = "keep"
 ON_REMOVED_TRASH = "trash"
 ON_REMOVED_CHOICES = (ON_REMOVED_KEEP, ON_REMOVED_TRASH)
+
+#: Where the file is in the source: ``{key, version_id?, state}``. The asset's Original
+#: location (``domain.original_location``) is built from it.
+LOCATION_KEY = "location"
 
 #: Identity: written at registration, never by the route (except ``version_id``).
 _IDENTITY = ("system", "connector_id", "file_id", "version_id")
@@ -124,7 +130,8 @@ def merge_source_facts(
 
     ``report`` holds snake_case keys, a key present only when the caller reported it:
     the ``_REPORTED`` values, ``version_id``, ``file_id`` (checked, never changed),
-    ``removed_at_source``, ``on_removed`` and ``follow_name``. ``removed_at`` is stamped
+    ``removed_at_source``, ``on_removed``, ``follow_name`` and ``location``
+    (``{key, version_id?, state}``). ``removed_at`` is stamped
     here when a removal is first reported and cleared on a restore. Raises
     :class:`SourceFactsStale` for an older report and
     :class:`SourceFactsIdentityMismatch` for another file.
@@ -144,6 +151,8 @@ def merge_source_facts(
         merged["on_removed"] = report["on_removed"]
     if report.get("follow_name") is not None:
         merged["follow_name"] = bool(report["follow_name"])
+    if report.get("location") is not None:
+        merged[LOCATION_KEY] = merged_location(current.get(LOCATION_KEY), report["location"])
     removed = report.get("removed_at_source")
     if removed is True and not merged.get("removed_at_source"):
         merged["removed_at_source"] = True

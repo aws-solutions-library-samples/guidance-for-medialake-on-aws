@@ -12,10 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/shared/api';
 
 export type UpdateAvailabilityStatus =
-  | 'current'
-  | 'update_available'
-  | 'no_lineage'
-  | 'source_unavailable';
+  'current' | 'update_available' | 'no_lineage' | 'source_unavailable';
 
 export interface UpdateAvailabilityRef {
   destination: string;

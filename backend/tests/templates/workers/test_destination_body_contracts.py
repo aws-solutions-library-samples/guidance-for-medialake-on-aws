@@ -119,12 +119,9 @@ class TestContractsThatHold:
                 )
             )
 
-    def test_a_prompt_body_carrying_a_v2_draft_validates(self) -> None:
-        """The v1→v2 inversion: `name` is now required and `displayName` is gone.
-
-        This is the whole difference between every prompt import working and none
-        of them, because `extra="forbid"` refuses the wrong one outright.
-        """
+    def test_a_prompt_body_carrying_a_v3_draft_validates(self) -> None:
+        """`name` is required and `displayName` is gone; the draft is a v3 body with
+        typed variables. `extra="forbid"` refuses anything else."""
         from prompts.api.models import CreatePromptRequest
 
         fields = set(CreatePromptRequest.model_fields)
@@ -137,11 +134,9 @@ class TestContractsThatHold:
             _generic_body(
                 {
                     "draft": {
-                        "category": "chat",
-                        "modalityIo": {"input": ["text"], "output": ["json"]},
-                        "segments": [
-                            {"role": "system", "contentType": "text", "templateBody": "Be terse."}
-                        ],
+                        "body": '{{role "system"}}Be terse.{{role "user"}}{{topic}}',
+                        "variables": [{"name": "topic"}],
+                        "produces": "text",
                     }
                 }
             )
@@ -149,12 +144,11 @@ class TestContractsThatHold:
         assert parsed.name == "Demo Resource"
         assert parsed.draft is not None
 
-    def test_a_prompt_draft_without_category_or_modality_is_refused(self) -> None:
-        """Both are required with no default, so an omission is a 422 not a guess —
-        which is why shipped prompt content has to declare them."""
+    def test_a_prompt_draft_in_the_v2_shape_is_refused(self) -> None:
+        """Segments and slots are gone; a v2 body is a 422, never a silent re-file."""
         from prompts.api.models import CreatePromptRequest
 
-        with pytest.raises(ValidationError, match="category"):
+        with pytest.raises(ValidationError, match="segments"):
             CreatePromptRequest.model_validate(_generic_body({"draft": {"segments": []}}))
 
 

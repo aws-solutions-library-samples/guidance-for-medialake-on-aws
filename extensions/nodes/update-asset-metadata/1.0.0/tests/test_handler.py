@@ -44,7 +44,7 @@ from handler import (
     handler,
 )
 from node_middleware.artifact_io import ARTIFACT_SCHEMA_VERSION, ArtifactIntegrityError
-from node_middleware.metadata_write import MetadataWriteRejected
+from node_middleware.metadata_write import MetadataWriteRejected, MetadataWriteUnavailable
 
 # ---------------------------------------------------------------------------
 # Fakes
@@ -135,8 +135,13 @@ class FakeAssetAccessor:
         }
     )
     find_representation_response: str | None = "rep-found-001"
+    #: The asset's representations as the Asset Service lists them (camelCase wire shape).
+    representations: list = field(
+        default_factory=lambda: [{"representationId": "rep-abc", "currentVersionId": "ver-7"}]
+    )
     reclassify_calls: list = field(default_factory=list)
     find_representation_calls: list = field(default_factory=list)
+    list_representations_calls: list = field(default_factory=list)
 
     def reclassify_representation(
         self,
@@ -161,6 +166,10 @@ class FakeAssetAccessor:
     def find_representation(self, asset_id: str, *, purpose: str) -> str | None:
         self.find_representation_calls.append({"asset_id": asset_id, "purpose": purpose})
         return self.find_representation_response
+
+    def list_representations(self, asset_id: str) -> list[dict[str, Any]]:
+        self.list_representations_calls.append(asset_id)
+        return self.representations
 
 
 @dataclass
@@ -429,6 +438,75 @@ class TestAssetGrain:
         result = handler.__wrapped__(ctx, make_inputs())
         assert result.data["asset_updated"]["compliance_status"] == "invalid"
         assert result.data["asset_updated"]["validation_errors"] == [{"field": "x"}]
+
+
+def _namespace_refusal(code: str) -> FakeHttpResponse:
+    return FakeHttpResponse(
+        422,
+        {
+            "error": {
+                "code": code,
+                "message": "the namespace has no usable block",
+                "details": [{"field": "ns", "message": "no block"}],
+            }
+        },
+    )
+
+
+_NAMESPACE_REFUSAL_CODES = [
+    "METADATA_NAMESPACE_NOT_GOVERNED",
+    "METADATA_NAMESPACE_NO_USABLE_MAJOR",
+    "METADATA_NAMESPACE_WRONG_SCOPE",
+]
+
+
+class TestNamespaceRefusals:
+    """``fail_on_invalid: false`` absorbs a VALUE rejection only (grain asset, segments, slice)."""
+
+    @pytest.mark.parametrize("code", _NAMESPACE_REFUSAL_CODES)
+    @pytest.mark.parametrize("fail_on_invalid", [True, False])
+    def test_an_asset_namespace_refusal_always_fails_the_step(self, code, fail_on_invalid):
+        http = FakeHttpClient(_namespace_refusal(code))
+        ctx = make_ctx(
+            {
+                "assetId": "a",
+                "grain": "asset",
+                "namespace": "ns",
+                "fail_on_invalid": fail_on_invalid,
+            },
+            http=http,
+        )
+        with pytest.raises(MetadataWriteRejected) as raised:
+            handler.__wrapped__(ctx, make_inputs())
+        assert raised.value.error_code == code
+
+    @pytest.mark.parametrize("code", _NAMESPACE_REFUSAL_CODES)
+    def test_a_segments_namespace_refusal_fails_the_step_even_when_not_failing_on_invalid(
+        self, code
+    ):
+        http = FakeHttpClient(_namespace_refusal(code))
+        ctx = _segments_ctx(http=http, fail_on_invalid=False)
+        with pytest.raises(MetadataWriteRejected) as raised:
+            handler.__wrapped__(ctx, _segments_inputs())
+        assert raised.value.error_code == code
+
+    @pytest.mark.parametrize("fail_on_invalid", [True, False])
+    def test_a_503_is_raised_for_retry_whatever_fail_on_invalid_says(self, fail_on_invalid):
+        http = FakeHttpClient(
+            FakeHttpResponse(503, {"error": {"code": "SCHEMA_UNAVAILABLE", "message": "down"}})
+        )
+        ctx = make_ctx(
+            {
+                "assetId": "a",
+                "grain": "asset",
+                "namespace": "ns",
+                "fail_on_invalid": fail_on_invalid,
+            },
+            http=http,
+        )
+        with pytest.raises(MetadataWriteUnavailable) as raised:
+            handler.__wrapped__(ctx, make_inputs())
+        assert raised.value.retryable is True
 
 
 # ---------------------------------------------------------------------------
@@ -1145,6 +1223,81 @@ class TestRepresentationGrain:
         assert result.data["representation_updated"]["embedded_standard"] == "mediainfo"
         assert result.data["representation_updated"]["embedded_version_id"] == "ver-3"
         assert "embedded_version" not in result.data["representation_updated"]
+
+    def test_embed_only_keeps_the_payload_off_the_representations_technical(self):
+        """Raw tags such as EXIF belong to the embedded block alone: merging them into the
+        representation's measured `technical` would bury width and height in tags."""
+        events = FakeEventPublisher()
+        assets = FakeAssetAccessor()
+        ctx = make_ctx(
+            {
+                "assetId": "asset-aaa",
+                "grain": "representation",
+                "representationId": "rep-abc",
+                "technicalSourcePath": "descriptive.exif",
+                "embedStandard": "exif",
+                "embedOnly": True,
+            },
+            assets=assets,
+            events=events,
+        )
+        result = handler.__wrapped__(
+            ctx, make_inputs({"descriptive": {"exif": {"exif-ifd0-Make": "Example"}}})
+        )
+        # Nothing about the representation changes, so no change request is sent: the Asset
+        # Service refuses one that changes nothing (400), which failed the image pipeline.
+        assert assets.reclassify_calls == []
+        assert assets.list_representations_calls == ["asset-aaa"]
+        publish = events.publish_calls[0]
+        assert publish["detail"]["standards"] == {"exif": {"exif-ifd0-Make": "Example"}}
+        # The block is written to the file's CURRENT version, read from the asset.
+        assert publish["detail"]["version_id"] == "ver-7"
+        assert result.data["representation_updated"]["embedded_standard"] == "exif"
+        assert result.data["representation_updated"]["embedded_version_id"] == "ver-7"
+        assert result.data["representation_updated"]["technical_changed"] is False
+
+    @pytest.mark.parametrize(
+        "representations",
+        [
+            [],
+            [{"representationId": "rep-other", "currentVersionId": "ver-1"}],
+            [{"representationId": "rep-abc"}],
+        ],
+    )
+    def test_embed_only_needs_the_files_current_version(self, representations):
+        """With no version to write the tags to, the step fails instead of losing them."""
+        events = FakeEventPublisher()
+        assets = FakeAssetAccessor(representations=representations)
+        ctx = make_ctx(
+            {
+                "assetId": "asset-aaa",
+                "grain": "representation",
+                "representationId": "rep-abc",
+                "technicalSourcePath": "descriptive.exif",
+                "embedStandard": "exif",
+                "embedOnly": True,
+            },
+            assets=assets,
+            events=events,
+        )
+        with pytest.raises(ValueError, match="current version"):
+            handler.__wrapped__(
+                ctx, make_inputs({"descriptive": {"exif": {"exif-ifd0-Make": "Example"}}})
+            )
+        assert events.publish_calls == []
+
+    def test_embed_only_without_a_standard_raises(self):
+        ctx = make_ctx(
+            {
+                "assetId": "a",
+                "grain": "representation",
+                "representationId": "rep-abc",
+                "technical": {"x": 1},
+                "embedOnly": True,
+            },
+        )
+        with pytest.raises(ValueError, match="embedOnly requires embedStandard"):
+            handler.__wrapped__(ctx, make_inputs())
 
     def test_embed_standard_without_publisher_raises(self):
         ctx = make_ctx(

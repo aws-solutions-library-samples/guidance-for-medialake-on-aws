@@ -27,10 +27,14 @@ const updateMutateAsync = vi.fn();
 let governanceWriteMode: 'direct' | 'review' = 'direct';
 // Field display names come from the block's published major; each case states its own.
 let fieldLabels = new Map<string, { displayName: string; unit?: string }>();
+// The version's field names, in the version's own order; empty means the block is not read.
+let versionNames: string[] = [];
+// Each field's catalog type and unit: what a value is formatted from.
+let formats = new Map<string, { type: string; unit: string | null }>();
 vi.mock('../../../../api/namespace-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../api/namespace-catalog')>()),
   useNamespaceGovernance: () => ({ data: { writeMode: governanceWriteMode } }),
-  useNamespaceFieldLabels: () => fieldLabels,
+  useNamespaceFieldNames: () => ({ labels: fieldLabels, versionNames, formats }),
 }));
 
 vi.mock('../../../../api/metadata', () => ({
@@ -103,7 +107,9 @@ vi.mock('@/shared/hooks/useUserLabels', () => ({
 }));
 
 import { NamespaceCard } from '../NamespaceCard';
+import cardSource from '../NamespaceCard.tsx?raw';
 import type { MetadataNamespaceEntry } from '../../../../api/metadata';
+import type { NamespaceCatalogEntry } from '../../../../api/namespace-catalog';
 
 const entry = (overrides: Partial<MetadataNamespaceEntry> = {}): MetadataNamespaceEntry => ({
   namespace: 'descriptive',
@@ -160,6 +166,25 @@ afterEach(() => {
 describe('NamespaceCard', () => {
   beforeEach(() => {
     fieldLabels = new Map();
+    versionNames = [];
+    formats = new Map();
+  });
+
+  it('formats a value from its catalog unit, never from its name', () => {
+    formats = new Map([['weight', { type: 'integer', unit: 'bytes' }]]);
+    render(
+      <NamespaceCard
+        assetId="ast-1"
+        entry={entry()}
+        values={{ weight: 612_000_000, bitrate: 8_000_000, size_bytes: '1048576' }}
+      />
+    );
+    // `weight` is a governed bytes field, so it reads as a size.
+    expect(screen.getByText('583.65 MB')).toBeInTheDocument();
+    // `bitrate` has no governed field, so it is a grouped number.
+    expect(screen.getByText('8,000,000')).toBeInTheDocument();
+    // A string under a name that used to read as a size is shown as written.
+    expect(screen.getByText('1048576')).toBeInTheDocument();
   });
 
   it('labels a governed field with its declared name and unit, machine key on hover', () => {
@@ -327,13 +352,133 @@ describe('NamespaceCard', () => {
     expect(screen.queryByText(/VERSIONS_PILL/)).toBeNull();
   });
 
-  it('collapses more than six fields behind the bottom-left pill', async () => {
+  it('shows every field with a value while the block is not known, with no pill', () => {
     const values = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`field_${i}`, `v${i}`]));
     render(<NamespaceCard assetId="ast-1" entry={entry()} values={values} />);
 
-    expect(screen.queryByText('Field 8')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /MORE_FIELDS_PILL 3/ }));
     expect(screen.getByText('Field 8')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /MORE_FIELDS_PILL/ })).toBeNull();
+  });
+
+  describe('display settings', () => {
+    const catalog = (extra: Partial<NamespaceCatalogEntry> = {}): NamespaceCatalogEntry => ({
+      namespace: 'descriptive',
+      displayName: 'Descriptive',
+      ...extra,
+    });
+    const labelsOf = () => screen.getAllByRole('term').map((el) => el.textContent);
+
+    beforeEach(() => {
+      versionNames = ['alpha', 'beta', 'gamma', 'delta'];
+    });
+
+    it('shows more than six shown fields and treats a name like episodeCount as a row', () => {
+      versionNames = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'episodeCount'];
+      const values = Object.fromEntries(versionNames.map((n) => [n, `v-${n}`]));
+      render(<NamespaceCard assetId="ast-1" entry={entry()} values={values} catalog={catalog()} />);
+
+      expect(screen.getAllByRole('term')).toHaveLength(8);
+      expect(screen.getByText('Episode Count')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /MORE_FIELDS_PILL/ })).toBeNull();
+    });
+
+    it("draws the shown fields in the block's saved order", () => {
+      render(
+        <NamespaceCard
+          assetId="ast-1"
+          entry={entry()}
+          values={{ alpha: 1, beta: 2, gamma: 3, delta: 4 }}
+          catalog={catalog({
+            fieldDisplay: [
+              { name: 'gamma', show: 'card' },
+              { name: 'alpha', show: 'card' },
+            ],
+          })}
+        />
+      );
+      expect(labelsOf()).toEqual(['Gamma', 'Alpha', 'Beta', 'Delta']);
+    });
+
+    it('puts more fields and unnamed keys under a pill that counts them, then expands', async () => {
+      render(
+        <NamespaceCard
+          assetId="ast-1"
+          entry={entry()}
+          values={{ alpha: 1, beta: 2, gamma: 3, delta: null, loose: 5 }}
+          catalog={catalog({ fieldDisplay: [{ name: 'beta', show: 'more' }] })}
+        />
+      );
+      expect(labelsOf()).toEqual(['Alpha', 'Gamma']);
+      const pill = screen.getByRole('button', { name: /MORE_FIELDS_PILL 2/ });
+      await userEvent.click(pill);
+
+      expect(labelsOf()).toEqual(['Alpha', 'Gamma', 'Beta', 'Loose']);
+      expect(screen.queryByRole('button', { name: /MORE_FIELDS_PILL/ })).toBeNull();
+      // Expanded rows keep the copy button and stay editable.
+      expect(screen.getByRole('button', { name: /COPY_FIELD beta/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /EDIT_FIELD beta/ })).toBeInTheDocument();
+    });
+
+    it('keeps a hidden field off the card, before and after the pill is opened', async () => {
+      render(
+        <NamespaceCard
+          assetId="ast-1"
+          entry={entry()}
+          values={{ alpha: 1, beta: 2, gamma: 3, delta: 4 }}
+          catalog={catalog({
+            fieldDisplay: [
+              { name: 'beta', show: 'hidden' },
+              { name: 'gamma', show: 'more' },
+            ],
+          })}
+        />
+      );
+      expect(labelsOf()).toEqual(['Alpha', 'Delta']);
+      // The pill counts only what is behind it: gamma, not the hidden beta.
+      await userEvent.click(screen.getByRole('button', { name: /MORE_FIELDS_PILL 1/ }));
+      expect(labelsOf()).toEqual(['Alpha', 'Delta', 'Gamma']);
+      expect(screen.queryByText('Beta')).toBeNull();
+    });
+
+    it('drops unnamed keys when the block hides them, and shows no pill for them', () => {
+      render(
+        <NamespaceCard
+          assetId="ast-1"
+          entry={entry()}
+          values={{ alpha: 1, loose: 5 }}
+          catalog={catalog({ unnamedKeys: 'hidden' })}
+        />
+      );
+      expect(labelsOf()).toEqual(['Alpha']);
+      expect(screen.queryByRole('button', { name: /MORE_FIELDS_PILL/ })).toBeNull();
+    });
+
+    it('shows no pill when nothing is behind it', () => {
+      render(
+        <NamespaceCard
+          assetId="ast-1"
+          entry={entry()}
+          values={{ alpha: 1, beta: 2 }}
+          catalog={catalog()}
+        />
+      );
+      expect(screen.queryByRole('button', { name: /MORE_FIELDS_PILL/ })).toBeNull();
+    });
+
+    it('has no cap and no field-name rules left in the card source', () => {
+      const source = cardSource;
+      for (const gone of [
+        'VISIBLE_FIELDS',
+        'fieldNameWords',
+        'isOperationalField',
+        'isSummaryField',
+        'operationalDisplayValue',
+        'TECHNICAL_DETAILS',
+        'namespace-summary',
+      ]) {
+        expect(source).not.toContain(gone);
+      }
+    });
   });
 
   it('renders the candidate banner and promotes on Review', async () => {
@@ -364,55 +509,6 @@ describe('NamespaceCard', () => {
     );
     await userEvent.click(screen.getByTestId('versions-pill-descriptive'));
     expect(onOpenHistory).toHaveBeenCalledWith('descriptive');
-  });
-
-  it('summarizes generated facts and keeps operational fields read-only under technical details', async () => {
-    editability = allEditable;
-    render(
-      <NamespaceCard
-        assetId="ast-1"
-        entry={entry({
-          namespace: 'speech.diarization',
-          provenance: { createdByRunId: 'run-diarization' },
-        })}
-        values={{
-          status: 'complete',
-          turn_count: 238,
-          speaker_count: 7,
-          producer: 'speaker-diarization',
-          transcript_key: 's3://example-bucket/transcripts/a.json',
-          summary: 'Conversation between seven speakers',
-        }}
-      />
-    );
-
-    const summary = screen.getByTestId('namespace-summary-speech.diarization');
-    expect(summary).toHaveTextContent('Complete');
-    expect(summary).toHaveTextContent('238');
-    expect(summary).toHaveTextContent('7');
-    expect(screen.queryByRole('button', { name: /EDIT_FIELD status/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /EDIT_FIELD summary/ })).toBeInTheDocument();
-
-    await userEvent.click(screen.getByText(/TECHNICAL_DETAILS/));
-    expect(screen.getByText('Transcript Key')).toBeInTheDocument();
-    expect(screen.getByText('s3://example-bucket/transcripts/a.json')).toBeInTheDocument();
-  });
-
-  it('keeps operational-looking tenant fields editable without system provenance', () => {
-    editability = allEditable;
-    render(
-      <NamespaceCard
-        assetId="ast-1"
-        entry={entry({ namespace: 'editorial.delivery' })}
-        values={{ production_status: 'approved', website_url: 'https://example.test' }}
-      />
-    );
-
-    expect(
-      screen.getByRole('button', { name: /EDIT_FIELD production_status/ })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /EDIT_FIELD website_url/ })).toBeInTheDocument();
-    expect(screen.queryByText(/TECHNICAL_DETAILS/)).toBeNull();
   });
 
   // --- Capability permutations -------------------------------

@@ -1,11 +1,14 @@
-"""Model requirements: install the self-hosted model a template package needs.
+"""Model requirements: install the self-hosted models an import needs.
 
-A template package declares ``model_requirements`` (``modelId`` plus a version range) for
-the models its pipelines call. Up to now the import plan only reported whether each was
-installed, and an operator installed it by hand; on a fresh deployment every voice and
-diarization step failed ``MODEL_REMOVED`` until somebody did. The Templates Service now
-calls :func:`ensure_requirement` for each declared requirement when a package is installed
-or upgraded, and records the outcome in the installation.
+A template package or resource declares ``model_requirements`` (``modelId`` plus a version
+range) for the models its pipelines call. The Templates Service sends every model an import
+needs at the start of the job, then checks with dry runs until each is ready, and holds the
+pipelines that need a model off until then (:func:`ensure_requirement`).
+
+The caller's authority decides two cases. An importer may install a missing model on the
+per-call driver. Upgrading an installation, which other tenants may run, and installing a
+package that runs instances need ``platform.models:manage``; otherwise the answer is
+``admin_required`` and nothing is written.
 
 It uses the same preview, install and upgrade calls as a person does (as
 :mod:`.platform_models` does for the platform's own models), so every check and audit
@@ -37,10 +40,12 @@ _VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 
 #: Outcomes. ``met``: an installation in range is ready. ``pending``: one is installing or
 #: upgrading. ``install`` / ``upgrade``: this call started one (or would, on a dry run).
-#: ``waiting``: an installation exists in a state an operator must settle (failed,
-#: degraded). ``unavailable``: no shipped release satisfies the range. ``refused``: the
-#: placement preview refused the install.
-MET, PENDING, INSTALL, UPGRADE, WAITING, UNAVAILABLE, REFUSED = (
+#: ``waiting``: an installation exists in a state an operator must settle (removing,
+#: degraded, unavailable). ``unavailable``: no shipped release satisfies the range.
+#: ``refused``: the placement preview refused the install. ``admin_required``: the call is
+#: not privileged and the requirement needs an upgrade, or a package with no per-call
+#: driver.
+MET, PENDING, INSTALL, UPGRADE, WAITING, UNAVAILABLE, REFUSED, ADMIN_REQUIRED = (
     "met",
     "pending",
     "install",
@@ -48,6 +53,7 @@ MET, PENDING, INSTALL, UPGRADE, WAITING, UNAVAILABLE, REFUSED = (
     "waiting",
     "unavailable",
     "refused",
+    "admin_required",
 )
 
 
@@ -105,6 +111,11 @@ def _driver(package: Any) -> Any:
     return next((d for d in drivers if d.driver == _PREFERRED_DRIVER), drivers[0])
 
 
+def _per_call(package: Any) -> bool:
+    """Whether the package offers the driver billed per invocation (nothing runs idle)."""
+    return any(d.driver == _PREFERRED_DRIVER for d in package.package.spec.runtime.drivers)
+
+
 def ensure_requirement(
     rt: service.Runtime,
     model_id: str,
@@ -112,8 +123,15 @@ def ensure_requirement(
     *,
     actor: str,
     dry_run: bool = False,
+    privileged: bool = True,
 ) -> RequirementOutcome:
     """Make sure an installation of ``model_id`` in ``version_range`` exists or is coming.
+
+    ``privileged`` is whether the acting user may manage platform models. Without it the
+    call is an importer's, and two things are refused with ``admin_required``: upgrading
+    an installation (another tenant may run it), and installing a package that offers no
+    per-call driver (it would run instances). An importer may still install a missing
+    model on the per-call driver, which is the whole of what an import needs.
 
     Raises ``ValueError`` on a malformed range. Every other condition is an outcome.
     """
@@ -140,9 +158,11 @@ def ensure_requirement(
             "status": status.value,
         }
         in_range = bool(model.desired_version) and wanted.contains(model.desired_version)
-        if status in (ModelStatus.INSTALLING, ModelStatus.UPGRADING, ModelStatus.REMOVING):
+        if status in (ModelStatus.INSTALLING, ModelStatus.UPGRADING):
             return outcome(PENDING, **common)
         if status != ModelStatus.READY:
+            # Removing, degraded or unavailable: it will not become ready by waiting, and
+            # an operator has to settle it.
             return outcome(WAITING, **common)
         if in_range:
             return outcome(MET, **common)
@@ -150,6 +170,12 @@ def ensure_requirement(
         if package is None:
             return outcome(UNAVAILABLE, **common, detail="no shipped release is in range")
         target = package.package.metadata.version
+        if not privileged:
+            return outcome(
+                ADMIN_REQUIRED,
+                **{**common, "version": target},
+                detail="upgrading an installed model needs platform.models:manage",
+            )
         if dry_run:
             return outcome(UPGRADE, **{**common, "version": target})
         preview = service.create_preview(
@@ -184,6 +210,15 @@ def ensure_requirement(
     if package is None:
         return outcome(UNAVAILABLE, detail="no shipped release is in range")
     version = package.package.metadata.version
+    if not privileged and not _per_call(package):
+        return outcome(
+            ADMIN_REQUIRED,
+            version=version,
+            detail=(
+                f"{model_id} has no {_PREFERRED_DRIVER} driver, so installing it runs "
+                "instances and needs platform.models:manage"
+            ),
+        )
     if dry_run:
         return outcome(INSTALL, version=version)
     ref = _driver(package)

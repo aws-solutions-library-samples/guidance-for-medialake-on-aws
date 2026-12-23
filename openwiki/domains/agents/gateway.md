@@ -137,13 +137,52 @@ result.
 
 For MCP clients the interceptor binds `get_playback` and `show_assets` to
 `ui://media-lake/player.html` in `tools/list`, lists the resource in `resources/list` and
-serves it on `resources/read`. The page's content security policy admits only the media domain,
-read from a parameter. The interceptor moves the API's `data.embed` out of the model-visible
-text into `result._meta["media-lake/embed"]`.
+serves it on `resources/read`. The page's content security policy admits images and video from
+the media domain only, read from a parameter. The interceptor moves the API's `data.embed` out of
+the model-visible text into `result._meta["media-lake/embed"]`.
+
+The policy also admits requests to the hosts of source stores' segments. The default is
+`https://*.amazonaws.com`, the hosts the platform's own UI admits for the same segments. The
+environment variable `MCP_PLAYER_SEGMENT_ORIGINS` narrows it to a list of `https` origins. The
+resource address carries a hash of the page and of these hosts, so a host that caches the
+resource reads a changed policy as a new resource.
 
 The player is `backend/src/agents/workers/gateway_interceptor/player.html`. It plays the
 result, renders `show_assets` as a poster grid and refreshes expired signed links by calling
-the same tool again. When the host proxies tool calls, it offers review actions: mark in, mark
+the same tool again. A card shows the Media Lake mark until its poster has loaded, so an asset
+with no poster, or one whose poster is refused, is never a black box; a card whose item says
+`live` carries a LIVE badge.
+
+A live-source asset has no proxy file, so `get_playback` hands the player a window of the source
+store's MPEG-TS segments in `embed.tams`. The player writes an HLS playlist from the window in
+memory and plays it with hls.js over Media Source Extensions, fetching each segment from the
+store's presigned URL. hls.js (`hls.min.js` beside the page) is its own UI resource,
+`ui://media-lake/hls.min.js?v=<digest>`, listed and read like the page, and served only when the
+file matches its pinned SHA-256. The library's few non-ASCII characters are served as escapes, so
+it stays ASCII. The page names the library's address and the SHA-256 of its text; the player reads
+it through the host (`resources/read`) only for a live window, checks the digest, and runs it.
+The page is about 57 KB: with the library inside it, it is 596 KB, and Claude's first fetch of
+that ran past what Claude waits for ("There was a problem displaying content" until Retry).
+Both gateways invoke the interceptor's `live` alias, which holds one warm environment
+(`infrastructure.lambda.provisioned_concurrency.functions["agents-gateway-interceptor"]`), since a
+cold start took about 3 s of that first fetch. The player maps playback
+time to the asset's own time, so the transcript, marks, comments and clips name the same moments
+as in a file. **Earlier**, **Later** and reaching the end of a window call `get_playback` for the
+neighbouring window. When the host's policy blocks the playback, or the window has no MPEG-TS
+media, the player names the cause and shows the link.
+
+A source whose video and audio are separate flows gives the player two lists: `embed.tams.segments`
+is the video flow's and `embed.tams.audio.segments` the audio flow's. The player plays them as an
+HLS master playlist with the audio as an alternate rendition, each from its own in-memory playlist.
+The audio playlist is written on the video's clock, and the asset's time is read from the video
+list.
+
+When the window carries `wallOriginMs`, the player shows every time (the window's range, marks,
+transcript lines and comments) as local wall-clock time in the viewer's own time zone, and a
+"Recorded" line under the video with the instant on screen in ISO 8601 with the local offset, such
+as `2026-12-14T15:56:48-05:00`. Without it the player shows the asset's own time.
+
+When the host proxies tool calls, the player offers review actions: mark in, mark
 out, comment, show comments, and add to a collection. Each action is a `tools/call` through the
 host, so the host's tool permissions and the server's checks apply as if the model had called
 the tool.

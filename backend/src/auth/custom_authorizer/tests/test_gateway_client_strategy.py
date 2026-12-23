@@ -112,7 +112,7 @@ def test_recognises_gateway_and_machine_clients():
     other = _strategy(ports, claims={"client_id": "browser-client", "token_use": "access"})
     assert not other.can_handle(_headers())
     assert not _strategy(ports).can_handle({"authorization": "AWS4-HMAC-SHA256 Credential=x"})
-    assert len(GATEWAY_CEILING) == 30 and "agents:invoke" in GATEWAY_CEILING
+    assert len(GATEWAY_CEILING) == 31 and "agents:invoke" in GATEWAY_CEILING
     assert {
         "prompts:publish",
         "pipelines.executions:list",

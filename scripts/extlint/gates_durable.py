@@ -33,9 +33,9 @@ Checks
 4. Every metadata condition a compound trigger waits on names a namespace some shipped body
    writes. A trigger waiting on a namespace nobody writes never fires, and says nothing.
    A namespace that is a whole import variable (``${name}``) is left to the importer: its
-   value, such as a schema's block id, exists only in a deployment. A writer counts
-   whatever form its write takes, inline ``metadata`` or a whole object (``sourcePath``),
-   so a ``{{ref:<logical id>}}`` namespace matches a writer that names the same ref.
+   value exists only in a deployment. A writer counts whatever form its write takes,
+   inline ``metadata`` or a whole object (``sourcePath``). A namespace is compared as the
+   string the body names, which is the name the schema's block claims.
 5. Every ``{{nodes.<trigger>.output.conditions.<id>.<field>}}`` names a condition THAT body's
    trigger declares, and a field the trigger publishes for that condition's KIND — read off
    ``trigger_conditions.snapshot``, the function that writes it. (G15 accepts any id and
@@ -70,34 +70,23 @@ TRIGGER_REF = re.compile(
 )
 
 _RESOURCES = common.REPO_ROOT / "extensions" / "templates" / "resources"
-_CORE = (
-    common.REPO_ROOT
-    / "layers"
-    / "node-middleware-python"
-    / "python"
-    / "medialake_node_core"
-)
+_CORE = common.REPO_ROOT / "layers" / "node-middleware-python" / "python" / "medialake_node_core"
 _TRIGGER_CONDITIONS = (
-    common.REPO_ROOT
-    / "backend"
-    / "src"
-    / "pipelines"
-    / "domain"
-    / "trigger_conditions.py"
+    common.REPO_ROOT / "backend" / "src" / "pipelines" / "domain" / "trigger_conditions.py"
 )
 _LOAD_OUTPUT = common.REPO_ROOT / "extensions" / "nodes" / "load-output"
 
 _READ_FIELDS = ("bucketField", "keyField", "uriField")
 
-#: A whole value that is one import variable, e.g. ``${content_routing_namespace_id}``.
+#: A whole value that is one import variable, e.g. ``${routing_namespace}``.
 _IMPORT_VARIABLE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
 
 
 def _is_import_variable(value: Any) -> bool:
-    """True for a value only the importer knows, such as a schema's minted block id.
+    """True for a value only the importer knows.
 
-    Check 4 cannot resolve it: the namespace exists only once a deployment imports the
-    schema, the same blind spot this gate already has for a ``metadata-trigger``.
+    Check 4 cannot resolve it: the value exists only once a deployment imports the
+    body, the same blind spot this gate already has for a ``metadata-trigger``.
     """
     return isinstance(value, str) and bool(_IMPORT_VARIABLE.match(value))
 
@@ -115,9 +104,12 @@ def _load_by_path(name: str, path: Path) -> Any:
 @lru_cache(maxsize=1)
 def snake_to_camel_keys() -> Callable[[Any], Any]:
     """The normaliser ``load-output`` applies to a pinned read (needs botocore)."""
-    return _load_by_path(
-        "_extlint_node_core_assets", _CORE / "assets.py"
-    ).snake_to_camel_keys
+    # assets.py imports its siblings as ``medialake_node_core.*``, so the layer's python
+    # dir must be importable while it loads.
+    layer_dir = str(_CORE.parent)
+    if layer_dir not in sys.path:
+        sys.path.insert(0, layer_dir)
+    return _load_by_path("_extlint_node_core_assets", _CORE / "assets.py").snake_to_camel_keys
 
 
 @lru_cache(maxsize=1)
@@ -154,9 +146,7 @@ _KNOWN_FILE = Path(__file__).with_name("g15_pending_output_schemas.json")
 @lru_cache(maxsize=1)
 def _known_unresolved() -> frozenset[tuple[str, str]]:
     raw = json.loads(_KNOWN_FILE.read_text(encoding="utf-8"))
-    return frozenset(
-        (e["body"], e["reference"]) for e in raw.get("no_longer_published", [])
-    )
+    return frozenset((e["body"], e["reference"]) for e in raw.get("no_longer_published", []))
 
 
 def newest(bodies: Iterable[Body]) -> list[Body]:
@@ -200,8 +190,8 @@ def written_namespaces(bodies: Iterable[Body]) -> set[str]:
     :func:`writes` indexes the keys an inline ``metadata`` dict names, so a writer that
     stores a whole upstream object (``sourcePath``) is absent from it. A trigger waits on
     the namespace, not on keys, so check 4 asks this instead. Content Routing writes
-    ``{{ref:schema.content.routing}}`` that way, and a trigger that waits on the same ref
-    meets it once both refs resolve to the schema's block id at import.
+    ``analysis.content-routing`` that way, and a trigger that waits on the same name
+    meets it.
     """
     out: set[str] = set()
     for _r, _v, body in bodies:
@@ -227,10 +217,7 @@ def reads(bodies: Iterable[Body]) -> list[tuple[str, str, str, str]]:
     for resource, version, body in bodies:
         for node in body.get("nodes") or []:
             cfg = node.get("configuration") or {}
-            if (
-                node.get("nodeType") != "load-output"
-                or cfg.get("source") != "asset_metadata"
-            ):
+            if node.get("nodeType") != "load-output" or cfg.get("source") != "asset_metadata":
                 continue
             namespace = cfg.get("metadataNamespace")
             for key in _READ_FIELDS:
@@ -315,9 +302,7 @@ def check(
         written = all_writes.get(namespace, set())
         if not written:
             failed.add((who, key))
-            findings.append(
-                (who, f"reads namespace {namespace!r}, which no shipped body writes")
-            )
+            findings.append((who, f"reads namespace {namespace!r}, which no shipped body writes"))
         elif field not in readable(written, normalise):
             failed.add((who, key))
             findings.append(
@@ -420,9 +405,7 @@ def gate_g16_durable_state(ctx: Context) -> GateResult:  # noqa: ARG001 — gate
             "found no load-output asset-metadata read — the scan has gone stale",
         )
     if not triggers:
-        result.add(
-            _RESOURCES, "found no asset-conditions-trigger — the scan has gone stale"
-        )
+        result.add(_RESOURCES, "found no asset-conditions-trigger — the scan has gone stale")
     for where, message in check(
         bodies, normalise=snake_to_camel_keys(), load_output_sources=sources
     ):

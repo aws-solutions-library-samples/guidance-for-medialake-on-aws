@@ -10,8 +10,22 @@ extra read cost.
 from __future__ import annotations
 
 import pytest
-from domain.edge_metadata import InvalidEdgeMetadataError, is_iso_date, validate_edge_metadata
+from domain.edge_metadata import (
+    PLATFORM_EDGE_KEYS,
+    InvalidEdgeMetadataError,
+    is_iso_date,
+    validate_edge_metadata,
+)
 from domain.field_summary import FieldSummary, field_summaries_for_row, field_summaries_from_row
+from domain.relationship_identity import (
+    END_DATE_KEY,
+    END_TIME_KEY,
+    OPEN_IDENTITY_HOUR_KEY,
+    OPEN_IDENTITY_SOURCE_KEY,
+    POSITION_IDENTITY_KEY,
+    START_DATE_KEY,
+    START_TIME_KEY,
+)
 from domain.relationship_types import RelationshipType, relationship_type_from_row
 from domain.relationships import apply_pair_edge_values
 
@@ -44,6 +58,22 @@ _DEPICTS = RelationshipType(
         FieldSummary("description", "string"),
     ),
 )
+
+
+_PARTICIPANT = RelationshipType(
+    id="has-participant",
+    display_name="Participants",
+    edge_fields=(
+        FieldSummary("confidence", "number"),
+        FieldSummary("note", "string"),
+        FieldSummary("role", "string"),
+    ),
+)
+_NOTE_ONLY = RelationshipType(
+    id="part-of", display_name="Part of", edge_fields=(FieldSummary("note", "string"),)
+)
+#: Declares nothing: still KNOWN (an empty summary), unlike a row projected with none.
+_NO_FIELDS = RelationshipType(id="bare", display_name="Bare", edge_fields=())
 
 
 class TestClosedVocabularies:
@@ -130,11 +160,91 @@ class TestScalars:
             validate_edge_metadata(contract, {"take": 3.5})
 
 
-class TestWhatIsNotChecked:
-    def test_undeclared_keys_stay_legal(self):
-        """Pipelines write anchors no contract lists (startTime, confidence, evidenceRef)."""
-        validate_edge_metadata(_DEPICTS, {"startTime": "00:01:02:03", "confidence": "high"})
+class TestKeys:
+    """A key the type does not declare, and the platform does not own, is refused.
 
+    A writer that sent ``rol`` for ``role`` used to get a 201 and an empty Role cell.
+    """
+
+    def test_a_typo_is_refused_naming_the_key_and_what_the_type_accepts(self):
+        with pytest.raises(InvalidEdgeMetadataError) as caught:
+            validate_edge_metadata(_PARTICIPANT, {"rol": "Host"})
+        error = caught.value
+        assert error.error_code == "ENT_EDGE_METADATA_INVALID"
+        assert error.field_name == "rol"
+        assert "'rol'" in str(error)
+        assert "has-participant" in str(error)
+        for accepted in ("confidence", "note", "role", "startTime", "evidenceModality"):
+            assert accepted in str(error)
+        assert "role" in error.accepted
+
+    def test_every_unknown_key_is_named(self):
+        with pytest.raises(InvalidEdgeMetadataError) as caught:
+            validate_edge_metadata(_PARTICIPANT, {"zeta": 1, "alpha": 2, "role": "Host"})
+        assert "'alpha', 'zeta'" in str(caught.value)
+        assert caught.value.field_name == "alpha"
+
+    def test_a_blank_value_under_an_unknown_key_is_still_refused(self):
+        with pytest.raises(InvalidEdgeMetadataError):
+            validate_edge_metadata(_PARTICIPANT, {"rol": ""})
+
+    def test_a_declared_key_passes(self):
+        validate_edge_metadata(_PARTICIPANT, {"role": "Host", "note": "x", "confidence": 0.9})
+
+    @pytest.mark.parametrize("key", sorted(PLATFORM_EDGE_KEYS))
+    def test_every_platform_key_is_legal_on_every_type(self, key):
+        # A value that also suits the type that declares the key itself (confidence is a
+        # number on a participant, the dates are dates on a depiction).
+        value = {"confidence": 0.9, "startDate": "2009", "endDate": "2010"}.get(key, "00:01:02.000")
+        for contract in (_PARTICIPANT, _DEPICTS, _NOTE_ONLY, _NO_FIELDS):
+            validate_edge_metadata(contract, {key: value})
+
+    def test_the_platform_keys_are_the_ones_the_platform_reads(self):
+        """The anchors the id is derived from, the read plane's cue keys and ``live``."""
+        assert {
+            "startDate",
+            "endDate",
+            "startTime",
+            "endTime",
+            "parts",
+            "guestStartTime",
+            "positionIdentity",
+            "sourceAssetId",
+            "hourAssetId",
+            "live",
+            "confidence",
+            "evidenceModality",
+        } == PLATFORM_EDGE_KEYS
+
+    def test_the_identity_keys_are_the_ones_identity_reads(self):
+        for key in (
+            START_DATE_KEY,
+            END_DATE_KEY,
+            START_TIME_KEY,
+            END_TIME_KEY,
+            POSITION_IDENTITY_KEY,
+            OPEN_IDENTITY_SOURCE_KEY,
+            OPEN_IDENTITY_HOUR_KEY,
+        ):
+            assert key in PLATFORM_EDGE_KEYS
+
+    @pytest.mark.parametrize("twin", ["start_time", "end_time", "start_date", "end_date"])
+    def test_a_snake_case_twin_is_a_typo_not_an_alias(self, twin):
+        with pytest.raises(InvalidEdgeMetadataError):
+            validate_edge_metadata(_NO_FIELDS, {twin: "2009"})
+
+    def test_a_type_that_declares_no_fields_accepts_only_the_platform_keys(self):
+        validate_edge_metadata(_NO_FIELDS, {"startTime": "00:01"})
+        with pytest.raises(InvalidEdgeMetadataError) as caught:
+            validate_edge_metadata(_NO_FIELDS, {"note": "x"})
+        assert "'note'" in str(caught.value)
+
+    def test_the_stamped_pair_value_is_a_declared_key(self):
+        stamped = apply_pair_edge_values(_DEPICTS, "location", "narrative-location", {})
+        validate_edge_metadata(_DEPICTS, stamped)
+
+
+class TestWhatIsNotChecked:
     def test_free_text_is_not_type_checked(self):
         validate_edge_metadata(_DEPICTS, {"description": 42})
 
@@ -150,10 +260,11 @@ class TestWhatIsNotChecked:
         validate_edge_metadata(_DEPICTS, {"depictionScope": "", "startDate": None})
 
     def test_an_unknown_contract_is_not_checked(self):
-        """A row projected before the summary existed must not refuse a link."""
+        """A row projected before the summary existed must not refuse a link: neither its
+        values nor its keys are judged, because nothing says what it declares."""
         unknown = RelationshipType(id="depicts", display_name="Depicts")
         assert unknown.edge_fields is None
-        validate_edge_metadata(unknown, {"depictionScope": "other"})
+        validate_edge_metadata(unknown, {"depictionScope": "other", "rol": "Host"})
 
 
 class TestTheProjectedSummary:

@@ -11,8 +11,8 @@ fell back to `properties[name]["type"]`, but V2 properties are `$ref`s into `$de
 map** — every map binding and every timeline binding unvalidated, silently,
 because an absent declared type reads exactly like an unbound field.
 
-That is reachable: `POST /compositions/resolve` returns a V2 artifact, so a
-consumer can now be handed one.
+That is reachable: a block's compiled artifact is a V2 artifact, so a consumer can be
+handed one.
 
 **Indexed by the entry's own `name`, which both shapes carry.** That is shape-tolerant without a
 version flag — and there is no version flag to branch on, because V2 keeps nothing backwards

@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
+from tests.entities.domain.metadata_fakes import AcceptingValidator
 from tests.entities.workers import conftest as _workers
 from tests.entities.workers.conftest import T, make_entity
 
@@ -45,8 +46,9 @@ def _pipeline_close(repo) -> None:
         namespace="entity.interview",
         value={"description": "Final description", "analysisStatus": "final"},
         principal="run-1",
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         write_mode_resolver=_Direct(),
+        validator=AcceptingValidator(),
     )
 
 
@@ -60,7 +62,8 @@ def _user_edit(repo, value: str):
         patch={"description": value},
         user_id="u1",
         write_mode_resolver=_Direct(),
-        ctx=test_ctx(),
+        validator=AcceptingValidator(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -112,7 +115,7 @@ def _strip_pointers(repo) -> None:
                 expected_latest=ANY_ALIAS,
             )
         ],
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -159,7 +162,7 @@ def test_a_stripped_alias_can_still_be_rolled_back_to_its_stored_version(moto_re
         n=1,
         user_id="u1",
         action="rollback",
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
     assert result["to_version"] == 1

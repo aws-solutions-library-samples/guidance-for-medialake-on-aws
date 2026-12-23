@@ -57,7 +57,8 @@ def test_the_request_names_the_asset_the_fields_and_the_caller():
     method, url = req.call_args.args
     assert method == "GET"
     # The id is path-escaped, and the fields are de-duplicated in order.
-    assert url == f"{_BASE}/assets/a%2F1/link-snapshot?fields=tags,title"
+    # The comma is encoded: a bare one broke the SigV4 signature on a private API.
+    assert url == f"{_BASE}/assets/a%2F1/link-snapshot?fields=tags%2Ctitle"
     assert req.call_args.kwargs["headers"] == {
         "X-Tenant-ID": _TENANT,
         "X-Source-Service": "entity-service",

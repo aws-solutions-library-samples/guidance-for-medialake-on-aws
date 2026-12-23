@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from shared_utilities import entity_keys as ek
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import partition
 from tests.entities.workers.conftest import T, claim_for_purge, make_entity
 
@@ -21,7 +21,7 @@ def _merge(repo, loser: str, survivor: str):
         loser,
         survivor,
         {"lifecycle_state": "merged", "merged_into": survivor},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -59,7 +59,7 @@ class TestMergeGuard:
 
         make_entity(moto_repo, "loser")
         make_entity(moto_repo, "survivor")
-        moto_repo.soft_delete(T, "survivor", ctx=test_ctx(), retention_days=1)
+        moto_repo.soft_delete(T, "survivor", ctx=make_test_ctx(), retention_days=1)
 
         with pytest.raises(EntityWriteError) as info:
             _merge(moto_repo, "loser", "survivor")
@@ -121,14 +121,16 @@ class TestPurgingASurvivor:
 
     def test_retiring_a_redirect_twice_is_a_no_op(self, moto_repo):
         self._merged_pair(moto_repo)
-        assert moto_repo.retire_merge_redirect(T, "l1", "survivor", ctx=test_ctx()) is True
+        assert moto_repo.retire_merge_redirect(T, "l1", "survivor", ctx=make_test_ctx()) is True
         version = moto_repo.get(T, "l1", with_metadata=False)["core_version"]
-        assert moto_repo.retire_merge_redirect(T, "l1", "survivor", ctx=test_ctx()) is False
+        assert moto_repo.retire_merge_redirect(T, "l1", "survivor", ctx=make_test_ctx()) is False
         assert moto_repo.get(T, "l1", with_metadata=False)["core_version"] == version
 
     def test_a_redirect_to_another_survivor_is_left_alone(self, moto_repo):
         self._merged_pair(moto_repo)
-        assert moto_repo.retire_merge_redirect(T, "l1", "someone-else", ctx=test_ctx()) is False
+        assert (
+            moto_repo.retire_merge_redirect(T, "l1", "someone-else", ctx=make_test_ctx()) is False
+        )
         assert moto_repo.get(T, "l1", with_metadata=False)["merged_into"] == "survivor"
 
     def test_purging_a_loser_still_removes_its_redirect_row(self, moto_repo, purge):

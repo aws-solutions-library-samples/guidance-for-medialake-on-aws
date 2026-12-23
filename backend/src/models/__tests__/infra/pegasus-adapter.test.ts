@@ -21,6 +21,7 @@ import {
     MAX_FIELDS_PER_SEGMENT,
     MAX_SEGMENT_DEFINITIONS,
     normalizePegasusResponse,
+    transcriptSegmentsOf,
     PegasusError,
     validateSegmentDefinitions,
     _resetFetchFn,
@@ -33,7 +34,7 @@ import {
     TWELVELABS_MEDIA_URL_TTL_SECONDS,
 } from '../../infra/twelvelabs-client.js';
 import type { ProviderCredentials, ResolvedModel } from '../../domain/models.js';
-import type { SegmentDefinition } from '../../domain/prompt-ir.js';
+import type { PegasusSegmentDefinition as SegmentDefinition } from '../../domain/prompt-ir.js';
 
 // ── Fixtures ──────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ const MODEL = {
     inputModalities: ['video', 'text'],
     outputModalities: ['text'],
     supportsStreaming: false,
-} as ResolvedModel;
+} as unknown as ResolvedModel;
 
 const CREDENTIALS: ProviderCredentials = { apiKey: 'tl-key' };
 
@@ -657,5 +658,27 @@ describe('Pegasus refusals before the provider is called', () => {
         ).rejects.toMatchObject({ code: 'MISSING_CREDENTIALS', statusCode: 422, retryable: false });
         expect(presign).not.toHaveBeenCalled();
         expect(fn).not.toHaveBeenCalled();
+    });
+});
+
+describe('transcriptSegmentsOf', () => {
+    it('normalizes a text model\'s transcript-method answer as the Pegasus shape, with cue timecodes as seconds', () => {
+        const answer = {
+            news_story: [
+                { start_time: '00:00:05.000', end_time: '00:01:30.500', metadata: { headline: 'Floods' } },
+            ],
+            interview: [],
+        };
+        expect(transcriptSegmentsOf(answer)).toEqual([
+            { definitionName: 'news_story', startSeconds: 5, endSeconds: 90.5, fields: { headline: 'Floods' } },
+        ]);
+        expect(transcriptSegmentsOf(JSON.stringify(answer))).toHaveLength(1);
+    });
+
+    it('returns null for prose, a list, or an object that is not a segment map', () => {
+        expect(transcriptSegmentsOf('The programme opens with the floods.')).toBeNull();
+        expect(transcriptSegmentsOf(['a'])).toBeNull();
+        expect(transcriptSegmentsOf({ summary: 'x', news_story: [] })).toBeNull();
+        expect(transcriptSegmentsOf(null)).toBeNull();
     });
 });

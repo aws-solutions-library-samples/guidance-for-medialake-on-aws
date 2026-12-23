@@ -175,7 +175,7 @@ checks the route permission, and the service then checks the caller's level on t
 | `collections:list` | `GET /collections`, `GET /collections/favorites`, `GET /collections/by-item` |
 | `collections:create` | `POST /collections` |
 | `collections:read` | `GET /collections/{id}`, `GET /collections/{id}/children`, `GET /collections/{id}/ancestors`, `GET /collections/{id}/cover/credits`, `GET /collections/{id}/cover/{slot}/image`, `PUT` and `DELETE /collections/{id}/favorite`, `POST /collections/{id}/actions/{actionId}/run` |
-| `collections:update` | `PATCH /collections/{id}`, `POST /collections/{id}/move`, `POST /collections/{id}/upgrade-type`, `PUT` and `DELETE /collections/{id}/cover/{slot}`, `PUT /collections/{id}/owner`, `GET /collections/{id}/move-preview` |
+| `collections:update` | `PATCH /collections/{id}`, `POST /collections/{id}/move`, `PUT` and `DELETE /collections/{id}/cover/{slot}`, `PUT /collections/{id}/owner`, `GET /collections/{id}/move-preview` |
 | `collections:delete` | `DELETE /collections/{id}`, `POST /collections/{id}/recover` |
 | `collections:admin` | `GET /collections/orphaned`, `POST /collections/{id}/reassign` |
 | `collections.grants:list` | `GET /collections/{id}/grants` |
@@ -200,7 +200,7 @@ errors that any route can return are `VALIDATION_ERROR`, `COLLECTION_NOT_FOUND`,
 | Setting | Where | Default and use |
 |---|---|---|
 | `collections.tenant_wide_grants_enabled` | Tenants, read through `GET /tenants/{id}/settings` with a signed call and a 60-second cache | On. When off, tenant-wide grants are refused and stop counting. A failed read counts as off (cached 5 seconds). |
-| `collections.max_per_tenant` | The same call (`featureFlags.collectionsMaxPerTenant`) | 100,000. A create past it is refused with `QUOTA_EXCEEDED` (409). A failed read keeps the default. |
+| `collections.max_per_tenant` | The same call (`settings.collectionsMaxPerTenant`) | 100,000. A create past it is refused with `QUOTA_EXCEEDED` (409). A failed read keeps the default. |
 | `COLLECTIONS_TABLE_NAME` | Every function | The table name. |
 | `OPENSEARCH_ENDPOINT`, `OPENSEARCH_REGION` | Functions with a search role | The cluster. |
 | `OPENSEARCH_COLLECTION_INDEX`, `OPENSEARCH_COLLECTION_ITEMS_INDEX` | Functions with a search role | `collections-v2-0001` and `collection-items-0001`. |

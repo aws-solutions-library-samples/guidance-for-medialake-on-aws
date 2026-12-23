@@ -31,6 +31,8 @@ Covers:
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import hashlib
 import json
 import os
@@ -1848,7 +1850,49 @@ def _publish_event(
         tenant_id=detail.get("tenant_id"),
         event_bus_name=bus_name,
         client=events_client,
+        activity=_declared_activity(detail_type, detail),
     )
+
+
+def _declared_activity(detail_type: str, detail: dict[str, Any]) -> dict[str, Any] | None:
+    """The activity block from the event class's own declaration.
+
+    This worker publishes plain dicts, so the ``activity`` ClassVar on the matching
+    ``domain.events`` class is applied here; otherwise the event reaches the Activity
+    log with no actor, action or resource. The actor comes from the declared field:
+    the worker runs with no request context.
+    """
+    import domain.events as events  # noqa: PLC0415 — lazy, the worker imports domain lazily
+
+    from shared_utilities.activity import build_activity  # noqa: PLC0415
+
+    cls = getattr(events, detail_type, None)
+    spec = getattr(cls, "activity", None)
+    if not spec:
+        return None
+    block = build_activity(spec, detail, prefer_field_actor=True)
+    actor = (block or {}).get("actor")
+    label = _REQUESTER_LABEL.get()
+    if actor and not actor.get("label") and label:
+        actor["label"] = label
+    return block
+
+
+#: The requester's display name for this invocation, sent by the API in ``user_label``.
+#: The worker runs with no request context, so without it a deploy row names a bare id.
+_REQUESTER_LABEL: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "deploy_requester_label", default=""
+)
+
+
+@contextlib.contextmanager
+def requester_label(event: dict[str, Any]):
+    """Hold ``event["user_label"]`` as the actor label of this invocation's events."""
+    token = _REQUESTER_LABEL.set(str(event.get("user_label") or "").strip())
+    try:
+        yield
+    finally:
+        _REQUESTER_LABEL.reset(token)
 
 
 def _update_sub_stage(
@@ -2975,6 +3019,24 @@ def _warn_governed_namespaces(
     return [w.message for w in result.errors]
 
 
+def _warn_self_reviews(
+    trigger_nodes: list[Any], body_nodes: list[Any], *, tenant_id: str, pipeline_id: str
+) -> list[str]:
+    """Log + count PIPE_SELF_REVIEW (Q28): a review trigger in a pipeline that opens
+    reviews. Advice only; the trigger worker drops the pipeline's own review events.
+    """
+    from domain.trigger_loops import self_review_warnings  # noqa: PLC0415
+
+    result = self_review_warnings(trigger_nodes, body_nodes)
+    for warning in result.errors:
+        logger.warning(
+            warning.message,
+            extra={"code": warning.code, "pipeline_id": pipeline_id, "tenant_id": tenant_id},
+        )
+        metrics.add_metric(name="TriggerSelfReviewWarning", unit="Count", value=1)
+    return [w.message for w in result.errors]
+
+
 #: EventBridge's default rules-per-bus quota. Adjustable per account, so the deploy
 #: reads the live ceiling from env when the account has had it raised.
 EVENTBRIDGE_RULES_PER_BUS_QUOTA = int(os.environ.get("EVENTBRIDGE_RULES_PER_BUS_QUOTA", "300"))
@@ -3439,6 +3501,10 @@ def deploy_pipeline(
     # PROMOTION, not on the producer's write; the author should know that before
     # wondering why the consumer never starts. Failure to answer is silence.
     _warn_governed_namespaces(trigger_nodes, tenant_id=tenant_id, pipeline_id=pipeline_id)
+    # Self-review (PIPE_SELF_REVIEW, Q28) — advice, not a gate.
+    _warn_self_reviews(
+        trigger_nodes, non_trigger_nodes, tenant_id=tenant_id, pipeline_id=pipeline_id
+    )
 
     # Rules-per-bus quota (PIPE_RULE_QUOTA) — a compound trigger costs one rule per
     # condition, so the count is no longer "one per pipeline". Checked in validate
@@ -5260,15 +5326,35 @@ def test_pipeline(
         "context": {
             "tenant_id": tenant_id,
             "pipeline_id": pipeline_id,
+            # Every node reads both; a missing key fails the state with States.Runtime.
+            # A test run is always started by the calling user.
+            "pipeline_name": pipeline.name,
+            "triggered_by": user_id,
             "data_bucket": os.environ.get("RUNTIME_DATA_BUCKET", RUNTIME_DATA_BUCKET),
+            "derived_bucket": DERIVED_BUCKET,
             "execution_prefix": f"test/{tenant_id}/{pipeline_id}/{execution_id}/",
             "correlation_id": correlation_id,
+            # Every node reads these; a test run has no subject and no parent run, and is
+            # the top of its own chain.
+            "input_subjects": [],
+            "parent_execution_id": "",
+            "parent_pipeline_id": "",
+            "root_execution_id": execution_id,
             "is_test": True,
             "test_payload": test_payload,
             # Every start path writes it; "" when the run has no group.
             "state_group": test_state_group,
         },
     }
+
+    # A test run a person starts acts as that person on collections routes (design:
+    # pipeline-run-as). Their name goes on the run's record BEFORE the start, and a
+    # failure here fails the test, so no node of the run can call while the record says
+    # nobody started it.
+    if user_id:
+        execution_repo.record_run_starter(tenant_id, execution_id, pipeline_id, user_id)
+    # Before the start, and fatal to it: a child of this run reads its root from the row.
+    execution_repo.record_run_root(tenant_id, execution_id, pipeline_id, execution_id)
 
     exec_resp = provisioner._sfn.start_execution(  # noqa: SLF001
         stateMachineArn=ephemeral_sfn_arn,
@@ -5292,7 +5378,25 @@ def test_pipeline(
         ttl=now_epoch + 86400,
         is_test=True,
     )
-    execution_repo.create_execution(tenant_id, execution)
+    try:
+        execution_repo.create_execution(tenant_id, execution)
+    except ValueError:
+        # The starter record above created the row. Fill in the rest around it.
+        execution_repo.update_execution(
+            tenant_id,
+            execution_id,
+            {
+                "pipeline_name": execution.pipeline_name,
+                "pipeline_version": execution.pipeline_version,
+                "status": execution.status.value,
+                "state_machine_arn": execution.state_machine_arn,
+                "execution_arn": execution.execution_arn,
+                "start_time": execution.start_time,
+                "trigger_source": execution.trigger_source,
+                "ttl": execution.ttl,
+                "is_test": True,
+            },
+        )
 
     logger.info(
         "Test execution started",
@@ -5352,4 +5456,5 @@ def handler(event: dict[str, Any], context: LambdaContext) -> Any:  # noqa: ARG0
             f"Unknown action: {action!r}",
         )
 
-    return fn(event)
+    with requester_label(event):
+        return fn(event)

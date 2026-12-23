@@ -8,6 +8,14 @@ an extraction-immutable block (flat searchable field index, chunked under the
 DynamoDB item cap) keyed to ``(repId, versionId)`` — embedded metadata becomes
 queryable without re-probing files.
 
+The same event also fills the NAMED fields of every per-file block whose fields name a
+``source_tag`` of the standard (``technical.video`` from ``mediainfo``, ``embedded.exif`` from
+``exif``), on the same META row (``named`` and ``block_versions``). A re-run replaces the rows.
+When the file is the asset's source file and a named namespace was written, one
+``AssetMetadataUpdated`` per namespace announces it so the asset is reindexed. If the schema
+service is down the event is retried (SQS batch failure) rather than skipped: the named
+fields would be silently missing.
+
 Standards are delivered INLINE (EventBridge's 256KB detail cap bounds one
 event; nodes split oversized extractions across events per standard — the
 per-standard block model absorbs that naturally). ``payload_uri`` S3
@@ -19,16 +27,24 @@ until that lands.
 
 import json
 import os
+import time
 from typing import Any
 
 from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
+from domain.embedded_named_fields import NamedBlock, block_from_artifact, named_for_standard
 from domain.embedded_service import build_block_rows
+from domain.events import make_metadata_event
+from domain.schema_validator import CompiledArtifact
 from infra.repositories import AssetRepository
+from infra.schema_validator_adapter import SOURCE_SERVICE, CompiledSchemaValidator
 
 from shared_utilities import background_middleware
+from shared_utilities.events import publish_events
 from shared_utilities.request_context import RequestContext, set_request_context
+from shared_utilities.schema_client import CONFIG_TTL_SECONDS, SchemaClient
+from shared_utilities.time_utils import utc_iso
 
 logger = Logger()
 tracer = Tracer()
@@ -37,6 +53,84 @@ metrics = Metrics()
 _SYSTEM_USER = "system:embedded-metadata"
 
 _repository = AssetRepository(os.environ.get("ASSETS_TABLE_NAME", ""))
+_schema_client = SchemaClient.for_worker(source_service=SOURCE_SERVICE)
+_validator = CompiledSchemaValidator(schema_client=_schema_client)
+
+
+#: The per-file blocks of one tenant, held for the life of the warm worker and no longer than
+#: ``CONFIG_TTL_SECONDS`` (the bound the schema client holds its other mutable reads for), so a
+#: block published or archived is seen within a minute. A failed read is never held.
+_blocks_cache: dict[str, tuple[float, list[NamedBlock]]] = {}
+_clock = time.monotonic
+
+
+def _per_file_blocks(tenant_id: str) -> list[NamedBlock]:
+    """Every active per-file block that names at least one raw tag.
+
+    Held per tenant for ``CONFIG_TTL_SECONDS``. Raises ``SchemaUnavailableError`` when the
+    schema service cannot answer: the caller lets it propagate so the SQS message is retried.
+    """
+    now = _clock()
+    cached = _blocks_cache.get(tenant_id)
+    if cached is not None and cached[0] > now:
+        return list(cached[1])
+    blocks = _read_per_file_blocks(tenant_id)
+    _blocks_cache[tenant_id] = (now + CONFIG_TTL_SECONDS, blocks)
+    return list(blocks)
+
+
+def _read_per_file_blocks(tenant_id: str) -> list[NamedBlock]:
+    blocks: list[NamedBlock] = []
+    for item in _schema_client.list_blocks(tenant_id, scope="representation", status="active"):
+        major = item.get("resolvableMajor")
+        block_id = item.get("blockId")
+        namespace = item.get("namespace")
+        if not (block_id and namespace and major):
+            continue
+        artifact = _schema_client.block_artifact(tenant_id, str(block_id), int(major))
+        if artifact is None:
+            continue
+        block = block_from_artifact(
+            str(namespace),
+            CompiledArtifact(
+                schema_id=artifact.block_id,
+                major=artifact.major,
+                resolved_version=artifact.resolved_version,
+                content_hash=artifact.content_hash,
+                compiled_schema=artifact.compiled_schema,
+                schema_status=artifact.schema_status,
+            ),
+        )
+        if block.tags:
+            blocks.append(block)
+    return blocks
+
+
+def _announce(
+    tenant_id: str, asset_id: str, namespaces: list[str], run_id: str | None, at: str
+) -> None:
+    """One ``AssetMetadataUpdated`` per namespace whose named values changed."""
+    events = []
+    for namespace in sorted(namespaces):
+        detail = {
+            "tenant_id": tenant_id,
+            "scope": "asset",
+            "grain": "whole",
+            "resource_id": asset_id,
+            "asset_id": asset_id,
+            "namespace": namespace,
+            "versioned": False,
+            "compliance_status": "unknown",
+            "at": at,
+        }
+        if run_id:
+            detail["created_by_run_id"] = run_id
+        else:
+            detail["created_by"] = _SYSTEM_USER
+            detail["created_by_type"] = "system"
+        events.append(make_metadata_event("written", detail))
+    if events:
+        publish_events(events)
 
 
 @tracer.capture_method
@@ -91,14 +185,19 @@ def _apply_embedded(detail: dict[str, Any]) -> int:
         )
     )
 
-    if _repository.find_meta_core(tenant_id, asset_id) is None:
+    core = _repository.find_meta_core(tenant_id, asset_id)
+    if core is None:
         logger.warning(
             "Asset not found; skipping embedded metadata write",
             extra={"tenant_id": tenant_id, "asset_id": asset_id},
         )
         return 0
 
+    blocks = _per_file_blocks(tenant_id)
+    is_source_file = str(core.get("source_representation_id") or "") == rep_id
+
     committed = 0
+    written: set[str] = set()
     for standard, payload in standards.items():
         meta, parts = build_block_rows(
             str(standard),
@@ -107,8 +206,24 @@ def _apply_embedded(detail: dict[str, Any]) -> int:
             run_id=run_id,
             node_id=node_id,
         )
-        if _repository.put_embedded_block(tenant_id, asset_id, rep_id, version_id, meta, parts):
-            committed += 1
+        named, block_versions = named_for_standard(
+            str(standard), payload, blocks, _validator.validate_payload_against_artifact
+        )
+        _repository.replace_embedded_block(
+            tenant_id,
+            asset_id,
+            rep_id,
+            version_id,
+            meta,
+            parts,
+            named=named,
+            block_versions=block_versions,
+        )
+        committed += 1
+        written.update(named)
+
+    if is_source_file and written:
+        _announce(tenant_id, asset_id, sorted(written), run_id, utc_iso())
 
     logger.info(
         "Applied embedded standards blocks",

@@ -72,8 +72,6 @@ export function BulkStorageTierDialog({
   useEffect(() => {
     if (!isOpen || tooMany || assetIds.length === 0) return;
     const signal = { cancelled: false };
-    setPreview(null);
-    setDecided(0);
     previewBulkTier(
       { assetIds, selector, includeDerived },
       {
@@ -92,6 +90,9 @@ export function BulkStorageTierDialog({
       });
     return () => {
       signal.cancelled = true;
+      // The next run (or a close) starts from an empty preview.
+      setPreview(null);
+      setDecided(0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectorKey captures every input
   }, [isOpen, selectorKey, tooMany]);

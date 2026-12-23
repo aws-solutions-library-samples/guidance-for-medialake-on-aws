@@ -34,13 +34,7 @@ export type MetadataFieldId =
 
 /** Metadata fields a collection card can display (ordered prefs). */
 export type CollectionFieldId =
-  | 'name'
-  | 'description'
-  | 'assetCount'
-  | 'owner'
-  | 'createdAt'
-  | 'updatedAt'
-  | 'tags';
+  'name' | 'description' | 'assetCount' | 'owner' | 'createdAt' | 'updatedAt' | 'tags';
 
 export type FieldGroup = 'common' | 'technical';
 

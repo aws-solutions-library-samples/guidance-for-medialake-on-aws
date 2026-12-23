@@ -17,6 +17,16 @@ edge):
   re-display every entity of that type (bounded: distinct ids via composite agg, paged).
   scope=asset → refresh the predicate-field set (cold-path capabilities read) and
   re-project the snapshot of every linked asset. Normalised by ``domain.schema_events``.
+- ``BlockSettingsUpdated``, scope=asset → refresh the predicate-field set (an index flag turned
+  on in place can add a filterable asset field).
+- ``ContentIndexReconciled`` with ``trigger=platform-publish`` (the indexes domain, one per
+  tenant and family, after a block published under the reserved platform tenant has been
+  mapped into the tenant's index): family ``assets`` → refresh that tenant's asset
+  predicates, family ``entities`` → re-display every entity of each of the tenant's types.
+  This is the only signal a tenant gets after a ``SYSTEM`` block publish, because the publish
+  event itself names the reserved partition and is skipped here. Every other trigger is
+  ignored: the event is also emitted by the periodic sweep for every tenant, and a tenant's own
+  publish already reaches this worker directly.
 - Assets family (what the assets domain actually emits):
   ``AssetMetadataUpdated`` / ``AssetReclassified`` / ``AssetRestoredFromTrash`` /
   ``RepresentationRegistered`` → fetch the asset's snapshot from the assets API →
@@ -51,10 +61,12 @@ from domain.relationships import ASSET_ENDPOINT_KIND
 from domain.schema_events import (
     PRESENTATION_DETAIL_TYPES,
     PUBLISH_DETAIL_TYPES,
+    SETTINGS_DETAIL_TYPES,
     normalise_publish_detail,
 )
-from infra.repositories import EntityRepository, _sortable_stamp
+from infra.repositories import EntityRepository, _sortable_stamp, entity_type_partition_order
 
+from shared_utilities import EventTypes
 from shared_utilities.reserved_tenants import is_reserved_tenant_id
 from shared_utilities.time_utils import utc_iso
 
@@ -76,8 +88,10 @@ def _skips_platform_partition(tenant_id: str, sweep: str) -> bool:
     The catalog seeder announces the shipped blocks under ``SYSTEM``. No relationship
     document is ever written for a reserved partition, so there is nothing to re-display,
     and the content-index search refuses it as a tenant: without this check every seeded
-    block fails three deliveries and lands on the DLQ. Tenants pick up a platform block's
-    bindings on their own next publish; this worker does not fan a platform publish out.
+    block fails three deliveries and lands on the DLQ. This worker does not fan a platform
+    publish out. A tenant picks up a platform block's bindings from the
+    ``ContentIndexReconciled`` the indexes domain emits for it once its own index is mapped
+    (see :func:`_refresh_after_reconcile`).
     """
     if not is_reserved_tenant_id(tenant_id):
         return False
@@ -482,6 +496,60 @@ def _refresh_type_display(tenant_id: str, detail: dict[str, Any]) -> None:
     )
 
 
+#: The reconcile families this worker acts on, and the ``state`` that means the index is mapped.
+_RECONCILE_ASSETS = "assets"
+_RECONCILE_ENTITIES = "entities"
+_RECONCILE_ACTIVE = "active"
+#: The only ``ContentIndexReconciled.trigger`` that needs a sweep here.
+_RECONCILE_PLATFORM_PUBLISH = "platform-publish"
+
+
+def _refresh_after_reconcile(tenant_id: str, detail: dict[str, Any]) -> None:
+    """A tenant's index was reconciled: run the sweep its family's documents depend on.
+
+    ``assets`` re-reads the tenant's filterable asset fields (the ``ASSETPRED#`` row) and
+    re-projects every linked asset. ``entities`` re-displays the entities of every type the
+    tenant resolves, its own and the shared platform ones. Other families (``vectors``) hold
+    nothing this worker projects, and a run whose state is not ``active`` mapped nothing, so
+    both are ignored, as is any run whose ``trigger`` is not ``platform-publish`` (a sweep
+    tick, a tenant's own publish, a lifecycle event, or an event that names none).
+
+    **No ordering stamp, on purpose.** The event names no type and carries no timestamp, so
+    these display sweeps run unordered: they bind from the catalog row as it is now, which is
+    current truth, and they never advance the per-type watermark. The watermark only orders
+    sweeps that carry a presentation of their own (a publish or a presentation PATCH), and a
+    reconcile arriving after a newer presentation sweep must not be skipped as "superseded":
+    it re-applies the same current bindings.
+    """
+    family = str(detail.get("family") or "")
+    if detail.get("trigger") != _RECONCILE_PLATFORM_PUBLISH:
+        logger.debug(
+            "Ignored reconcile that does not follow a platform publish",
+            extra={"tenant_id": tenant_id, "family": family, "trigger": detail.get("trigger")},
+        )
+        return
+    if family not in (_RECONCILE_ASSETS, _RECONCILE_ENTITIES):
+        logger.debug("Ignoring reconcile of another family", extra={"family": family})
+        return
+    if detail.get("state") != _RECONCILE_ACTIVE:
+        logger.info(
+            "Ignored reconcile that did not map the index",
+            extra={"tenant_id": tenant_id, "family": family, "state": detail.get("state")},
+        )
+        return
+    if family == _RECONCILE_ASSETS:
+        _refresh_asset_predicates(tenant_id)
+        return
+    seen: set[str] = set()
+    for partition in entity_type_partition_order(tenant_id):
+        for row in _repository.list_entity_types(partition):
+            slug = str(row.get("entity_type_id") or "")
+            if not slug or slug in seen:
+                continue
+            seen.add(slug)  # the tenant's own row shadows a platform type of the same slug
+            _refresh_type_display(tenant_id, {"name": slug, "presentation": dict(row)})
+
+
 def _refresh_asset_predicates(tenant_id: str) -> None:
     """scope=asset publish — refresh the predicate-field SET + re-project links.
 
@@ -764,6 +832,16 @@ def process_event(event_id: str, tenant_id: str, detail_type: str, detail: dict)
                     "Presentation update changed no display role; sweep skipped",
                     extra={"tenant_id": tenant_id, "entity_type_id": detail.get("name")},
                 )
+    elif detail_type in SETTINGS_DETAIL_TYPES:
+        # An in-place settings change (index flags, loose-blob switch, applies-to). Turning a
+        # filter flag on can add a filterable asset field, so the predicate set is re-read; the
+        # other scopes keep nothing this projector reads. A SYSTEM block's change names the
+        # reserved partition, skipped inside the refresh: a tenant catches up through the
+        # ContentIndexReconciled that change causes.
+        if detail.get("scope") == "asset":
+            _refresh_asset_predicates(tenant_id)
+    elif detail_type == EventTypes.CONTENT_INDEX_RECONCILED:
+        _refresh_after_reconcile(tenant_id, detail)
     elif detail_type in _ASSET_REFRESH_EVENTS:
         asset_id = detail.get("asset_id") or ""
         if not asset_id:

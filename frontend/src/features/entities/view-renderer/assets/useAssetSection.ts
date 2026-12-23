@@ -47,6 +47,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useSectionAssets, type AssetSectionRow, type ContextSummary } from '../../api';
+import { useReportSectionEmpty } from '../SectionVisibilityContext';
 import type { ViewSectionDefinition } from '../types';
 import {
   activeFilterParams,
@@ -196,6 +197,10 @@ export function useAssetSection(options: AssetSectionOptions): AssetSectionState
 
   const rows = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
+
+  // Empty only counts when no filter narrowed the read: "no videos" under a chip is not
+  // "this section has nothing".
+  useReportSectionEmpty(section, query.isSuccess && rows.length === 0 && !isFilteredActive(active));
 
   return {
     kind,

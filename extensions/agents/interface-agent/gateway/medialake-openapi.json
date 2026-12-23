@@ -428,7 +428,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Comma-separated extras: representations, versions, relationships, metadata-summary."
+      "description": "Comma-separated extras: representations, versions, relationships, metadata-summary, externalLocations (adds the Original location, origin external, to the component locations)."
      }
     ],
     "responses": {
@@ -1780,7 +1780,7 @@
    "post": {
     "operationId": "get_playback",
     "summary": "Get a link that opens the Media Lake player at a moment",
-    "description": "A link into Media Lake's player for an asset, optionally at a moment (startMs, endMs from a search hit or list_asset_segments). status: ready, not_ready or unavailable; the link works in every case. Give the user the link and say playback has not started. Never build a player or media URL yourself.",
+    "description": "A link into Media Lake's player for an asset, optionally at a moment (startMs, endMs from a search hit or list_asset_segments). status: ready, not_ready or unavailable; the link works in every case. Give the user the link and say playback has not started. A live-source asset (a watched source, or an hour cut from one) plays from its source store: where the client shows the inline viewer it plays about ten minutes starting at startMs (without startMs, the start of a complete asset or the most recent ten minutes of a growing one), so pass startMs for the part the user asked about. Never build a player or media URL yourself.",
     "x-medialake-tool": {
      "readOnly": true,
      "destructive": false,
@@ -2659,7 +2659,7 @@
    "post": {
     "operationId": "create_prompt",
     "summary": "Create a prompt",
-    "description": "Create a prompt with its first draft, then publish it with publish_prompt (pipelines use only published prompts). For the segment layout a node needs, follow the pipeline-authoring skill.",
+    "description": "Create a standard prompt with its first draft, then publish it with publish_prompt (pipelines use only published prompts). A prompt is one body with typed variables; follow the pipeline-authoring skill for the variables a node supplies.",
     "requestBody": {
      "required": true,
      "content": {
@@ -2690,69 +2690,12 @@
          },
          "draft": {
           "type": "object",
-          "required": [
-           "category",
-           "modalityIo"
-          ],
           "properties": {
-           "category": {
+           "body": {
             "type": "string",
-            "description": "vision for an image prompt, chat for text."
+            "description": "The prompt text. {{name}} inserts a variable, {{media name}} places a media variable, {{role \"system\"}} starts a system message, {{outputSchema}} renders the output schema, {{#if x}}…{{/if}} and {{#each xs}}…{{/each}} as in Handlebars."
            },
-           "modalityIo": {
-            "type": "object",
-            "properties": {
-             "input": {
-              "type": "array",
-              "items": {
-               "type": "string"
-              }
-             },
-             "output": {
-              "type": "array",
-              "items": {
-               "type": "string"
-              }
-             }
-            },
-            "description": "e.g. input [text, image], output [text]."
-           },
-           "segments": {
-            "type": "array",
-            "items": {
-             "type": "object",
-             "properties": {
-              "segmentId": {
-               "type": "string"
-              },
-              "role": {
-               "type": "string",
-               "enum": [
-                "system",
-                "user",
-                "assistant"
-               ]
-              },
-              "contentType": {
-               "type": "string",
-               "description": "text, or image_ref for an image the node supplies (templateBody {{image_url}})."
-              },
-              "templateBody": {
-               "type": "string",
-               "description": "The text. {{slot_name}} inserts a slot."
-              },
-              "order": {
-               "type": "integer",
-               "minimum": 0
-              },
-              "conditional": {
-               "type": "string",
-               "description": "Slot name: the segment is skipped when that slot is empty."
-              }
-             }
-            }
-           },
-           "slots": {
+           "variables": {
             "type": "array",
             "items": {
              "type": "object",
@@ -2764,29 +2707,69 @@
                "type": "string"
               },
               "type": {
-               "type": "string"
-              },
-              "sourceBinding": {
                "type": "string",
-               "description": "tool_output for a value the node or a mapping supplies, user_input for operator guidance."
+               "description": "text (default), number, boolean, list, object, messages, image, video, audio, file, voice, character, style."
               },
               "required": {
-               "type": "boolean"
+               "type": "boolean",
+               "description": "Default true."
               },
-              "default": {},
               "description": {
                "type": "string"
               },
-              "maxLength": {
-               "type": "integer",
-               "minimum": 1
+              "default": {},
+              "purpose": {
+               "type": "string",
+               "description": "Media only: context (default), source, reference, subject, style, mask, control, first_frame, last_frame, voice, driving_audio."
+              },
+              "count": {
+               "type": "object",
+               "properties": {
+                "min": {
+                 "type": "integer"
+                },
+                "max": {
+                 "type": "integer"
+                }
+               },
+               "description": "Media only: how many items one run may supply (default 1..1)."
               }
+             }
+            },
+            "description": "Every {{name}} in the body must be declared here."
+           },
+           "produces": {
+            "type": "string",
+            "description": "text (default), json, image, video or audio. json needs output.schema."
+           },
+           "output": {
+            "type": "object",
+            "properties": {
+             "schema": {
+              "type": "object",
+              "description": "Inline JSON Schema of the answer."
+             },
+             "strict": {
+              "type": "boolean"
              }
             }
            },
-           "outputContract": {
+           "recommended": {
             "type": "object",
-            "description": "Optional: {jsonSchema: {...}} for structured output."
+            "properties": {
+             "model": {
+              "type": "object",
+              "properties": {
+               "alias": {
+                "type": "string",
+                "description": "A Models alias such as default-text or default-vision."
+               }
+              }
+             },
+             "settings": {
+              "type": "object"
+             }
+            }
            }
           }
          }
@@ -2818,7 +2801,7 @@
    "get": {
     "operationId": "get_prompt",
     "summary": "Get a prompt",
-    "description": "Read one prompt by id or slug: its metadata, aliases and latest published version. Use get_prompt_draft for the editable text.",
+    "description": "Read one prompt by id or slug: its metadata, labels (name -> version) and latestVersion. Use get_prompt_draft for the editable text and get_prompt_version for a published version's variables and output schema.",
     "parameters": [
      {
       "name": "prompt_id",
@@ -2884,7 +2867,7 @@
    "put": {
     "operationId": "update_prompt_draft",
     "summary": "Replace a prompt's draft",
-    "description": "Replace the prompt's draft with new content (the whole draft: send every segment and slot you want to keep). A write: show the user what changes and get their agreement first. The change is used by pipelines only after publish_prompt.",
+    "description": "Replace the prompt's draft with new content (the whole draft: the body and every variable you want to keep). A write: show the user what changes and get their agreement first. The change is used by pipelines only after publish_prompt.",
     "parameters": [
      {
       "name": "prompt_id",
@@ -2901,69 +2884,12 @@
       "application/json": {
        "schema": {
         "type": "object",
-        "required": [
-         "category",
-         "modalityIo"
-        ],
         "properties": {
-         "category": {
+         "body": {
           "type": "string",
-          "description": "vision for an image prompt, chat for text."
+          "description": "The prompt text. {{name}} inserts a variable, {{media name}} places a media variable, {{role \"system\"}} starts a system message, {{outputSchema}} renders the output schema, {{#if x}}…{{/if}} and {{#each xs}}…{{/each}} as in Handlebars."
          },
-         "modalityIo": {
-          "type": "object",
-          "properties": {
-           "input": {
-            "type": "array",
-            "items": {
-             "type": "string"
-            }
-           },
-           "output": {
-            "type": "array",
-            "items": {
-             "type": "string"
-            }
-           }
-          },
-          "description": "e.g. input [text, image], output [text]."
-         },
-         "segments": {
-          "type": "array",
-          "items": {
-           "type": "object",
-           "properties": {
-            "segmentId": {
-             "type": "string"
-            },
-            "role": {
-             "type": "string",
-             "enum": [
-              "system",
-              "user",
-              "assistant"
-             ]
-            },
-            "contentType": {
-             "type": "string",
-             "description": "text, or image_ref for an image the node supplies (templateBody {{image_url}})."
-            },
-            "templateBody": {
-             "type": "string",
-             "description": "The text. {{slot_name}} inserts a slot."
-            },
-            "order": {
-             "type": "integer",
-             "minimum": 0
-            },
-            "conditional": {
-             "type": "string",
-             "description": "Slot name: the segment is skipped when that slot is empty."
-            }
-           }
-          }
-         },
-         "slots": {
+         "variables": {
           "type": "array",
           "items": {
            "type": "object",
@@ -2975,29 +2901,69 @@
              "type": "string"
             },
             "type": {
-             "type": "string"
-            },
-            "sourceBinding": {
              "type": "string",
-             "description": "tool_output for a value the node or a mapping supplies, user_input for operator guidance."
+             "description": "text (default), number, boolean, list, object, messages, image, video, audio, file, voice, character, style."
             },
             "required": {
-             "type": "boolean"
+             "type": "boolean",
+             "description": "Default true."
             },
-            "default": {},
             "description": {
              "type": "string"
             },
-            "maxLength": {
-             "type": "integer",
-             "minimum": 1
+            "default": {},
+            "purpose": {
+             "type": "string",
+             "description": "Media only: context (default), source, reference, subject, style, mask, control, first_frame, last_frame, voice, driving_audio."
+            },
+            "count": {
+             "type": "object",
+             "properties": {
+              "min": {
+               "type": "integer"
+              },
+              "max": {
+               "type": "integer"
+              }
+             },
+             "description": "Media only: how many items one run may supply (default 1..1)."
             }
+           }
+          },
+          "description": "Every {{name}} in the body must be declared here."
+         },
+         "produces": {
+          "type": "string",
+          "description": "text (default), json, image, video or audio. json needs output.schema."
+         },
+         "output": {
+          "type": "object",
+          "properties": {
+           "schema": {
+            "type": "object",
+            "description": "Inline JSON Schema of the answer."
+           },
+           "strict": {
+            "type": "boolean"
            }
           }
          },
-         "outputContract": {
+         "recommended": {
           "type": "object",
-          "description": "Optional: {jsonSchema: {...}} for structured output."
+          "properties": {
+           "model": {
+            "type": "object",
+            "properties": {
+             "alias": {
+              "type": "string",
+              "description": "A Models alias such as default-text or default-vision."
+             }
+            }
+           },
+           "settings": {
+            "type": "object"
+           }
+          }
          }
         }
        }
@@ -3027,7 +2993,7 @@
    "post": {
     "operationId": "publish_prompt",
     "summary": "Publish a prompt's draft",
-    "description": "Publish the prompt's draft as a new numbered version. The alias latest then points at it, so a node referencing {promptId, alias: latest} uses it. A write: confirm with the user first. Pass the prompt's id (not the slug).",
+    "description": "Publish the prompt's draft as a new semantic version (MAJOR.MINOR.PATCH). The service computes the smallest bump from what changed; you may pass a larger bump, never a smaller one. Call preview_prompt_publish first: a major bump (a required variable added or removed, a type changed) must be published by the user from the prompt page — save the draft and give them the link instead. A write: confirm with the user first. Pass the prompt's id (not the slug).",
     "parameters": [
      {
       "name": "prompt_id",
@@ -3046,8 +3012,22 @@
         "type": "object",
         "properties": {
          "releaseNotes": {
+          "type": "string"
+         },
+         "bump": {
           "type": "string",
-          "maxLength": 2000
+          "enum": [
+           "minor",
+           "patch"
+          ],
+          "description": "Raise the computed bump to minor; a major is not published from chat."
+         },
+         "moveLabels": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Custom labels (for example production) to point at the new version in the same call."
          }
         }
        }
@@ -3077,7 +3057,7 @@
    "post": {
     "operationId": "validate_prompt_binding",
     "summary": "Check a node's prompt slots",
-    "description": "Check that a node's slot mapping fits a prompt: pass the prompt alias (usually latest) and the slot names the node supplies (for analyze-image include image_url, which the node fills itself). Answers unknownSlots and missingRequiredSlots. Use before wiring a prompt into a node.",
+    "description": "Check that a node's variable mapping fits a prompt: pass the prompt alias (usually latest) and the variable names the node supplies (for analyze-image include image_url, which the node fills itself). Answers unknownVariables and missingRequiredVariables. Use before wiring a prompt into a node.",
     "parameters": [
      {
       "name": "prompt_ref",
@@ -3095,18 +3075,23 @@
        "schema": {
         "type": "object",
         "properties": {
-         "alias": {
-          "type": "string"
-         },
          "version": {
           "type": "integer",
           "minimum": 1
          },
-         "slotNames": {
+         "variableNames": {
           "type": "array",
           "items": {
            "type": "string"
-          }
+          },
+          "description": "The variable names the node maps."
+         },
+         "range": {
+          "type": "string",
+          "description": "^<major>; the default binding for a node."
+         },
+         "label": {
+          "type": "string"
          }
         }
        }
@@ -4148,6 +4133,193 @@
     "responses": {
      "200": {
       "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/prompts/{prompt_id}/versions/preview": {
+   "post": {
+    "operationId": "preview_prompt_publish",
+    "summary": "Preview what publishing the draft would do",
+    "description": "The computed bump (major, minor or patch), the next version, the plain-language list of signature changes and the pipeline bindings a major would leave on an older major. Read-only; call it before publish_prompt.",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The preview"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/prompts/{prompt_ref}/compile": {
+   "post": {
+    "operationId": "compile_prompt",
+    "summary": "Compile a prompt into the messages a model would receive",
+    "description": "Render a published prompt (by id or slug; the newest version unless label or version is given) with the given variable values. Returns the rendered messages, the output schema and what the prompt needs from a model. Use it to APPLY a prompt yourself: follow the returned messages as your instructions and answer in the schema. Media variables take {assetId} references.",
+    "parameters": [
+     {
+      "name": "prompt_ref",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "label": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         },
+         "range": {
+          "type": "string",
+          "description": "^<major>"
+         },
+         "variables": {
+          "type": "object",
+          "description": "Variable name → value; media values are {assetId}."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The compiled prompt"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": true,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/prompts/{prompt_ref}/executions": {
+   "post": {
+    "operationId": "record_prompt_execution",
+    "summary": "Record that you applied a prompt",
+    "description": "After following a compiled prompt's messages yourself (Apply), record the execution so the prompt's usage is counted: the version you compiled, your model, your token counts. Not needed when invoke_model ran the prompt (that run is recorded by the Models service).",
+    "parameters": [
+     {
+      "name": "prompt_ref",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "source",
+         "version"
+        ],
+        "properties": {
+         "source": {
+          "type": "string",
+          "enum": [
+           "chat"
+          ]
+         },
+         "version": {
+          "type": "string"
+         },
+         "modelId": {
+          "type": "string"
+         },
+         "promptTokens": {
+          "type": "integer"
+         },
+         "completionTokens": {
+          "type": "integer"
+         },
+         "variables": {
+          "type": "object"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Recorded"
+     }
+    },
+    "x-medialake-tool": {
+     "readOnly": false,
+     "destructive": false,
+     "idempotent": true
+    }
+   }
+  },
+  "/prompts/{prompt_ref}/versions/{version}": {
+   "get": {
+    "operationId": "get_prompt_version",
+    "summary": "Get a published prompt version",
+    "description": "Read one published version of a prompt (by id or slug): its body, declared variables (name, type, required, purpose), produces and output schema. Read-only; use it to tell the user what a prompt needs before use_prompt or run_prompt.",
+    "parameters": [
+     {
+      "name": "prompt_ref",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "MAJOR.MINOR.PATCH"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Prompt version",
       "content": {
        "application/json": {
         "schema": {

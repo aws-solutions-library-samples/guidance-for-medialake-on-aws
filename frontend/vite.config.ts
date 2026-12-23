@@ -27,10 +27,12 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     resolve: {
-      alias: {
-        '@': '/src',
-        '@workflow': '/src/features/workflow-canvas',
-      },
+      alias: [
+        // The five Spaces SDK entry points, exactly: no other subpath resolves.
+        { find: /^@medialake\/spaces-sdk\/(ui|media|data|shell|agents)$/, replacement: '/src/spaces-sdk/$1' },
+        { find: '@', replacement: '/src' },
+        { find: '@workflow', replacement: '/src/features/workflow-canvas' },
+      ],
     },
     server: {
       proxy: {

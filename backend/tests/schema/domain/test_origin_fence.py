@@ -112,15 +112,15 @@ class TestASystemBlockRefusesATenantField:
             assert field.field_id in message
         assert "3 tenant-origin field" in message
 
-    def test_the_message_points_at_the_extension_slot(self):
+    def test_the_message_points_at_an_extension_block(self):
         """The remedy, named. This is why the error has its own code: "invalid field" sends
         an author looking for a malformed definition, when the definition is fine and only
         its placement is wrong."""
         with pytest.raises(TenantFieldInSystemBlockError) as excinfo:
             assert_block_fields_respect_origin(_system_block(), [_tenant_field()])
         message = str(excinfo.value)
-        assert "extension slot" in message
-        assert "'ext'" in message, "the block's actual slot name should be quoted"
+        assert "extension block" in message
+        assert "appliesTo" in message
 
     def test_the_message_names_the_owning_tenant(self):
         """Which tenant's field leaked is the first thing an operator needs, and it is not
@@ -196,7 +196,6 @@ class TestTheDecisionReadsTheAttributeNotThePartition:
             "owner_tenant_id",
             "field_id",
             "namespace",
-            "extension_slot",
             "SYSTEM",
             "TENANT",
             "append",
@@ -419,14 +418,14 @@ class TestATenantMayNotMutateASystemRecord:
 
     def test_the_refusal_names_the_record_and_the_way_forward(self):
         """ "Forbidden" alone leaves an author with no next action. The message names the id and
-        the two supported routes: mount it, or extend it through its declared slot."""
+        the supported route: copy it into the caller's tenant."""
         with pytest.raises(TenantMayNotMutateSystemRecordError) as exc:
             assert_tenant_may_mutate(
-                SimpleNamespace(origin=Origin.SYSTEM), record_kind="profile", record_id="prf-9"
+                SimpleNamespace(origin=Origin.SYSTEM), record_kind="block", record_id="blk-9"
             )
         message = str(exc.value)
-        assert "prf-9" in message
-        assert "mount" in message
+        assert "blk-9" in message
+        assert "copy" in message
 
     def test_a_tenant_record_passes(self):
         assert_tenant_may_mutate(

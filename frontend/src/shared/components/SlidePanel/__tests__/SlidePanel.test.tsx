@@ -2,7 +2,7 @@
  * SlidePanel — Component Tests.
  *
  * Locks the panel's escape from its opener's subtree. The panel is anchored to
- * the viewport (`fixed top-20`, `calc(100vh - 90px)`), so being laid out inside a
+ * the viewport (`fixed`, 2rem below `--shell-top`), so being laid out inside a
  * `backdrop-filter` surface — which establishes a containing block for fixed
  * descendants — offset it by the surface's origin and let the surface's
  * `overflow: hidden` clip it. That is exactly how the asset metadata version
@@ -74,19 +74,20 @@ describe('SlidePanel', () => {
 
     const panel = screen.getByRole('dialog');
     expect(panel.className).toContain('fixed');
-    expect(panel.className).toContain('top-20');
+    // 2rem below the shell bar and the banner; 48px (the bar alone) where nothing publishes it.
+    expect(panel.className).toContain('top-[calc(var(--shell-top,48px)+2rem)]');
     // Height measured against the viewport, which only holds once the panel is
     // not inside a containing block.
-    expect(panel.className).toContain('h-[calc(100vh-90px)]');
+    expect(panel.className).toContain('h-[calc(100vh-var(--shell-top,48px)-42px)]');
   });
 
   it('caps a fit-content panel to the viewport instead of spanning it', () => {
     render(open({ fitContent: true }));
 
     const panel = screen.getByRole('dialog');
-    expect(panel.classList.contains('max-h-[calc(100vh-90px)]')).toBe(true);
+    expect(panel.classList.contains('max-h-[calc(100vh-var(--shell-top,48px)-42px)]')).toBe(true);
     // Exact token match: `max-h-…` contains `h-…` as a substring.
-    expect(panel.classList.contains('h-[calc(100vh-90px)]')).toBe(false);
+    expect(panel.classList.contains('h-[calc(100vh-var(--shell-top,48px)-42px)]')).toBe(false);
   });
 
   it('still renders its content, header and footer through the portal', () => {

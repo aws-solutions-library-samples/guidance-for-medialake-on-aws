@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests._support import lifecycle_contract as contract
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 
 @pytest.fixture()
@@ -23,7 +23,7 @@ def plane(moto_repo, monkeypatch):
 def _seed(repo, tenant: str, entity_id: str) -> None:
     repo.create(
         {"tenant_id": tenant, "entity_id": entity_id, "name": "Maria", "entity_type_id": "person"},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -41,7 +41,7 @@ def test_trashed_reads_in_trash(plane):
     event = contract.envelope("entity-trashed")
     detail = event["detail"]
     _seed(repo, detail["tenant_id"], detail["entity_id"])
-    repo.soft_delete(detail["tenant_id"], detail["entity_id"], ctx=test_ctx())
+    repo.soft_delete(detail["tenant_id"], detail["entity_id"], ctx=make_test_ctx())
     logic.process_event("e", detail["tenant_id"], event["detail-type"], detail)
     assert _status(gateway) == "trashed"
 

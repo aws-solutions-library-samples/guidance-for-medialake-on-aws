@@ -60,7 +60,8 @@ beforeEach(() => {
 describe('CreateTeamDialog permission-set grants', () => {
   it('assigns each picked set to the new team through the guarded path', async () => {
     state.picked = ['ps-a', 'ps-b'];
-    render(<CreateTeamDialog isOpen onClose={vi.fn()} />);
+    const onClose = vi.fn();
+    render(<CreateTeamDialog isOpen onClose={onClose} />);
     fillAndSubmit();
     await waitFor(() =>
       expect(assignMutateAsync).toHaveBeenCalledWith({
@@ -70,6 +71,10 @@ describe('CreateTeamDialog permission-set grants', () => {
     );
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('TEAMS.CREATE_SUCCESS'));
     expect(toastWarning).not.toHaveBeenCalled();
+    // The team is created from the typed name, and the dialog closes afterwards.
+    expect(createMutate).toHaveBeenCalledTimes(1);
+    expect(createMutate.mock.calls[0][0]).toMatchObject({ name: 'QA' });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('does not call the assignment path when nothing was picked', async () => {

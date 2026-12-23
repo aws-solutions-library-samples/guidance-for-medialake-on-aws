@@ -86,6 +86,21 @@ DEFAULT_SERVICE_PRINCIPALS: tuple[str, ...] = (
     "batch.amazonaws.com",
 )
 
+#: Added to the list above when ``network.private_deployment`` is on:
+#:
+#: * ``elasticloadbalancing``: that mode, and only that mode, creates a load balancer;
+#: * ``network.bedrock-agentcore``: the agent runtimes then run in the VPC
+#:   (``AWSServiceRoleForBedrockAgentCoreNetwork``, the runtimes' network interfaces);
+#: * ``bedrock-agentcore``: the gateway's targets reach the private API through VPC
+#:   Lattice (``AWSServiceRoleForBedrockAgentCoreGatewayNetwork``).
+#:
+#: None of the three existed in the dev account before this mode.
+PRIVATE_DEPLOYMENT_SERVICE_PRINCIPALS: tuple[str, ...] = (
+    "elasticloadbalancing.amazonaws.com",
+    "network.bedrock-agentcore.amazonaws.com",
+    "bedrock-agentcore.amazonaws.com",
+)
+
 #: The error code AWS returns when the role is already present. See the module
 #: docstring — this is measured, not assumed, and is deliberately narrower than
 #: "any failure".

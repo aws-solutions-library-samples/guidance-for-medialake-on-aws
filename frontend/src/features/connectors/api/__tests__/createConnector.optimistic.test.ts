@@ -310,10 +310,10 @@ describe('useCreateConnector — asynchronous create', () => {
     expect(api.get).toHaveBeenCalledTimes(1);
 
     vi.mocked(api.get).mockClear();
-    vi.mocked(api.post).mockRejectedValue(failure(409, 'COPY_TARGET_OVERLAP'));
+    vi.mocked(api.post).mockRejectedValue(failure(409, 'CONFIG_INVALID'));
     await act(async () => {
       await expect(result.current.mutateAsync(input)).rejects.toMatchObject({
-        code: 'COPY_TARGET_OVERLAP',
+        code: 'CONFIG_INVALID',
       });
     });
     expect(api.get).not.toHaveBeenCalled();

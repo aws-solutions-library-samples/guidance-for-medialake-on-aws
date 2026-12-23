@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   settingUp: '' as string,
   children: vi.fn(),
   rulesHook: vi.fn(),
+  readArgs: vi.fn(),
+  ancestorArgs: vi.fn(),
   excluded: vi.fn(),
 }));
 
@@ -27,8 +29,14 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('../../api', () => ({
   isSettingUp: (id: string) => h.settingUp === id,
-  useCollection: () => h.collection,
-  useCollectionAncestors: () => ({ data: [] }),
+  useCollection: (...args: unknown[]) => {
+    h.readArgs(...args);
+    return h.collection;
+  },
+  useCollectionAncestors: (...args: unknown[]) => {
+    h.ancestorArgs(...args);
+    return { data: [] };
+  },
   useCollectionChildren: (...args: unknown[]) => {
     h.children(...args);
     return { data: undefined, hasNextPage: false };
@@ -61,6 +69,10 @@ vi.mock('../ItemsSection', () => ({
     return <div data-testid="items" />;
   },
 }));
+// The reference-library panel owns its own queries (Models service); covered separately.
+vi.mock('../../components/LibraryPreparePanel', () => ({
+  LibraryPreparePanel: () => null,
+}));
 vi.mock('../ExcludedItemsPanel', () => ({
   ExcludedItemsPanel: (props: unknown) => {
     h.excluded(props);
@@ -78,6 +90,12 @@ beforeEach(() => {
 });
 
 describe('CollectionDetailRoute', () => {
+  it('names a 403 as expected on the collection and ancestors reads: the page says it itself', () => {
+    render(<CollectionDetailRoute collectionId="c1" />);
+    expect(h.readArgs).toHaveBeenCalledWith('c1', [403]);
+    expect(h.ancestorArgs).toHaveBeenCalledWith('c1', [403]);
+  });
+
   it('subscribes to the collection channel', () => {
     render(<CollectionDetailRoute collectionId="c1" />);
     expect(h.live).toHaveBeenCalledWith('c1');

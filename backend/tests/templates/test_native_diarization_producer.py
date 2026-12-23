@@ -209,17 +209,15 @@ class TestWhatItLands:
         assert meta == {
             "status": "completed",
             "language": "{{nodes.build_output.output.language}}",
-            "speaker_count": "{{nodes.build_output.output.num_global_speakers}}",
-            "sentence_count": "{{nodes.build_output.output.num_sentences}}",
-            "caption_representation_id": ("{{nodes.register_caption.output.representation_id}}"),
-            "caption_representation_version": "{{nodes.register_caption.output.version_id}}",
-            "transcript_representation_id": (
+            "speakerCount": "{{nodes.build_output.output.num_global_speakers}}",
+            "sentenceCount": "{{nodes.build_output.output.num_sentences}}",
+            "captionRepresentationId": ("{{nodes.register_caption.output.representation_id}}"),
+            "captionRepresentationVersion": "{{nodes.register_caption.output.version_id}}",
+            "transcriptRepresentationId": (
                 "{{nodes.register_transcript.output.representation_id}}"
             ),
-            "transcript_representation_version": (
-                "{{nodes.register_transcript.output.version_id}}"
-            ),
-            "speaker_turns_version": ("{{nodes.speaker_turns.output.segments_written.version}}"),
+            "transcriptRepresentationVersion": ("{{nodes.register_transcript.output.version_id}}"),
+            "speakerTurnsVersion": ("{{nodes.speaker_turns.output.segments_written.version}}"),
         }
         assert not {
             "output_bucket",

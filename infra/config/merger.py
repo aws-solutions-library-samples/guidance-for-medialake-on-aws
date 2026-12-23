@@ -31,7 +31,9 @@ class ConfigMerger:
     - Later values override earlier values for the same key
     - Nested dictionaries are merged recursively (deep merge)
     - Lists are replaced entirely (not merged element-by-element)
-    - None values in overrides do NOT override existing values
+    - None values in overrides DO replace existing values (an empty YAML key
+      blanks the setting it names), so callers that must not blank a value
+      reject None before merging
     """
 
     @staticmethod

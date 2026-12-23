@@ -1,11 +1,12 @@
-"""Seed the catalog — the platform's fields, blocks, profiles and axis — into DynamoDB.
+"""Seed the catalog — the platform's fields, blocks and block settings — into DynamoDB.
 
-`domain/catalog.py` declares the canonical fields, system blocks and `mediaType` profiles, and
-before this seeder **nothing wrote any of it to a table**. On a deployed environment the effect was total:
-`GET /schemas/fields|blocks|profiles` answered `items: 0` and
-`POST /schemas/compositions/resolve` refused with `SCHEMA-001` because no profile resolved. A
-tenant could author its own fields (that path works end to end), and everything the platform
-ships was absent.
+`domain/catalog.py` declares the canonical fields and system blocks, and before this seeder
+**nothing wrote any of it to a table**. On a deployed environment the effect was total:
+`GET /schemas/fields|blocks` answered `items: 0`. A tenant could author its own fields (that
+path works end to end), and everything the platform ships was absent.
+
+What decides which
+blocks show for a media type is each block's `applies_to` setting, written here with the block.
 
 WHERE THE RECORDS GO
 --------------------
@@ -28,33 +29,21 @@ Every write is a conditional put or an idempotent no-op:
   existing ones are left exactly as they are.
 * a **block version** is written only if absent, and published majors are immutable by
   contract (`SCHEMA-048`). Re-running never rewrites one.
-* a **profile's mounts** are added, never removed. A mount removal is a breaking change to the
-  compiled artifact for every asset of that media type.
+* a block's **settings** (`applies_to`, `loose_blob_index`) are written only if the block has no config row. They
+  are changed in place afterwards by whoever may edit a system block, and a re-run must not
+  undo that.
 * a **new catalog major** is followed: when `catalog.py` declares a higher major for a system
-  block, the new major is published beside the old one, the block's `latest_major` moves up,
-  and the SYSTEM profiles' mounts of that block move to it. Never down, and never a tenant's
-  mount — a tenant pinning the old major keeps it. Without this a major bump deployed inert:
-  the new version was written and nothing pointed at it.
-* the **mediaType axis's value set** is kept equal to the catalog's profile values. It is
-  platform-owned and derived (one value per profile), and it was written once and never again:
-  an environment seeded before a profile was added never learned its value, and one seeded
-  before a profile was retired kept offering it.
+  block, the new major is published beside the old one and the block's `latest_major` moves up.
 
 So re-running on a later deploy adds what is new and leaves everything else alone. Nothing here
 can produce a change that requires a reindex, which is the property that makes it safe to run
 this on every deploy rather than once.
 
-WHAT IT REMOVES, AND WHAT IT NEVER WILL
----------------------------------------
-It removes exactly the profiles listed in `catalog.RETIRED_PROFILES` — the profile row and every
-mount under it, in the SYSTEM partition — and nothing else. Removal is DECLARED, never inferred:
-the retired seeder's reverse pass (archive whatever the catalog no longer mentions) is the shape that
-cannot be safe here, because a typo or a partial deploy would read as "retire everything".
-
-Fields and blocks are never removed. A block's fields are pinned by published majors that
-outlive any catalog edit, and stored metadata is keyed by block namespace; see
-`RETIRED_PROFILES` for why profiles are the one kind that can go, and
-`openwiki/runbooks/runbook-schema-catalog-changes.md` for the procedure.
+WHAT IT NEVER DOES
+------------------
+It removes nothing. Fields and blocks are never removed: a block's fields are pinned by
+published majors that outlive any catalog edit, and stored metadata is keyed by block
+namespace. See `openwiki/runbooks/runbook-schema-catalog-changes.md` for the procedure.
 
 Traceability: SCHEMA-048.
 """
@@ -69,25 +58,20 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from domain.block_compiler import compile_block_major, compute_artifact_hash
 from domain.catalog import (
     CANONICAL_FIELDS,
-    PROFILES,
-    RETIRED_PROFILES,
-    SEGMENT_LANE_MOUNTS,
     SYSTEM_BLOCKS,
-    block_by_namespace,
-    lane_mount_id,
 )
+from domain.errors import StalePreconditionError
 from domain.events import BlockVersionPublished
-from domain.mapping_generator import mapping_for_block_major
+from domain.field_summary import summarise_major
+from domain.mapping_generator import array_item_type, mapping_for_block_major
 from domain.records import (
-    Axis,
     Block,
+    BlockConfig,
     BlockFieldReference,
     BlockVersion,
     Capability,
     Field,
-    Mount,
     Presentation,
-    SchemaProfile,
 )
 from domain.vocabulary import Origin, Scope, VersionStatus
 from infra.constants import SYSTEM_TENANT_ID, TABLE_NAME_ENV_VAR
@@ -103,27 +87,14 @@ logger = Logger()
 tracer = Tracer()
 metrics = Metrics()
 
-#: The axis every seeded profile binds. A stable, OPAQUE id.
-#:
-#: `catalog.CatalogProfile.axis` is the readable string `"mediaType"`, and the axis route
-#: refuses a readable id (`SCHEMA-040`: "an id derivable from a block and a field name is one
-#: that code will eventually parse"). So the catalog as declared could NOT be created through
-#: the API it seeds; found by asking whether the shipped catalog satisfies the shipped
-#: validators.
-#:
-#: Resolved here rather than in `catalog.py` because the readable name is what the catalog
-#: *means* (`axis="mediaType"` is legible to a reader) while the stored record needs an opaque
-#: key. Fixed rather than random so re-running is idempotent and every environment agrees.
-MEDIA_TYPE_AXIS_ID = "axs-00000000-0000-4000-8000-00000000ed1a"
-
 _SEEDER = "system:catalog-seeder"
 
 
 def _capability_floor(field: Any) -> Capability:
     """The declared capability, as the record's floor.
 
-    A *floor* rather than a ceiling: a mount may narrow it (`_capability_with_floor` forces
-    `editable=False` for a technical group at a representation position) but never widen it.
+    A *floor* rather than a ceiling: the resolver may narrow it (`_capability_with_floor` forces
+    `editable=False` for a technical group on a representation-scope block) but never widen it.
     """
     return Capability(
         editable=field.editable,
@@ -187,7 +158,7 @@ def _seed_fields(
             # **One exception, and it is a COMPLETION rather than a change.** An ``array`` field
             # with no ``items`` constraint cannot be mapped at all — arrays are implicit in
             # OpenSearch, so an array's mapping IS its item's mapping — so such a field is stored,
-            # declared, mounted, and permanently unqueryable. `tags` and `keywords` shipped that
+            # declared, published, and permanently unqueryable. `tags` and `keywords` shipped that
             # way, and the announcement introduced above failed on both of their blocks: the
             # catalog declaration was corrected, the stored records were skipped as "already
             # present", and the mapping still could not be generated.
@@ -234,6 +205,9 @@ def _seed_fields(
             type=catalog_field.field_type,
             origin=Origin.SYSTEM,
             display_name=catalog_field.display_name,
+            display_names=dict(catalog_field.display_names),
+            value_names={k: dict(v) for k, v in catalog_field.value_names.items()},
+            item_label=list(catalog_field.item_label),
             description=catalog_field.description,
             unit=catalog_field.unit,
             constraints=constraints,
@@ -267,25 +241,30 @@ def _seed_blocks(
     """
     blocks_added = blocks_skipped = versions_added = versions_skipped = majors_advanced = 0
     claims_added = claims_skipped = 0
+    settings_written = 0
     announced = announce_failures = announce_pending = 0
     names = {f.field_id: f.name for f in CANONICAL_FIELDS}
 
     for catalog_block in SYSTEM_BLOCKS:
         block_record = _block_record(catalog_block, now)
-        if repository.get_block(SYSTEM_TENANT_ID, catalog_block.block_id) is None:
+        stored_block = repository.get_block(SYSTEM_TENANT_ID, catalog_block.block_id)
+        if stored_block is None:
             # The catalog's major IS the published one, so the block's counter starts there
             # (`_block_record`). Left at 0 the next authored major would collide with the
-            # seeded one and overwrite an immutable record.
-            repository.put_block(SYSTEM_TENANT_ID, block_record)
-            blocks_added += 1
+            # seeded one and overwrite an immutable record. `expect_new`: a whole-item put
+            # from a read that is already stale must not replace a block that exists by now.
+            try:
+                repository.put_block(SYSTEM_TENANT_ID, block_record, expect_new=True)
+                blocks_added += 1
+            except StalePreconditionError:
+                blocks_skipped += 1
         else:
-            stored_block = repository.get_block(SYSTEM_TENANT_ID, catalog_block.block_id)
-            if stored_block is not None and stored_block.latest_major < catalog_block.major:
-                repository.put_block(
-                    SYSTEM_TENANT_ID,
-                    stored_block.model_copy(
-                        update={"latest_major": catalog_block.major, "updated_at": now}
-                    ),
+            if stored_block.latest_major < catalog_block.major:
+                # A new seeded major is a publish, so the index reconcile must see it. One
+                # update that only raises: a whole-item put from this read would LOWER
+                # `publish_seq` or `latest_major` when a tenant publish landed since.
+                repository.advance_seeded_major(
+                    SYSTEM_TENANT_ID, catalog_block.block_id, catalog_block.major, updated_at=now
                 )
                 majors_advanced += 1
                 logger.info(
@@ -333,13 +312,30 @@ def _seed_blocks(
         else:
             claims_skipped += 1
 
+        # The block's settings, only when it has none: they are edited in place afterwards.
+        if (
+            catalog_block.applies_to or catalog_block.loose_blob_index
+        ) and repository.get_block_config(SYSTEM_TENANT_ID, catalog_block.block_id) is None:
+            repository.put_block_config(
+                SYSTEM_TENANT_ID,
+                catalog_block.block_id,
+                BlockConfig(
+                    applies_to=list(catalog_block.applies_to),
+                    loose_blob_index=catalog_block.loose_blob_index,
+                ),
+                expected_revision=0,
+            )
+            settings_written += 1
+
         references = [
             BlockFieldReference(
                 field_id=field_id,
                 name=names[field_id],
-                required=names[field_id] in catalog_block.required,
+                required=names[ref.field_id] in catalog_block.required,
+                source_tag=ref.source_tag,
             )
-            for field_id in catalog_block.field_ids
+            for ref in catalog_block.field_refs
+            for field_id in (ref.field_id,)
         ]
         snapshot = _snapshot_or_refuse(stored_fields, catalog_block, references)
 
@@ -354,8 +350,14 @@ def _seed_blocks(
         # The announcement is recorded in the outbox in the SAME transaction as a new major
         # ; for a major an earlier run wrote, the row is recorded alone. Either way the
         # outbox relay publishes whatever this run's publish below could not.
+        current = repository.get_block(SYSTEM_TENANT_ID, catalog_block.block_id)
         announcement = _seeded_announcement(
-            catalog_block, block_record, version, references, snapshot
+            catalog_block,
+            block_record,
+            version,
+            references,
+            snapshot,
+            publish_seq=max(current.publish_seq if current else 0, 1),
         )
         outbox = [announcement] if announcement is not None else []
         if existing is None:
@@ -407,6 +409,7 @@ def _seed_blocks(
         # `claims_added: 14`, which is exactly the backfill an operator wants to see happen once.
         "claims_added": claims_added,
         "claims_skipped": claims_skipped,
+        "settings_written": settings_written,
         # The propagation counters. `announced` is what makes the catalog queryable and its
         # segment lanes indexable; a non-zero `announce_failures` means some namespace will
         # silently accept values it never indexes, which is the failure mode worth an alarm.
@@ -437,9 +440,10 @@ def _block_record(catalog_block: Any, now: str) -> Block:
         scope=Scope(catalog_block.scope),
         display_name=catalog_block.display_name or catalog_block.namespace,
         description=catalog_block.description,
-        extension_slot=catalog_block.extension_slot,
         presentation=presentation,
         latest_major=catalog_block.major,
+        # One published row so far; a platform publish of a later version raises it.
+        publish_seq=1,
         created_at=now,
         updated_at=now,
         created_by=_SEEDER,
@@ -474,18 +478,20 @@ def _version_record(
     snapshot: list[Any],
     now: str,
 ) -> BlockVersion:
-    """The single published major a catalog entry declares, with its artifact hash."""
+    """The one published row a catalog entry declares (``MAJOR.0.0``), with its artifact hash."""
     version = BlockVersion(
         block_id=catalog_block.block_id,
         major=catalog_block.major,
-        # ACTIVE, not draft: the catalog's majors are what profiles mount, and a draft
-        # is not pinnable or resolvable — a mount against one would resolve nothing.
+        minor=0,
+        patch=0,
+        # ACTIVE, not draft: a draft is not resolvable, so it would resolve nothing.
         status=VersionStatus.ACTIVE,
         fields=references,
         field_snapshot=snapshot,
         granularity_policy=catalog_block.granularity_policy,
         relationship=catalog_block.relationship,
         key_policy=list(catalog_block.key_policy),
+        open=catalog_block.open,
         published_at=now,
         created_at=now,
         created_by=_SEEDER,
@@ -501,6 +507,7 @@ def _seeded_announcement(
     version: BlockVersion,
     references: list[Any],
     snapshot: list[Any],
+    publish_seq: int = 1,
 ) -> OutboxEntry | None:
     """The ``BlockVersionPublished`` outbox entry for one seeded major, or None if unmappable.
 
@@ -514,10 +521,11 @@ def _seeded_announcement(
     disagreeing silently.
     """
     try:
-        mapping, queryable, field_ids = mapping_for_block_major(
-            namespace_extension_slot=catalog_block.extension_slot,
+        mapping, queryable, _field_ids = mapping_for_block_major(
             references=references,
             resolved_fields=snapshot,
+            loose_blob_index=catalog_block.loose_blob_index,
+            open=catalog_block.open,
         )
     except ValueError:
         # An unmappable declaration in the PLATFORM catalog. Logged loudly with the namespace
@@ -538,215 +546,54 @@ def _seeded_announcement(
             # apply the platform's mapping to one tenant's projection only.
             tenant_id=SYSTEM_TENANT_ID,
             namespace=catalog_block.namespace,
-            major=catalog_block.major,
+            version=f"{version.major}.{version.minor}.{version.patch}",
+            major=version.major,
+            minor=version.minor,
+            patch=version.patch,
+            publish_seq=publish_seq,
             plane=str(catalog_block.plane),
+            field_types=_field_types(references, snapshot),
+            open=catalog_block.open,
+            loose_blob_index=catalog_block.loose_blob_index,
             mapping=mapping,
             queryable_fields=sorted(queryable),
-            field_ids=field_ids,
             scope=str(block_record.scope),
             display_name=block_record.display_name,
-            presentation=block_record.presentation.model_dump(mode="json"),
+            applies_to=list(catalog_block.applies_to),
+            presentation=block_record.presentation.event_dict(),
             relationship=(
                 version.relationship.model_dump(mode="json") if version.relationship else {}
             ),
-            key_policy=list(version.key_policy),
-            content_hash=version.content_hash,
+            # The type catalog's field summary, from the one derivation the publish route
+            # uses. Without it every shipped type reached the screens with no field formats.
+            fields=summarise_major(block_record, version),
             updated_at=version.published_at or "",
         )
     )
 
 
-def _seed_axis(repository: RecordRepository, now: str) -> str:
-    """The `mediaType` axis, under an opaque id (see :data:`MEDIA_TYPE_AXIS_ID`).
-
-    Created once, then its **value set** is reconciled to the catalog on every run —
-    `"created"`, `"updated"` or `"skipped"`. Only `values` is touched; the rest of the
-    record is left as first written.
-    """
-    wanted = [profile.axis_value for profile in PROFILES]
-    existing = repository.get_axis(SYSTEM_TENANT_ID, MEDIA_TYPE_AXIS_ID)
-    if existing is not None:
-        if existing.values == wanted:
-            return "skipped"
-        repository.put_axis(
-            SYSTEM_TENANT_ID,
-            existing.model_copy(update={"values": wanted, "updated_at": now}),
-        )
-        logger.info(
-            "Reconciled the mediaType axis value set",
-            extra={
-                "added": sorted(set(wanted) - set(existing.values)),
-                "removed": sorted(set(existing.values) - set(wanted)),
-            },
-        )
-        return "updated"
-    repository.put_axis(
-        SYSTEM_TENANT_ID,
-        Axis(
-            axis_id=MEDIA_TYPE_AXIS_ID,
-            display_name="Media Type",
-            # Exclusive: an asset is one media type. Derived: the platform assigns it at
-            # registration from the probe, never a client.
-            exclusive=True,
-            assignment="derived",
-            origin=Origin.SYSTEM,
-            values=wanted,
-            fallback_value="other",
-            created_at=now,
-            updated_at=now,
-        ),
-    )
-    return "created"
-
-
-def _seed_profiles(repository: RecordRepository, now: str) -> dict[str, int]:
-    """Write the media profiles and their mounts — asset mounts and segment lanes."""
-    profiles_added = profiles_skipped = mounts_added = mounts_skipped = mounts_advanced = 0
-
-    for catalog_profile in PROFILES:
-        existing = repository.get_profile(SYSTEM_TENANT_ID, catalog_profile.profile_id)
-        if existing is None:
-            repository.put_profile(
-                SYSTEM_TENANT_ID,
-                SchemaProfile(
-                    profile_id=catalog_profile.profile_id,
-                    display_name=catalog_profile.name,
-                    axis_id=MEDIA_TYPE_AXIS_ID,
-                    axis_value=catalog_profile.axis_value,
-                    assignment="derived",
-                    origin=Origin.SYSTEM,
-                    created_at=now,
-                    updated_at=now,
-                    created_by=_SEEDER,
-                ),
-            )
-            profiles_added += 1
-        else:
-            profiles_skipped += 1
-
-        stored_mounts = {(m.block_id, m.path): m for m in (existing.mounts if existing else ())}
-        mounted = set(stored_mounts)
-
-        # Asset/representation mounts, straight from the catalog.
-        for catalog_mount in catalog_profile.mounts:
-            if (catalog_mount.block_id, catalog_mount.path) in mounted:
-                stored_mount = stored_mounts[(catalog_mount.block_id, catalog_mount.path)]
-                block = next(b for b in SYSTEM_BLOCKS if b.block_id == catalog_mount.block_id)
-                if stored_mount.major < block.major:
-                    # A SYSTEM profile follows the catalog to a new major of its own block.
-                    # Same mount id and key (a path mount keys on the path), so this moves the
-                    # pin rather than adding a second mount of the block.
-                    repository.put_mount(
-                        SYSTEM_TENANT_ID,
-                        catalog_profile.profile_id,
-                        stored_mount.model_copy(update={"major": block.major}),
-                    )
-                    mounts_advanced += 1
-                else:
-                    mounts_skipped += 1
-                continue
-            block = next(b for b in SYSTEM_BLOCKS if b.block_id == catalog_mount.block_id)
-            repository.put_mount(
-                SYSTEM_TENANT_ID,
-                catalog_profile.profile_id,
-                Mount(
-                    mount_id=catalog_mount.mount_id,
-                    kind="path",
-                    block_id=catalog_mount.block_id,
-                    major=block.major,
-                    path=catalog_mount.path,
-                    purposes=list(catalog_mount.purposes),
-                    cardinality=catalog_mount.cardinality,
-                ),
-            )
-            mounts_added += 1
-
-        # Segment lanes reach profiles through their own table, and a segment mount carries NO
-        # position: spans sit on the asset timeline, which is shared across representations.
-        # The lane's path is its namespace.
-        for namespace, profile_names in SEGMENT_LANE_MOUNTS.items():
-            if catalog_profile.name not in profile_names:
-                continue
-            lane = block_by_namespace(namespace)
-            if (lane.block_id, namespace) in mounted:
-                stored_mount = stored_mounts[(lane.block_id, namespace)]
-                if stored_mount.major < lane.major:
-                    # As for asset mounts above: a system profile follows its lane to the
-                    # catalog's new major (`audio.speaker-turns` 2), moving the pin in place.
-                    repository.put_mount(
-                        SYSTEM_TENANT_ID,
-                        catalog_profile.profile_id,
-                        stored_mount.model_copy(update={"major": lane.major}),
-                    )
-                    mounts_advanced += 1
-                else:
-                    mounts_skipped += 1
-                continue
-            repository.put_mount(
-                SYSTEM_TENANT_ID,
-                catalog_profile.profile_id,
-                Mount(
-                    mount_id=lane_mount_id(catalog_profile.name, namespace),
-                    kind="path",
-                    block_id=lane.block_id,
-                    major=lane.major,
-                    path=namespace,
-                    cardinality="many",
-                ),
-            )
-            mounts_added += 1
-
-    return {
-        "profiles_added": profiles_added,
-        "profiles_skipped": profiles_skipped,
-        "mounts_added": mounts_added,
-        "mounts_skipped": mounts_skipped,
-        "mounts_advanced": mounts_advanced,
-    }
-
-
-def _retire_profiles(repository: RecordRepository) -> dict[str, int]:
-    """Remove every profile in :data:`RETIRED_PROFILES` that this environment still has.
-
-    The profile row and all of its mounts, SYSTEM partition only — the IAM fence allows no
-    other, and tenants cannot hold mounts on a system profile. Idempotent: on an environment
-    that never had the profile, or already lost it, this does nothing.
-    """
-    retired = mounts_removed = already_absent = 0
-    for entry in RETIRED_PROFILES:
-        if repository.get_profile(SYSTEM_TENANT_ID, entry.profile_id) is None:
-            already_absent += 1
+def _field_types(references: list[Any], snapshot: list[Any]) -> dict[str, str]:
+    """``{name: declared type}`` of a seeded major's fields; an array is ``array<item>``."""
+    by_id = {record.field_id: record for record in snapshot}
+    types: dict[str, str] = {}
+    for reference in references:
+        record = by_id.get(reference.field_id)
+        if record is None:
             continue
-        mounts_removed += repository.delete_profile(SYSTEM_TENANT_ID, entry.profile_id)
-        retired += 1
-        logger.info(
-            "Retired catalog profile",
-            extra={
-                "profile_id": entry.profile_id,
-                "profile_name": entry.name,
-                "retired_on": entry.retired_on,
-            },
-        )
-    return {
-        "profiles_retired": retired,
-        "mounts_removed": mounts_removed,
-        "already_absent": already_absent,
-    }
+        if record.type == "array":
+            types[reference.name] = f"array<{array_item_type(record.constraints) or '?'}>"
+        else:
+            types[reference.name] = record.type
+    return types
 
 
 def seed(repository: RecordRepository) -> dict[str, Any]:
-    """Seed the whole catalog. Idempotent; additive except for declared retirements."""
+    """Seed the whole catalog. Idempotent and additive."""
     now = utc_iso()
     stored_fields: dict[str, Field] = {}
     result = {
         "fields": _seed_fields(repository, now, stored_fields),
         "blocks": _seed_blocks(repository, now, stored_fields),
-        "axis": _seed_axis(repository, now),
-        "profiles": _seed_profiles(repository, now),
-        # Last: a retired profile is never also an active one (guarded in the catalog tests),
-        # so the order is not load-bearing — but retiring after seeding means a failure here
-        # can never leave an environment with fewer ACTIVE profiles than the catalog declares.
-        "retired": _retire_profiles(repository),
     }
     logger.info("Seeded catalog", extra=result)
     return result
@@ -757,7 +604,7 @@ def handler(event: dict[str, Any], _context: LambdaContext) -> dict[str, Any]:
     """CloudFormation custom-resource entry point.
 
     Delete is a NO-OP: tearing the catalog out from under published majors and live assets
-    would leave every mount dangling, and the stack being removed is not a decision to retire
+    would leave stored metadata without its block, and the stack being removed is not a decision to retire
     the platform's schema.
     """
     request_type = event.get("RequestType", "Create")

@@ -120,6 +120,51 @@ describe('NavigationTree', () => {
     expect(await screen.findByTestId('tree-empty')).toBeInTheDocument();
   });
 
+  it('asks for deleted collections only while Show deleted is on', async () => {
+    const deletedRoot = {
+      ...collection('Gone', { subCollectionCount: 1 }),
+      status: 'deleted' as const,
+      deletedAt: '2026-06-01T00:00:00Z',
+    };
+    // Under a deleted collection the API reads a child as deleted too, with no date of its own.
+    const under = { ...collection('Under'), status: 'deleted' as const };
+    apiMock.get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: {
+          items: url.includes('rootOnly') ? [collection('Alpha'), deletedRoot] : [under],
+          pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+        },
+      })
+    );
+    useTreeStore.getState().setShowDeleted(true);
+
+    const user = userEvent.setup();
+    render(<NavigationTree height={400} />);
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(2));
+    expect(String(apiMock.get.mock.calls[0][0])).toContain('includeDeleted=true');
+
+    // Only the collection that was itself deleted is the one to recover.
+    expect(useTreeStore.getState().entities.Gone.status).toBe('deleted');
+    await user.click(screen.getAllByTestId('tree-expander')[0]);
+    expect(await screen.findByText('Under')).toBeInTheDocument();
+    const childrenCall = apiMock.get.mock.calls.find((c) => String(c[0]).includes('/children'));
+    expect(String(childrenCall?.[0])).toContain('includeDeleted=true');
+    expect(useTreeStore.getState().entities.Under.status).toBe('active');
+    expect(screen.getAllByTestId('tree-deleted-marker').length).toBe(2);
+  });
+
+  it('leaves deleted collections out of its requests by default', async () => {
+    apiMock.get.mockResolvedValue({
+      data: {
+        items: [collection('Alpha')],
+        pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+      },
+    });
+    render(<NavigationTree height={400} />);
+    await waitFor(() => expect(screen.getAllByTestId('tree-row').length).toBe(1));
+    expect(String(apiMock.get.mock.calls[0][0])).not.toContain('includeDeleted');
+  });
+
   it('fetches children only when a branch is expanded', async () => {
     apiMock.get.mockImplementation((url: string) => {
       if (url.includes('rootOnly')) {

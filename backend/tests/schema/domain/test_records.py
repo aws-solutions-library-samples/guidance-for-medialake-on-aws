@@ -23,7 +23,6 @@ from domain.identifiers import (
 )
 from domain.records import (
     SEMANTIC_FIELD_ATTRIBUTES,
-    Axis,
     Block,
     BlockConfig,
     BlockFieldReference,
@@ -31,20 +30,12 @@ from domain.records import (
     Capability,
     CapabilityEntry,
     Field,
-    Mount,
     Presentation,
-    SchemaProfile,
     block_major_token,
 )
 from domain.vocabulary import (
     GOVERNED_PLANE_SCOPES,
-    MOUNTABLE_VERSION_STATUSES,
-    RESOLVABLE_VERSION_STATUSES,
-    SCOPE_COMPATIBILITY,
-    Assignment,
     BlockStatus,
-    Cardinality,
-    MountKind,
     Origin,
     Plane,
     Rung,
@@ -53,7 +44,7 @@ from domain.vocabulary import (
 )
 
 # ---------------------------------------------------------------------------
-# Plane, scope and mount purposes
+# Plane and scope
 # ---------------------------------------------------------------------------
 
 
@@ -65,13 +56,6 @@ def test_plane_has_exactly_two_values() -> None:
     value ever appears, the grain conflation has come back.
     """
     assert {p.value for p in Plane} == {"asset", "segment"}
-
-
-def test_representation_is_a_scope_and_only_asset_profiles_mount_it() -> None:
-    assert Scope.REPRESENTATION.value == "representation"
-    assert Scope.REPRESENTATION in SCOPE_COMPATIBILITY[Scope.ASSET]
-    for scope in (Scope.ENTITY, Scope.COLLECTION, Scope.RELATIONSHIP):
-        assert Scope.REPRESENTATION not in SCOPE_COMPATIBILITY[scope]
 
 
 def test_governed_plane_scopes_is_keyed_by_plane_not_grain() -> None:
@@ -87,36 +71,6 @@ def _block(scope: Scope) -> Block:
     return Block(
         block_id=mint_id(BLOCK_PREFIX), namespace="acme.tech", plane=Plane.ASSET, scope=scope
     )
-
-
-def _mount(**kwargs) -> Mount:
-    return Mount(mount_id=mint_id("mnt-"), block_id=mint_id(BLOCK_PREFIX), major=1, **kwargs)
-
-
-def test_a_mount_without_purposes_validates_against_any_block() -> None:
-    for scope in Scope:
-        _mount().validate_against_block(_block(scope))
-
-
-def test_purposes_are_refused_on_a_block_that_does_not_describe_a_rendition() -> None:
-    with pytest.raises(SchemaValidationError) as exc:
-        _mount(purposes=["proxy"]).validate_against_block(_block(Scope.ASSET))
-    assert exc.value.field == "purposes"
-
-
-def test_purposes_narrow_a_representation_block() -> None:
-    _mount(purposes=["proxy", "still"]).validate_against_block(_block(Scope.REPRESENTATION))
-
-
-def test_an_unknown_purpose_is_refused() -> None:
-    with pytest.raises(SchemaValidationError) as exc:
-        _mount(purposes=["poster"]).validate_against_block(_block(Scope.REPRESENTATION))
-    assert "poster" in str(exc.value)
-
-
-def test_a_repeated_purpose_is_refused() -> None:
-    with pytest.raises(SchemaValidationError):
-        _mount(purposes=["proxy", "proxy"]).validate_against_block(_block(Scope.REPRESENTATION))
 
 
 # ---------------------------------------------------------------------------
@@ -235,37 +189,6 @@ def test_the_block_stamp_is_built_from_the_namespace_never_the_display_name() ->
     assert block_major_token("audio.technical", 2) == "audio.technical@2"
 
 
-def test_an_output_contract_is_sealed_against_extension() -> None:
-    """It stores nothing, so an accepted slot would be inert-but-configured."""
-    block = Block(
-        block_id=mint_id(BLOCK_PREFIX),
-        namespace="detections.contract",
-        plane=Plane.SEGMENT,
-        owner_tenant_id="t-1",
-        is_output_contract=True,
-        extension_slot="ext",
-    )
-    assert block.extension_slot is None
-
-
-def test_a_stored_block_defaults_to_an_ext_slot_and_may_be_sealed_explicitly() -> None:
-    stored = Block(
-        block_id=mint_id(BLOCK_PREFIX),
-        namespace="audio.technical",
-        plane=Plane.ASSET,
-        owner_tenant_id="t-1",
-    )
-    assert stored.extension_slot == "ext"
-    sealed = Block(
-        block_id=mint_id(BLOCK_PREFIX),
-        namespace="audio.sealed",
-        plane=Plane.ASSET,
-        owner_tenant_id="t-1",
-        extension_slot=None,
-    )
-    assert sealed.extension_slot is None
-
-
 def test_presentation_is_accepted_on_every_scope() -> None:
     """SCHEMA-026's presentation branch is removed, not extended."""
     for scope in ("asset", "entity", "collection", "relationship"):
@@ -353,15 +276,16 @@ def test_only_active_is_newly_pinnable_while_deprecated_still_resolves(
     assert version.is_resolvable is resolvable
 
 
-def test_the_mountable_and_resolvable_status_sets_agree_with_the_records() -> None:
-    assert {VersionStatus.ACTIVE} == MOUNTABLE_VERSION_STATUSES
-    assert {VersionStatus.ACTIVE, VersionStatus.DEPRECATED} == RESOLVABLE_VERSION_STATUSES
-
-
-def test_superseded_is_not_a_version_status() -> None:
-    """It was withdrawn; V2's pinnable unit is the major."""
-    assert "superseded" not in {s.value for s in VersionStatus}
-    assert {s.value for s in VersionStatus} == {"draft", "active", "deprecated", "archived"}
+def test_superseded_marks_an_older_row_of_a_live_major() -> None:
+    """A minor or patch supersedes the previous row of its major; a new major supersedes
+    nothing."""
+    assert {s.value for s in VersionStatus} == {
+        "draft",
+        "active",
+        "superseded",
+        "deprecated",
+        "archived",
+    }
 
 
 def test_block_status_is_the_lineage_status_and_has_no_draft() -> None:
@@ -370,111 +294,13 @@ def test_block_status_is_the_lineage_status_and_has_no_draft() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Mounts, revisions and slot binding
+# Revisions
 # ---------------------------------------------------------------------------
 
 
-def test_a_root_mount_is_the_empty_path() -> None:
-    mount = Mount(mount_id=mint_id("mnt-"), block_id="blk-x", major=1, path="")
-    assert mount.is_root is True
-    nested = Mount(mount_id=mint_id("mnt-"), block_id="blk-x", major=1, path="technical.audio")
-    assert nested.is_root is False
-
-
-def test_a_slot_mount_must_name_its_parent_and_slot() -> None:
-    """It binds relatively, so the parent is not optional context."""
-    with pytest.raises(SchemaValidationError) as exc:
-        Mount(mount_id=mint_id("mnt-"), block_id="blk-x", major=1, kind=MountKind.SLOT)
-    assert "parentBlockId" in str(exc.value)
-
-
-def test_a_path_mount_cannot_carry_slot_binding_attributes() -> None:
-    with pytest.raises(SchemaValidationError):
-        Mount(
-            mount_id=mint_id("mnt-"),
-            block_id="blk-x",
-            major=1,
-            kind=MountKind.PATH,
-            parent_block_id="blk-parent",
-            slot_name="ext",
-        )
-
-
-def test_a_slot_mount_is_valid_with_both_and_needs_no_path() -> None:
-    mount = Mount(
-        mount_id=mint_id("mnt-"),
-        block_id="blk-x",
-        major=1,
-        kind=MountKind.SLOT,
-        parent_block_id="blk-parent",
-        slot_name="ext",
-    )
-    assert mount.path == ""
-    assert mount.is_root is False  # a slot mount is never the root mount
-
-
-def test_mounts_and_profiles_carry_a_revision_because_the_cache_key_needs_one() -> None:
-    """Without this the old key cannot see a profile edit at all."""
-    mount = Mount(mount_id=mint_id("mnt-"), block_id="blk-x", major=1)
-    profile = SchemaProfile(profile_id=mint_id("prf-"), owner_tenant_id="t-1")
-    assert mount.revision == 1
-    assert profile.revision == 1
-
-
-def test_cardinality_is_a_mount_property_not_a_block_property() -> None:
-    """A block cannot declare it: the wrapper differs per mount."""
-    block = Block(
-        block_id=mint_id(BLOCK_PREFIX),
-        namespace="audio.technical",
-        plane=Plane.ASSET,
-        owner_tenant_id="t-1",
-    )
-    assert not hasattr(block, "cardinality")
-    one = Mount(mount_id=mint_id("mnt-"), block_id=block.block_id, major=1)
-    many = Mount(
-        mount_id=mint_id("mnt-"),
-        block_id=block.block_id,
-        major=1,
-        cardinality=Cardinality.MANY,
-    )
-    assert one.cardinality is Cardinality.ONE
-    assert many.cardinality is Cardinality.MANY
-
-
 # ---------------------------------------------------------------------------
-# Profiles and axes
+# Applies to
 # ---------------------------------------------------------------------------
-
-
-def test_a_profile_naming_an_axis_must_name_a_value() -> None:
-    with pytest.raises(SchemaValidationError) as exc:
-        SchemaProfile(profile_id=mint_id("prf-"), owner_tenant_id="t-1", axis_id="axs-media")
-    assert "axisValue" in str(exc.value)
-
-
-def test_an_exclusive_axis_fallback_must_be_one_of_its_values() -> None:
-    """E4: an exclusive axis that fails to resolve blocks ingestion."""
-    with pytest.raises(SchemaValidationError) as exc:
-        Axis(
-            axis_id=mint_id("axs-"),
-            owner_tenant_id="t-1",
-            exclusive=True,
-            values=["mov", "mxf"],
-            fallback_value="unknown",
-        )
-    assert "always resolve" in str(exc.value)
-
-
-def test_an_exclusive_axis_with_its_fallback_declared_is_valid() -> None:
-    axis = Axis(
-        axis_id=mint_id("axs-"),
-        owner_tenant_id="t-1",
-        exclusive=True,
-        values=["mov", "mxf", "unknown"],
-        fallback_value="unknown",
-        assignment=Assignment.DERIVED,
-    )
-    assert axis.fallback_value == "unknown"
 
 
 # ---------------------------------------------------------------------------
@@ -624,3 +450,24 @@ def test_nothing_in_this_module_parses_or_composes_an_id_from_a_name() -> None:
     exported = set(identifiers.__all__)
     for banned in ("parse_id", "id_body", "name_from_id", "field_id_for", "compose_id"):
         assert banned not in exported
+
+
+def test_a_block_config_defaults_applies_to_to_empty() -> None:
+    assert BlockConfig().applies_to == []
+
+
+def test_a_block_version_is_closed_unless_it_says_otherwise() -> None:
+    assert BlockVersion(block_id="blk-x", major=1).open is False
+    assert BlockVersion(block_id="blk-x", major=1, open=True).open is True
+
+
+def test_a_block_has_no_extension_slot() -> None:
+    block = Block(block_id=mint_id(BLOCK_PREFIX), namespace="acme.tech", plane=Plane.ASSET)
+    assert not hasattr(block, "extension_slot")
+
+
+def test_a_field_reference_carries_an_optional_source_tag() -> None:
+    plain = BlockFieldReference(field_id="fld-x", name="make")
+    tagged = BlockFieldReference(field_id="fld-x", name="make", source_tag="Exif.Image.Make")
+    assert plain.source_tag is None
+    assert tagged.source_tag == "Exif.Image.Make"

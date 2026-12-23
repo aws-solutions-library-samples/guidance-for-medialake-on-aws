@@ -24,8 +24,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from unittest.mock import MagicMock
 
-import pytest
 import handler as handler_module
+import pytest
 from handler import handler
 
 BUCKET = "mlake-dev-pipeline-data"

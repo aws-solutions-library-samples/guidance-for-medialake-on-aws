@@ -34,6 +34,46 @@ export function registerInFlightWork(drain: DrainFn): () => void {
   };
 }
 
+/**
+ * Tenant changes, for work that must never be sent under the next tenant's token (the Agents
+ * tab layout). The tenant switch calls `beginTenantChange(tenantId)` before it drains, with the
+ * tenant the session carries then, and `noteSessionTenant` on each session change while it
+ * runs. A change counts the moment the session first carries another tenant: in the same store
+ * update that remounts the tenant-keyed frame, so a view mounted for the new tenant already sees
+ * the new count, whenever it mounts. Each begin returns its own end function, so overlapping
+ * switches each end their own mark. While a switch runs, and after a change, work made before
+ * it is not sent. A switch that ends without changing the tenant changes nothing.
+ */
+let tenantChanges = 0;
+let changing = 0;
+let seenTenant: string | null = null;
+
+export function beginTenantChange(tenantId: string | null | undefined): () => void {
+  // With no switch running, the tenant now is where this one starts from (a sign-in since the
+  // last switch may have changed it); it counts nothing by itself.
+  if (changing === 0) seenTenant = tenantId || null;
+  changing += 1;
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    changing -= 1;
+  };
+}
+
+/** The tenant the session carries now. A new one while a switch runs is one change. */
+export function noteSessionTenant(tenantId: string | null | undefined): void {
+  // No tenant (signed out, or a failed refresh that ended the session) changes nothing here.
+  if (changing === 0 || !tenantId || tenantId === seenTenant) return;
+  if (seenTenant !== null) tenantChanges += 1;
+  seenTenant = tenantId;
+}
+
+/** How many tenant changes completed, and whether one is running now. */
+export function tenantChangeState(): { completed: number; running: boolean } {
+  return { completed: tenantChanges, running: changing > 0 };
+}
+
 /** True when any registrant currently reports work in flight. */
 export function hasInFlightWork(): boolean {
   return drains.size > 0;

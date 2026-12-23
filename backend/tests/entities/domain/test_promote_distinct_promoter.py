@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from domain.metadata_service import DistinctPromoterRequired, repoint_production
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 
 class _FakeRepo:
@@ -38,7 +38,7 @@ def test_self_promote_allowed_by_default():
     repo = _FakeRepo(version_author="u1")
     res = repoint_production(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         namespace="person-core",
@@ -62,7 +62,7 @@ def test_require_distinct_promoter_blocks_self_promote():
     with pytest.raises(DistinctPromoterRequired):
         repoint_production(
             repo,
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
             tenant_id="t1",
             entity_id="e1",
             namespace="person-core",
@@ -78,7 +78,7 @@ def test_require_distinct_promoter_allows_distinct_principal():
     repo = _FakeRepo(version_author="author-1")
     res = repoint_production(
         repo,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
         tenant_id="t1",
         entity_id="e1",
         namespace="person-core",

@@ -22,7 +22,11 @@ from shared_utilities.resource_sweeper import (
     sweep_tables,
     verify_tables,
 )
-from shared_utilities.runtime_registry import ResourceType, RuntimeResourceRegistry
+from shared_utilities.runtime_registry import (
+    ResourceType,
+    RuntimeResourceRegistry,
+    is_keep_only,
+)
 
 
 def _create_table(table_name: str = "svc-table"):
@@ -680,6 +684,72 @@ class TestRekognitionCollectionDeletion:
         )
 
 
+class TestThirdPartyProviderResourceDeletion:
+    """A prepared provider resource is deleted with the
+    tenant's provider key, read from the Integration secret named in ``extra``."""
+
+    @staticmethod
+    def _secrets(api_key: str = "k-1"):
+        sm = MagicMock()
+        sm.get_secret_value.return_value = {"SecretString": f'{{"apiKey": "{api_key}"}}'}
+        return sm
+
+    def test_higgsfield_reference_is_deleted_with_the_tenant_key(self, monkeypatch):
+        calls = []
+
+        def fake_delete(self, url, headers):
+            calls.append((url, headers))
+            return True
+
+        monkeypatch.setattr(ResourceDeleter, "_provider_delete", fake_delete)
+        deleted = ResourceDeleter(clients={"secretsmanager": self._secrets("hf-key")}).delete(
+            _item(
+                "higgsfield_custom_reference",
+                "ref-123",
+                62,
+                extra={"secret_arn": "arn:aws:secretsmanager:us-east-1:1:secret:x"},
+            )
+        )
+        assert deleted is True
+        assert calls == [
+            (
+                "https://platform.higgsfield.ai/v1/custom-references/ref-123",
+                {"Authorization": "Key hf-key"},
+            )
+        ]
+
+    def test_elevenlabs_voice_uses_xi_api_key_and_the_row_endpoint(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            ResourceDeleter,
+            "_provider_delete",
+            lambda self, url, h: calls.append((url, h)) or False,
+        )
+        deleted = ResourceDeleter(clients={"secretsmanager": self._secrets("xi")}).delete(
+            _item(
+                "elevenlabs_voice",
+                "v-9",
+                62,
+                extra={"secret_arn": "arn:x", "endpoint": "https://eu.elevenlabs.test/"},
+            )
+        )
+        # The provider said 404: reported as already absent, not as deleted.
+        assert deleted is False
+        assert calls == [("https://eu.elevenlabs.test/v1/voices/v-9", {"xi-api-key": "xi"})]
+
+    def test_a_row_without_the_secret_raises_instead_of_reporting_success(self):
+        with pytest.raises(ValueError, match=r"extra\.secret_arn"):
+            ResourceDeleter(clients={"secretsmanager": self._secrets()}).delete(
+                _item("elevenlabs_voice", "v-9", 62)
+            )
+
+    def test_ordered_before_the_secret_that_holds_the_key(self):
+        from shared_utilities.runtime_registry import deletion_order_for
+
+        for rt in (ResourceType.HIGGSFIELD_CUSTOM_REFERENCE, ResourceType.ELEVENLABS_VOICE):
+            assert deletion_order_for(rt) < deletion_order_for(ResourceType.SECRET)
+
+
 class TestEveryResourceTypeHasADeleter:
     """A type with no deleter raises at sweep time, long after the mistake."""
 
@@ -724,7 +794,11 @@ class TestEveryResourceTypeHasADeleter:
             # must reach its handler (and fail on the mock client instead).
             try:
                 deleter.delete({"resource_type": rt.value, "physical_id": "x", "extra": {}})
+                assert not is_keep_only(rt), f"{rt.value} is keep-only but the deleter accepted it"
             except ValueError as exc:
+                if is_keep_only(rt):
+                    assert "keep-only" in str(exc)
+                    continue
                 assert "Unknown resource_type" not in str(exc), (
                     f"{rt.value} is declared but has no deleter in the dispatch table"
                 )
@@ -850,9 +924,15 @@ class TestResourceProbe:
         probe = ResourceProbe(clients={})
         assert probe.probe({"resource_type": "nothing_declared", "physical_id": "x"}) == "unknown"
 
-    def test_probe_covers_every_resource_type(self):
+    def test_probe_covers_every_resource_type(self, monkeypatch):
         """A type with no probe silently reports 'unknown' and proves nothing."""
 
+        # Third-party provider probes go over HTTPS with the tenant's key; the key
+        # read is a Secrets Manager mock below, the HTTP call is stubbed here.
+        monkeypatch.setattr(
+            "shared_utilities.resource_sweeper.urllib.request.urlopen",
+            lambda *a, **k: MagicMock(__enter__=lambda s: s, __exit__=lambda *x: False),
+        )
         clients = {
             s: MagicMock()
             for s in (
@@ -877,6 +957,9 @@ class TestResourceProbe:
                 "application-autoscaling",
             )
         }
+        clients["secretsmanager"].get_secret_value.return_value = {
+            "SecretString": '{"apiKey": "k"}'
+        }
         probe = ResourceProbe(clients=clients)
         missing = [
             rt.value
@@ -887,6 +970,7 @@ class TestResourceProbe:
                     "physical_id": "x",
                     "arn": "arn:aws:iam::1:policy/x",
                     "extra": {
+                        "secret_arn": "arn:aws:secretsmanager:us-east-1:1:secret:x",
                         "bucket_name": "b",
                         "vector_bucket_name": "vb",
                         "knowledge_base_id": "kb",

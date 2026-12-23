@@ -1,7 +1,7 @@
 """``If-Match`` enforcement for the mutating routes.
 
-AC: *"``If-Match`` is enforced on every mutating profile, mount and
-block-config operation — missing is ``SCHEMA-061`` (428), stale is ``SCHEMA-060`` (412)."*
+``If-Match`` is enforced on every guarded field, block and block-config write: missing
+is ``SCHEMA-061`` (428), stale is ``SCHEMA-060`` (412).
 
 **Why the two are different codes and not one.** A missing header and a stale one are
 different mistakes with different remedies, and collapsing them costs a caller a round trip
@@ -17,17 +17,17 @@ Returning 412 for a missing header (the common shortcut, since both are "precond
 problem") tells a caller it lost a race it never entered — so a client that retries on 412
 retries forever, never learning it must send the header.
 
-**Why this is required rather than optional.** The mount table is the thing being guarded.
-A lost update there is not a merge conflict a user notices: two admins editing one profile
-concurrently both succeed, the second silently discards the first's mount, and the only
-symptom is a compiled artifact missing a block — which looks like a schema modelling
-mistake, not a concurrency bug, and is diagnosed as one. Optional preconditions mean the
+**Why this is required rather than optional.** A lost update is not a merge conflict a
+user notices: two admins editing one block concurrently both succeed, the second silently
+discards the first's change, and the only symptom is a record that does not say what
+someone set — which looks like a modelling mistake, not a concurrency bug, and is
+diagnosed as one. Optional preconditions mean the
 guard is present exactly when the client remembers, which is not a guarantee.
 
 **Weak ETags are refused, not tolerated.** ``W/"abc"`` asserts semantic equivalence rather
 than byte equality, which is precisely the wrong comparison for a lost-update guard: two
-mount tables that are "semantically equivalent" by some client's notion are still two
-different tables. A weak validator on a state-changing request is a client error, so it is
+records that are "semantically equivalent" by some client's notion are still two
+different records. A weak validator on a state-changing request is a client error, so it is
 refused with the same 428 as an absent one rather than silently strengthened.
 
 Traceability: SCHEMA-060, SCHEMA-061.
@@ -126,16 +126,15 @@ def assert_if_match(headers: dict[str, str] | None, current_etag: str) -> str:
     if supplied is None:
         raise PreconditionRequiredError(
             "If-Match is required on this operation. Read the resource, then retry with "
-            "the ETag it returned: a lost update on a mount table is silent — the second "
-            "writer discards the first's mount and the only symptom is a compiled "
-            "artifact missing a block (SCHEMA-061)."
+            "the ETag it returned: a lost update is silent — the second writer discards "
+            "the first's change (SCHEMA-061)."
         )
 
     if supplied.strip().upper().startswith("W/"):
         raise PreconditionRequiredError(
             'If-Match must be a STRONG validator; a weak one (W/"…") asserts semantic '
             "equivalence, which is the wrong comparison for a lost-update guard — two "
-            "'equivalent' mount tables are still two different tables. Send the ETag "
+            "'equivalent' records are still two different records. Send the ETag "
             "verbatim as returned (SCHEMA-061)."
         )
 

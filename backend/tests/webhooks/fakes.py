@@ -110,7 +110,9 @@ class FakeQueue:
     sent: list[dict[str, Any]] = field(default_factory=list)
     fail: Exception | None = None
 
-    def send(self, *, queue_url: str, body: str, group_id: str, deduplication_id: str) -> None:
+    def send(
+        self, *, queue_url: str, body: str, group_id: str, deduplication_id: str, tenant_id: str
+    ) -> None:
         if self.fail is not None:
             raise self.fail
         self.sent.append(
@@ -119,5 +121,6 @@ class FakeQueue:
                 "body": body,
                 "group_id": group_id,
                 "deduplication_id": deduplication_id,
+                "tenant_id": tenant_id,
             }
         )

@@ -64,6 +64,8 @@ DERIVED_BUCKET = "derived-media-test"
 CONTENT_BUCKET = "pipeline-content-test"
 TENANT_ID = "tenant-abc"
 PIPELINE_ID = "pipe-001"
+PIPELINE_NAME = "Send a welcome email"
+TRIGGERED_BY = "user-001"
 EXECUTION_ID = "exec-001"
 INSTANCE_ID = "inst-001"
 #: The SFN state name the node compiled to — deliberately DIFFERENT from
@@ -121,6 +123,9 @@ def base_context(execution_prefix: str) -> dict[str, Any]:
         "node_id": "send-email",
         "instance_id": INSTANCE_ID,
         "version": "1.0.0",
+        # From the start input: the pipeline's name and the user who started the run.
+        "pipeline_name": PIPELINE_NAME,
+        "triggered_by": TRIGGERED_BY,
         # SFN state name + redrive epoch, baked into the ASL context block by
         # SfnDefinitionGenerator._build_node_context ($$.State.Name /
         # $$.Execution.RedriveCount). step_name is the step-row key; the

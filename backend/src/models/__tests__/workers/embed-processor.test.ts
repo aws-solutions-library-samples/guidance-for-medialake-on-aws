@@ -39,7 +39,7 @@ const {
     EmbedJobTimeoutError,
 } = await import('../../workers/async-job-worker/embed-processor.js');
 
-import type { JobPayload } from '../../infra/sqs-client.js';
+import type { HydratedJobPayload } from '../../infra/sqs-client.js';
 import type { ProviderInvocationHandle } from '../../infra/invocation-repository.js';
 
 /** Enough remaining time for one poll pass, not enough for a long loop. */
@@ -48,7 +48,7 @@ const AMPLE_MS = 300_000;
 /** Below the 45s headroom, so the loop re-drives on its first pass. */
 const TIGHT_MS = 40_000;
 
-function payload(overrides: Partial<JobPayload> = {}): JobPayload {
+function payload(overrides: Partial<HydratedJobPayload> = {}): HydratedJobPayload {
     return {
         jobId: 'job-1',
         tenantId: 't-1',
@@ -318,7 +318,8 @@ describe('completion', () => {
         const result = await processEmbedding(payload(), [], 0, AMPLE_MS);
 
         expect(result.outcome).toBe('completed');
-        const embeddings = (result as { result: { embeddings: unknown[] } }).result.embeddings;
+        const embeddings = (result as unknown as { result: { embeddings: unknown[] } }).result
+            .embeddings;
         expect(embeddings).toHaveLength(2);
         expect(embeddings[1]).toMatchObject({
             id: 'a-1',
@@ -336,7 +337,7 @@ describe('completion', () => {
 
         const result = await processEmbedding(payload(), [], 0, AMPLE_MS);
 
-        expect((result as { result: { dimension: number } }).result.dimension).toBe(1024);
+        expect((result as unknown as { result: { dimension: number } }).result.dimension).toBe(1024);
     });
 
     it('prefers the output location Bedrock reports over the one we asked for', async () => {

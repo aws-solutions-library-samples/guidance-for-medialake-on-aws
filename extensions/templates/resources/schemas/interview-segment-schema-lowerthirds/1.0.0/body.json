@@ -1,7 +1,27 @@
 {
   "namespace": "editorial.interviews.lowerthirds",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "headline", "show": "card" },
+      { "name": "summary", "show": "card", "job": "prose" },
+      { "name": "interviewer", "show": "card" },
+      { "name": "interviewees", "show": "card" },
+      { "name": "intervieweeTitles", "show": "card" },
+      { "name": "participants", "show": "card" },
+      { "name": "interviewFormat", "show": "card" },
+      { "name": "topicCategory", "show": "card" },
+      { "name": "sentiment", "show": "card" },
+      { "name": "locationsReportedFrom", "show": "card" },
+      { "name": "keywords", "show": "card" },
+      { "name": "keyQuote", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video", "audio"],
   "displayName": "Interview (Lower thirds)",
   "description": "Interviews written by the lower-thirds method (native diarization, Claude over the transcript, on-screen name cards) — a producer lane with exactly the fields and vocabularies of editorial.interviews, so its versions can be compared with another producer’s and the chosen one published to editorial.interviews.",
   "fields": [
@@ -36,6 +56,10 @@
     {
       "fieldId": "fld-be61671f-4b97-4953-8ef8-fb5f1ee19c87",
       "name": "intervieweeTitles"
+    },
+    {
+      "fieldId": "fld-0e58912c-0abf-467f-8f87-dc401ffe6b8b",
+      "name": "participants"
     },
     {
       "fieldId": "fld-4a74cdb1-0ada-4bd7-9ba6-322bc0c6ca44",
@@ -95,6 +119,22 @@
     {
       "fieldId": "fld-d2065e1e-0e6f-4d2a-beba-f517cf8858a7",
       "name": "keyQuote"
+    },
+    {
+      "fieldId": "fld-9b261080-57c7-4dda-a256-d8dd630b25b2",
+      "name": "status"
+    },
+    {
+      "fieldId": "fld-b88b56cc-b71d-4f32-a617-a78bb5145ac5",
+      "name": "kind"
+    },
+    {
+      "fieldId": "fld-d238d6c5-bb93-4273-a662-af53023bc009",
+      "name": "part"
+    },
+    {
+      "fieldId": "fld-3465a631-523e-4e90-afa0-e281b2808363",
+      "name": "parts"
     }
   ],
   "granularityPolicy": {

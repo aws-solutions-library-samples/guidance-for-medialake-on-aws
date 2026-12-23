@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/representation-removed.schema.json",
+  "title": "RepresentationRemoved",
+  "description": "Emitted by the Asset Service when one representation of an asset is deleted for good (POST /assets/{assetId}/representations/{representationId}/remove). Its catalog rows are gone; its managed files are deleted shortly after by the Asset Service's trash purge worker (from the removal record the same transaction wrote), not in the same call; nothing restores it. rev is the asset's revision after the removal. The asset indexer rebuilds the asset's search document from the tree, so the representation drops out of search and the asset page. Delivery is at-least-once. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "RepresentationRemoved" },
+    "source": { "const": "media-lake.assets" },
+    "detail": {
+      "type": "object",
+      "required": ["event_id", "tenant_id", "asset_id", "representation_id", "rev"],
+      "properties": {
+        "event_id": { "type": "string", "description": "Producer-minted uuid. Dedup key for consumers." },
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "timestamp": { "$ref": "common.defs.schema.json#/$defs/timestamp" },
+        "correlation_id": { "type": "string" },
+        "asset_id": { "type": "string", "minLength": 1 },
+        "representation_id": { "type": "string", "minLength": 1 },
+        "purposes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "The purposes the representation carried when it was removed."
+        },
+        "removed_by": { "type": "string", "description": "The caller who removed it (a user or a service identity)." },
+        "reason": { "type": "string", "description": "The caller's reason; empty when none was given." },
+        "rev": { "type": "integer", "minimum": 0, "description": "The asset's revision after the removal." }
+      }
+    }
+  }
+}

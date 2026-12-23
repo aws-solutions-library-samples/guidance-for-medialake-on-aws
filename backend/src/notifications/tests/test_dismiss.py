@@ -1,4 +1,4 @@
-"""Repository dismiss worker tests (WST-5).
+"""Repository dismiss worker tests.
 
 Exercises the notifications table with moto to verify:
 - hard delete by default (row gone, excluded from list/unread-count);

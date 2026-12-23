@@ -60,7 +60,9 @@ function ActiveTour() {
 
   // Refs read inside async step resolution without re-triggering it.
   const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  });
   const directionRef = useRef<1 | -1>(1);
   const returnFocusRef = useRef<Element | null>(
     typeof document !== 'undefined' ? document.activeElement : null
@@ -126,8 +128,6 @@ function ActiveTour() {
   useEffect(() => {
     if (!step) return;
     const ac = new AbortController();
-    setTarget(null);
-    setRect(null);
 
     void (async () => {
       // An "ask the user to do X" step whose X is already done (they are on the
@@ -181,7 +181,12 @@ function ActiveTour() {
       setStatus('showing');
     })();
 
-    return () => ac.abort();
+    return () => {
+      ac.abort();
+      // The next step starts with nothing highlighted.
+      setTarget(null);
+      setRect(null);
+    };
     // Re-run only when the step changes; route/pathname are read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tourId, index]);

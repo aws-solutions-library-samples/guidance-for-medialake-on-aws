@@ -188,7 +188,7 @@ class TestRealtimeChannelRespectPreferences:
 
 
 class TestToastPreferenceGating:
-    """WST-5: server-side toast eligibility via user preferences."""
+    """Server-side toast eligibility via user preferences."""
 
     def _toasting_notification(self) -> Notification:
         # COMMENT_MENTION is (toast=True, center=True, persist=True) at NORMAL.

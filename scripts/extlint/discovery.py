@@ -16,6 +16,7 @@ Families and their manifest file:
     images                 extensions/images/<id>/<ver>/image-manifest.json
     blocks                 extensions/blocks/<id>/<ver>/block-manifest.json
     models                 extensions/models/<id>/<ver>/manifest.yaml
+    spaces                 extensions/spaces/<id>/<ver>/space-manifest.json
 
 Discovery is by directory shape, not by manifest content, so a version
 directory with a missing or broken manifest is still *found* and can be
@@ -29,9 +30,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-_SEMVER_DIR = re.compile(
-    r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$"
-)
+_SEMVER_DIR = re.compile(r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$")
 
 MANIFEST_FILE = {
     "node": "node-manifest.json",
@@ -42,6 +41,7 @@ MANIFEST_FILE = {
     "image": "image-manifest.json",
     "block": "block-manifest.json",
     "model": "manifest.yaml",
+    "space": "space-manifest.json",
 }
 
 
@@ -49,7 +49,7 @@ MANIFEST_FILE = {
 class Artifact:
     """One artifact (an id under a family) and all of its version directories."""
 
-    family: str  # node | resource | package | connector | agent | image | block | model
+    family: str  # node | resource | package | connector | agent | image | block | model | space
     artifact_id: str  # the directory name
     root: Path  # extensions/<family>/.../<id>
     versions: tuple[Version, ...]  # sorted by semver ascending
@@ -87,11 +87,7 @@ class Version:
 
 def _version_dirs(artifact_root: Path) -> list[Path]:
     return sorted(
-        (
-            p
-            for p in artifact_root.iterdir()
-            if p.is_dir() and _SEMVER_DIR.match(p.name)
-        ),
+        (p for p in artifact_root.iterdir() if p.is_dir() and _SEMVER_DIR.match(p.name)),
         key=lambda p: tuple(int(x) for x in _SEMVER_DIR.match(p.name).groups()[:3]),  # type: ignore[union-attr]
     )
 
@@ -152,6 +148,14 @@ def iter_artifacts(extensions_root: Path) -> Iterator[Artifact]:
     if models.is_dir():
         for root in sorted(p for p in models.iterdir() if p.is_dir()):
             if (a := _artifact("model", root)) is not None:
+                yield a
+
+    # ``extensions/spaces/`` also holds files (``first-party.yaml``, the generated schema);
+    # only directories are artifacts.
+    spaces = extensions_root / "spaces"
+    if spaces.is_dir():
+        for root in sorted(p for p in spaces.iterdir() if p.is_dir()):
+            if (a := _artifact("space", root)) is not None:
                 yield a
 
 

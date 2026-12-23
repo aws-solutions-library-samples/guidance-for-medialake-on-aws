@@ -4,15 +4,10 @@ import { parseBoxStats } from '../boxStats';
 const answer = {
   files: {
     tracked: 10,
-    copied: 6,
-    copying: 2,
-    failed: 1,
     removedAtSource: 1,
     notCopied: 0,
-    bytesCopied: 2048,
     exact: true,
   },
-  openCopies: 2,
   changes: {
     lastCheckedAt: '2026-12-09T12:00:00Z',
     behindSeconds: 90,
@@ -30,17 +25,17 @@ const answer = {
     lastCheckedAt: '2026-12-09T11:55:00Z',
     problems: [{ folder: '30', code: 'WEBHOOK_REFUSED' }, { folder: '', code: 'x' }, 'x'],
   },
-  destination: { connectorId: 's3-1', bucket: 'bucket', prefix: 'shared/box/' },
 };
 
 describe('parseBoxStats', () => {
   it('reads the worker answer', () => {
     const stats = parseBoxStats(answer);
-    expect(stats?.files.copied).toBe(6);
-    expect(stats?.files.bytesCopied).toBe(2048);
+    expect(stats?.files.tracked).toBe(10);
+    // The copy counts and the destination are not Box's own: the shared overview reads them.
+    expect(stats?.files).not.toHaveProperty('copied');
+    expect(stats).not.toHaveProperty('destination');
     expect(stats?.changes.behindSeconds).toBe(90);
     expect(stats?.changes.lastError).toEqual({ code: 'BOX_SIGN_IN_LOST', message: undefined });
-    expect(stats?.destination.prefix).toBe('shared/box/');
     expect(stats?.watchedFolders).toBe(3);
   });
 

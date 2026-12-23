@@ -6,6 +6,7 @@
 export { MetadataCard } from './MetadataCard';
 export { MetadataTableSection } from './MetadataTableSection';
 export { FieldGroupSection } from './FieldGroupSection';
+export { FactsStripSection } from './FactsStripSection';
 export { EditableField } from './EditableField';
 export type { FieldSaveOutcome } from './EditableField';
 export { EntityVersionHistoryPanel } from './EntityVersionHistoryPanel';
@@ -19,10 +20,11 @@ export type {
   NamespaceWriteOutcome,
 } from './useNamespaceFieldWriter';
 export {
-  VISIBLE_FIELDS,
+  MAX_FACTS,
   activeVersionOf,
   candidateVersionOf,
   displayedVersion,
+  factsOf,
   fieldsBinding,
   isFieldEditAffordanceOffered,
   isGateHeldCandidate,
@@ -40,9 +42,10 @@ export {
   versionAuthorLabel,
   versionCountOf,
   versionsNewestFirst,
-  withOverflow,
+  splitTableEntries,
 } from './metadataSectionModel';
 export type {
+  Fact,
   KeyArtWriteTarget,
   MetadataFieldEntry,
   MetadataProvenanceLine,

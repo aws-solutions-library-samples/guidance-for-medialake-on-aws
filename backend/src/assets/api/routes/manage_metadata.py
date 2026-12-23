@@ -47,6 +47,7 @@ from domain.metadata_enforcement import (
 from domain.metadata_events import contract_compliance, user_write_events
 from domain.metadata_service import (
     DistinctPromoterRequired,
+    MetadataValidationFailed,
     NonVersionedDryRunRejected,
     UnresolvedNamespaceReference,
     WriteModeOverrideDenied,
@@ -91,9 +92,9 @@ _execution_verifier = PipelineExecutionVerifier()
 # the user-patch path. It reads each pinned block major's artifact from the Schema
 # Service. Module-level so its lazily built HTTP client survives warm invocations.
 _validator = CompiledSchemaValidator()
-# The namespace-config resolver replaces the SchemaBindingWriteModeResolver
-# default — the write-mode gate config now comes from the Schema Service NAMESPACE
-# record (short-TTL cached, fail-closed taxonomy). Module-level so the ≤60s TTL
+# The namespace-config resolver is the write path's only resolver — the write-mode gate
+# config comes from the Schema Service block (short-TTL cached; no block or no usable major is
+# 422, an unavailable service 503). Module-level so the ≤60s TTL
 # cache survives across warm invocations.
 logger = Logger(child=True)
 _write_mode_resolver = NamespaceConfigWriteModeResolver()
@@ -120,21 +121,6 @@ def _caller_grants(ctx):
     to empty (the context-budget escape hatch).
     """
     return resolve_effective_grants(ctx)
-
-
-def _capabilities_by_namespace(applied_schemas: list, patch: dict) -> dict:
-    """Per-namespace capability blocks for the patched namespaces.
-
-    Reads the ``x-medialake-capabilities`` block off each pinned namespace's
-    resolved artifact via the validator — no extra Schema call — so the
-    editability floor is enforced without a second resolve.
-    """
-    caps: dict[str, dict] = {}
-    for namespace in patch:
-        block = _validator.capabilities_for(applied_schemas, namespace)
-        if block:
-            caps[namespace] = block
-    return caps
 
 
 def _is_system_envelope(body: dict) -> bool:
@@ -166,7 +152,7 @@ def _forbidden_response(message: str) -> Response:
     )
 
 
-def _system_write(asset_id: str, body: dict, core: dict):
+def _system_write(asset_id: str, body: dict):
     """The node/system write branch — E1 engine, pipeline trust boundary.
 
     Enforcement, before any persistence:
@@ -181,8 +167,9 @@ def _system_write(asset_id: str, body: dict, core: dict):
       service principal writing for a run the Pipelines service verified
       (:func:`has_pipeline_authority`). ``declaredWriteTargets`` narrows a
       pipeline write but never stands in for the grant.
-    * **value validation** — the envelope's ``value`` is schema-validated exactly
-      like a user patch; a violating payload is rejected 422, never recorded.
+    * **value validation** — the envelope's ``value`` is checked against the namespace's
+      block (newest live major) inside the domain write, after the namespace rule; a
+      violating payload is rejected 422, never recorded.
     """
     ctx = get_current_context()
 
@@ -258,13 +245,6 @@ def _system_write(asset_id: str, body: dict, core: dict):
         except MetadataGrantDenied as exc:
             return _forbidden_response(str(exc))
 
-    # System-envelope values are schema-validated exactly like a user
-    # patch. Compose the schema-scoped shape ({namespace: value}) so the same
-    # compiled-schema validator runs; a violation is 422, nothing persists.
-    status, validation_errors = _validator.validate(core.get("schemas", []), {namespace: value})
-    if status == ComplianceStatus.NON_COMPLIANT:
-        return _validation_error_response(validation_errors)
-
     # R6: typed actor from the AUTHENTICATED context — a body can never assert
     # who is writing (`producedBy`/`createdByRunId` contribute run provenance
     # only, and the run id itself was verified above).
@@ -310,7 +290,11 @@ def _system_write(asset_id: str, body: dict, core: dict):
             # when asked; the same rule as the segment write path.
             override_grants=lambda: _caller_grants(ctx),
             write_mode_resolver=_write_mode_resolver,
+            validator=_validator,
         )
+    except MetadataValidationFailed as exc:
+        # The value breaks the block; nothing was stored.
+        return _validation_error_response(exc.errors)
     except WriteModeOverrideDenied as exc:
         if exc.unresolvable:
             logger.warning(
@@ -483,13 +467,11 @@ def update_metadata(asset_id: str):
             )
 
     if _is_system_envelope(body):
-        return _system_write(asset_id, body, core)
+        return _system_write(asset_id, body)
 
-    # The user-patch form runs the four-step enforcement order
-    # (validate → editability → grants → gate) server-side. Resolve the caller's
-    # grants + the per-namespace capability blocks so the domain enforces
-    # editability floors + write grants before the gate.
-    applied_schemas = core.get("schemas", [])
+    # The user-patch form runs the enforcement order (grants → namespace rule → validate →
+    # editability → gate) server-side; the domain reads the editability floors off the
+    # artifact it validated against.
     try:
         result = apply_metadata_patch(
             _repository,
@@ -505,7 +487,6 @@ def update_metadata(asset_id: str):
             grants=_caller_grants(ctx),
             resource_tenant_id=ctx.tenant_id,
             grant_tenant_id=ctx.tenant_id,
-            capabilities_by_namespace=_capabilities_by_namespace(applied_schemas, body),
             scope="asset",
         )
     except MetadataGrantDenied as exc:
@@ -716,15 +697,12 @@ def _repoint(asset_id: str, ns: str, n: str, action: str) -> Response:
     except MetadataGrantDenied as exc:
         return _forbidden_response(str(exc))
 
-    # Resolve the namespace's requireDistinctPromoter flag off the
-    # short-TTL config resolver; a resolution failure defaults to off (the flag
-    # is opt-in four-eyes, not a fail-closed control).
-    require_distinct = False
-    try:
-        cfg = _write_mode_resolver.resolve([], ns) or {}
-        require_distinct = bool(cfg.get("require_distinct_promoter", False))
-    except Exception:  # noqa: BLE001 — config unresolvable → four-eyes stays off
-        require_distinct = False
+    # The namespace's requireDistinctPromoter flag comes off the short-TTL config resolver. A
+    # state change that cannot read it is refused, never run with four-eyes off: 503
+    # SCHEMA_UNAVAILABLE when the Schema service cannot answer, 422 when the namespace has no
+    # block or no usable major. Nothing moves on either.
+    cfg = _write_mode_resolver.resolve([], ns) or {}
+    require_distinct = bool(cfg.get("require_distinct_promoter", False))
 
     try:
         res = repoint_production(

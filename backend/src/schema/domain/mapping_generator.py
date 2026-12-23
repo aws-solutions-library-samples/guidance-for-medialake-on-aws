@@ -37,7 +37,7 @@ outcome, which is how the two drifted apart in the first place.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -52,9 +52,24 @@ __all__ = [
     "classify_edit",
     "generate_field_mapping",
     "generate_namespace_mapping",
+    "loose_blob_mapping",
     "mapping_for_block_major",
-    "promoted_sibling_path",
 ]
+
+#: The one mapping entry an open block's loose keys share when ``loose_blob_index`` is on:
+#: ``metadata.{ns}._loose``. A flat object, so a word in any loose value is found by free-text
+#: search and nothing is filterable or sortable (the flat rung's ceiling,
+#: :func:`domain.capability.capabilities_for_rung`).
+LOOSE_BLOB_PATH = "_loose"
+
+#: The text field beside the blob. A `flat_object` cannot be a `copy_to` source, so the indexers
+#: also write the words of the loose values here and this field feeds the free-text spine. It is
+#: mapped only with the blob, so with the switch off a loose word is not found.
+LOOSE_TEXT_PATH = "_loose_text"
+
+#: Physical types whose mapping takes ``ignore_malformed`` on an open block, so an old loose
+#: value that does not fit a newly named field is skipped instead of failing the document.
+_MALFORMABLE_TYPES = frozenset({"double", "long", "date", "geo_point"})
 
 #: The content index's free-text scoring spine — the ONE field a free-text query reads.
 #:
@@ -151,6 +166,9 @@ class FieldSearchDeclaration:
     #: any field type holds one natively — so an array's mapping IS its item's
     #: mapping, and without this there is nothing to generate.
     item_type: str | None = None
+    #: Set for a field of an OPEN block: its numeric, date and geo mappings carry
+    #: ``ignore_malformed``, because a loose value stored before the field was named may not fit.
+    ignore_malformed: bool = False
 
     @property
     def needs_keyword(self) -> bool:
@@ -171,6 +189,7 @@ class FieldSearchDeclaration:
         capability: dict[str, Any],
         rung: str = RUNG_BOUND,
         item_type: str | None = None,
+        ignore_malformed: bool = False,
     ) -> FieldSearchDeclaration:
         """Build a declaration from the contract's ``Capability`` object.
 
@@ -199,6 +218,7 @@ class FieldSearchDeclaration:
             sort=bool(capability.get("sortable")),
             rung=rung,
             item_type=item_type,
+            ignore_malformed=ignore_malformed,
         )
 
 
@@ -303,54 +323,40 @@ def generate_field_mapping(declaration: FieldSearchDeclaration) -> dict[str, Any
     if physical == "keyword":
         return {"type": "keyword", "ignore_above": declaration.ignore_above}
 
+    if declaration.ignore_malformed and physical in _MALFORMABLE_TYPES:
+        return {"type": physical, "ignore_malformed": True}
     return {"type": physical}
+
+
+def loose_blob_mapping() -> dict[str, Any]:
+    """The ``_loose`` entry: one flat object holding every loose key of an open block."""
+    return {"type": "flat_object"}
 
 
 def generate_namespace_mapping(
     declarations: list[FieldSearchDeclaration],
     *,
-    extension_slot: str | None = "ext",
+    loose_blob: bool = False,
 ) -> dict[str, Any]:
     """The `metadata.{namespace}` sub-mapping for one block's declared fields.
 
-     This is the block that `_metadata_block`'s docstring claimed was "merged in at
-     revision-build time" and that nothing produced — segment and entity `metadata`
-     ship with **empty** properties, which is why ~31 declared asset fields could
-     never be bound: gate 3 of `validate_binding` required a physical target to exist,
-     and there was none.
+    This is the block that `_metadata_block`'s docstring claimed was "merged in at
+    revision-build time" and that nothing produced — segment and entity `metadata`
+    ship with **empty** properties, which is why ~31 declared asset fields could
+    never be bound: gate 3 of `validate_binding` required a physical target to exist,
+    and there was none.
 
-     ``dynamic: False`` is kept, deliberately. With a generator there is no reason to
-     let OpenSearch infer a mapping, and inference is what produces a field per
-     distinct key across all tenants.
-
-     The extension slot is emitted as a single `flat_object` when the block has one,
-    so a tenant's keys cost one mapping entry rather than one
-     each.
+    ``dynamic: False`` is kept, deliberately. With a generator there is no reason to
+    let OpenSearch infer a mapping, and inference is what produces a field per
+    distinct key across all tenants.
     """
     properties: dict[str, Any] = {}
     for declaration in declarations:
         properties[declaration.name] = generate_field_mapping(declaration)
-    if extension_slot:
-        properties[extension_slot] = {"type": "flat_object"}
+    if loose_blob:
+        properties[LOOSE_BLOB_PATH] = loose_blob_mapping()
+        properties[LOOSE_TEXT_PATH] = {"type": "text", "copy_to": _SEARCH_TEXT_SPINE}
     return {"type": "object", "dynamic": False, "properties": properties}
-
-
-def promoted_sibling_path(block_path: str, name: str, *, slot: str = "ext") -> str:
-    """Where a promoted extension key's **typed** value is indexed.
-
-    Promotion is a **search-plane** operation and the stored shape never changes. An
-    OpenSearch `flat_object` **cannot carry typed sub-properties**, so "the same path,
-    now typed" is not expressible — the earlier wording had no implementable meaning.
-
-    So: the value stays at ``{blockPath}.{slot}.{key}`` and is still validated by the
-    compiled artifact (the metadata API and the write path do not move), the flat
-    rung keeps its single ``{blockPath}.{slot}`` entry, and the generator adds a typed
-    **sibling** at ``{blockPath}.{slot}_bound.{name}``. The projection emits the value
-    to **both**, which is what keeps unpromoted keys working while a promoted one
-    becomes filterable.
-    """
-    prefix = f"{block_path}." if block_path else ""
-    return f"{prefix}{slot}_bound.{name}"
 
 
 class EditClass(StrEnum):
@@ -451,9 +457,11 @@ def array_item_type(constraints: dict[str, Any] | None) -> str | None:
 
 def mapping_for_block_major(
     *,
-    namespace_extension_slot: str | None,
     references: Iterable[Any],
     resolved_fields: Iterable[Any],
+    indexing: Mapping[str, Any] | None = None,
+    loose_blob_index: bool = False,
+    open: bool = False,  # noqa: A002 - the block's own word for it
 ) -> tuple[dict[str, Any], list[str], dict[str, str]]:
     """The physical ``metadata.{namespace}`` sub-mapping a published major requires.
 
@@ -477,11 +485,16 @@ def mapping_for_block_major(
     actually carry.
 
     Args:
-        namespace_extension_slot: The block's declared extension slot, or ``None``.
         references: The major's ``BlockFieldReference`` objects, in order.
         resolved_fields: The ``Field`` records those references resolve to. A reference with no
             record is SKIPPED rather than guessed — publish has already refused that case, and the
             seeder only ever passes records it just read.
+
+    Only a named field with an effective flag gets a typed path: its creation-time floor plus
+    whatever the block's ``indexing`` setting (``{field name: IndexFlags}``) turned on. A field
+    with no flag is stored only. ``loose_blob_index`` adds the one ``_loose`` entry, and only
+    for an ``open`` block, which is also the only block whose numeric, date and geo mappings
+    carry ``ignore_malformed``.
 
     Raises:
         ValueError: From the generator, for a declaration it cannot map (unknown type, array with
@@ -498,12 +511,15 @@ def mapping_for_block_major(
         if field_record is None:
             continue
         floor = field_record.capability_floor
+        turned_on = (indexing or {}).get(reference.name)
         capability = {
-            "searchable": floor.searchable,
-            "filterable": floor.filterable,
-            "sortable": floor.sortable,
-            "matchStrategies": list(floor.match_strategies or []),
+            name: bool(getattr(floor, name)) or bool(turned_on and getattr(turned_on, name, False))
+            for name in ("searchable", "filterable", "sortable")
         }
+        if not any(capability.values()):
+            # Named but not flagged: stored, never typed in the index.
+            continue
+        capability["matchStrategies"] = list(floor.match_strategies or [])
         declarations.append(
             FieldSearchDeclaration.from_capability(
                 name=reference.name,
@@ -513,11 +529,11 @@ def mapping_for_block_major(
                 # Arrays are implicit in OpenSearch, so an array's mapping IS its item's mapping
                 # and the generator refuses without this rather than guessing.
                 item_type=array_item_type(field_record.constraints),
+                ignore_malformed=open,
             )
         )
         field_ids[reference.name] = field_record.field_id
-        if any((capability["searchable"], capability["filterable"], capability["sortable"])):
-            queryable.append(reference.name)
+        queryable.append(reference.name)
 
-    mapping = generate_namespace_mapping(declarations, extension_slot=namespace_extension_slot)
+    mapping = generate_namespace_mapping(declarations, loose_blob=bool(loose_blob_index and open))
     return mapping, queryable, field_ids

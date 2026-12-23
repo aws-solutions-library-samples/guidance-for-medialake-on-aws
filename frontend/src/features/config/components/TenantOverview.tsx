@@ -52,9 +52,9 @@ export function TenantOverview({ tenant, isLoading }: TenantOverviewProps) {
 
   if (!tenant) return null;
 
-  const featureFlags = tenant.featureFlags;
-  const enabledFlags = Object.entries(featureFlags).filter(([, v]) => v);
-  const disabledFlags = Object.entries(featureFlags).filter(([, v]) => !v);
+  const settings = tenant.settings;
+  const enabledSettings = Object.entries(settings).filter(([, v]) => v);
+  const disabledSettings = Object.entries(settings).filter(([, v]) => !v);
 
   return (
     <div className="space-y-6">
@@ -100,29 +100,24 @@ export function TenantOverview({ tenant, isLoading }: TenantOverviewProps) {
         </Surface>
       </motion.div>
 
-      {/* Feature Flags */}
+      {/* Settings */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, delay: 0.2 }}
       >
-        <Surface
-          variant="card"
-          className="p-6"
-          role="region"
-          aria-label={t('GENERAL.FEATURE_FLAGS')}
-        >
+        <Surface variant="card" className="p-6" role="region" aria-label={t('GENERAL.SETTINGS')}>
           <div className="flex items-center gap-2 mb-4">
             <ToggleRight className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-semibold text-text">{t('GENERAL.FEATURE_FLAGS')}</h2>
+            <h2 className="text-lg font-semibold text-text">{t('GENERAL.SETTINGS')}</h2>
           </div>
           <div className="flex flex-wrap gap-2">
-            {enabledFlags.map(([key]) => (
+            {enabledSettings.map(([key]) => (
               <Chip key={key} size="sm" color="success">
                 {key}
               </Chip>
             ))}
-            {disabledFlags.map(([key]) => (
+            {disabledSettings.map(([key]) => (
               <Chip key={key} size="sm" color="default">
                 {key}
               </Chip>

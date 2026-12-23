@@ -259,3 +259,34 @@ def test_the_player_ships_with_the_interceptor() -> None:
 
     worker = Path(__file__).resolve().parents[3] / "backend/src/agents/workers/gateway_interceptor"
     assert (worker / "player.html").is_file() and (worker / "mcp_apps.py").is_file()
+    # The stream library the player plays a live-source asset's segments with, and its
+    # license, travel in the same bundle (the interceptor serves the library as its own
+    # UI resource, ui://media-lake/hls.min.js).
+    assert (worker / "hls.min.js").is_file()
+    assert (worker / "hls.min.js.LICENSE.txt").is_file()
+
+
+def test_the_interceptor_is_kept_warm_and_the_gateways_invoke_it_warm(agents_template) -> None:
+    """A cold interceptor took about 3 s, and Claude's first fetch of the inline player
+    then ran past what it waits for ("There was a problem displaying content")."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    config = json.loads((root / "base-config.json").read_text())
+    functions = config["infrastructure"]["lambda"]["provisioned_concurrency"]["functions"]
+    assert functions["agents-gateway-interceptor"] == 1
+    # Both gateways and their invoke grants take the alias that holds the warm
+    # environment (the function itself when none is configured).
+    source = (root / "constructs" / "domain" / "agents_service.py").read_text()
+    assert "interceptor_target = interceptor.invocable" in source
+    assert "arn=interceptor_fn.function_arn" not in source
+    assert "interceptor_fn.grant_invoke(" not in source
+    # With an alias in the template, every gateway names it.
+    aliases = agents_template.find_resources("AWS::Lambda::Alias")
+    interceptor_aliases = [
+        k for k, a in aliases.items() if "GatewayInterceptorFn" in json.dumps(a["Properties"])
+    ]
+    for gateway in agents_template.find_resources("AWS::BedrockAgentCore::Gateway").values():
+        arn = json.dumps(gateway["Properties"]["InterceptorConfigurations"])
+        if interceptor_aliases:
+            assert any(k in arn for k in interceptor_aliases)

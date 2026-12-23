@@ -111,6 +111,7 @@ import { EntityAssetPickerPanel } from './metadata/EntityAssetPickerPanel';
 import { EntityVersionHistoryPanel } from './metadata/EntityVersionHistoryPanel';
 import { ViewSurfaceProvider, type AssetPickerTarget } from './ViewSurfaceContext';
 import { EntityActivityPanel } from './activity/EntityActivityPanel';
+import { isIdentityEntity } from './identity';
 import { useEraseEntity } from '../api/lifecycle';
 import { usePermission } from '@/authorization';
 import { confirm, prompt } from '@/shared/components/feedback';
@@ -264,8 +265,11 @@ export function EntityViewRoute({
 
   // One-shot reconciliation target. Non-null only after a detected mismatch,
   // and the ref guarantees it is armed at most once per mount.
-  const [reconcileVersion, setReconcileVersion] = useState<number | null>(null);
-  const hasReconciled = useRef(false);
+  const [mismatch, setMismatch] = useState<Parameters<typeof trackVersionMismatch>[0] | null>(null);
+  const reconcileVersion =
+    mismatch?.refetched && typeof mismatch.echoedVersion === 'number'
+      ? mismatch.echoedVersion
+      : null;
   const {
     data: resolved,
     isPending: isResolutionPending,
@@ -369,28 +373,31 @@ export function EntityViewRoute({
   );
 
   // --- Version mismatch → exactly ONE by-version refetch -------------
-  useEffect(() => {
-    if (!resolved || !summary) return;
-    if (hasReconciled.current) return;
+  // Armed at most once per mount: `mismatch` is set the first time the two disagree and
+  // never replaced.
+  if (resolved && summary && mismatch === null) {
     const echo = summary.view;
-    if (echo.version === resolved.version && echo.scope === resolved.scope) return;
-
-    // Only a numeric echoed version is reconcilable — "render the echoed
-    // version" is meaningless when the summary itself saw the fallback rung, so
-    // that mismatch is reported and the resolved definition stands.
-    const refetchable = typeof echo.version === 'number' && echo.version !== reconcileVersion;
-    hasReconciled.current = true;
-    trackVersionMismatch({
-      entityId,
-      entityType: resolved.entityType,
-      echoedScope: echo.scope,
-      echoedVersion: echo.version,
-      resolvedScope: resolved.scope,
-      resolvedVersion: resolved.version,
-      refetched: refetchable,
-    });
-    if (refetchable) setReconcileVersion(echo.version);
-  }, [entityId, resolved, summary, reconcileVersion]);
+    if (echo.version !== resolved.version || echo.scope !== resolved.scope) {
+      setMismatch({
+        entityId,
+        entityType: resolved.entityType,
+        echoedScope: echo.scope,
+        echoedVersion: echo.version,
+        resolvedScope: resolved.scope,
+        resolvedVersion: resolved.version,
+        // Only a numeric echoed version is reconcilable — "render the echoed
+        // version" is meaningless when the summary itself saw the fallback rung, so
+        // that mismatch is reported and the resolved definition stands.
+        refetched: typeof echo.version === 'number',
+      });
+    }
+  }
+  const reportedMismatch = useRef<typeof mismatch>(null);
+  useEffect(() => {
+    if (mismatch === null || reportedMismatch.current === mismatch) return;
+    reportedMismatch.current = mismatch;
+    trackVersionMismatch(mismatch);
+  }, [mismatch]);
 
   // --- The page-level surfaces --------------------------------
   //
@@ -447,10 +454,13 @@ export function EntityViewRoute({
   const openActivity = useCallback(
     (tab?: ActivityPanelTab) => {
       panelTriggerRef.current = document.activeElement as HTMLElement | null;
-      panel.onChange({ panel: tab ?? rememberedTab(), activity: panel.activity });
+      panel.onChange({
+        panel: tab ?? rememberedTab(isIdentityEntity(entity, summary)),
+        activity: panel.activity,
+      });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [panel.onChange, panel.activity]
+    [panel.onChange, panel.activity, entity, summary]
   );
   const closeActivity = useCallback(() => {
     panel.onChange({ panel: null, activity: null });
@@ -597,6 +607,7 @@ export function EntityViewRoute({
     <EntityActivityPanel
       entityId={entityId}
       entity={entity}
+      summary={summary}
       tab={panel.panel}
       focusedActivityId={panel.activity}
       onTabChange={(tab) => panel.onChange({ panel: tab, activity: panel.activity })}

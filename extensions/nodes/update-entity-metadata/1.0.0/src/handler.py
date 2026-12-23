@@ -48,12 +48,12 @@ _layer_path = os.path.join(
 if os.path.isdir(_layer_path) and _layer_path not in sys.path:
     sys.path.insert(0, os.path.abspath(_layer_path))
 
-from node_middleware import node_handler, NodeContext, NodeInput, NodeOutput  # noqa: E402
-from node_middleware.provenance import resolve_contributions  # noqa: E402
+from node_middleware import NodeContext, NodeInput, NodeOutput, node_handler  # noqa: E402
 from node_middleware.metadata_write import (  # noqa: E402
     MetadataWriteClient,
     MetadataWriteRejected,
 )
+from node_middleware.provenance import resolve_contributions  # noqa: E402
 
 __all__ = ["handler"]
 
@@ -194,7 +194,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             contributions=resolve_contributions(inputs.data or {}, inputs=inputs, ctx=ctx)[0],
         )
     except MetadataWriteRejected as exc:
-        if fail_on_invalid:
+        if fail_on_invalid or exc.is_namespace_refusal:
             raise
         log.warning(
             "update-entity-metadata: metadata validation failed (fail_on_invalid=False)",

@@ -13,7 +13,7 @@
         "y": 220
       },
       "configuration": {
-        "namespace": "${content_routing_namespace_id}",
+        "namespace": "analysis.content-routing",
         "where": [
           {
             "field": "editorialDomain",
@@ -384,7 +384,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.shot.window.enrichment}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -394,14 +394,7 @@
         "maxTokens": "${scene_vision_max_tokens}",
         "windowPath": "items.0",
         "async": false,
-        "slots": {
-          "frames": "frames",
-          "labels": "labels",
-          "window_index": "window_index",
-          "required_shot_ids": "required_shot_ids",
-          "context_shot_id": "context_shot_id",
-          "transcript": "transcript"
-        }
+        "variables": {}
       }
     },
     {

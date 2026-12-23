@@ -42,7 +42,7 @@ const primaryNavItems: NavItem[] = [
 ];
 
 const settingsMenuItems: NavItem[] = [
-  { id: 'activity', permission: { action: 'view_audit', subject: 'AuditLog' } },
+  { id: 'activity', permission: { action: 'list', subject: 'Activity' } },
   { id: 'ai-models', permission: { action: 'read', subject: 'Integration' } },
   { id: 'api', permission: { action: 'read', subject: 'ApiKey' } },
   { id: 'connectors', permission: { action: 'read', subject: 'Integration' } },
@@ -68,7 +68,7 @@ const routePermissions: Array<{ route: string; action: Action; subject: Subject 
   { route: '/settings/teams', action: 'read', subject: 'Team' },
   { route: '/settings/permissions', action: 'read', subject: 'Role' },
   { route: '/settings/connectors', action: 'read', subject: 'Integration' },
-  { route: '/settings/activity', action: 'view_audit', subject: 'AuditLog' },
+  { route: '/settings/activity', action: 'list', subject: 'Activity' },
   { route: '/workflows/ai-models', action: 'read', subject: 'Model' },
   { route: '/settings/api', action: 'read', subject: 'ApiKey' },
   { route: '/settings/search', action: 'configure', subject: 'Tenant' },
@@ -83,9 +83,10 @@ const platformRoutePermissions: Array<{ route: string; action: Action; subject: 
   { route: '/platform', action: 'manage', subject: 'Platform' },
   { route: '/platform/tenants', action: 'manage', subject: 'Platform' },
   { route: '/platform/console', action: 'manage', subject: 'Platform' },
-  // NB: /platform/audit is intentionally NOT here — audit is dual-scoped
-  // (view_audit/AuditLog), so a tenant admin reaching it sees only their own
-  // tenant. It is not a platform-exclusive route.
+  // The cross-tenant activity lens IS platform-exclusive: /platform/activity
+  // is gated on PlatformActivity (platform.activity), which a tenant *:* never
+  // satisfies (carve-out). The tenant-scoped view lives at /settings/activity.
+  { route: '/platform/activity', action: 'list', subject: 'PlatformActivity' },
   // The observability surface is its own subject, not `Platform`. That separation is
   // the point: a platform admin can hold the console scope without the observability
   // one, and vice versa, so an operator can be given a failed-message inbox without
@@ -302,7 +303,7 @@ describe('E2E: Admin persona', () => {
       expect(canAccessRoute(admin, 'read', 'Setting')).toBe(true);
       expect(canAccessRoute(admin, 'read', 'User')).toBe(true);
       expect(canAccessRoute(admin, 'read', 'Integration')).toBe(true);
-      expect(canAccessRoute(admin, 'view_audit', 'AuditLog')).toBe(true);
+      expect(canAccessRoute(admin, 'list', 'Activity')).toBe(true);
     });
 
     it('is denied tenant management routes', () => {

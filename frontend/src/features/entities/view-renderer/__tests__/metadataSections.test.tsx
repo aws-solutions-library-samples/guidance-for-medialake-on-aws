@@ -65,6 +65,7 @@ vi.mock('@tanstack/react-router', () => ({
 let canManagePermissions = false;
 vi.mock('@/authorization', () => ({
   usePermission: () => ({ can: () => canManagePermissions }),
+  useEntityFacePermissions: () => ({ canRead: true }),
 }));
 
 const { toastSuccess, toastError } = vi.hoisted(() => ({
@@ -192,6 +193,12 @@ interface RouteOptions {
   assets?: () => Promise<unknown>;
   /** The entity-type catalog, for a row that needs an ungoverned type. */
   types?: ReturnType<typeof entityTypes>;
+  /** The block behind NS: its display settings, and the field names of its live version. */
+  block?: {
+    fieldDisplay?: Array<{ name: string; show: 'card' | 'more' | 'hidden' }>;
+    unnamedKeys?: 'more' | 'hidden';
+    fields: string[];
+  };
   /**
    * Successive entity payloads, so a mirror refresh is OBSERVABLE (review).
    *
@@ -239,6 +246,37 @@ function route(options: RouteOptions) {
           // is addressed by, and it is `NS` so the key-art write and the metadata
           // sections talk about the same namespace on one page.
           entityTypes([{ id: 'episode', displayName: 'Episode', sourceSchemaId: NS }])
+      );
+    }
+    if (url.startsWith('schemas/blocks?')) {
+      const block = options.block;
+      return Promise.resolve(
+        envelope({
+          items: block
+            ? [
+                {
+                  blockId: 'blk-ep',
+                  namespace: NS,
+                  displayName: 'Episode details',
+                  latestMajor: 1,
+                  presentation: {
+                    // The block read's own spelling.
+                    field_display: block.fieldDisplay,
+                    unnamed_keys: block.unnamedKeys,
+                  },
+                },
+              ]
+            : [],
+          pagination: { nextCursor: null, hasMore: false, pageSize: 100 },
+        })
+      );
+    }
+    if (url.startsWith('schemas/blocks/blk-ep/versions/')) {
+      return Promise.resolve(
+        envelope({
+          fields: (options.block?.fields ?? []).map((name) => ({ fieldId: `fld-${name}`, name })),
+          fieldSnapshot: [],
+        })
       );
     }
     if (url.startsWith('schemas/capabilities')) {
@@ -368,6 +406,10 @@ function table(overrides: Partial<ViewSectionDefinition> = {}): ViewSectionDefin
 
 const GRANT_WRITE = capabilities({ namespaces: { [NS]: { write: true } } });
 
+/** Display-list entries that put each named field under the `＋N more fields` pill. */
+const moreOf = (...names: string[]) => names.map((name) => ({ name, show: 'more' as const }));
+const hiddenOf = (...names: string[]) => names.map((name) => ({ name, show: 'hidden' as const }));
+
 beforeEach(() => {
   vi.clearAllMocks();
   installDriveableObserver();
@@ -377,24 +419,146 @@ beforeEach(() => {
 // The metadata-table / field-group distinction
 
 describe('the metadata-table / field-group distinction', () => {
-  it('renders every field of the bound namespace in a table, capped at six with an overflow pill', async () => {
-    const wide = Object.fromEntries(
-      Array.from({ length: 9 }, (_, index) => [`f${index}`, `v${index}`])
-    );
+  it('renders the shown fields in the block order, with the folded ones behind the pill', async () => {
+    const names = Array.from({ length: 9 }, (_, index) => `f${index}`);
+    const wide = Object.fromEntries(names.map((name) => [name, `v-${name}`]));
     route({
       definition: body({ sections: [table()] }),
       entity: { metadata: { [NS]: wide } },
+      block: {
+        fields: names,
+        fieldDisplay: [{ name: 'f5', show: 'card' }, ...moreOf('f1', 'f7', 'f8')],
+      },
     });
     renderRoute();
     await awaitRenderer();
 
-    await waitFor(() => expect(screen.getByText('f0')).toBeInTheDocument());
-    expect(screen.getByText('f5')).toBeInTheDocument();
-    expect(screen.queryByText('f6')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId('metadata-more-pill-details')).toBeInTheDocument()
+    );
+    const keys = Array.from(screen.getByTestId('metadata-card-details').querySelectorAll('dt')).map(
+      (node) => node.textContent
+    );
+    expect(keys).toEqual(['f5', 'f0', 'f2', 'f3', 'f4', 'f6']);
     const pill = screen.getByTestId('metadata-more-pill-details');
     expect(pill).toHaveTextContent('VIEW_RENDERER.METADATA_MORE_FIELDS:3');
     await userEvent.click(pill);
     expect(screen.getByText('f8')).toBeInTheDocument();
+    expect(screen.queryByTestId('metadata-more-pill-details')).not.toBeInTheDocument();
+  });
+
+  it('keeps a hidden field off the table, before and after the pill is opened', async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: { a: '1', b: '2', c: '3', stray: '4' } } },
+      block: { fields: ['a', 'b', 'c'], fieldDisplay: [...hiddenOf('b'), ...moreOf('c')] },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    // The pill counts what is behind it: c and the unnamed key, not the hidden b.
+    const pill = await screen.findByTestId('metadata-more-pill-details');
+    expect(pill).toHaveTextContent('VIEW_RENDERER.METADATA_MORE_FIELDS:2');
+    expect(screen.queryByText('b')).not.toBeInTheDocument();
+    await userEvent.click(pill);
+    expect(screen.getByText('c')).toBeInTheDocument();
+    expect(screen.getByText('stray')).toBeInTheDocument();
+    expect(screen.queryByText('b')).not.toBeInTheDocument();
+  });
+
+  it('draws a table whose author picked the fields as picked, whatever the block says', async () => {
+    route({
+      definition: body({
+        sections: [table({ bindings: { namespace: NS, fields: ['c', 'b', 'a'] } })],
+      }),
+      entity: { metadata: { [NS]: { a: '1', b: '2', c: '3', stray: '4' } } },
+      // The block would hide b and put c behind the pill. A list the author picked wins.
+      block: { fields: ['a', 'b', 'c'], fieldDisplay: [...hiddenOf('b'), ...moreOf('c')] },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('c')).toBeInTheDocument());
+    const keys = Array.from(screen.getByTestId('metadata-card-details').querySelectorAll('dt')).map(
+      (node) => node.textContent
+    );
+    expect(keys).toEqual(['c', 'b', 'a']);
+    // Only the picked fields: the stray key is not drawn, and nothing sits behind a pill.
+    expect(screen.queryByText('stray')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('metadata-more-pill-details')).not.toBeInTheDocument();
+  });
+
+  it('counts only fields that have a value behind the pill', async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      // c is behind the pill and empty: with empty fields hidden it is not counted.
+      entity: { metadata: { [NS]: { a: '1', b: '2', c: '', d: '4' } } },
+      block: { fields: ['a', 'b', 'c', 'd'], fieldDisplay: moreOf('c', 'd') },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const pill = await screen.findByTestId('metadata-more-pill-details');
+    expect(pill).toHaveTextContent('VIEW_RENDERER.METADATA_MORE_FIELDS:1');
+    await userEvent.click(pill);
+    expect(screen.getByText('d')).toBeInTheDocument();
+    expect(screen.queryByText('c')).not.toBeInTheDocument();
+  });
+
+  it('drops unnamed keys from the table when the block hides them', async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: { a: '1', stray: '4' } } },
+      block: { fields: ['a'], unnamedKeys: 'hidden' },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    // Until the block is read the table shows everything; then the unnamed key goes.
+    await waitFor(() => expect(screen.queryByText('stray')).not.toBeInTheDocument());
+    expect(screen.getByText('a')).toBeInTheDocument();
+    expect(screen.queryByTestId('metadata-more-pill-details')).not.toBeInTheDocument();
+  });
+
+  it('shows every row with no pill while the block is not known', async () => {
+    const names = Array.from({ length: 9 }, (_, index) => `f${index}`);
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: Object.fromEntries(names.map((name) => [name, 'v'])) } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('f8')).toBeInTheDocument());
+    expect(screen.queryByTestId('metadata-more-pill-details')).not.toBeInTheDocument();
+  });
+
+  it("reads the lists from the entity type's own settings when the namespace is the type's", async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: { a: '1', b: '2', c: '3' } } },
+      block: { fields: ['a', 'b', 'c'] },
+      types: entityTypes([
+        {
+          id: 'episode',
+          displayName: 'Episode',
+          sourceSchemaId: NS,
+          presentation: {
+            fieldDisplay: [{ name: 'c', show: 'card' }, ...moreOf('a')],
+          } as never,
+        },
+      ]),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('metadata-more-pill-details')).toHaveTextContent(
+        'VIEW_RENDERER.METADATA_MORE_FIELDS:1'
+      )
+    );
+    expect(screen.queryByText('a')).not.toBeInTheDocument();
+    expect(screen.getByText('c')).toBeInTheDocument();
   });
 
   it('renders only the authored fields of a namespaced group, in the authored order', async () => {
@@ -473,6 +637,96 @@ describe('the metadata-table / field-group distinction', () => {
     expect(mockGet.mock.calls.filter(([url]) => String(url).endsWith('/versions'))).toHaveLength(0);
   });
 
+  it("folds and orders an uncurated group by the entity type's own settings", async () => {
+    route({
+      definition: body({
+        sections: [{ id: 'loose', component: 'field-group', label: 'About' }],
+      }),
+      types: entityTypes([
+        {
+          id: 'episode',
+          displayName: 'Episode',
+          sourceSchemaId: NS,
+          presentation: {
+            fieldDisplay: [{ name: 'seasonNumber', show: 'card' }, ...moreOf('description')],
+          } as never,
+        },
+      ]),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    // The folded field waits behind the pill; the other value stays on the card.
+    await waitFor(() =>
+      expect(screen.getByTestId('metadata-more-pill-loose')).toHaveTextContent(
+        'VIEW_RENDERER.METADATA_MORE_FIELDS:1'
+      )
+    );
+    expect(screen.getByText('seasonNumber')).toBeInTheDocument();
+    expect(screen.queryByText('description')).not.toBeInTheDocument();
+    // The entity's own values need no block read: the type read carries the settings.
+    expect(
+      mockGet.mock.calls.filter(([url]) => String(url).startsWith('schemas/blocks'))
+    ).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId('metadata-more-pill-loose'));
+    expect(await screen.findByText('description')).toBeInTheDocument();
+  });
+
+  it('keeps a hidden field off an uncurated group, and keeps a value the block does not name', async () => {
+    route({
+      definition: body({
+        sections: [{ id: 'loose', component: 'field-group', label: 'About' }],
+      }),
+      types: entityTypes([
+        {
+          id: 'episode',
+          displayName: 'Episode',
+          sourceSchemaId: NS,
+          presentation: {
+            fieldDisplay: hiddenOf('description'),
+            unnamedKeys: 'hidden',
+          } as never,
+        },
+      ]),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    // `seasonNumber` is not named by the block: this card is the ungoverned surface.
+    await waitFor(() => expect(screen.getByText('seasonNumber')).toBeInTheDocument());
+    expect(screen.queryByText('description')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('metadata-more-pill-loose')).not.toBeInTheDocument();
+  });
+
+  it('never folds a curated group, whatever the entity type folds', async () => {
+    route({
+      definition: body({
+        sections: [
+          {
+            id: 'bio',
+            component: 'field-group',
+            label: 'Bio',
+            bindings: { fields: ['description'] },
+          },
+        ],
+      }),
+      types: entityTypes([
+        {
+          id: 'episode',
+          displayName: 'Episode',
+          sourceSchemaId: NS,
+          presentation: { fieldDisplay: moreOf('description') } as never,
+        },
+      ]),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('description')).toBeInTheDocument());
+    expect(screen.queryByTestId('metadata-more-pill-bio')).not.toBeInTheDocument();
+  });
+
   /**
    * A person minted without a loose `description` gets one only in its own type
    * namespace (the live interview summary writes `entity.person`). The Bio group has
@@ -522,13 +776,11 @@ describe('the metadata-table / field-group distinction', () => {
   });
 
   /**
-   * A field group has NO cap. `fieldLimit={null}` is the
-   * uncapped branch of `withOverflow`, and no row proved it in the DOM: a group is a
-   * CURATED list, so the author already decided how long it is and hiding a tail
-   * behind a `morepill` would second-guess that.
+   * A field group has NO cap and nothing behind a pill: a group is a CURATED list, so the
+   * author already decided how long it is and hiding a tail behind a `morepill` would
+   * second-guess that.
    *
-   * Nine authored fields — three past the table's `VISIBLE_FIELDS = 6` — so a group
-   * that inherited the table's cap would render six and a pill.
+   * Nine authored fields, so a group that drew only its first few would be caught.
    */
   it('renders every authored field of a group, with no cap and no overflow pill', async () => {
     const nine = Array.from({ length: 9 }, (_, index) => `f${index}`);
@@ -585,6 +837,7 @@ describe('rendering before the entity payload', () => {
             id: 'desc',
             component: 'field-group',
             label: 'Description',
+            hideEmptyFields: false,
             bindings: { namespace: NS, fields: ['synopsis', 'runtime'] },
           },
         ],
@@ -654,6 +907,7 @@ describe('the two pills', () => {
     route({
       definition: body({ sections: [table()] }),
       entity: { metadata: { [NS]: wide } },
+      block: { fields: Object.keys(wide), fieldDisplay: moreOf('f6', 'f7') },
       versions: versions({
         rows: [
           { version: 1, createdAt: '2024-03-01T00:00:00Z' },
@@ -673,7 +927,7 @@ describe('the two pills', () => {
     // overlapping the card edge by −10px.
     expect(vpill.className).toContain('right-2.5');
     expect(vpill.className).not.toContain('left-2.5');
-    const morepill = screen.getByTestId('metadata-more-pill-details');
+    const morepill = await screen.findByTestId('metadata-more-pill-details');
     expect(morepill.className).toContain('left-2.5');
     expect(morepill.className).not.toContain('right-2.5');
     for (const pill of [vpill, morepill]) expect(pill.className).toContain('-bottom-2.5');
@@ -732,13 +986,14 @@ describe('the two pills', () => {
     route({
       definition: body({ sections: [table()] }),
       entity: { metadata: { [NS]: wide } },
+      block: { fields: Object.keys(wide), fieldDisplay: moreOf('f6', 'f7') },
       versions: versions({ rows: [{ version: 1, createdAt: '2024-03-01T00:00:00Z' }] }),
     });
     renderRoute();
     await awaitRenderer();
 
     const vpill = await screen.findByTestId('metadata-versions-pill-details');
-    const morepill = screen.getByTestId('metadata-more-pill-details');
+    const morepill = await screen.findByTestId('metadata-more-pill-details');
     const card = screen.getByTestId('metadata-card-details');
     const section = screen.getByTestId('view-section-details');
 
@@ -1492,8 +1747,11 @@ describe('the version-history side panel', () => {
     ]);
     expect(screen.getByTestId('history-production-chip-2')).toBeInTheDocument();
     expect(screen.queryByTestId('history-production-chip-3')).not.toBeInTheDocument();
-    // Authors read from the camelCase entity shape, not "unknown".
-    expect(within(list).getByText('user-3')).toBeInTheDocument();
+    // Authors read from the camelCase entity shape, not "unknown", and as a person
+    // rather than as their id: the row used to print `user-3`.
+    expect(within(list).queryByText('user-3')).not.toBeInTheDocument();
+    expect(within(list).getAllByText('ACTIVITY.ACTOR_PERSON')).toHaveLength(3);
+    expect(within(list).queryByText('VIEW_RENDERER.METADATA_UNKNOWN_AUTHOR')).toBeNull();
   });
 
   it('renders the diff table for the two selected versions, oldest as `from`', async () => {
@@ -2212,5 +2470,152 @@ describe('change key art', () => {
     const region = screen.getByTestId('entity-view-content-region');
     expect(region).not.toContainElement(grid);
     expect(region).not.toContainElement(screen.getByTestId('entity-view-asset-picker'));
+  });
+});
+
+// Empty fields and empty sections
+
+describe('hiding empty fields and empty sections', () => {
+  const SPARSE = { synopsis: 'It begins.', runtime: '', airDate: null, tags: [], extras: {} };
+  const FALSY_VALUES = { synopsis: 'It begins.', episode: 0, finale: false };
+
+  const rowKeys = (sectionId: string) =>
+    Array.from(screen.getByTestId(`metadata-card-${sectionId}`).querySelectorAll('dt')).map(
+      (node) => node.textContent
+    );
+
+  it('draws only fields that have a value by default', async () => {
+    route({ definition: body({ sections: [table()] }), entity: { metadata: { [NS]: SPARSE } } });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('synopsis')).toBeInTheDocument());
+    expect(rowKeys('details')).toEqual(['synopsis']);
+  });
+
+  it('counts 0 and false as values', async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: FALSY_VALUES } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('synopsis')).toBeInTheDocument());
+    expect(rowKeys('details')).toEqual(['synopsis', 'episode', 'finale']);
+  });
+
+  it('draws every field when the section turns hideEmptyFields off', async () => {
+    route({
+      definition: body({ sections: [table({ hideEmptyFields: false })] }),
+      entity: { metadata: { [NS]: SPARSE } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('synopsis')).toBeInTheDocument());
+    expect(rowKeys('details')).toEqual(['synopsis', 'runtime', 'airDate', 'tags', 'extras']);
+  });
+
+  it('lets the page default turn it off, and the section override the page default', async () => {
+    route({
+      definition: body({
+        sectionDefaults: { hideEmptyFields: false },
+        sections: [table(), table({ id: 'other', hideEmptyFields: true })],
+      }),
+      entity: { metadata: { [NS]: SPARSE } },
+    });
+    renderRoute();
+    await awaitRenderer();
+    await revealDeferredSections();
+
+    await waitFor(() => expect(screen.getByTestId('metadata-card-other')).toBeInTheDocument());
+    expect(rowKeys('details')).toHaveLength(5);
+    expect(rowKeys('other')).toEqual(['synopsis']);
+  });
+
+  it('keeps an empty field the reader can edit, so it can be filled in', async () => {
+    route({
+      definition: body({ sections: [table({ inlineEditing: true })] }),
+      entity: { metadata: { [NS]: SPARSE } },
+      capabilities: GRANT_WRITE,
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await screen.findByTestId('metadata-field-edit-details-synopsis');
+    expect(rowKeys('details')).toContain('runtime');
+    expect(screen.getByTestId('metadata-field-edit-details-runtime')).toBeInTheDocument();
+  });
+
+  it('draws only the authored fields of a metadata-table, in that order', async () => {
+    route({
+      definition: body({
+        sections: [
+          table({
+            hideEmptyFields: false,
+            bindings: { namespace: NS, fields: ['runtime', 'synopsis'] },
+          }),
+        ],
+      }),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByText('synopsis')).toBeInTheDocument());
+    expect(rowKeys('details')).toEqual(['runtime', 'synopsis']);
+  });
+
+  it('takes a section with no field left off the page when hideWhenEmpty is on', async () => {
+    route({
+      definition: body({
+        sections: [table({ hideWhenEmpty: true })],
+      }),
+      entity: { metadata: { [NS]: { runtime: '', airDate: null } } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('view-section-details')).toHaveAttribute('hidden')
+    );
+  });
+
+  it('keeps an empty section when hideWhenEmpty is off (the default)', async () => {
+    route({
+      definition: body({ sections: [table()] }),
+      entity: { metadata: { [NS]: { runtime: '', airDate: null } } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByTestId('metadata-empty-details')).toBeInTheDocument());
+    expect(screen.getByTestId('view-section-details')).not.toHaveAttribute('hidden');
+  });
+
+  it('drops the jump chip of a group whose only sections are hidden', async () => {
+    const empty = { runtime: '', airDate: null };
+    route({
+      definition: body({
+        groups: [
+          { id: 'g1', label: 'One' },
+          { id: 'g2', label: 'Two' },
+          { id: 'g3', label: 'Three' },
+        ],
+        sections: [
+          table({ id: 'a', hideWhenEmpty: true, placement: { group: 'g1' } }),
+          table({ id: 'b', placement: { group: 'g2' } }),
+          table({ id: 'c', placement: { group: 'g3' } }),
+        ],
+      }),
+      entity: { metadata: { [NS]: empty } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByTestId('view-section-a')).toHaveAttribute('hidden'));
+    expect(screen.queryByTestId('jump-chip-g1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('jump-chip-g2')).toBeInTheDocument();
+    expect(screen.getByTestId('jump-chip-g3')).toBeInTheDocument();
   });
 });

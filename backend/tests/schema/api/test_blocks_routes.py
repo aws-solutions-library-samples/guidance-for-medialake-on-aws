@@ -19,10 +19,8 @@ delegate rather than reimplementing.
   this attribute editable" from "is this transition legal", because conflating them lets an
   editable attribute carry an illegal value.
 
-**Two things that look like details and are not.** `extensionSlot` is a *three-state* field:
-absent means "default for this kind", explicit `null` means sealed, a string names
-the slot — and collapsing absent into null silently seals every block whose author did not
-mention it. And a block with no stored config returns a **200 with defaults**, not a 404,
+**One thing that looks like a detail and is not.** A block with no stored config returns a
+**200 with defaults**, not a 404,
 because the config resolver is fail-closed: 404 means ungoverned, so returning 404 for "no
 row" would make a missing *block* read as ungoverned.
 """
@@ -41,6 +39,7 @@ import pytest
 # production shadowing bug inside a test.
 from api.app import app
 from api.preconditions import compute_etag
+from domain.presentation import FieldDisplayEntry, FieldJob
 from domain.records import Block, BlockConfig, Presentation, PromotionPolicy
 from domain.vocabulary import (
     ONTOLOGY_NAMESPACE_PATTERN,
@@ -62,6 +61,10 @@ def _event(
     query: dict | None = None,
 ) -> dict[str, Any]:
     hdrs = {"Content-Type": "application/json"}
+    if method.upper() == "PATCH" and path.count("/") == 3 and path.startswith("/schemas/blocks/"):
+        # `If-Match` is required on PATCH block. `*` satisfies it, so the tests below stay about
+        # what they name; the 428 and 412 cases live in test_list_filters_and_conditional_patches.
+        hdrs["If-Match"] = "*"
     if headers:
         hdrs.update(headers)
     return {
@@ -124,10 +127,25 @@ def _no_majors_by_default():
 
     Defaulted to "no majors" so a test about something else does not reach DynamoDB;
     `TestListFiltersAndSort` overrides it to assert the derivation.
+
+    The draft has its own row and its own read (`get_draft`). The double answers it from
+    whatever rows a test hands `list_block_versions`, so a test states "this block has a
+    draft" once, the way it reads.
     """
+    from api.routes import blocks as blocks_module
+    from domain.vocabulary import VersionStatus
+
+    def _draft(tenant_id, block_id):
+        rows = blocks_module._repository.list_block_versions(tenant_id, block_id)
+        return next((row for row in rows if row.status is VersionStatus.DRAFT), None)
+
     with (
         patch("api.routes.blocks._repository.list_block_versions", return_value=[]),
         patch("api.routes.blocks._repository.list_block_version_statuses", return_value={}),
+        patch("api.routes.blocks._repository.get_draft", side_effect=_draft),
+        # A PATCH that submits a job reads a draft reference's field record for its type; no
+        # record means "type unknown", which the PATCH check skips and publish re-checks.
+        patch("api.routes.blocks._repository.get_field", return_value=None),
     ):
         yield
 
@@ -153,7 +171,6 @@ def _block(
     status: BlockStatus = BlockStatus.ACTIVE,
     plane: Plane = Plane.ASSET,
     origin: Origin = Origin.TENANT,
-    extension_slot: str | None = "ext",
     is_output_contract: bool = False,
     presentation: Presentation | None = None,
     namespace: str = "acme.editorial",
@@ -169,15 +186,14 @@ def _block(
         status=status,
         display_name="Editorial",
         is_output_contract=is_output_contract,
-        extension_slot=extension_slot,
         presentation=presentation or Presentation(icon="pen", color="blue", group="Content"),
     )
 
 
 def _no_platform_authority():
     return patch(
-        "api.routes.blocks.require_platform_schema_authority",
-        side_effect=PermissionError("no platform authority"),
+        "api.routes.blocks.has_platform_schema_authority",
+        return_value=False,
     )
 
 
@@ -192,8 +208,10 @@ class TestCreate:
         contract — there is nothing about it to publish; its MAJORS are what get published.
         """
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, body, _ = _resolve(
                 _event("POST", "/schemas/blocks", {"namespace": "acme.x", "plane": "asset"})
@@ -202,53 +220,42 @@ class TestCreate:
         assert body["data"]["status"] == "active"
         assert body["data"]["latestMajor"] == 0
 
-    def test_the_namespace_is_claimed_before_the_block_is_written(self, context):
+    def test_the_claim_and_the_block_are_one_write(self, context):
         """The claim row's primary key IS the uniqueness constraint — DynamoDB has no unique
-        secondary key. Writing the block first would leave an orphan whenever the claim lost
-        the race, and a caller could not tell that from a successful create."""
-        calls: list[str] = []
-        with (
-            patch(
-                "api.routes.blocks._repository.claim_namespace",
-                side_effect=lambda *a, **k: calls.append("claim"),
-            ),
-            patch(
-                "api.routes.blocks._repository.create_block",
-                side_effect=lambda t, b, **_k: calls.append("put") or b,
-            ),
+        secondary key. The claim, the block and an extension's config are one transaction, so a
+        lost claim leaves no orphan block and a failed config leaves no claim."""
+        calls: list[tuple[str, str]] = []
+        with patch(
+            "api.routes.blocks._repository.create_block_with_claim",
+            side_effect=lambda ct, bt, b, **_k: calls.append((ct, b.namespace)) or b,
         ):
             _resolve(_event("POST", "/schemas/blocks", {"namespace": "acme.x", "plane": "asset"}))
-        assert calls == ["claim", "put"]
+        assert calls == [("t-acme", "acme.x")]
 
     def test_a_namespace_collision_is_surfaced(self, context):
         """`SCHEMA-043`. Raised by the conditional put, so two concurrent creates cannot both
         succeed."""
         from domain.errors import BlockNamespaceCollisionError
 
-        with (
-            patch(
-                "api.routes.blocks._repository.claim_namespace",
-                side_effect=BlockNamespaceCollisionError("taken"),
-            ),
-            patch("api.routes.blocks._repository.create_block") as put,
+        with patch(
+            "api.routes.blocks._repository.create_block_with_claim",
+            side_effect=BlockNamespaceCollisionError("taken"),
         ):
             status, body, _ = _resolve(
                 _event("POST", "/schemas/blocks", {"namespace": "acme.x", "plane": "asset"})
             )
         assert status == 409
         assert "SCHEMA-043" in json.dumps(body)
-        put.assert_not_called()
 
     @pytest.mark.parametrize("plane", ["whole", "representation", "moment", ""])
-    def test_a_mount_position_is_not_a_plane(self, context, plane):
-        """The split of the old single `grain` enum in two, and `segment` was never a peer of
-        `whole`/`representation` — those are asset-plane mount POSITIONS. Accepting one here
-        would recreate the conflation the split removed."""
+    def test_a_position_is_not_a_plane(self, context, plane):
+        """`segment` was never a peer of `whole`/`representation`. Accepting one here would
+        recreate the conflation the split of the old `grain` enum removed."""
         status, body, _ = _resolve(
             _event("POST", "/schemas/blocks", {"namespace": "acme.x", "plane": plane})
         )
         assert status in (400, 422)
-        assert "POSITION" in json.dumps(body)
+        assert "not planes" in json.dumps(body)
 
     @pytest.mark.parametrize("namespace", ["", "   "])
     def test_an_empty_namespace_is_refused(self, context, namespace):
@@ -258,72 +265,28 @@ class TestCreate:
         assert status in (400, 422)
 
 
-class TestTheExtensionSlotIsThreeStates:
-    """Absent, explicit null and a string are three different requests."""
-
-    def test_absent_defaults_to_ext_for_a_stored_block(self, context):
+class TestABlockHasNoExtensionSlot:
+    def test_the_create_response_carries_no_slot(self, context):
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             _status, body, _ = _resolve(
                 _event("POST", "/schemas/blocks", {"namespace": "acme.x", "plane": "asset"})
             )
-        assert body["data"]["extensionSlot"] == "ext"
+        assert "extensionSlot" not in body["data"]
 
-    def test_explicit_null_seals_the_block(self, context):
-        """An author may seal any block. This is the state that would be
-        indistinguishable from "absent" if the field defaulted to None."""
-        with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
-        ):
-            _status, body, _ = _resolve(
-                _event(
-                    "POST",
-                    "/schemas/blocks",
-                    {"namespace": "acme.x", "plane": "asset", "extensionSlot": None},
-                )
+    def test_a_request_that_names_a_slot_is_refused(self, context):
+        status, _, _ = _resolve(
+            _event(
+                "POST",
+                "/schemas/blocks",
+                {"namespace": "acme.x", "plane": "asset", "extensionSlot": "custom"},
             )
-        assert body["data"]["extensionSlot"] is None
-
-    def test_a_string_names_the_slot(self, context):
-        with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
-        ):
-            _status, body, _ = _resolve(
-                _event(
-                    "POST",
-                    "/schemas/blocks",
-                    {"namespace": "acme.x", "plane": "asset", "extensionSlot": "custom"},
-                )
-            )
-        assert body["data"]["extensionSlot"] == "custom"
-
-    def test_an_output_contract_is_sealed_whatever_was_asked_for(self, context):
-        """It stores nothing, so there is nowhere for a slot's contents to land — an
-        accepted-but-inert slot would read as configured extensibility. Enforced by the
-        record validator independently of the route, which is why asking for a slot does not
-        produce one."""
-        with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
-        ):
-            _status, body, _ = _resolve(
-                _event(
-                    "POST",
-                    "/schemas/blocks",
-                    {
-                        "namespace": "acme.x",
-                        "plane": "asset",
-                        "isOutputContract": True,
-                        "extensionSlot": "custom",
-                    },
-                )
-            )
-        assert body["data"]["extensionSlot"] is None
-        assert body["data"]["isOutputContract"] is True
+        )
+        assert status in (400, 422)
 
 
 # ---------------------------------------------------------------------------
@@ -579,6 +542,17 @@ class TestConfigReads:
         with patch("api.routes.blocks._repository.get_block", return_value=None):
             status, _, _ = _resolve(_event("GET", f"/schemas/blocks/{_BLOCK}/config"))
         assert status == 404
+
+    def test_a_config_read_failure_is_503_by_id(self, context):
+        with (
+            patch("api.routes.blocks._repository.get_block", return_value=_block()),
+            patch(
+                "api.routes.blocks._repository.get_block_config",
+                side_effect=RuntimeError("dynamo is having a day"),
+            ),
+        ):
+            status, _, _ = _resolve(_event("GET", f"/schemas/blocks/{_BLOCK}/config"))
+        assert status == 503
 
     def test_if_none_match_returns_304(self, context):
         from api.routes.blocks import _serialize_config
@@ -909,7 +883,6 @@ class TestReads:
             "origin",
             "status",
             "isOutputContract",
-            "extensionSlot",
             "latestMajor",
             "presentation",
         } <= set(body["data"])
@@ -991,7 +964,15 @@ def test_the_handler_no_longer_registers_a_wildcard_to_outrank():
     # Matched per LINE, not as substrings: `block_versions` contains `versions`, so a substring
     # check reports the V1 module as present on a handler that only imports the V2 one.
     imported = {line.strip().rstrip(",") for line in block.splitlines() if line.startswith("    ")}
-    retired = {"typed_schemas", "namespaces", "versions", "lifecycle", "migrations", "impact"}
+    retired = {
+        "typed_schemas",
+        "namespaces",
+        "versions",
+        "lifecycle",
+        "migrations",
+        "profiles",
+        "compositions",
+    }
     assert imported & retired == set(), (
         f"handler.py imports {sorted(imported & retired)} again. If a V1 route module is back, "
         "the two-segment wildcard is back with it and every V2 literal route it shadows must be "
@@ -999,7 +980,7 @@ def test_the_handler_no_longer_registers_a_wildcard_to_outrank():
     )
     # The V2 modules are still all registered — a trimmed list that dropped one would 404 that
     # whole surface, which is the mistake this file's neighbours were written after.
-    assert {"blocks", "block_versions", "fields", "profiles", "compositions"} <= imported, (
+    assert {"blocks", "block_versions", "fields"} <= imported, (
         f"handler.py no longer imports all the V2 route modules; it has {sorted(imported)}"
     )
 
@@ -1142,12 +1123,8 @@ class TestNamespaceAddressedReads:
         assert "granularity" in data, "absent granularity must be an explicit null, not a gap"
         assert "ETag" in headers
 
-    def test_a_granularity_read_failure_degrades_rather_than_500s(self, context):
-        """Granularity is one field of a policy document that governs writes.
-
-        Failing the whole config read over an unresolvable major would fail closed on a
-        namespace whose remaining policy is intact — turning every write into a candidate.
-        """
+    def test_a_granularity_read_failure_is_503_not_a_missing_policy(self, context):
+        """A failed granularity read must never read as "this block has no granularity"."""
         with (
             patch(
                 "api.routes.blocks._repository.get_block_by_namespace",
@@ -1166,9 +1143,8 @@ class TestNamespaceAddressedReads:
             status, body, _ = _resolve(
                 _event("GET", "/schemas/blocks/by-namespace/acme.editorial/config")
             )
-        assert status == 200
-        assert body["data"]["granularity"] is None
-        assert body["data"]["grain"] == "segment"
+        assert status == 503
+        assert "granularity" not in body.get("data", {})
 
     def test_config_for_an_unclaimed_namespace_is_404(self, context):
         """A 404 here must mean "no such namespace" and nothing else.
@@ -1299,7 +1275,7 @@ class TestNamespaceAddressedReads:
         assert body["data"]["activeMajor"] is None
         assert body["data"]["resolvableMajor"] is None
 
-    def test_an_active_major_lookup_failure_degrades_rather_than_500s(self, context):
+    def test_an_active_major_lookup_failure_is_503_not_no_contract(self, context):
         with (
             patch("api.routes.blocks._repository.get_block_by_namespace", return_value=_block()),
             patch("api.routes.blocks._repository.get_block_config", return_value=BlockConfig()),
@@ -1311,11 +1287,32 @@ class TestNamespaceAddressedReads:
             status, body, _ = _resolve(
                 _event("GET", "/schemas/blocks/by-namespace/acme.editorial/config")
             )
-        assert status == 200
-        assert body["data"]["activeMajor"] is None
-        assert body["data"]["granularity"] is None
-        # The governance half of the answer is intact, which is the point of degrading.
-        assert body["data"]["promotionPolicy"]["writeMode"] == "direct"
+        assert status == 503
+        assert "activeMajor" not in body.get("data", {})
+
+    def test_a_config_read_failure_is_503_on_the_namespace_route(self, context):
+        with (
+            patch("api.routes.blocks._repository.get_block_by_namespace", return_value=_block()),
+            patch(
+                "api.routes.blocks._repository.get_block_config",
+                side_effect=RuntimeError("dynamo is having a day"),
+            ),
+        ):
+            status, _, _ = _resolve(
+                _event("GET", "/schemas/blocks/by-namespace/acme.editorial/config")
+            )
+        assert status == 503
+
+    def test_a_namespace_lookup_failure_is_503_not_404(self, context):
+        """A 404 means "no such namespace"; the resolver reads it as ungoverned."""
+        with patch(
+            "api.routes.blocks._repository.get_block_by_namespace",
+            side_effect=RuntimeError("dynamo is having a day"),
+        ):
+            status, _, _ = _resolve(
+                _event("GET", "/schemas/blocks/by-namespace/acme.editorial/config")
+            )
+        assert status == 503
 
 
 class TestScopeIsAFirstClassFamily:
@@ -1330,8 +1327,10 @@ class TestScopeIsAFirstClassFamily:
 
     def test_a_block_reports_its_scope(self, context):
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, body, _ = _resolve(
                 _event("POST", "/schemas/blocks", {"namespace": "acme.x", "plane": "asset"})
@@ -1355,8 +1354,10 @@ class TestScopeIsAFirstClassFamily:
     @pytest.mark.parametrize("scope", ["entity", "collection", "relationship"])
     def test_the_three_non_asset_families_are_creatable(self, context, scope):
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, body, _ = _resolve(
                 _event(
@@ -1381,8 +1382,10 @@ class TestScopeIsAFirstClassFamily:
         meaningless — and it was accepted, because nothing consulted the set that says so.
         """
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, body, _ = _resolve(
                 _event(
@@ -1400,8 +1403,10 @@ class TestScopeIsAFirstClassFamily:
 
     def test_an_unknown_scope_is_refused(self, context):
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, _, _ = _resolve(
                 _event(
@@ -1476,9 +1481,9 @@ class TestAnOntologyNamespaceCarriesItsFamily:
     def test_a_qualified_ontology_namespace_is_accepted(self, context, scope, namespace):
         body = {"namespace": namespace, "scope": scope, "plane": "asset"}
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
             patch(
-                "api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
             ) as create,
         ):
             status, _, _ = _resolve(_event("POST", "/schemas/blocks", body))
@@ -1494,9 +1499,9 @@ class TestAnOntologyNamespaceCarriesItsFamily:
         nothing derives an id from their namespace, and every shipped one (`descriptive.base`,
         `analysis.sports-review`) would be refused by a general rule."""
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
             patch(
-                "api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
             ) as create,
         ):
             status, _, _ = _resolve(
@@ -1525,7 +1530,7 @@ class TestAnOntologyNamespaceCarriesItsFamily:
         block's own scope. A camelCase or dotted name would reach the Entity Service as a
         type id in a spelling no other type uses."""
         body = {"namespace": namespace, "scope": scope, "plane": "asset"}
-        with patch("api.routes.blocks._repository.create_block") as create:
+        with patch("api.routes.blocks._repository.create_block_with_claim") as create:
             status, payload, _ = _resolve(_event("POST", "/schemas/blocks", body))
         assert status == 422
         assert "SCHEMA-069" in json.dumps(payload)
@@ -1537,9 +1542,9 @@ class TestAnOntologyNamespaceCarriesItsFamily:
     def test_a_kebab_namespace_is_accepted(self, context, namespace):
         body = {"namespace": namespace, "scope": "relationship", "plane": "asset"}
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
             patch(
-                "api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
             ) as create,
         ):
             status, _, _ = _resolve(_event("POST", "/schemas/blocks", body))
@@ -1587,16 +1592,20 @@ class TestTypeDefaultPresentation:
         "icon": "film",
         "color": "violet",
         "pluralDisplayName": "Episodes",
-        "titleField": "name",
-        "subtitleField": "episodeNumber",
+        "fieldDisplay": [
+            {"name": "name", "job": "title"},
+            {"name": "episodeNumber", "job": "subtitle"},
+        ],
         "listColumns": ["name", "episodeNumber"],
         "facetOrder": ["episodeNumber"],
     }
 
     def _create(self, body):
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             return _resolve(_event("POST", "/schemas/blocks", body))
 
@@ -1612,8 +1621,12 @@ class TestTypeDefaultPresentation:
         assert status == 201, body
         presentation = body["data"]["presentation"]
         assert presentation["plural_display_name"] == "Episodes"
-        assert presentation["title_field"] == "name"
-        assert presentation["subtitle_field"] == "episodeNumber"
+        # The jobs ride the display entries; a block read carries no pointer keys.
+        assert [(e["name"], e["job"]) for e in presentation["field_display"]] == [
+            ("name", "title"),
+            ("episodeNumber", "subtitle"),
+        ]
+        assert "title_field" not in presentation
         assert presentation["list_columns"] == ["name", "episodeNumber"]
         assert presentation["facet_order"] == ["episodeNumber"]
 
@@ -1624,11 +1637,11 @@ class TestTypeDefaultPresentation:
                 "namespace": "descriptive.base2",
                 "scope": "asset",
                 "plane": "asset",
-                "presentation": {"icon": "pen", "titleField": "name"},
+                "presentation": {"icon": "pen", "fieldDisplay": [{"name": "name", "job": "title"}]},
             }
         )
         assert status == 422, body
-        assert "titleField" in json.dumps(body)
+        assert "SCHEMA-026" in json.dumps(body)
 
     def test_rendering_fields_stay_legal_on_an_asset_block(self, context):
         status, body, _ = self._create(
@@ -1672,7 +1685,7 @@ class TestTypeDefaultPresentation:
             namespace="entity.episode",
             presentation=Presentation(
                 icon="film",
-                title_field="name",
+                field_display=[FieldDisplayEntry(name="name", job=FieldJob.TITLE)],
                 plural_display_name="Episodes",
                 list_columns=["name", "episodeNumber"],
             ),
@@ -1688,7 +1701,7 @@ class TestTypeDefaultPresentation:
             )
         presentation = body["data"]["presentation"]
         assert presentation["icon"] == "tv"
-        assert presentation["title_field"] == "name"
+        assert [e["job"] for e in presentation["field_display"]] == ["title"]
         assert presentation["plural_display_name"] == "Episodes"
         assert presentation["list_columns"] == ["name", "episodeNumber"]
 
@@ -1696,7 +1709,9 @@ class TestTypeDefaultPresentation:
         stored = _block(
             scope=Scope.ENTITY,
             namespace="entity.episode",
-            presentation=Presentation(icon="film", title_field="name"),
+            presentation=Presentation(
+                icon="film", field_display=[FieldDisplayEntry(name="name", job=FieldJob.TITLE)]
+            ),
         )
         with (
             patch("api.routes.blocks._repository.get_block", return_value=stored),
@@ -1708,7 +1723,7 @@ class TestTypeDefaultPresentation:
                 _event(
                     "PATCH",
                     f"/schemas/blocks/{_BLOCK}",
-                    {"presentation": {"titleField": "slug"}},
+                    {"presentation": {"fieldDisplay": [{"name": "slug", "job": "title"}]}},
                 )
             )
         assert status == 200
@@ -1727,7 +1742,9 @@ class TestTypeDefaultPresentation:
         stored = _block(
             scope=Scope.ENTITY,
             namespace="entity.episode",
-            presentation=Presentation(icon="film", title_field="name"),
+            presentation=Presentation(
+                icon="film", field_display=[FieldDisplayEntry(name="name", job=FieldJob.TITLE)]
+            ),
         )
         with (
             patch("api.routes.blocks._repository.get_block", return_value=stored),
@@ -1737,7 +1754,9 @@ class TestTypeDefaultPresentation:
         ):
             status, _body, _ = _resolve(
                 _event(
-                    "PATCH", f"/schemas/blocks/{_BLOCK}", {"presentation": {"titleField": "name"}}
+                    "PATCH",
+                    f"/schemas/blocks/{_BLOCK}",
+                    {"presentation": {"fieldDisplay": [{"name": "name", "job": "title"}]}},
                 )
             )
         assert status == 200
@@ -1767,11 +1786,13 @@ class TestTypeDefaultPresentation:
         ):
             status, body, _ = _resolve(
                 _event(
-                    "PATCH", f"/schemas/blocks/{_BLOCK}", {"presentation": {"titleField": "nope"}}
+                    "PATCH",
+                    f"/schemas/blocks/{_BLOCK}",
+                    {"presentation": {"fieldDisplay": [{"name": "nope", "job": "title"}]}},
                 )
             )
         assert status == 422, body
-        assert "titleField" in json.dumps(body)
+        assert "SCHEMA-081" in json.dumps(body)
         put.assert_not_called()
 
 
@@ -1786,8 +1807,10 @@ class TestThePresentationSizeBudget:
 
     def _create(self, body):
         with (
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             return _resolve(_event("POST", "/schemas/blocks", body))
 
@@ -1802,8 +1825,10 @@ class TestThePresentationSizeBudget:
                     "icon": "film",
                     "color": "violet",
                     "pluralDisplayName": "Episodes",
-                    "titleField": "name",
-                    "subtitleField": "episodeNumber",
+                    "fieldDisplay": [
+                        {"name": "name", "job": "title"},
+                        {"name": "episodeNumber", "job": "subtitle"},
+                    ],
                     "listColumns": ["name", "episodeNumber", "airDate", "runtimeMinutes"],
                     "facetOrder": ["airDate", "episodeNumber"],
                 },
@@ -1923,21 +1948,27 @@ class TestPointerValidationUsesBothMajors:
     def test_a_pointer_valid_only_in_the_active_major_is_accepted(self, context):
         """The live-edit case: the draft dropped `legacyName`, readers still resolve it."""
         versions = self._versions(active_fields=["legacyName"], draft_fields=["newName"])
-        status, body, _ = self._patch(versions, {"titleField": "legacyName"})
+        status, body, _ = self._patch(
+            versions, {"fieldDisplay": [{"name": "legacyName", "job": "title"}]}
+        )
         assert status == 200, body
 
     def test_a_pointer_valid_only_in_the_draft_is_accepted(self, context):
         """The rename case: staging the new pointer must not require publishing first."""
         versions = self._versions(active_fields=["legacyName"], draft_fields=["newName"])
-        status, body, _ = self._patch(versions, {"titleField": "newName"})
+        status, body, _ = self._patch(
+            versions, {"fieldDisplay": [{"name": "newName", "job": "title"}]}
+        )
         assert status == 200, body
 
     def test_a_pointer_in_neither_major_is_still_refused(self, context):
         """The union widens the accepted set; it does not remove the check."""
         versions = self._versions(active_fields=["legacyName"], draft_fields=["newName"])
-        status, body, _ = self._patch(versions, {"titleField": "ghost"})
+        status, body, _ = self._patch(
+            versions, {"fieldDisplay": [{"name": "ghost", "job": "title"}]}
+        )
         assert status == 422, body
-        assert "titleField" in json.dumps(body)
+        assert "SCHEMA-081" in json.dumps(body)
         # The message names what IS available, from both majors.
         assert "legacyName" in json.dumps(body) and "newName" in json.dumps(body)
 
@@ -1962,7 +1993,9 @@ class TestPointerValidationUsesBothMajors:
                 field_snapshot=[],
             ),
         ]
-        status, body, _ = self._patch(versions, {"titleField": "ancient"})
+        status, body, _ = self._patch(
+            versions, {"fieldDisplay": [{"name": "ancient", "job": "title"}]}
+        )
         assert status == 422, body
 
 
@@ -1989,7 +2022,9 @@ class TestThePresentationEventNamesTheWrittenPartition:
             scope=Scope.ENTITY,
             namespace="entity.episode",
             origin=Origin.SYSTEM,
-            presentation=Presentation(icon="film", title_field="name"),
+            presentation=Presentation(
+                icon="film", field_display=[FieldDisplayEntry(name="name", job=FieldJob.TITLE)]
+            ),
         )
         seen_write_tenants: list[str] = []
 
@@ -1998,7 +2033,7 @@ class TestThePresentationEventNamesTheWrittenPartition:
             return block
 
         with (
-            patch("api.routes.blocks.require_platform_schema_authority", return_value=None),
+            patch("api.routes.blocks.has_platform_schema_authority", return_value=True),
             patch("api.routes.blocks._repository.get_block", return_value=stored),
             patch("api.routes.blocks._repository.put_block", side_effect=_capture),
             patch("api.routes.blocks._repository.list_block_versions", return_value=[]),
@@ -2006,7 +2041,9 @@ class TestThePresentationEventNamesTheWrittenPartition:
         ):
             status, _body, _ = _resolve(
                 _event(
-                    "PATCH", f"/schemas/blocks/{_BLOCK}", {"presentation": {"titleField": "slug"}}
+                    "PATCH",
+                    f"/schemas/blocks/{_BLOCK}",
+                    {"presentation": {"fieldDisplay": [{"name": "slug", "job": "title"}]}},
                 )
             )
 
@@ -2032,7 +2069,9 @@ class TestThePresentationEventNamesTheWrittenPartition:
         stored = _block(
             scope=Scope.ENTITY,
             namespace="entity.episode",
-            presentation=Presentation(icon="film", title_field="name"),
+            presentation=Presentation(
+                icon="film", field_display=[FieldDisplayEntry(name="name", job=FieldJob.TITLE)]
+            ),
         )
         seen_write_tenants: list[str] = []
 
@@ -2048,7 +2087,9 @@ class TestThePresentationEventNamesTheWrittenPartition:
         ):
             status, _body, _ = _resolve(
                 _event(
-                    "PATCH", f"/schemas/blocks/{_BLOCK}", {"presentation": {"titleField": "slug"}}
+                    "PATCH",
+                    f"/schemas/blocks/{_BLOCK}",
+                    {"presentation": {"fieldDisplay": [{"name": "slug", "job": "title"}]}},
                 )
             )
 
@@ -2072,8 +2113,10 @@ class TestVariantOf:
     def test_a_variant_is_recorded_when_the_canonical_block_matches(self, context):
         with (
             patch("api.routes.blocks._repository.get_block", return_value=self._canonical()),
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, body, _ = _resolve(
                 _event(
@@ -2095,8 +2138,10 @@ class TestVariantOf:
                 "api.routes.blocks._repository.get_block",
                 return_value=self._canonical(plane=Plane.SEGMENT),
             ),
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, body, _ = _resolve(
                 _event(
@@ -2114,8 +2159,10 @@ class TestVariantOf:
     def test_an_unknown_canonical_block_is_refused(self, context):
         with (
             patch("api.routes.blocks._repository.get_block", return_value=None),
-            patch("api.routes.blocks._repository.claim_namespace"),
-            patch("api.routes.blocks._repository.create_block", side_effect=lambda t, b, **_k: b),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim",
+                side_effect=lambda ct, t, b, **_k: b,
+            ),
         ):
             status, _, _ = _resolve(
                 _event(
@@ -2164,7 +2211,7 @@ class TestCopyToNamespace:
         statuses: list[str] = []
         versions: list[Any] = []
 
-        def _create(tenant, block):
+        def _create(claim_tenant, tenant, block, **_k):
             created.append(block)
             return block
 
@@ -2182,11 +2229,14 @@ class TestCopyToNamespace:
 
         with (
             patch("api.routes.blocks._repository.get_block", side_effect=_get_block),
-            patch("api.routes.blocks._repository.claim_namespace") as claim,
-            patch("api.routes.blocks._repository.create_block", side_effect=_create),
+            patch("api.routes.blocks._repository.get_block_config", return_value=None),
+            patch("api.routes.blocks._repository.put_block_config"),
+            patch(
+                "api.routes.blocks._repository.create_block_with_claim", side_effect=_create
+            ) as claim,
             patch("api.routes.blocks._repository.get_block_version", return_value=latest),
             patch(
-                "api.routes.blocks._repository.put_block_version",
+                "api.routes.blocks._repository.put_draft",
                 side_effect=lambda t, v, **_k: versions.append(v) or v,
             ),
             patch(
@@ -2237,11 +2287,18 @@ class TestCopyToNamespace:
         assert copy.block_id != _BLOCK and copy.namespace == "acme.newsroom"
         assert copy.display_name == "Editorial" and copy.supersedes == _BLOCK
         assert copy.variant_of == source.variant_of
-        seen["claim"].assert_called_once_with("t-acme", "acme.newsroom", copy.block_id)
+        seen["claim"].assert_called_once()
+        assert seen["claim"].call_args.args[:2] == ("t-acme", "t-acme")
+        assert seen["claim"].call_args.args[2].namespace == "acme.newsroom"
         [draft] = seen["versions"]
-        assert (draft.block_id, draft.major, str(draft.status)) == (copy.block_id, 1, "draft")
+        # A draft with no base: the copy's first publish is its 1.0.0.
+        assert (draft.block_id, str(draft.status), draft.base_version) == (
+            copy.block_id,
+            "draft",
+            None,
+        )
         assert [f.name for f in draft.fields] == ["headline"]
-        assert data["draftMajor"] == 1
+        assert copy.latest_major == 0
         [(retired, by)] = seen["retired"]
         assert retired.block_id == _BLOCK and by == copy.block_id
         assert seen["statuses"] == ["deprecated"]

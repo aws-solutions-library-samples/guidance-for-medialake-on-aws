@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
+from domain.errors import ZeroResolvedFieldsError
 from domain.field_summary import (
     MAX_SUMMARY_BYTES,
     allowed_values,
+    summarise_major,
     summarise_resolved,
     summary_of_resolved,
     within_budget,
@@ -78,3 +81,36 @@ class TestTheByteBudget:
 
     def test_the_budget_leaves_room_for_the_rest_of_the_event(self):
         assert MAX_SUMMARY_BYTES <= 64 * 1024
+
+
+class TestAMajorIsSummarisedOneWay:
+    """``summarise_major`` is what both producers of ``BlockVersionPublished`` call."""
+
+    def _block(self, scope: str) -> SimpleNamespace:
+        return SimpleNamespace(scope=scope, block_id="blk-1")
+
+    def test_a_scope_no_type_catalog_projects_is_not_resolved(self):
+        with patch("domain.field_summary.resolve_block_major") as resolve:
+            assert summarise_major(self._block("asset"), SimpleNamespace(major=1)) is None
+        resolve.assert_not_called()
+
+    def test_an_entity_major_is_summarised_in_the_resolved_order(self):
+        fields = [_resolved(name="b"), _resolved(name="a")]
+        with patch("domain.field_summary.resolve_block_major", return_value=fields):
+            summary = summarise_major(self._block("entity"), SimpleNamespace(major=1))
+        assert [f["name"] for f in summary] == ["b", "a"]
+
+    def test_a_major_past_its_budget_is_unknown(self):
+        fields = [
+            _resolved(name=f"f{i}", field_type="enum", constraints={"enum": ["v" * 200] * 40})
+            for i in range(20)
+        ]
+        with patch("domain.field_summary.resolve_block_major", return_value=fields):
+            assert summarise_major(self._block("relationship"), SimpleNamespace(major=1)) is None
+
+    def test_a_major_that_resolves_to_nothing_is_unknown_not_an_error(self):
+        with patch(
+            "domain.field_summary.resolve_block_major",
+            side_effect=ZeroResolvedFieldsError("empty"),
+        ):
+            assert summarise_major(self._block("entity"), SimpleNamespace(major=1)) is None

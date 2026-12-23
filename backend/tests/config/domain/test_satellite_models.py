@@ -31,10 +31,11 @@ from config.domain.satellite_models import (
 # ---------------------------------------------------------------------------
 
 # Valid AWS region: 2 lowercase letters, dash, 1+ lowercase letters, dash, 1+ digits
-valid_region_st = st.from_regex(r"\A[a-z]{2}-[a-z]{1,10}-\d{1,2}\Z", fullmatch=True)
+valid_region_st = st.from_regex(r"\A[a-z]{2}-[a-z]{1,10}-[0-9]{1,2}\Z", fullmatch=True)
 
 # Valid 12-digit account ID
-valid_account_id_st = st.from_regex(r"\A\d{12}\Z", fullmatch=True)
+# [0-9], not \d: Hypothesis draws Unicode digits for \d, which the model refuses.
+valid_account_id_st = st.from_regex(r"\A[0-9]{12}\Z", fullmatch=True)
 
 # Invalid region: strings that do NOT match the AWS region pattern
 invalid_region_st = st.text(min_size=1, max_size=30).filter(

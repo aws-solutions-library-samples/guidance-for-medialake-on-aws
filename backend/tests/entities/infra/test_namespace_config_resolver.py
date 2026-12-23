@@ -1,9 +1,10 @@
-"""B3.5 — entity namespace-config resolver fail-closed taxonomy + TTL cache.
+"""Entity namespace-config resolver: the namespace rule + TTL cache.
 
-parity. Each error shape is pinned: authoritative 404 → direct
-(ungoverned); timeouts, 5xx, auth failures, network errors, and unexpected
-client exceptions all fail closed to candidate (write_mode=None → gate routes to
-candidate).
+Parity with the assets resolver. An authoritative 404 raises ``NamespaceNotGoverned`` (422); a
+block with no usable major raises ``NamespaceNoUsableMajor`` (422); timeouts, 5xx, auth
+failures, network errors, unexpected client exceptions and unreadable bodies raise
+``SchemaUnavailableError`` (503). Nothing is answered ``direct`` for a namespace that could not
+be read.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from shared_utilities.http_exceptions import (
     HttpTimeoutError,
     HttpUnauthorizedError,
 )
+from shared_utilities.namespace_governance import NamespaceNotGoverned, NamespaceNoUsableMajor
+from shared_utilities.schema_client import SchemaUnavailableError
 
 
 @pytest.fixture(autouse=True)
@@ -39,16 +42,51 @@ def _resolver(client):
 def _client_returning(config):
     client = MagicMock()
     resp = MagicMock()
-    resp.json.return_value = {"data": config}
+    # A block with a usable major unless the case says otherwise.
+    resp.json.return_value = {"data": {"blockId": "blk-1", "resolvableMajor": 1, **config}}
     client.get.return_value = resp
     return client
 
 
-def test_authoritative_404_resolves_direct():
+def test_authoritative_404_is_not_governed_and_never_direct():
     client = MagicMock()
     client.get.side_effect = HttpNotFoundError(message="not found")
-    cfg = _resolver(client).resolve([], "ungoverned-ns")
-    assert cfg["write_mode"] == "direct"
+    with pytest.raises(NamespaceNotGoverned) as raised:
+        _resolver(client).resolve([], "ungoverned-ns")
+    assert (raised.value.status_code, raised.value.error_code) == (
+        422,
+        "METADATA_NAMESPACE_NOT_GOVERNED",
+    )
+
+
+def test_a_404_is_not_cached():
+    client = MagicMock()
+    client.get.side_effect = HttpNotFoundError(message="not found")
+    resolver = NamespaceConfigWriteModeResolver(http_client=client, ttl_seconds=60)
+    with pytest.raises(NamespaceNotGoverned):
+        resolver.resolve([], "ns")
+    with pytest.raises(NamespaceNotGoverned):
+        resolver.resolve([], "ns")
+    assert client.get.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"blockId": "b", "activeMajor": None, "resolvableMajor": None},
+        {"blockId": "b"},
+        {"blockId": "b", "status": "archived", "resolvableMajor": 2},
+    ],
+    ids=["draft-only", "no-major-keys", "archived"],
+)
+def test_a_block_with_no_usable_major_is_refused(config):
+    client = MagicMock()
+    resp = MagicMock()
+    resp.json.return_value = {"data": config}
+    client.get.return_value = resp
+    with pytest.raises(NamespaceNoUsableMajor) as raised:
+        _resolver(client).resolve([], "person-core")
+    assert raised.value.error_code == "METADATA_NAMESPACE_NO_USABLE_MAJOR"
 
 
 @pytest.mark.parametrize(
@@ -61,30 +99,32 @@ def test_authoritative_404_resolves_direct():
         RuntimeError("unexpected client bug"),
     ],
 )
-def test_error_shapes_fail_closed_to_candidate(exc):
+def test_error_shapes_are_unavailable_503(exc):
     client = MagicMock()
     client.get.side_effect = exc
-    cfg = _resolver(client).resolve([], "person-core")
-    # write_mode None is the gate's fail-closed sentinel (→ candidate).
-    assert cfg["write_mode"] is None
+    with pytest.raises(SchemaUnavailableError) as raised:
+        _resolver(client).resolve([], "person-core")
+    assert (raised.value.status_code, raised.value.error_code) == (503, "SCHEMA_UNAVAILABLE")
 
 
-def test_no_client_configured_fails_closed():
+def test_no_client_configured_is_unavailable():
     resolver = NamespaceConfigWriteModeResolver(http_client=None, ttl_seconds=0)
     # The base URL now comes from shared_utilities.service_urls, so "not
     # configured" is expressed by that guard rather than a bare os.environ read.
-    with patch("infra.namespace_config_resolver.base_url_configured", return_value=False):
-        cfg = resolver.resolve([], "person-core")
-    assert cfg["write_mode"] is None
+    with (
+        patch("infra.namespace_config_resolver.base_url_configured", return_value=False),
+        pytest.raises(SchemaUnavailableError),
+    ):
+        resolver.resolve([], "person-core")
 
 
-def test_2xx_without_data_body_fails_closed():
+def test_2xx_without_data_body_is_unavailable():
     client = MagicMock()
     resp = MagicMock()
     resp.json.return_value = {}
     client.get.return_value = resp
-    cfg = _resolver(client).resolve([], "person-core")
-    assert cfg["write_mode"] is None
+    with pytest.raises(SchemaUnavailableError):
+        _resolver(client).resolve([], "person-core")
 
 
 def test_config_projected_fields_surface():
@@ -108,6 +148,11 @@ def test_config_projected_fields_surface():
     assert cfg["require_compliant"] is True
     assert cfg["versioning_enabled"] is False
     assert cfg["require_distinct_promoter"] is True
+
+
+def test_the_block_scope_is_projected():
+    cfg = _resolver(_client_returning({"scope": "entity"})).resolve([], "person-core")
+    assert cfg["scope"] == "entity"
 
 
 def test_short_ttl_cache_hits_within_horizon():
@@ -144,36 +189,27 @@ def test_the_binding_is_derived_from_the_block_and_active_major():
             "promotionPolicy": {"writeMode": "direct"},
             "blockId": "blk-person-core",
             "activeMajor": 2,
+            "resolvableMajor": 2,
         }
     )
     cfg = _resolver(client).resolve([], "person-core")
     assert cfg["schema_bindings"] == [{"schemaId": "blk-person-core", "major": 2}]
 
 
-def test_no_active_major_yields_no_binding():
-    cfg = _resolver(_client_returning({"promotionPolicy": {"writeMode": "direct"}})).resolve(
-        [], "person-core"
-    )
-    assert cfg["schema_bindings"] == []
+def test_a_deprecated_only_block_binds_to_its_resolvable_major():
+    client = _client_returning({"activeMajor": None, "resolvableMajor": 3, "blockId": "blk-pc"})
+    cfg = _resolver(client).resolve([], "person-core")
+    assert cfg["schema_bindings"] == [{"schemaId": "blk-pc", "major": 3}]
 
 
-def test_a_malformed_promotion_policy_fails_closed_rather_than_500ing():
+def test_a_malformed_promotion_policy_is_a_503_rather_than_a_500():
     """`AttributeError` is not in the caught set, so an unguarded chained `.get()` here
-    would 500 every write to the namespace instead of routing it to candidate."""
-    from infra.namespace_config_resolver import _FAIL_CLOSED
-
-    cfg = _resolver(_client_returning({"promotionPolicy": "direct"})).resolve([], "person-core")
-    assert cfg == dict(_FAIL_CLOSED)
+    would 500 every write to the namespace instead of answering 503."""
+    with pytest.raises(SchemaUnavailableError):
+        _resolver(_client_returning({"promotionPolicy": "direct"})).resolve([], "person-core")
 
 
-def test_a_malformed_active_major_fails_closed():
-    from infra.namespace_config_resolver import _FAIL_CLOSED
-
-    client = _client_returning(
-        {
-            "promotionPolicy": {"writeMode": "direct"},
-            "blockId": "blk-person-core",
-            "activeMajor": "2",
-        }
-    )
-    assert _resolver(client).resolve([], "person-core") == dict(_FAIL_CLOSED)
+def test_a_malformed_major_is_a_503():
+    client = _client_returning({"promotionPolicy": {"writeMode": "direct"}, "resolvableMajor": "2"})
+    with pytest.raises(SchemaUnavailableError):
+        _resolver(client).resolve([], "person-core")

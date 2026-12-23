@@ -2,7 +2,7 @@
 
 ``GET /v1/schemas/capabilities`` — the single tenant-scoped introspection
 contract every consumer (mention composer, agents-service, UI) reads. Built on
-every request from the tenant's blocks and profiles
+every request from the tenant's blocks
 (:class:`infra.block_capabilities.BlockCapabilitiesPort`), with a content-hash
 ETag and ``If-None-Match`` → 304. Nothing is stored, so there is nothing to go
 stale: a block publish is visible on the next read.
@@ -32,12 +32,16 @@ from typing import Any
 from app import app
 from aws_lambda_powertools import Logger
 from aws_lambda_powertools.event_handler import Response, content_types
+from domain.applies_to import validate_applies_to
 from domain.capabilities import build_capabilities_document, compute_document_hash
+from domain.errors import SchemaValidationError
+from domain.vocabulary import Scope
 from infra.block_capabilities import BlockCapabilitiesPort
 from infra.constants import SYSTEM_TENANT_ID, TABLE_NAME_ENV_VAR
 from infra.record_repository import RecordRepository
 
 from shared_utilities import get_current_context
+from shared_utilities.media_types import MEDIA_TYPE_VALUES
 
 logger = Logger(child=True)
 
@@ -189,10 +193,20 @@ def _effective_etag(content_hash: str, grants_json: str) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def build_document(tenant_id: str) -> tuple[dict[str, Any], str]:
-    """The intrinsic document for ``tenant_id`` and its content hash, built now."""
+def build_document(
+    tenant_id: str, media_type: str | None = None, purpose: str | None = None
+) -> tuple[dict[str, Any], str]:
+    """The intrinsic document for ``tenant_id`` and its content hash, built now.
+
+    ``media_type`` and ``purpose`` narrow the asset and representation families to the blocks
+    that apply to them; the keys contract is unchanged.
+    """
     document = build_capabilities_document(
-        tenant_id, BlockCapabilitiesPort(_repository), system_tenant_id=SYSTEM_TENANT_ID
+        tenant_id,
+        BlockCapabilitiesPort(_repository),
+        system_tenant_id=SYSTEM_TENANT_ID,
+        media_type=media_type,
+        purpose=purpose,
     )
     return document, compute_document_hash(document, tenant_id)
 
@@ -266,7 +280,8 @@ def get_capabilities():
     tenant_id = context.tenant_id
     effective = _is_effective_requested()
 
-    document, content_hash = build_document(tenant_id)
+    media_type, purpose = _narrowing_params()
+    document, content_hash = build_document(tenant_id, media_type, purpose)
 
     if not effective:
         return _serve_intrinsic(document, content_hash)
@@ -357,6 +372,34 @@ def _serve_effective(document: dict[str, Any], content_hash: str, context: Any) 
         headers=headers,
         body=json_mod.dumps(envelope),
     )
+
+
+def _narrowing_params() -> tuple[str | None, str | None]:
+    """The optional ``mediaType`` and ``purpose`` query values, validated.
+
+    ``mediaType`` is one of the asset media types; ``purpose`` is ``type/subtype`` with a
+    first-level type from the shared purpose vocabulary. Anything else is a 422, so a
+    misspelling never silently returns the unnarrowed document.
+    """
+    event = app.current_event
+    media_type = (event.get_query_string_value("mediaType") or "").strip() or None
+    purpose = (event.get_query_string_value("purpose") or "").strip() or None
+    if media_type is not None and media_type not in MEDIA_TYPE_VALUES:
+        raise SchemaValidationError(
+            f"mediaType {media_type!r} is not one of {sorted(MEDIA_TYPE_VALUES)}.",
+            field="mediaType",
+        )
+    if purpose is not None:
+        if "/" not in purpose:
+            raise SchemaValidationError(
+                "purpose must be 'type/subtype', such as 'proxy/video'.", field="purpose"
+            )
+        try:
+            validate_applies_to(Scope.REPRESENTATION, [purpose])
+        except SchemaValidationError as error:
+            # The refusal names the query parameter the caller sent, not `appliesTo`.
+            raise SchemaValidationError(error.message, field="purpose") from error
+    return media_type, purpose
 
 
 def _is_effective_requested() -> bool:

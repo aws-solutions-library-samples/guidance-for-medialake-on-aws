@@ -32,7 +32,8 @@ def test_no_retry_and_its_own_timeout() -> None:
     assert state["Resource"].endswith(".waitForTaskToken")
     assert "Retry" not in state
     assert state["TimeoutSeconds"] == 3600
-    assert state["Catch"]  # timeouts and errors still fail the step
+    # Timeouts and errors fail the run at this state, so a Resume restarts the wait.
+    assert "Catch" not in state
 
 
 def test_other_task_token_nodes_keep_their_retry() -> None:
@@ -70,8 +71,8 @@ def test_unconnected_timed_out_compiles_as_before() -> None:
     edges = [_edge("a", "w"), _edge("w", "b", "result")]
     states = _compile(nodes, edges)["States"]
     assert "w__timed_out" not in states and "w__choice" not in states
-    timeout = next(c for c in states["w"]["Catch"] if c["ErrorEquals"] == ["States.Timeout"])
-    assert timeout["Next"] == "Handle_w_Error"
+    assert "Catch" not in states["w"]
+    assert not any(name.startswith("Handle_") for name in states)
 
 
 def test_a_timeout_routes_to_timed_out_and_a_callback_to_result() -> None:
@@ -81,11 +82,10 @@ def test_a_timeout_routes_to_timed_out_and_a_callback_to_result() -> None:
     task = states["w"]
     assert task["ResultSelector"]["routed_to"] == "result"
     assert task["Next"] == "w__choice"
-    timeout = next(c for c in task["Catch"] if c["ErrorEquals"] == ["States.Timeout"])
+    (timeout,) = task["Catch"]
+    assert timeout["ErrorEquals"] == ["States.Timeout"]
     assert timeout["Next"] == "w__timed_out"
-    # Other errors still fail the step.
-    others = [c for c in task["Catch"] if c["ErrorEquals"] != ["States.Timeout"]]
-    assert others and all(c["Next"].startswith("Handle_w_") for c in others)
+    # Other errors are uncaught: they fail the run at this state and Resume restarts it.
 
     capture = states["w__timed_out"]
     assert capture["Parameters"]["routed_to"] == "timed_out"

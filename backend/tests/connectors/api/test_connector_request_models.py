@@ -30,6 +30,19 @@ class TestCreateConnectorRequest:
         with pytest.raises(ValidationError):
             CreateConnectorRequest.model_validate({"name": "n", "connectorType": connector_type})
 
+    def test_the_version_policy_is_not_judged_by_the_type_name(self):
+        """Whether a type may set versionRetention follows its declaration, which the
+        create route holds (``declaration.version_policy_refusal``), not this model."""
+        req = CreateConnectorRequest.model_validate(
+            {
+                "name": "n",
+                "connectorType": "example-type",
+                "versionRetention": {"mode": "fixed", "maxVersions": 3},
+                "importHistory": False,
+            }
+        )
+        assert req.versionRetention.maxVersions == 3 and req.importHistory is False
+
     def test_the_type_is_required(self):
         with pytest.raises(ValidationError):
             CreateConnectorRequest.model_validate({"name": "n"})

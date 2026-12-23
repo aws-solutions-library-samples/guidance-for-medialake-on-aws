@@ -1,0 +1,261 @@
+{
+  "node_id": "search-assets",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Search Assets",
+  "summary": "Runs a Media Lake search and passes the hits to the next step.",
+  "description": "Runs a Media Lake search with a profile, filters and sort, pages through the hits up to a limit, and hands them on as items the next step can read.",
+  "icon": "magnifying-glass",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any upstream output. The search reads its settings, not this payload.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "results",
+        "kinds": [
+          "data"
+        ],
+        "label": "Results",
+        "description": "The hits as items, with counts and flags for a cut or partial result.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "One entry per hit: asset_id, kind (asset or moment), score, name, asset_type, purposes (only the matching ones when the search is filtered by purposes, else empty) and, for a moment, ref. Over 128 KB the step fails; lower limit."
+          },
+          {
+            "path": "count_assets",
+            "type": "number",
+            "description": "How many asset hits the items hold.",
+            "example": "42"
+          },
+          {
+            "path": "count_moments",
+            "type": "number",
+            "description": "How many moment hits the items hold.",
+            "example": "0"
+          },
+          {
+            "path": "truncated",
+            "type": "boolean",
+            "description": "True when more hits exist than the limit allowed."
+          },
+          {
+            "path": "partial",
+            "type": "boolean",
+            "description": "True when the search service said a search channel did not answer, so hits may be missing."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the search is refused, has no profile, or finds nothing with Fail When Nothing Found on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "query",
+      "type": "text",
+      "label": "Search Text",
+      "description": "What to look for, in the profile's query syntax. Empty returns everything the filters allow, newest first by the sort.",
+      "required": false,
+      "default": "",
+      "face": true,
+      "allow_expression": true,
+      "help": "The search text. Leave empty to list by filters and sort only."
+    },
+    {
+      "name": "profile",
+      "type": "select",
+      "label": "Search Profile",
+      "description": "The search profile that decides what is searched and how. Empty uses the tenant default.",
+      "required": false,
+      "face": true,
+      "options_source": "api:/search/profiles?fields=profile_id,name",
+      "help": "Which search profile runs the search. Empty uses the tenant default."
+    },
+    {
+      "name": "filters",
+      "type": "json",
+      "label": "Filters",
+      "description": "The route's filters object: values, ranges, presence, entities and collectionId. Any other key is refused by the search service.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "type": "object"
+          },
+          "ranges": {
+            "type": "object"
+          },
+          "presence": {
+            "type": "object"
+          },
+          "entities": {
+            "type": "object"
+          },
+          "collectionId": {
+            "type": "string"
+          }
+        }
+      },
+      "help": "Facet values, ranges, presence, entities or a collection id. Other keys fail."
+    },
+    {
+      "name": "semantic",
+      "type": "select",
+      "label": "Semantic Search",
+      "description": "Whether meaning-based matching runs. Profile default leaves the choice to the search profile.",
+      "required": false,
+      "default": "profile",
+      "face": false,
+      "options": [
+        {
+          "value": "profile",
+          "label": "Profile default"
+        },
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ],
+      "help": "Force meaning-based matching on or off, or follow the profile."
+    },
+    {
+      "name": "include_moments",
+      "type": "boolean",
+      "label": "Include Moments",
+      "description": "Also return moments (a time span inside an asset). Off returns whole assets only.",
+      "default": false,
+      "face": true,
+      "help": "Off returns assets only. On adds moments, each with its time range.",
+      "required": false
+    },
+    {
+      "name": "sort",
+      "type": "text",
+      "label": "Sort By",
+      "description": "A sortable field id from the profile, or relevance.",
+      "default": "relevance",
+      "face": false,
+      "help": "A sortable field id, or relevance for best match first.",
+      "required": false
+    },
+    {
+      "name": "order",
+      "type": "select",
+      "label": "Order",
+      "description": "Sort direction. Ignored when sorting by relevance.",
+      "default": "desc",
+      "face": false,
+      "options": [
+        {
+          "value": "desc",
+          "label": "Descending"
+        },
+        {
+          "value": "asc",
+          "label": "Ascending"
+        }
+      ],
+      "help": "Sort direction for a field sort.",
+      "required": false
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "integer": true,
+      "min": 1,
+      "max": 1000,
+      "label": "Limit",
+      "description": "Most hits to read. The node pages the search 100 at a time until it has this many.",
+      "default": 50,
+      "face": true,
+      "help": "Most hits to return, 1 to 1000. Read 100 at a time.",
+      "required": false
+    },
+    {
+      "name": "purposes",
+      "type": "multiselect",
+      "label": "Purposes",
+      "description": "Keep only hits that have a representation with one of these purposes. Not set keeps every hit; set but empty keeps none.",
+      "face": false,
+      "options": [
+        {
+          "value": "source/original",
+          "label": "Original"
+        },
+        {
+          "value": "master/mezzanine",
+          "label": "Mezzanine"
+        },
+        {
+          "value": "proxy/viewing",
+          "label": "Viewing Proxy"
+        },
+        {
+          "value": "proxy/reframe",
+          "label": "Reframed Copy"
+        }
+      ],
+      "options_strict": false,
+      "help": "Keep hits with a file of these purposes. Unset keeps all.",
+      "required": false
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When Nothing Found",
+      "description": "Fail the step when no hit remains. By default an empty result continues with an empty list.",
+      "default": false,
+      "face": false,
+      "help": "Fail the step when there are no hits. Off continues with an empty list.",
+      "required": false
+    }
+  ],
+  "tags": [
+    "search",
+    "query",
+    "find",
+    "assets",
+    "moments"
+  ]
+}

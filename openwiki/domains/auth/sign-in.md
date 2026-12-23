@@ -70,6 +70,14 @@ signed-out user reset a password without calling Cognito from the browser.
 - The hosted UI domain prefix is `{prefix}-{env}-{first 7 characters of the account}`. The stack
   refuses to synthesize when the account is not known, because the prefix is unique across
   accounts.
+- The domain serves Cognito managed login (version 2), not the classic hosted UI. Every app
+  client that sends a person to the hosted pages carries Media Lake's style
+  (`AWS::Cognito::ManagedLoginBranding`, from `infra/constructs/core/managed_login_branding.py`):
+  the web client and the external MCP client in the auth stack, and each MCP client family in the
+  MCP access stack. The style is the logo, a background and Media Lake's colours for light and
+  dark, and the page follows the device's colour scheme. A client with no style answers "Login
+  pages unavailable" (HTTP 403), so the domain is created after the auth stack's two styles, and
+  the machine clients (`client_credentials`) have none.
 - The identity pool allows no unauthenticated identities. Its authenticated role carries no policy
   statements in this stack.
 - When `cognito.waf.enabled` is `true`, a regional WebACL is attached to the pool with the AWS IP

@@ -1,0 +1,13 @@
+{
+  "namespace": "descriptive.generated",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Generated Description",
+  "description": "Descriptive text a model wrote for an asset, kept apart from the descriptive.base fields a person edits.",
+  "fields": [
+    {
+      "fieldId": "fld-8763ecba-d3fd-47f3-85bc-75a6e1aad0bd",
+      "name": "productDescription"
+    }
+  ]
+}

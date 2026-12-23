@@ -32,6 +32,9 @@ SYSTEM_TYPES: tuple[tuple[str, str, float, str], ...] = (
 
 SYSTEM_TYPE_IDS: frozenset[str] = frozenset(t[0] for t in SYSTEM_TYPES)
 
+#: The type every identity question (``identity.proposal`` review) is created under.
+IDENTITY_TYPE_ID = "identity"
+
 
 class ReviewTypeStore(Protocol):
     def list_review_types(self, tenant_id: str) -> list[ReviewType]: ...

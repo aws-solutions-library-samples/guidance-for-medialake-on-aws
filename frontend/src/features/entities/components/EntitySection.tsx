@@ -2,7 +2,7 @@ import { clsx } from 'clsx';
 import { ChevronRight, ChevronDown, ArrowRight } from 'lucide-react';
 import { DynamicIcon } from '@/shared/utils/iconMap';
 import { Button } from '@/config/design-system';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { useEntityActionsContext } from '../contexts';
 import { entityCardModel, type EntityCardIdentityLabels } from '../model/entityCard';

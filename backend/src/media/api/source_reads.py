@@ -15,6 +15,13 @@ edge authorizer still checks the viewer's token on every request, so the window 
 delays an asset-level change (an unshare, a delete) reaching a container that already
 admitted this viewer, by at most :data:`VIEWER_TTL_SECONDS`.
 
+**A call through the agent gateway** carries the gateway client's own token, the same
+for every user, and names its user by the run in ``X-ML-Run-Id`` (the edge authorizer's
+gateway strategy binds the call to that run's tenant and actor). The viewer check for
+such a call forwards the run id beside the token, so the assets service decides for the
+run's user, and the cache is keyed on both: keyed on the token alone, one user's
+admitted read would answer for every other user of the gateway.
+
 The signed service calls (``tams_store``) go through the same :func:`_send`, and the
 same :class:`WindowCache` keeps their answers briefly.
 """
@@ -23,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -42,7 +50,22 @@ VIEWER_TTL_SECONDS = 120.0
 VIEWER_CACHE_MAX_ENTRIES = 512
 ASSET_TIMEOUT_SECONDS = 8.0
 
+#: The header naming the agent run a gateway call acts for (set by the gateway
+#: interceptor, read by the edge authorizer's gateway strategy).
+RUN_ID_HEADER = "X-ML-Run-Id"
+#: A run id as the interceptor mints it; anything else is not forwarded.
+_RUN_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
 _MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+def run_id_of(headers: Mapping[str, Any] | None) -> str:
+    """The request's ``X-ML-Run-Id`` (any spelling), or ``""`` when absent or malformed."""
+    for name, value in (headers or {}).items():
+        if str(name).lower() == RUN_ID_HEADER.lower():
+            text = str(value or "").strip()
+            return text if _RUN_ID.match(text) else ""
+    return ""
 
 
 @dataclass(frozen=True)
@@ -156,24 +179,25 @@ class WindowCache:
 viewer_cache = WindowCache(ttl_seconds=VIEWER_TTL_SECONDS, max_entries=VIEWER_CACHE_MAX_ENTRIES)
 
 
-def fetch_viewer_asset(asset_id: str, authorization: str) -> dict[str, Any]:
+def fetch_viewer_asset(asset_id: str, authorization: str, run_id: str = "") -> dict[str, Any]:
     """The asset's core as THIS viewer sees it (their own token).
+
+    ``run_id`` is the request's ``X-ML-Run-Id`` when it came through the agent gateway
+    (see the module docstring); it is forwarded and is part of the cache key.
 
     Raises:
         UpstreamError: 401/403/404 passed through; an assets outage as 503.
     """
-    key = (hashlib.sha256(authorization.encode("utf-8")).hexdigest(), asset_id)
+    identity = f"{authorization}\n{run_id}"
+    key = (hashlib.sha256(identity.encode("utf-8")).hexdigest(), asset_id)
     cached = viewer_cache.get(key)
     if cached is not None:
         return cached
     url = service_url(ServicePaths.ASSETS, quote(asset_id, safe="")) + "?fields=core"
-    status, payload = _send(
-        "GET",
-        url,
-        {"Authorization": authorization, "Accept": "application/json"},
-        None,
-        ASSET_TIMEOUT_SECONDS,
-    )
+    headers = {"Authorization": authorization, "Accept": "application/json"}
+    if run_id:
+        headers[RUN_ID_HEADER] = run_id
+    status, payload = _send("GET", url, headers, None, ASSET_TIMEOUT_SECONDS)
     if status == 200:
         data = payload.get("data")
         if not isinstance(data, dict):

@@ -1,0 +1,165 @@
+{
+  "node_id": "resolve-team-members",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Resolve Team Members",
+  "summary": "Lists the members of one or more teams as user ids.",
+  "description": "Reads the members of up to 50 teams and returns their user ids, de-duplicated. Emails only when asked. More than 500 members fails the step.",
+  "icon": "users",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data. Team ids arrive through the Team IDs setting.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "members",
+        "kinds": [
+          "data"
+        ],
+        "label": "Members",
+        "description": "At least one team was read. Teams that do not exist are listed in missing_team_ids.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "members",
+            "type": "array",
+            "description": "The members, de-duplicated across teams, in the order first seen."
+          },
+          {
+            "path": "members[].user_id",
+            "type": "string",
+            "description": "The member's user id."
+          },
+          {
+            "path": "members[].email",
+            "type": "string",
+            "description": "The member's email. Only with Include Email on."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "How many members."
+          },
+          {
+            "path": "team_ids",
+            "type": "array",
+            "description": "The teams that were read."
+          },
+          {
+            "path": "missing_team_ids",
+            "type": "array",
+            "description": "Teams that do not exist."
+          }
+        ]
+      },
+      {
+        "name": "not_found",
+        "kinds": [
+          "data"
+        ],
+        "label": "Not Found",
+        "description": "No requested team exists, or no team was given and Fail When Empty is off.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "members",
+            "type": "array",
+            "description": "Always empty on this port."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "Always 0 on this port."
+          },
+          {
+            "path": "team_ids",
+            "type": "array",
+            "description": "Always empty on this port."
+          },
+          {
+            "path": "missing_team_ids",
+            "type": "array",
+            "description": "Every requested team; none exists."
+          }
+        ],
+        "fires_when": {
+          "field": "fail_when_missing",
+          "equals": false
+        }
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "team_ids",
+      "type": "array",
+      "label": "Team IDs",
+      "description": "The teams to read, 1 to 50 ids.",
+      "help": "Up to 50 team ids.",
+      "required": true,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "max_items": 50,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "include_email",
+      "type": "boolean",
+      "label": "Include Email",
+      "description": "Add each member's email. Off by default: only user ids are passed on.",
+      "default": false,
+      "face": true,
+      "help": "Off: only user ids leave this step."
+    },
+    {
+      "name": "fail_when_missing",
+      "type": "boolean",
+      "label": "Fail When Missing",
+      "description": "Fail the step when any requested team does not exist.",
+      "default": false,
+      "face": false,
+      "help": "Off: missing teams are listed and the step goes on."
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Teams",
+      "description": "Fail the step when no team is given (the default). Off: the step goes out on Not Found with no members.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "teams",
+    "members",
+    "users",
+    "notifications"
+  ]
+}

@@ -11,7 +11,6 @@ import io
 import numpy as np
 import pytest
 from PIL import Image
-
 from pillow_decode import (
     PILLOW_ONLY_EXTENSIONS,
     PillowDecodeError,

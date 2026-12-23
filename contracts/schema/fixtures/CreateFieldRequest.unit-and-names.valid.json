@@ -1,0 +1,6 @@
+{
+  "type": "integer",
+  "displayName": "File size",
+  "displayNames": { "fr": "Taille du fichier" },
+  "unit": "bytes"
+}

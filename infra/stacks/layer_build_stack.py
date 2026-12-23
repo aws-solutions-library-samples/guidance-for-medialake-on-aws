@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from aws_cdk import CfnOutput, RemovalPolicy, Stack
 from aws_cdk import aws_ssm as ssm
 
-from constants import LambdaLayers
+from constants import BuildPlaceholders, LambdaLayers
 from constructs._cdk import Construct
 from constructs.compute.authorizer_deps_layer import (
     AuthorizerDepsLayerConstruct,
@@ -560,12 +560,16 @@ class LayerBuildStack(Stack):
                     trigger, self._domain_layers.placeholder_parameters_for(layer_name)
                 )
 
-    @staticmethod
     def _order_after_placeholders(
+        self,
         trigger: CodeBuildTriggerConstruct,
         placeholders: Sequence[ssm.IParameter],
     ) -> None:
-        """Force a layer's build trigger to run AFTER its placeholder SSM writes.
+        """Force a layer's build trigger to run AFTER its placeholder SSM writes,
+        and make it read back the placeholders its build overwrites.
+
+        The read-back (see :meth:`_written_by_triggered_build`) fails the deploy
+        when the build succeeded but a parameter still holds its seed.
 
         Both the placeholder ``AWS::SSM::Parameter`` resources and the trigger
         custom resource live in this stack with no natural data dependency
@@ -590,6 +594,31 @@ class LayerBuildStack(Stack):
         """
         for placeholder in placeholders:
             trigger.node.add_dependency(placeholder)
+        trigger.require_written(self._written_by_triggered_build(placeholders))
+
+    def _written_by_triggered_build(self, placeholders: Sequence[ssm.IParameter]) -> list[str]:
+        """Names of the seeded placeholders the triggered build must overwrite.
+
+        Kept: parameters seeded with a forbidden placeholder value (the layer ARN; the
+        "pending" source digest and other seeds are not checked). Of the per-variant
+        ``/layers/<name>/python<v>/<arch>/`` paths, only the default variant: that is
+        the one project each trigger starts, and the other variants stay seeded until
+        something builds them.
+        """
+        variant = f"/python{self._props.default_python_version}/{self._props.default_architecture}/"
+        names: list[str] = []
+        for placeholder in placeholders:
+            cfn = placeholder.node.default_child
+            name = getattr(cfn, "name", None)
+            value = getattr(cfn, "value", None)
+            if not isinstance(name, str) or not isinstance(value, str):
+                continue
+            if not value.startswith(BuildPlaceholders.FORBIDDEN_PREFIXES):
+                continue
+            if "/layers/" in name and variant not in name:
+                continue
+            names.append(name)
+        return names
 
     def _create_outputs(self) -> None:
         """Create CloudFormation outputs for CodeBuild project names."""

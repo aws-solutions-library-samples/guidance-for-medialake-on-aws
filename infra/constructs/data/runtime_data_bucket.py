@@ -12,10 +12,15 @@ creates the one bucket that holds everything services write at runtime:
 * ``models/{tenant}/``: asynchronous model invocation output, offloaded job payloads
   and generated media;
 * ``webhooks/{tenant}/{endpoint}/...``: raw webhook request bodies (claim-check),
-  encrypted with the Webhooks service's own key, passed on every put.
+  encrypted with the Webhooks service's own key, passed on every put;
+* ``prompts/{tenant}/{prompt}/{execution}.json``: compiled prompt and variables of a
+  prompt execution too large for its table item. Written by the Models service and
+  the Prompts service, read by the Prompts API;
+* ``activity-exports/{tenant}/{job}.{csv,ndjson}``: activity export files (audit
+  domain), expired at 7 days to match their job records' TTL.
 
 Each domain's role is granted its own prefix only; nothing holds a grant on the
-whole bucket. ``models/`` and ``webhooks/`` are left out of the tenant-tag
+whole bucket. ``models/``, ``prompts/`` and ``webhooks/`` are left out of the tenant-tag
 carve-outs on purpose, so a ``TenantId``-tagged principal (a per-pipeline role) is
 denied there.
 
@@ -40,6 +45,8 @@ Lifecycle:
 * ``webhooks/`` expires at the webhooks ``delivery_retention_days``. S3 applies the
   earlier of two matching expiry rules, so that setting may not exceed the bucket-wide
   one; the construct rejects a config where it does.
+* ``prompts/`` expires at ``cost_retention.invocations_warm_total_days``, the TTL of the
+  execution records that point at it, under the same ceiling.
 
 """
 
@@ -80,6 +87,9 @@ class RuntimeDataBucketProps:
     #: ``webhooks.delivery_retention_days``. ``None`` when the Webhooks service is off,
     #: which leaves ``webhooks/`` to the bucket-wide rule.
     webhook_retention_days: int | None = None
+    #: ``cost_retention.invocations_warm_total_days``. ``None`` leaves ``prompts/`` to the
+    #: bucket-wide rule.
+    prompt_payload_retention_days: int | None = None
 
 
 class RuntimeDataBucket(Construct):
@@ -112,6 +122,19 @@ class RuntimeDataBucket(Construct):
     #: service's own key. Left out of the tenant-tag carve-outs: no tenant-tagged role
     #: reads them.
     WEBHOOKS_PREFIX = "webhooks/"
+
+    #: Prompt execution payloads (``prompts/{tenant}/{prompt}/{execution}.json``). Left out
+    #: of the tenant-tag carve-outs like ``models/``: only the Prompts and Models service
+    #: roles (untagged) reach it, and a ``TenantId``-tagged pipeline role is denied.
+    PROMPTS_PREFIX = "prompts/"
+
+    #: Activity export files (``activity-exports/{tenant}/{job_id}.{csv,ndjson}``),
+    #: written by the audit domain's export worker and presign-read by its API.
+    #: Left out of the tenant-tag carve-outs: no tenant-tagged role reads them.
+    ACTIVITY_EXPORTS_PREFIX = "activity-exports/"
+
+    #: Days an export file survives — the export job's advertised download window.
+    ACTIVITY_EXPORTS_EXPIRATION_DAYS = 7
 
     #: Days before objects transition to Infrequent Access storage class.
     TRANSITION_TO_IA_DAYS = 30
@@ -172,6 +195,28 @@ class RuntimeDataBucket(Construct):
                 "would delete them first. Lower delivery_retention_days or raise "
                 "working_artifact_expiration_days."
             )
+
+        payload_days = props.prompt_payload_retention_days
+        if payload_days is not None and payload_days > expiration_days:
+            raise ValueError(
+                f"cost_retention.invocations_warm_total_days ({payload_days}) must not exceed "
+                f"infrastructure.s3.working_artifact_expiration_days ({expiration_days}): "
+                "prompt payloads live in the runtime-data bucket, whose bucket-wide rule "
+                "would delete them before the execution records that point at them. Lower "
+                "invocations_warm_total_days or raise working_artifact_expiration_days."
+            )
+        prompt_rules = (
+            [
+                s3.LifecycleRule(
+                    id="ExpirePromptPayloads",
+                    enabled=True,
+                    prefix=self.PROMPTS_PREFIX,
+                    expiration=Duration.days(payload_days),
+                )
+            ]
+            if payload_days is not None
+            else []
+        )
 
         webhook_rules = (
             [
@@ -245,7 +290,20 @@ class RuntimeDataBucket(Construct):
                     tag_filters={self.TRANSIENT_TAG_KEY: self.TRANSIENT_TAG_VALUE},
                     expiration=Duration.days(self.TRANSIENT_EXPIRATION_DAYS),
                 ),
+                s3.LifecycleRule(
+                    # Activity export files (audit domain). Seven days matches the
+                    # export JOB record's DynamoDB TTL, so file and job age out
+                    # together; the API presigns downloads only for a job the
+                    # table still answers for. Neither expiry is exact-to-the-hour
+                    # (DynamoDB TTL and S3 lifecycle both lag), which is fine —
+                    # an orphan on either side is unreachable or already 404s.
+                    id="ExpireActivityExports",
+                    enabled=True,
+                    prefix=self.ACTIVITY_EXPORTS_PREFIX,
+                    expiration=Duration.days(self.ACTIVITY_EXPORTS_EXPIRATION_DAYS),
+                ),
                 *webhook_rules,
+                *prompt_rules,
             ],
             # Generated media is played in the browser, and the player fetches it
             # with XHR rather than handing the URL to an <audio>/<video> element -
@@ -337,8 +395,8 @@ class RuntimeDataBucket(Construct):
         # registration (``node_middleware.async_wait._check_buffered_completion``) under
         # its TenantId-tagged pipeline role, and S3 decides a missing key's 404-vs-403 by
         # the caller's ListBucket right. With the prefix outside these carve-outs the
-        # explicit deny turned every "no buffer yet" into AccessDenied, which the F-51
-        # fix now raises — and every wait-for-async-job step failed at registration.
+        # explicit deny turned every "no buffer yet" into AccessDenied, which the
+        # buffer-read fix now raises — and every wait-for-async-job step failed at registration.
         buffer_object_arn = f"{bucket_arn}/completion-buffer/${{aws:PrincipalTag/TenantId}}/*"
         buffer_list_prefix = "completion-buffer/${aws:PrincipalTag/TenantId}/*"
 

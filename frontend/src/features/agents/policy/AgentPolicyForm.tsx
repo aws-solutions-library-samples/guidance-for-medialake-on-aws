@@ -6,7 +6,7 @@
  * error names its fieldset. UI action modes come from GET /agents/ui-actions;
  * if that list fails, the loaded modes are saved unchanged.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '@/i18n';
 import { api } from '@/shared/api';
@@ -236,9 +236,7 @@ export function AgentPolicyForm() {
   const [conflict, setConflict] = useState(false);
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
 
-  useEffect(() => {
-    if (policy.data && draft === null) setDraft(policy.data);
-  }, [policy.data, draft]);
+  if (policy.data && draft === null) setDraft(policy.data);
 
   const changed = useMemo(() => {
     if (!draft || !policy.data) return {};

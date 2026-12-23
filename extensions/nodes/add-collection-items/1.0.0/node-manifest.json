@@ -1,0 +1,145 @@
+{
+  "node_id": "add-collection-items",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "collections",
+  "title": "Add Collection Items",
+  "description": "Adds assets, asset segments or entities to a collection. Each is added, skipped or failed on its own.",
+  "icon": "plus",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry collection_id, items or rows the Source Path parameters read."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "added",
+        "kinds": [
+          "data"
+        ],
+        "label": "Added",
+        "description": "collection_id, results, items, summary {added, skipped, failed} and refs.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "collection_id",
+            "type": "string",
+            "description": "The collection's id."
+          },
+          {
+            "path": "refs",
+            "type": "array",
+            "description": "The references that were sent, after reading and removing repeats."
+          },
+          {
+            "path": "results",
+            "type": "array",
+            "description": "One answer per reference: status added, skipped or failed, with the item or an error."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The item rows the call wrote."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "Counts of what happened."
+          },
+          {
+            "path": "summary.added",
+            "type": "number",
+            "description": "Items now in the collection through this call."
+          },
+          {
+            "path": "summary.skipped",
+            "type": "number",
+            "description": "Items that were already members."
+          },
+          {
+            "path": "summary.failed",
+            "type": "number",
+            "description": "Entries the API could not add."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the Collections API refuses the call or is unreachable.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "collectionId",
+      "type": "text",
+      "label": "Collection",
+      "description": "The collection's id. Empty reads collection_id from the upstream node's output.",
+      "input_mode": "either",
+      "allow_expression": true,
+      "face": true
+    },
+    {
+      "name": "items",
+      "type": "json",
+      "value_schema": {
+        "type": [
+          "array",
+          "object",
+          "string"
+        ]
+      },
+      "label": "Items",
+      "description": "What to use, as a JSON list. Each entry is an asset id, a reference ({kind: asset | asset_segment | entity, ...}), a collection item, or an object with assetId (or entityId) and an extent or start/end in seconds. Empty reads Items Source Path.",
+      "input_mode": "either",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "itemsSourcePath",
+      "type": "text",
+      "label": "Items Source Path",
+      "description": "Dot-path into the upstream output to a list of items, read when Items is empty. A row with a start and end in seconds and no asset id is a part of the run's subject asset.",
+      "face": true
+    },
+    {
+      "name": "failOnItemErrors",
+      "type": "boolean",
+      "label": "Fail On Item Errors",
+      "description": "Fail the step when any entry could not be added.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "collection",
+    "items",
+    "assets",
+    "segments",
+    "add"
+  ],
+  "write_scope": "shared_resource",
+  "map_compatible": false
+}

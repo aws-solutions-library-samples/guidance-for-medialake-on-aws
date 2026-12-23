@@ -35,7 +35,7 @@ export function ConnectorSyncHistory({ connectorId, connectorStatus }: Connector
   const canSync = connectorStatus === 'active';
 
   const handleSync = () => {
-    triggerSync.mutate(connectorId);
+    triggerSync.mutate({ connectorId, mode: 'copy' });
   };
 
   return (

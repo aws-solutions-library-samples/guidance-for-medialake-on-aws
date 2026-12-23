@@ -1,7 +1,23 @@
 {
   "namespace": "structure.scenes",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "summary", "show": "card", "job": "prose" },
+      { "name": "sceneNumber", "show": "card" },
+      { "name": "intExt", "show": "card" },
+      { "name": "timeOfDay", "show": "card" },
+      { "name": "narrativeSceneRef", "show": "card" },
+      { "name": "productionSceneRef", "show": "card" },
+      { "name": "placementMethod", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "open": true,
+  "appliesTo": ["video"],
   "displayName": "Scene",
   "description": "Scene boundaries — contiguous action in one place, coarser than a shot.",
   "fields": [
@@ -20,10 +36,6 @@
     {
       "fieldId": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
       "name": "summary"
-    },
-    {
-      "fieldId": "fld-ef22252f-aaeb-4ec0-a476-cad89473bb5a",
-      "name": "mood"
     },
     {
       "fieldId": "fld-ccca960a-6423-44f0-b342-5354f6566b46",

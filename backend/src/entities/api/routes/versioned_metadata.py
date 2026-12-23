@@ -45,6 +45,7 @@ from domain.metadata_enforcement import MetadataGrantDenied, assert_write_grant
 from domain.metadata_models import ComplianceStatus
 from domain.metadata_service import (
     DistinctPromoterRequired,
+    MetadataValidationFailed,
     NonVersionedDryRunRejected,
     apply_metadata_patch,
     diff_namespace_versions,
@@ -70,7 +71,8 @@ _execution_verifier = PipelineExecutionVerifier()
 # artifact from the Schema Service. Module-level so its lazily built HTTP client
 # survives warm invocations.
 _validator = CompiledSchemaValidator()
-# The namespace-config resolver replaces the SchemaBindingWriteModeResolver
+# The namespace-config resolver is the write path's only resolver (no block or no usable major
+# is 422, an unavailable Schema service 503).
 # default — gate config now comes from the Schema Service NAMESPACE record
 # (short-TTL cached, fail-closed taxonomy). Module-level so the ≤60s TTL cache
 # survives warm invocations.
@@ -93,21 +95,6 @@ def _caller_grants(ctx):
     to empty (the context-budget escape hatch).
     """
     return resolve_effective_grants(ctx)
-
-
-def _capabilities_by_namespace(applied_schemas: list, patch: dict) -> dict:
-    """Per-namespace capability blocks for the patched namespaces.
-
-    Reads the ``x-medialake-capabilities`` block off each pinned namespace's
-    resolved artifact via the validator — no extra Schema call — so the
-    editability floor is enforced without a second resolve.
-    """
-    caps: dict[str, dict] = {}
-    for namespace in patch:
-        block = _validator.capabilities_for(applied_schemas, namespace)
-        if block:
-            caps[namespace] = block
-    return caps
 
 
 def _is_system_envelope(body: dict) -> bool:
@@ -139,7 +126,7 @@ def _forbidden_response(message: str) -> Response:
     )
 
 
-def _system_write(entity_id: str, body: dict, entity: dict):
+def _system_write(entity_id: str, body: dict):
     """The node/system write branch — E1 engine, pipeline trust boundary.
 
     Enforcement, before any persistence:
@@ -213,13 +200,6 @@ def _system_write(entity_id: str, body: dict, entity: dict):
         except MetadataGrantDenied as exc:
             return _forbidden_response(str(exc))
 
-    # System-envelope values are schema-validated exactly like a user
-    # patch. Compose the schema-scoped shape ({namespace: value}) so the same
-    # compiled-schema validator runs; a violation is 422, nothing persists.
-    status, validation_errors = _validator.validate(entity.get("schemas", []), {namespace: value})
-    if status == ComplianceStatus.NON_COMPLIANT:
-        return _validation_error_response(validation_errors)
-
     principal = created_by_run_id or ctx.user_id or "system"
     now = utc_iso()
     # The ONE provenance stamp of this version (contract `provenance`).
@@ -251,6 +231,7 @@ def _system_write(entity_id: str, body: dict, entity: dict):
             force_candidate=force_candidate,
             write_mode_override=write_mode_override,
             write_mode_resolver=_write_mode_resolver,
+            validator=_validator,
             execution_id=execution_id,
             provenance=provenance,
             ctx=activity_context(ctx, stamp=provenance),
@@ -266,6 +247,9 @@ def _system_write(entity_id: str, body: dict, entity: dict):
                 provenance=provenance,
             ),
         )
+    except MetadataValidationFailed as exc:
+        # The value breaks the namespace's block; nothing was stored.
+        return _validation_error_response(exc.errors)
     except NonVersionedDryRunRejected as exc:
         # A dry-run/test write has no candidate slot on a non-versioned
         # namespace — reject 422, nothing recorded.
@@ -404,11 +388,10 @@ def apply_write_metadata(ctx, entity_id: str, body) -> MetadataWriteOutcome:
 
     before = _int_or_none(entity.get("core_version"))
     if _is_system_envelope(body):
-        return MetadataWriteOutcome(_system_write(entity_id, body, entity), before, None)
+        return MetadataWriteOutcome(_system_write(entity_id, body), before, None)
 
-    # The user-patch form runs the four-step enforcement order
-    # (validate → editability → grants → gate) server-side, scope="entity".
-    applied_schemas = entity.get("schemas", [])
+    # The user-patch form runs the enforcement order (grants → namespace rule → validate →
+    # editability → gate) server-side, scope="entity".
     try:
         result = apply_metadata_patch(
             _repository,
@@ -421,7 +404,6 @@ def apply_write_metadata(ctx, entity_id: str, body) -> MetadataWriteOutcome:
             grants=_caller_grants(ctx),
             resource_tenant_id=ctx.tenant_id,
             grant_tenant_id=ctx.tenant_id,
-            capabilities_by_namespace=_capabilities_by_namespace(applied_schemas, body),
             scope="entity",
             ctx=activity_context(ctx),
             # One EntityMetadataUpdated per production-advanced namespace.
@@ -576,15 +558,12 @@ def _repoint(entity_id: str, namespace: str, n: str, action: str) -> Response:
     except MetadataGrantDenied as exc:
         return _forbidden_response(str(exc))
 
-    # Resolve the namespace's requireDistinctPromoter flag off the
-    # short-TTL config resolver; a resolution failure defaults to off (the flag
-    # is opt-in four-eyes, not a fail-closed control).
-    require_distinct = False
-    try:
-        cfg = _write_mode_resolver.resolve([], namespace) or {}
-        require_distinct = bool(cfg.get("require_distinct_promoter", False))
-    except Exception:  # noqa: BLE001 — config unresolvable → four-eyes stays off
-        require_distinct = False
+    # The namespace's requireDistinctPromoter flag comes off the short-TTL config resolver. A
+    # state change that cannot read it is refused, never run with four-eyes off: 503
+    # SCHEMA_UNAVAILABLE when the Schema service cannot answer, 422 when the namespace has no
+    # block or no usable major. Nothing moves on either.
+    cfg = _write_mode_resolver.resolve([], namespace) or {}
+    require_distinct = bool(cfg.get("require_distinct_promoter", False))
 
     try:
         res = repoint_production(

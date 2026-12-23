@@ -28,6 +28,12 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The viewer here holds `entities.faces:read`; the ability itself is covered in
+// `@/authorization/__tests__/entityFaceSubject.test.tsx`.
+vi.mock('@/authorization/hooks/useEntityFacePermissions', () => ({
+  useEntityFacePermissions: () => ({ canRead: true }),
+}));
+
 const mockGet = vi.fn();
 
 vi.mock('@/shared/api', async (importOriginal) => {
@@ -194,11 +200,17 @@ function kindOf(
   | 'face-appearances'
   | 'face-collection'
   | 'voiceprint-settings'
+  | 'block-catalog'
+  | 'block-version'
   | 'rollups' {
   if (url.startsWith('entity-views/resolve')) return 'resolve';
   if (url === 'entities/types') return 'types';
   if (url === 'entities/relationship-types') return 'relationship-types';
   if (url.startsWith('schemas/capabilities')) return 'capabilities';
+  // The tenant's block list (display settings, cached five minutes) and one block major's
+  // field names (immutable): catalog reads a metadata table makes once per session.
+  if (url.startsWith('schemas/blocks?')) return 'block-catalog';
+  if (/^schemas\/blocks\/[^/]+\/versions\/\d+$/.test(url)) return 'block-version';
   // The tenant's face-index catalog (tenant-face-indexes Req 7.6). Keyed with no
   // entity id and cached for five minutes, so it is a CATALOG read like
   // `entities/types` — one per session, not one per page. It is matched here,
@@ -209,11 +221,9 @@ function kindOf(
   // entity id, cached for five minutes, so a catalog read like `face-collection`, and
   // matched above the bare-`entities/{id}` arm for the same reason.
   if (url === 'entities/settings/voiceprints') return 'voiceprint-settings';
-  // The three per-entity identity reads the rail's governance panels issue for a person:
-  // evidence bindings (person-evidence-bindings F4), the stored face templates
-  // (tenant-face-indexes) and the appearance rollups. All three fire alongside the
-  // rail — page-independent of the view definition — so they join the page-open set only
-  // when the entity's TYPE is already known to be person (the cache-primed row).
+  // The per-entity identity reads of the Identity tab's panels: evidence bindings, the
+  // stored face templates and the appearance rollups. They fire only once the tab is open,
+  // so a page-open set must never contain them (`faces` is also the header's key-art read).
   if (/^entities\/[^/?]+\/evidence$/.test(url)) return 'evidence';
   if (/^entities\/[^/?]+\/faces$/.test(url)) return 'faces';
   // The face panel's sources, recurring faces and "Seen in": a fourth
@@ -239,6 +249,8 @@ const CATALOG_KINDS: readonly string[] = [
   'relationship-types',
   'face-collection',
   'voiceprint-settings',
+  'block-catalog',
+  'block-version',
 ];
 
 function makeClient() {
@@ -394,38 +406,21 @@ describe('page-open fan-out', () => {
       below. Asserted as an exact set either way, so a new per-entity read cannot slip
       in unnoticed.
 
-      `evidence` joined the set with person-evidence-bindings F4: the entity's type
-      is cache-primed as `person` here, so the rail mounts `EvidenceSection` in the
-      first wave and its read fires alongside `summary`. It is a per-entity read and
-      is deliberately IN the exact set rather than excluded like the catalogs — this
-      file exists to notice page-open cost, and the panel's read is real page-open
-      cost on every person page.
-
-      `faces` joined it the same way and for the same reason (tenant-face-indexes), and
-      `rollups` after it (appearances): the rail mounts all three governance panels, so
-      a person page opens with THREE per-entity identity reads (four with the face panel's
-      `face-appearances`). That is the real cost of the
-      panels and it is deliberately visible here rather than excluded. `face-collection` is
-      the other kind of thing — the tenant's face-index catalog, keyed with no entity id and
-      cached for five minutes, so it is excluded below with `types` rather than counted as
-      per-page cost.
+      The identity panels (appearances, faces, voice, evidence) are NOT in this set. They
+      live in the Identity tab of the Provenance & activity panel and mount only when that
+      tab is open, so a person page opens without `evidence`, `rollups`, `face-appearances`,
+      `face-collection` or `voiceprint-settings`. `faces` IS here, and for a different
+      reason: the header model reads the stored faces for a person with no resolved art, to
+      use a face crop as the key art. That read is the header's, not the panel's.
     */
-    expect([...kinds()].sort()).toEqual([
-      'evidence',
-      'face-appearances',
-      'face-collection',
-      'faces',
-      'resolve',
-      'rollups',
-      'summary',
-      'types',
-      'voiceprint-settings',
-    ]);
+    // `block-catalog` is the metadata table's own read: the block's display settings say
+    // which of the namespace's fields the table draws and in what order.
+    expect([...kinds()].sort()).toEqual(['block-catalog', 'faces', 'resolve', 'summary', 'types']);
     expect(
       kinds()
         .filter((kind) => !CATALOG_KINDS.includes(kind))
         .sort()
-    ).toEqual(['evidence', 'face-appearances', 'faces', 'resolve', 'rollups', 'summary']);
+    ).toEqual(['faces', 'resolve', 'summary']);
   });
 
   /**
@@ -491,7 +486,7 @@ describe('page-open fan-out', () => {
       kinds()
         .filter((kind) => !CATALOG_KINDS.includes(kind) && kind !== 'section')
         .sort()
-    ).toEqual(['evidence', 'face-appearances', 'faces', 'resolve', 'rollups', 'summary']);
+    ).toEqual(['faces', 'resolve', 'summary']);
   });
 
   /**
@@ -570,21 +565,8 @@ describe('page-open fan-out', () => {
     await settle();
     expect(kinds()).not.toContain('capabilities');
     // The exact set: the two id-only reads, resolution behind them, and the type
-    // catalog. `evidence` is here because the RESOLVE answered `person` in this
-    // row's arrangement, which mounts the rail (and its evidence panel) before
-    // the entity payload lands — the panel needs only the id.
-    expect([...kinds()].sort()).toEqual([
-      'entity',
-      'evidence',
-      'face-appearances',
-      'face-collection',
-      'faces',
-      'resolve',
-      'rollups',
-      'summary',
-      'types',
-      'voiceprint-settings',
-    ]);
+    // catalog. No identity-panel read is here: those wait for the Identity tab.
+    expect([...kinds()].sort()).toEqual(['entity', 'resolve', 'summary', 'types']);
 
     // Held, not dropped: the read arrives once there is metadata to classify.
     entity.resolve(ENTITY);
@@ -624,18 +606,7 @@ describe('page-open fan-out', () => {
     // No `entity` read: a FRESH cache entry serves the payload outright, which is the
     // best case rather than a missing read (the row above pins that separately). So the
     // whole set is resolution, the summary, the type catalog — and the classification.
-    expect([...kinds()].sort()).toEqual([
-      'capabilities',
-      'evidence',
-      'face-appearances',
-      'face-collection',
-      'faces',
-      'resolve',
-      'rollups',
-      'summary',
-      'types',
-      'voiceprint-settings',
-    ]);
+    expect([...kinds()].sort()).toEqual(['capabilities', 'faces', 'resolve', 'summary', 'types']);
     // Still no waterfall and still no section read: the definition carries one map.
     expect(kinds()).not.toContain('section');
   });

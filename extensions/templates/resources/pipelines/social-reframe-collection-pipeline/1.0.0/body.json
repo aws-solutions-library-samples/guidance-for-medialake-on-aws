@@ -48,9 +48,7 @@
         "x": 280,
         "y": 220
       },
-      "configuration": {
-        "write_back": false
-      },
+      "configuration": {},
       "retryPolicy": null,
       "version": "1.0.0"
     },

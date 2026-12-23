@@ -18,7 +18,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 TABLE = "test-entities-table"
 _TENANT = "tenant-abc"
@@ -63,7 +63,7 @@ def repo():
                 "name": "HQ",
                 "status": "active",
             },
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         yield r
 
@@ -71,17 +71,17 @@ def repo():
 def test_metadata_is_not_writable_through_core_update(repo):
     """Metadata lives in namespace rows now; a CORE update carrying it is refused."""
     with pytest.raises(ValueError):
-        repo.update(_TENANT, "e-1", {"metadata": {"ns": {"lat": 1.5}}}, ctx=test_ctx())
+        repo.update(_TENANT, "e-1", {"metadata": {"ns": {"lat": 1.5}}}, ctx=make_test_ctx())
 
 
 def test_update_with_a_top_level_float_persists(repo):
-    updated = repo.update(_TENANT, "e-1", {"confidence": 0.87}, ctx=test_ctx())
+    updated = repo.update(_TENANT, "e-1", {"confidence": 0.87}, ctx=make_test_ctx())
     assert updated is not None
     assert updated["confidence"] == Decimal("0.87")
 
 
 def test_update_still_stamps_provenance_and_leaves_strings_untouched(repo):
-    updated = repo.update(_TENANT, "e-1", {"name": "New HQ"}, ctx=test_ctx("qa-2"))
+    updated = repo.update(_TENANT, "e-1", {"name": "New HQ"}, ctx=make_test_ctx("qa-2"))
     assert updated["name"] == "New HQ"
     assert updated["updated_by"] == "qa-2"
     assert "updated_at" in updated

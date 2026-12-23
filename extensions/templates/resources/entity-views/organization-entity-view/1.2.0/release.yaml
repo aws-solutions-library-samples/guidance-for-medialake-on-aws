@@ -1,0 +1,15 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.1.0
+notes: |
+  Featured in, Key stories, Mentioned in, People and Assets hide themselves when the organization has nothing to show there, instead of drawing an
+  empty box. The news packages that create organizations now install the relationship types
+  this page binds, so every one of them can install it.
+
+  The Featured in table has columns that carry data: the kind of thing that features the
+  organization (shown only when the rows mix interviews and stories), its start, end and
+  length, then the organization's `role` there and a `note`. Who made each link is no longer
+  a column; an author can add it back in the designer.

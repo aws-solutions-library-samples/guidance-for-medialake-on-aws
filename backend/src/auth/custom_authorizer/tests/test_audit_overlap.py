@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import handler as handler_mod
 
+from .signed_identity import CONTEXT, IDENTITY_HEADERS
 from .test_handler_api_key_resource_scope import _effect, _FakeLambdaContext
 from .test_handler_run_contract import _BASE, _strategy
 
@@ -30,8 +31,9 @@ def _event(method_path: str) -> dict:
             ),
             "X-Source-Service": "pipeline-node",
             "X-Tenant-ID": "t1",
+            **IDENTITY_HEADERS,
         },
-        "requestContext": {"identity": {"sourceIp": "10.0.0.1"}},
+        "requestContext": {**CONTEXT, "identity": {"sourceIp": "10.0.0.1"}},
     }
 
 

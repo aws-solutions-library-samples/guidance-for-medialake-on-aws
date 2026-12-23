@@ -28,8 +28,8 @@ from aws_lambda_powertools.metrics import MetricUnit
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from domain.events import make_metadata_event
 from domain.lane_time import chunk_start_ms, ns_to_ms
-from infra.lane_maintenance import FINISH_SPLIT_COMMIT, SWEEP_PURGED_LANES
-from infra.lane_repository import LaneRepository
+from infra.lane_maintenance import FINISH_SPLIT_COMMIT, SWEEP_PURGED_LANES, enqueue_split_finish
+from infra.lane_repository import LaneRepository, SplitCommitRef
 from infra.repositories import AssetRepository
 
 from shared_utilities import background_middleware
@@ -44,6 +44,10 @@ _lanes = LaneRepository(os.environ.get("ASSETS_TABLE_NAME", ""))
 _repository = AssetRepository(os.environ.get("ASSETS_TABLE_NAME", ""))
 
 
+#: How long to wait before looking again at a version that is not done.
+_RECHECK_SECONDS = 300
+
+
 def _retention_ms(core: dict | None) -> int | None:
     seconds = (core or {}).get("analysis_retention_seconds")
     return None if seconds in (None, "", 0) else int(seconds) * 1000
@@ -53,7 +57,27 @@ def _finish(body: dict[str, Any]) -> str:
     tenant_id, asset_id = str(body["tenantId"]), str(body["assetId"])
     namespace, version = str(body["namespace"]), int(body["version"])
     before = _lanes.get_version(tenant_id, asset_id, namespace, version)
-    outcome = _lanes.finish_split_commit(tenant_id, asset_id, namespace, version, now=utc_iso())
+    try:
+        outcome = _lanes.finish_split_commit(tenant_id, asset_id, namespace, version, now=utc_iso())
+    except Exception:
+        # The resume itself broke. Look again later rather than leave it to SQS's retry
+        # count: the stale limit, not a redelivery budget, decides when it is given up on.
+        logger.exception("split commit resume failed", extra={"version": version})
+        outcome = "staging"
+    if outcome == "staging":
+        if enqueue_split_finish(
+            SplitCommitRef(tenant_id, asset_id, namespace, version),
+            delay_seconds=_RECHECK_SECONDS,
+        ):
+            return outcome
+        raise RuntimeError("split commit is not finished and no queue is configured to retry")
+    if outcome == "failed":
+        metrics.add_metric(name="SplitCommitsStale", unit=MetricUnit.Count, value=1)
+        logger.warning(
+            "stale split commit rolled back",
+            extra={"asset_id": asset_id, "namespace": namespace, "version": version},
+        )
+        return outcome
     if outcome == "production" and (before or {}).get("outcome") == "applying":
         # This worker completed it, so the request did not: do what it would have done.
         record = _lanes.get_version(tenant_id, asset_id, namespace, version) or {}

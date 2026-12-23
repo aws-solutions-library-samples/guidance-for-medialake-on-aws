@@ -53,7 +53,7 @@ _GRANTEE_KEYS = ("PK", "SK", keys.GRANTEE_PK, keys.INDEX_COLLECTION_SK)
 
 #: Attributes ``update`` may change. Grants, owner, status and path have their own methods.
 _UPDATABLE = frozenset(
-    {"name", "description", "metadata", "cover", "inherit", "type_id", "block_major"}
+    {"name", "description", "metadata", "block_version", "cover", "inherit", "type_id"}
 )
 _MAX_HARD_DELETE_ATTEMPTS = 5
 #: Set on a deleted root when its purge starts. From then on the root cannot be recovered.
@@ -175,15 +175,20 @@ class CollectionRepository(TenantTable):
     def create(self, collection: Collection) -> Collection:
         """Write a new core row at ``version`` 1.
 
-        Grants are added afterwards with :meth:`set_grant`, which writes the index rows.
+        User and team grants are added afterwards with :meth:`set_grant`, which writes their
+        by-grantee rows. A tenant-wide grant has no such row, so it may be on the row from the
+        start: a collection a pipeline creates as itself must be shared with everyone in the
+        same write, or a failure between two writes leaves it unreachable.
 
         Raises:
             CollectionIdConflictError: a row with this id exists.
         """
         if collection.tenant_id != self.tenant_id:
             raise ValueError("collection belongs to another tenant")
-        if collection.grants.count:
-            raise ValueError("create a collection without grants and add them with set_grant")
+        if collection.grants.users or collection.grants.teams:
+            raise ValueError(
+                "create a collection without user or team grants and add them with set_grant"
+            )
         stored = collection.model_copy(update={"version": 1})
         try:
             self._table.put_item(
@@ -241,7 +246,7 @@ class CollectionRepository(TenantTable):
         """Change fields of the row if its ``version`` is still ``expected_version``.
 
         ``changes`` may name ``name``, ``description``, ``metadata``, ``cover``, ``inherit``,
-        ``type_id`` and ``block_major``; a ``None`` value removes the attribute.
+        ``type_id``; a ``None`` value removes the attribute.
 
         Raises:
             CollectionNotFoundError: no such row.

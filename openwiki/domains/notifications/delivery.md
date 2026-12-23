@@ -110,6 +110,7 @@ whether the notification center lists it, and whether the service stores it.
 | `download_restore_started` | No | Yes | Yes |
 | `collection_granted` | No | Yes | Yes |
 | `integration_authorization_lost` | Yes | Yes | Yes |
+| `pipeline_message` | No (a `high` priority send still toasts) | Yes | Yes |
 
 The channel set of a notification combines the table, the priority and the preferences:
 
@@ -133,7 +134,7 @@ priority raises `info` and `success` to `critical`.
 | `critical` | `job_failed`, `approval_rejected` |
 | `warning` | `approval_requested`, `entity_view_superseded`, `integration_authorization_lost` |
 | `success` | `job_completed`, `approval_granted` |
-| `info` | `comment_mention`, `comment_added`, `asset_shared`, `system_announcement`, `job_started`, `download_restore_started`, `collection_granted`, `job_progress` |
+| `info` | `comment_mention`, `comment_added`, `asset_shared`, `system_announcement`, `job_started`, `download_restore_started`, `collection_granted`, `job_progress`, `pipeline_message` |
 
 ### Idempotency
 
@@ -162,27 +163,36 @@ user.
 
 ### Sending to a member
 
-`POST /notifications/send` writes a notification into another member's inbox. It has one contract
-for every principal type.
+`POST /notifications/send` writes a notification into the inbox of each person it names, whether the
+person is listed or belongs to a listed team. It has one contract for every principal type.
 
 - The route requires `notifications:send`. The edge enforces it, and the handler checks it again.
   Tenant administrators hold it through `*:*`. `notifications:update`, which every role holds for
   its own inbox, does not imply it.
 - The tenant is the caller's own and comes from the token. The request has no `tenantId`, and any
   unknown field is rejected.
-- The recipient must be an active member of the caller's tenant, checked with one strongly
-  consistent read of the membership row in the users table. An unknown user, a member of another
-  tenant and a suspended member all produce the same `NOT_FOUND` (404), so the route cannot be used
-  to discover user identifiers of other tenants.
+- The recipients are `recipientUserIds` plus the members of each team in `recipientTeamIds`, taken
+  from the directory with the `NotificationsService` identity. The route sends once per distinct
+  person, in the order first seen. A team the directory cannot resolve adds nobody.
+- More distinct people than `maxRecipients` (200 when absent) answers `422`
+  `RECIPIENT_LIMIT_EXCEEDED` and sends nothing. The route reads no tenant setting. The Send
+  Notification pipeline node reads the tenant limit `pipelineMaxNotificationRecipients` and sends
+  the lower of it and its own `max_recipients` as `maxRecipients`.
+- Each person must be an active member of the caller's tenant, checked with one batched,
+  strongly consistent read of the membership rows. An unknown user, a member of another tenant and
+  a suspended member all produce the same `not_found` outcome, so the route cannot reveal
+  user identifiers of other tenants.
 - The caller's `idempotencyKey` becomes the source event identity. A second send with the same key,
-  recipient and type returns `duplicate: true` and shows no second toast.
+  recipient and type creates no second notification and shows no second toast.
 - The notification time is `occurredAt` when the caller supplies it, and the current time
   otherwise.
 
 | Request field | Required | Rule |
 |---|---|---|
-| `recipientUserId` | Yes | At least one character. |
-| `notificationType` | Yes | One of the types in the routing table. |
+| `recipientUserIds` | One of the two lists | Up to 1,000 user ids, none blank. |
+| `recipientTeamIds` | One of the two lists | Up to 100 team ids, none blank. The route expands each team to its members. |
+| `maxRecipients` | No | 1 to 200; default 200. The most distinct people one call may reach. |
+| `notificationType` | Yes | One of the types in the routing table. A pipeline's Send Notification node sends `pipeline_message`. |
 | `idempotencyKey` | Yes | 1 to 256 characters. |
 | `title` | Yes | 1 to 500 characters. |
 | `body` | Yes | 1 to 5,000 characters. |
@@ -196,10 +206,10 @@ An `actionUrl` is accepted only when it starts with `/`, does not start with `//
 backslash, has no `:` in the part before any `?` or `#`, and contains no control character. A
 scheme, a protocol-relative host and the `/\host` form are therefore refused.
 
-The response is `{notificationId, delivered: true, duplicate}` after a delivery, and
-`{delivered: false, reason: "disabled_by_user"}` when the recipient disabled the type. For a type
-that the service does not store, the response still carries a `notificationId` and
-`duplicate: false`, because there is no stored row to detect.
+The response is `{results: [{userId, outcome}]}`, one entry per distinct person. `outcome` is
+`delivered` (also for a repeat of an applied send, because the person has the notification),
+`filtered` (the person turned this type off) or `not_found`. The old single `recipientUserId`
+field is gone; a request that sends it is refused as an unknown field.
 
 ## Interfaces
 
@@ -213,8 +223,8 @@ that the service does not store, the response still carries a `notificationId` a
 | Code or status | Condition |
 |---|---|
 | `FORBIDDEN` (403) | The caller lacks `notifications:send`, or the token has no tenant. |
-| `BAD_REQUEST` (400) | The body has an unknown field, a missing field, a value outside its length limits, an unknown notification type or priority, or an `actionUrl` that is not an in-app path. |
-| `NOT_FOUND` (404) | The recipient is not an active member of the caller's tenant. |
+| `BAD_REQUEST` (400) | The body has an unknown field, neither recipient list, a blank id, a missing field, a value outside its length limits, an unknown notification type or priority, or an `actionUrl` that is not an in-app path. |
+| `RECIPIENT_LIMIT_EXCEEDED` (422) | The lists name more distinct people than `maxRecipients` allows. Nothing is sent. |
 | Exception from the store | A DynamoDB failure other than a failed condition propagates. A bridge retries the source record. The send route answers with a server error. |
 
 ## Limits
@@ -225,6 +235,7 @@ that the service does not store, the response still carries a `notificationId` a
 | Claim lifetime | `NOTIFICATION_CLAIM_TTL_DAYS`, default 30 days |
 | Tenant and recipient identifiers | 1 to 256 characters, no `#` and no whitespace |
 | Send request sizes | See the field table above |
+| Distinct recipients per send | 1 to 200 (`maxRecipients`; 200 when absent) |
 
 ## Related
 

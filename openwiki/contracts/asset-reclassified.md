@@ -37,7 +37,7 @@ provenance:
 - **source const:** `media-lake.assets`
 - **Required envelope fields:** `detail-type`, `source`, `detail`
 - **Required detail fields (5):** `tenant_id`, `asset_id`, `before`, `after`, `classification_revision`
-- **Optional declared detail fields (9):** `at`, `performed_by`, `correlation_id`, `event_id`, `axis_id`, `reason`, `confidence`, `source_representation_generation`, `reclassified_by`
+- **Optional declared detail fields (8):** `at`, `performed_by`, `correlation_id`, `event_id`, `reason`, `confidence`, `source_representation_generation`, `reclassified_by`
 
 The schema does not explicitly forbid unknown envelope fields. The detail schema does not explicitly forbid unknown detail fields.
 

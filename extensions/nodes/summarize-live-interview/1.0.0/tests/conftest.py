@@ -12,3 +12,8 @@ _LAYER = os.path.abspath(
 for _p in (_LAYER, _SRC):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+# The shared link-key helper (extensions/nodes/tests) answers which metadata keys a link may carry.
+_TESTS = os.path.abspath(os.path.join(_ROOT, "..", "..", "..", "tests"))
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)

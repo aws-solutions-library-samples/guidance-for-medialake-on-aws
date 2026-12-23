@@ -1,4 +1,4 @@
-"""Every shipped body supplies the slots its shipped prompt requires — PIPE_020, offline.
+"""Every shipped body supplies the variables its shipped prompt requires — PIPE_020, offline.
 
 This module exists because four import failures on one pipeline were each found by a real
 import. The repository's static gates — all seventeen extlint gates, the node suites, the
@@ -23,8 +23,8 @@ which in production asks the Prompt Service; here it answers from the shipped pr
 Two things make this checkable at all, and both are worth stating because they are what a
 reader will doubt:
 
-* the validator reads only the KEYS of a node's ``slots`` config and the node's
-  ``config_schema`` property names, so no runtime value is needed;
+* the validator reads only the KEYS of a node's ``variables`` config and the node's
+  manifest ``supplied_variables``, so no runtime value is needed;
 * a ``{{ref:}}`` promptId resolves, for a prompt shipped in the same package, to a prompt
   whose slot contract is in this repository — so it is knowable without a tenant.
 
@@ -67,10 +67,12 @@ def _newest(root: Path) -> Path | None:
 
 
 def _prompt_slot_contracts() -> dict[str, tuple[list[str], list[str]]]:
-    """``{prompt_resource_id: (declared_slot_names, required_without_default)}``.
+    """``{prompt_resource_id: (declared_variable_names, required_without_default)}``.
 
-    Read from the newest shipped version of each prompt, which is what a fresh import
-    installs and what ``aliases.latest`` resolves to.
+    Read from the newest shipped version of each prompt (Prompt Service v3 shape: one
+    ``draft.variables`` list), which is what a fresh import installs and what the node's
+    major range resolves to. A dotted name (``shots.frames``) declares a list item's
+    shape and is not a variable the node maps.
     """
     out: dict[str, tuple[list[str], list[str]]] = {}
     for artifact in sorted(p for p in _PROMPTS.iterdir() if p.is_dir()):
@@ -80,20 +82,21 @@ def _prompt_slot_contracts() -> dict[str, tuple[list[str], list[str]]]:
         manifest = newest / "manifest.yaml"
         if not manifest.is_file():
             continue
-        meta = (yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}).get("metadata") or {}
+        parsed = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+        meta = parsed.get("metadata") or {}
         resource_id = str(meta.get("standalone_resource_id") or artifact.name)
-        body_rel = (
-            ((yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}).get("spec") or {}).get(
-                "body"
-            )
-            or {}
-        ).get("path")
+        body_rel = ((parsed.get("spec") or {}).get("body") or {}).get("path")
         if not body_rel or not (newest / body_rel).is_file():
             continue
         body = yaml.safe_load((newest / body_rel).read_text(encoding="utf-8")) or {}
-        slots = ((body.get("draft") or {}).get("slots")) or body.get("slots") or []
-        declared = [str(s.get("name")) for s in slots if s.get("name")]
-        required = [str(s["name"]) for s in slots if s.get("required") and s.get("default") is None]
+        variables = ((body.get("draft") or {}).get("variables")) or body.get("variables") or []
+        top_level = [v for v in variables if v.get("name") and "." not in str(v["name"])]
+        declared = [str(v["name"]) for v in top_level]
+        required = [
+            str(v["name"])
+            for v in top_level
+            if v.get("required", True) and v.get("default") is None
+        ]
         out[resource_id] = (declared, required)
     return out
 
@@ -111,29 +114,41 @@ def _logical_to_prompt() -> dict[str, str]:
     return out
 
 
-def _node_config_properties(node_type: str, version: str) -> dict[str, Any]:
-    """The node version's config-schema property NAMES, as the catalog would hold them.
-
-    Derived from `parameters`, which is where the platform derives `config_schema` from —
-    so this cannot drift from what the catalog serves.
-    """
+def _node_definition(node_type: str, version: str) -> dict[str, Any]:
+    """The node version as the catalog would serve it to the binding check: its
+    ``supplied_variables`` and its config-schema property names."""
     manifest = _NODES / node_type / version / "node-manifest.json"
     if not manifest.is_file():
         return {}
     data = json.loads(manifest.read_text(encoding="utf-8"))
-    # A parameter's value_schema is the property schema the generator emits, so a
-    # ``filledSlots`` listed on the prompt's value schema reaches the validator here
-    # exactly as it does from the catalog.
     return {
-        str(p.get("name")): dict(p.get("value_schema") or {})
-        for p in (data.get("parameters") or [])
-        if p.get("name")
+        "supplied_variables": data.get("supplied_variables") or [],
+        "config_schema": {
+            "properties": {
+                str(p.get("name")): {} for p in (data.get("parameters") or []) if p.get("name")
+            }
+        },
     }
+
+
+def _unmaintained_pipelines() -> frozenset[str]:
+    """Pipelines ``extensions/templates/unmaintained.yaml`` lists: never published, never
+    given a new release, so their frozen bodies are not held to the current contract."""
+    path = _REPO / "extensions" / "templates" / "unmaintained.yaml"
+    if not path.is_file():
+        return frozenset()
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return frozenset(
+        str(name) for name, kind in (data.get("resources") or {}).items() if kind == "pipeline"
+    )
 
 
 def _latest_bodies() -> dict[str, Path]:
     by_name: dict[str, list[tuple[list[int], Path]]] = defaultdict(list)
+    unmaintained = _unmaintained_pipelines()
     for body in _PIPELINES.glob("*/*/body.json"):
+        if body.parent.parent.name in unmaintained:
+            continue
         by_name[body.parent.parent.name].append((_version_key(body.parent.name), body))
     return {name: sorted(entries)[-1][1] for name, entries in by_name.items()}
 
@@ -200,7 +215,7 @@ def test_there_are_bindings_to_check() -> None:
 
 
 @pytest.mark.parametrize(("name", "body_path", "body", "prompt_id", "case_id"), CASES)
-def test_a_shipped_body_supplies_every_required_slot(
+def test_a_shipped_body_supplies_every_required_variable(
     name: str, body_path: Path, body: dict[str, Any], prompt_id: str, case_id: str
 ) -> None:
     """Run the Pipelines service's own binding validator over the body.
@@ -233,9 +248,7 @@ def test_a_shipped_body_supplies_every_required_slot(
         for n in body.get("nodes") or []
     ]
     definitions = {
-        n["nodeType"]: {
-            "config_schema": {"properties": _node_config_properties(n["nodeType"], n["version"])}
-        }
+        n["nodeType"]: _node_definition(n["nodeType"], n["version"])
         for n in body.get("nodes") or []
     }
     bindings = collect_prompt_bindings(nodes, definitions)
@@ -246,41 +259,49 @@ def test_a_shipped_body_supplies_every_required_slot(
         resolved = _LOGICAL.get(m.group(1)) if m else str(ref)
         if resolved not in _CONTRACTS:
             # Not this module's business — a tenant prompt. Report found with no findings.
-            return BindingVerdict(found=True, declared_slots=())
+            return BindingVerdict(found=True, declared_variables=())
         d, req = _CONTRACTS[resolved]
         return BindingVerdict(
             found=True,
-            unknown_slots=tuple(sorted(set(binding.slot_names) - set(d))),
-            missing_required_slots=tuple(sorted(set(req) - set(binding.slot_names))),
-            declared_slots=tuple(d),
+            unknown_variables=tuple(sorted(set(binding.variable_names) - set(d))),
+            missing_required_variables=tuple(sorted(set(req) - set(binding.variable_names))),
+            declared_variables=tuple(d),
         )
 
     result = validate_prompt_bindings(bindings, resolve)
     assert not result.errors, (
         f"{name}@{body_path.parent.name} would be refused by create_pipeline:\n"
         + "\n".join(f"  {e.code} {e.message}" for e in result.errors)
-        + f"\n\nThe node must declare the slot names it supplies (its `slots` config keys, "
-        f"or an `imageSlot` property), or the prompt must give them defaults. Prompt "
-        f"{prompt_id!r} declares {declared} and requires {required} without a default."
+        + f"\n\nThe node must map the variable (its `variables` config keys) or supply it "
+        f"itself (its manifest's `supplied_variables`), or the prompt must give it a "
+        f"default. Prompt {prompt_id!r} declares {declared} and requires {required} without a default."
     )
 
 
-@pytest.mark.parametrize("case_id", sorted(PUBLISHED_AND_REFUSED), ids=str)
-def test_an_exempt_case_still_exists(case_id: str) -> None:
-    """An exemption naming a case that is gone is dead weight, not coverage."""
-    assert any(c.values[4] == case_id for c in CASES), (
-        f"{case_id} is exempted but no such binding is collected — the pipeline was "
-        "superseded or renamed, so the exemption should go."
-    )
+def test_an_exempt_case_still_exists() -> None:
+    """An exemption naming a case that is gone is dead weight, not coverage.
+
+    Looped, not parametrized: PUBLISHED_AND_REFUSED is legitimately empty, and an empty
+    parameter set made pytest skip the test.
+    """
+    for case_id in sorted(PUBLISHED_AND_REFUSED):
+        assert any(c.values[4] == case_id for c in CASES), (
+            f"{case_id} is exempted but no such binding is collected — the pipeline was "
+            "superseded or renamed, so the exemption should go."
+        )
 
 
-@pytest.mark.parametrize("case_id", sorted(PUBLISHED_AND_REFUSED), ids=str)
-def test_an_exempt_case_is_still_refused(case_id: str) -> None:
+def test_an_exempt_case_is_still_refused() -> None:
     """When an exempt body starts passing, this fails and forces its removal.
 
     Without it the ceiling only grows: a body fixed by a later version would sit here
     claiming a defect that no longer exists.
     """
+    for case_id in sorted(PUBLISHED_AND_REFUSED):
+        _assert_exempt_case_is_refused(case_id)
+
+
+def _assert_exempt_case_is_refused(case_id: str) -> None:
     from domain.models import NodeConfig  # noqa: PLC0415
     from domain.prompt_bindings import (  # noqa: PLC0415
         BindingVerdict,
@@ -305,9 +326,7 @@ def test_an_exempt_case_is_still_refused(case_id: str) -> None:
         for n in body.get("nodes") or []
     ]
     definitions = {
-        n["nodeType"]: {
-            "config_schema": {"properties": _node_config_properties(n["nodeType"], n["version"])}
-        }
+        n["nodeType"]: _node_definition(n["nodeType"], n["version"])
         for n in body.get("nodes") or []
     }
 
@@ -315,13 +334,13 @@ def test_an_exempt_case_is_still_refused(case_id: str) -> None:
         m = _REF_RE.match(str(binding.prompt_ref))
         resolved = _LOGICAL.get(m.group(1)) if m else str(binding.prompt_ref)
         if resolved not in _CONTRACTS:
-            return BindingVerdict(found=True, declared_slots=())
+            return BindingVerdict(found=True, declared_variables=())
         d, req = _CONTRACTS[resolved]
         return BindingVerdict(
             found=True,
-            unknown_slots=tuple(sorted(set(binding.slot_names) - set(d))),
-            missing_required_slots=tuple(sorted(set(req) - set(binding.slot_names))),
-            declared_slots=tuple(d),
+            unknown_variables=tuple(sorted(set(binding.variable_names) - set(d))),
+            missing_required_variables=tuple(sorted(set(req) - set(binding.variable_names))),
+            declared_variables=tuple(d),
         )
 
     errors = validate_prompt_bindings(collect_prompt_bindings(nodes, definitions), resolve).errors

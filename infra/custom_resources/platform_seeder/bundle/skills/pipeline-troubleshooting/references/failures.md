@@ -12,11 +12,11 @@ Read the step's `error` document first; these are the messages seen most often, 
 
 - update-asset-metadata "sourcePath '<path>' does not resolve" or "resolved to <type>, expected an object": `sourcePath` must be a dot path to an object in the upstream output. Read the upstream step's `output` and use the field that holds the object (for analyze-image, `analysis`).
 - update-asset-metadata "'dict' object has no attribute 'split'": `sourcePath` holds a double-brace reference instead of a dot path. Set it to the dot path, for example `analysis`.
-- update-asset-metadata "Metadata failed in-process schema validation", or "'<key>' is not a descriptive.base field": only `description` and `tags` can be written to `descriptive.base`, and the object at `sourcePath` held another key. Read the analyze step's `output` to see which key; models add one (`note`, `caveat`) when the image does not fit the prompt. Change the prompt to say "answer only a JSON object with exactly one key, description, and no other keys, even when the image does not match the request", publish a new version, and run again. With alias `latest` no redeploy is needed.
+- update-asset-metadata "Metadata failed in-process schema validation", or "'<key>' is not a descriptive.base field": only `description` and `tags` can be written to `descriptive.base`, and the object at `sourcePath` held another key. Read the analyze step's `output` to see which key; models add one (`note`, `caveat`) when the image does not fit the prompt. Change the prompt to say "answer only a JSON object with exactly one key, description, and no other keys, even when the image does not match the request", publish a new version, and run again. A node bound to a major range (`^1`) needs no redeploy for a patch or minor.
 
 ## Prompts
 
-- The prompt is not found, has no published version, or its slots do not match: check it with `get_prompt` and `validate_prompt_binding`. Publish it, pick another, or fix the slots.
+- The prompt is not found, has no published version, or its variables do not match: check it with `get_prompt` and `validate_prompt_binding`. Publish it, pick another, or fix the variable mapping.
 - The model's answer is not the JSON the next step expects: read the analyze step's `output`. Tighten the prompt (say "answer only a JSON object with one key, description") and publish a new version.
 
 ## Models, representations and chains

@@ -61,11 +61,6 @@ function TypeEditorBody({ isOpen, onClose, type = null }: TypeEditorDialogProps)
   const set = (changes: Partial<TypeFormState>) =>
     setForm((current) => ({ ...current, ...changes }));
 
-  const selectedBlock = blockList.find((block) => block.namespace === form.blockNamespace);
-  const latest =
-    selectedBlock?.resolvableMajor ?? selectedBlock?.latestMajor ?? form.blockMajor ?? 1;
-  const majors = Array.from({ length: Math.max(latest, form.blockMajor ?? 0) }, (_, i) => i + 1);
-
   const problem = (key: string) =>
     submitted && validation.problems.includes(key as never) ? (
       <p role="alert" className="mt-1 text-xs text-[var(--tier-danger-ink)]">
@@ -208,7 +203,7 @@ function TypeEditorBody({ isOpen, onClose, type = null }: TypeEditorDialogProps)
           <legend className="px-1 text-sm font-medium text-text">
             {t('collections:TYPES_ADMIN.FIELDS.BLOCK')}
           </legend>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <Select
               label={t('collections:TYPES_ADMIN.FIELDS.BLOCK_NAMESPACE')}
               items={blockList.map((block) => ({
@@ -216,32 +211,14 @@ function TypeEditorBody({ isOpen, onClose, type = null }: TypeEditorDialogProps)
                 label: `${block.displayName} (${block.namespace})`,
               }))}
               selectedKey={form.blockNamespace || null}
-              onSelectionChange={(key) =>
-                key === null
-                  ? set({ blockNamespace: '', blockMajor: null })
-                  : set({
-                      blockNamespace: key,
-                      blockMajor: blockList.find((b) => b.namespace === key)?.resolvableMajor ?? 1,
-                    })
-              }
+              onSelectionChange={(key) => set({ blockNamespace: key === null ? '' : String(key) })}
               clearAction={{ label: t('collections:TYPES_ADMIN.FIELDS.BLOCK_CLEAR') }}
               isDisabled={readOnly}
               data-testid="type-block-namespace"
             >
               {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
             </Select>
-            <Select
-              label={t('collections:TYPES_ADMIN.FIELDS.BLOCK_MAJOR')}
-              items={majors.map((m) => ({ id: String(m), label: `v${m}` }))}
-              selectedKey={form.blockMajor ? String(form.blockMajor) : null}
-              onSelectionChange={(key) => set({ blockMajor: key ? Number(key) : null })}
-              isDisabled={readOnly || !form.blockNamespace}
-              data-testid="type-block-major"
-            >
-              {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
-            </Select>
           </div>
-          {problem('BLOCK_INCOMPLETE')}
           {blocks.isError && (
             <p role="alert" className="text-xs text-[var(--tier-danger-ink)]">
               {t('collections:TYPES_ADMIN.BLOCKS_ERROR')}

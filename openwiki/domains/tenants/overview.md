@@ -35,7 +35,7 @@ sources:
 
 The Tenants service is the system of record for tenants in Media Lake. A tenant is the unit of
 isolation: every asset, team, permission set and other record belongs to one. The service stores
-each tenant's name, status, limits, feature flags and branding, moves a tenant through its
+each tenant's name, status, limits, settings and branding, moves a tenant through its
 lifecycle, manages who belongs to it, and records which tenant settings a tenant administrator
 may change.
 
@@ -44,7 +44,7 @@ may change.
 The service owns:
 
 - the tenant record and its lifecycle: create, rename, deactivate, suspend, reactivate and delete;
-- tenant limits, feature flags and branding;
+- tenant limits, settings and branding;
 - tenant memberships: adding, listing, suspending, reactivating, changing the role of and
   removing a member, and the rule that a tenant keeps an active administrator;
 - email invitations and their acceptance;
@@ -64,7 +64,7 @@ It does not own:
 | Users, their identity records and the users list | [Users](../users/overview.md) |
 | Teams and team membership | [Teams](../teams/overview.md) |
 | Erasing each domain's tenant data on deletion | Every domain that stores tenant-scoped data, each reacting to `TenantDeletionRequested` |
-| Enforcing tenant limits and feature flags | The services that read them; this service only stores the values |
+| Enforcing tenant limits and settings | The services that read them; this service only stores the values |
 
 ## Key concepts
 
@@ -127,7 +127,7 @@ erDiagram
         boolean is_default
         stringset provisioning_done
         map limits
-        map feature_flags
+        map settings
         map branding
     }
     DELEGATION_CONTROL {
@@ -169,7 +169,7 @@ table.
 
 | Record | Table | Written by |
 |---|---|---|
-| Tenant, `SK` `CONFIG` | Config | This service for every create, update and status change. The permissions provisioning worker backfills missing default feature flags and limits on the same row, and a deployment seed writes the default tenant. |
+| Tenant, `SK` `CONFIG` | Config | This service for every create, update and status change. The permissions provisioning worker backfills missing default settings and limits on the same row, and a deployment seed writes the default tenant. |
 | Delegation posture, `SK` `DELEGATION#{capability}` | Config | This service; the provisioning worker writes the defaults for a new tenant. |
 | Invitation, `SK` `INVITE#{email}` and its token pointer | Config | This service only. |
 | Membership and active-tenant pointer | Users | The shared membership store, called by this service and by other domains. |
@@ -202,10 +202,11 @@ The edge maps each route to one permission:
 |---|---|---|
 | `GET /tenants`, `GET /tenants/{tenantId}`, `GET /tenants/{tenantId}/summary`, `GET /tenants/{tenantId}/delegation` | `platform.tenants:read` | `summary` also checks `platform.tenants:read`. |
 | `POST /tenants` | `platform.tenants:create` | None. |
-| `PATCH /tenants/{tenantId}`, `PATCH /tenants/{tenantId}/limits`, `PATCH /tenants/{tenantId}/features`, `PATCH /tenants/{tenantId}/branding`, the deactivate, suspend and reactivate routes, `PUT /tenants/{tenantId}/delegation/{capability}` | `platform.tenants:update` | The `limits`, `features` and `branding` routes also pass the delegation gate. |
+| `PATCH /tenants/{tenantId}`, `PATCH /tenants/{tenantId}/limits`, `PATCH /tenants/{tenantId}/settings`, `PATCH /tenants/{tenantId}/branding`, the deactivate, suspend and reactivate routes, `PUT /tenants/{tenantId}/delegation/{capability}` | `platform.tenants:update` | The `limits`, `settings` and `branding` routes also pass the delegation gate; the settings route checks the delegation capability that keeps its stored name `features`. |
 | `DELETE /tenants/{tenantId}` | `platform.tenants:delete` | Default-tenant, status and confirmation checks. |
 | `GET /tenants/displays`, `GET /tenants/{tenantId}/display` | `tenants.display:read` | None. |
 | `GET /tenants/{tenantId}/settings` | `tenants.settings:read` | None. |
+| `GET /tenants/member-settings` | None (any signed-in member) | The tenant is the caller's active tenant from the request context; the route takes no tenant id and ignores any tenant value in the path, query or headers. It answers `404` when the context has no tenant or the tenant row is missing. The body holds `tenantId` and `apiKeysEnabled` only, so a screen can hide the API keys entry points. |
 | Member routes | `members:read` or `members:write` | `platform.members:read` or `platform.members:write`, or the tenant scope in the caller's own tenant. |
 | Invitation routes | `members:read` or `members:write` | `platform.members:write`, or `members:invite` in the caller's own tenant. |
 | `POST /invitations/accept` | None | The invitation token and the caller's email. |
@@ -268,12 +269,9 @@ Per-tenant settings are data, not deployment configuration:
 | `limits.maxStorageGb` | 100 | 1 to 100,000 |
 | `limits.maxAssets` | 10,000 | 1 to 10,000,000 |
 | `limits.maxCollections` | 1,000 | 1 to 100,000 |
-| `featureFlags.semanticSearch` | `true` | Boolean |
-| `featureFlags.workflowCanvas` | `true` | Boolean |
-| `featureFlags.apiKeys` | `true` | Boolean |
-| `featureFlags.onboardingEnabled` | `true` | Boolean |
-| `featureFlags.collectionsTenantWideGrantsEnabled` | `true` | Boolean. The tenant setting `collections.tenant_wide_grants_enabled`: whether a collection may be shared with the whole tenant. Off, a tenant-wide grant gives no access and no new one can be made. |
-| `featureFlags.collectionsMaxPerTenant` | `100000` | Integer, 1 to 10,000,000. The tenant setting `collections.max_per_tenant`: the soft quota on collections. A create past it fails with `QUOTA_EXCEEDED`. Separate from `limits.maxCollections`, which nothing enforces. |
+| `settings.apiKeysEnabled` | `true` | Boolean. Off, API keys of the tenant stop working and no key can be created or rotated; the authorizer enforces it and sees a change within about a minute (see [Auth authorizer](../auth/authorizer.md#api-keys-off)). |
+| `settings.collectionsTenantWideGrantsEnabled` | `true` | Boolean. The tenant setting `collections.tenant_wide_grants_enabled`: whether a collection may be shared with the whole tenant. Off, a tenant-wide grant gives no access and no new one can be made. |
+| `settings.collectionsMaxPerTenant` | `100000` | Integer, 1 to 10,000,000. The tenant setting `collections.max_per_tenant`: the soft quota on collections. A create past it fails with `QUOTA_EXCEEDED`. Separate from `limits.maxCollections`, which nothing enforces. |
 | `branding.logoUrl`, `branding.primaryColor`, `branding.appName` | Unset | `primaryColor` is `#RRGGBB`; `appName` is 1 to 100 characters. |
 
 ## Dependencies
@@ -330,6 +328,8 @@ Per-tenant settings are data, not deployment configuration:
 | Invitation lifetime | 7 days. |
 | First administrator email | 3 to 254 characters; given and family names up to 100. |
 | Invitation token | 8 to 128 characters. |
+| `pipelineMaxItemsPerStateChange` (`PATCH /tenants/{tenantId}/settings`) | 1 to 500, default 100. The most assets one pipeline step may change. The pipeline nodes read it with `GET /tenants/{tenantId}/settings`. A node-level limit: a direct call to the asset routes does not read it. |
+| `pipelineMaxNotificationRecipients` (`PATCH /tenants/{tenantId}/settings`) | 1 to 200, default 50. The most people one pipeline step may notify. A node-level limit: a direct call to `POST /notifications/send` does not read it (that route caps at 200). |
 
 ## Operations
 

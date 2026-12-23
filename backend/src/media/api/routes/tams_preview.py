@@ -101,8 +101,9 @@ MAX_WINDOW_SECONDS = 14_400
 #: A Source is live while its newest segment is this recent (the growing rule at its
 #: default: a wizard has no connector settings yet).
 LIVE_WITHIN_SECONDS = 3600
-#: The clock TAMS connectors declare for a store's media time.
-CLOCK_KIND = "epoch_tai"
+#: The TAMS standard clock. A wizard has no connector yet, so no store-clock setting;
+#: the clock here only decides "live within the hour" when the store gives no age.
+PREVIEW_CLOCK = {"kind": "epoch_tai"}
 
 #: How much of the window's first segment the probe reads (an SPS and an ADTS header sit
 #: in its first access unit; 2 MiB is several seconds of 1080p).
@@ -448,7 +449,7 @@ def _find_window(preview: _Preview) -> Window:
     if age is not None:
         live = age <= LIVE_WITHIN_SECONDS
     else:
-        lag = head_lag_seconds(edge, clock_kind=CLOCK_KIND, now=datetime.now(UTC))
+        lag = head_lag_seconds(edge, clock=PREVIEW_CLOCK, now=datetime.now(UTC))
         live = lag is not None and lag <= LIVE_WITHIN_SECONDS
     timerange = preview_window(first_start, edge, live=live, window_ns=window_seconds() * _NANOS)
     return Window(timerange, live, edge - first_start)

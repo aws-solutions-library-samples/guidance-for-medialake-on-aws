@@ -41,6 +41,9 @@ EXCLUSIVE_OUTPUTS: dict[str, frozenset[str]] = {
     # not (plan), and the turns step writes or skips the speaker-turns lane. Assign and
     # match return on ``output`` (not an outcome, so they never route).
     "assign-hour-speakers": frozenset({"voice", "direct", "write", "skip"}),
+    # Lookup nodes: something was found, or nothing was.
+    "find-assets": frozenset({"found", "not_found"}),
+    "get-entity": frozenset({"entity", "not_found"}),
     "http-request": frozenset({"success", "client_error", "server_error"}),
     # The live-hour incremental pipeline's classify and prepare steps: work, or none;
     # from 1.1.0 also the finalize sweep's re-drive list and the model-free close; from
@@ -58,7 +61,11 @@ EXCLUSIVE_OUTPUTS: dict[str, frozenset[str]] = {
     "reconcile-live-partition": frozenset(
         {"shadow", "live", "skip", "finalized", "done", "closed", "stories", "apply"}
     ),
+    # A team was read, or none of the asked teams exists.
+    "resolve-team-members": frozenset({"members", "not_found"}),
     "send-webhook": frozenset({"delivered", "rejected"}),
+    # A connector sync: started, one already running, or refused as the run's own source.
+    "start-connector-sync": frozenset({"sync", "already_running", "refused"}),
     # Once per state group (pipeline): the conditional put won or lost.
     "state-once": frozenset({"first", "duplicate"}),
     "tmdb-lookup": frozenset({"match", "no_match"}),

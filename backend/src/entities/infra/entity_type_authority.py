@@ -444,5 +444,6 @@ def confirm_relationship_type(
             "deprecated": False,
             "hierarchy": bool(relationship.get("hierarchy", False)),
             "source_schema_id": block_id,
+            "resolvable_major": int(major),
         },
     )

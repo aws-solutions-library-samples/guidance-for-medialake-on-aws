@@ -23,6 +23,7 @@ export type NodeCategory =
   | 'review'
   | 'entities'
   | 'asset_operations'
+  | 'collections'
   | 'third_party_integration'
   | 'flow';
 
@@ -466,6 +467,13 @@ export interface NodeConsumes {
   accepts?: string[];
 }
 
+/** A prompt variable the node fills itself (manifest `supplied_variables`). */
+export interface NodeSuppliedVariable {
+  name: string;
+  type?: string;
+  purpose?: string;
+}
+
 /** One pipeline-state slot a node declares (manifest `state.pipeline[]`). */
 export interface NodeStateSlot {
   slot: string;
@@ -497,6 +505,8 @@ export interface NodeVersion {
   nodeId: string;
   /** Absent on older catalog records = declares nothing. */
   consumes?: NodeConsumes;
+  /** Variables the node supplies at run time; the canvas does not ask for them. */
+  suppliedVariables?: NodeSuppliedVariable[];
   /** Pipeline-state declaration; absent or null = no state. */
   state?: NodeStateDeclaration | null;
   version: string;

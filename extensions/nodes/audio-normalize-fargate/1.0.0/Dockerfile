@@ -4,9 +4,12 @@
 # the Docker build context, so the COPY paths below are repo-root-relative and
 # can include the shared node_middleware Python layer.
 #
-# 2.0.0 moves this node from Lambda to ECS Fargate (execution_pattern
-# "ecs_fargate"), the same move audio-proxy made in its 2.0.0: the handler is
-# BYTE-IDENTICAL to 1.1.0 — only who runs it changes. Instead of the Lambda
+# This node runs audio-normalize's handler on ECS Fargate (execution_pattern
+# "ecs_fargate"), the same move audio-proxy made in its 2.0.0. It holds no
+# source of its own: both COPY lines below take audio-normalize/1.0.0/src/, so
+# one handler serves both nodes (gate G28 refuses a second copy) and only who
+# runs it changes. The image buildspec hashes that copied tree too, so a fix
+# to the handler rebuilds this image. Instead of the Lambda
 # Runtime Interface Client invoking handler.handler, the ECS runtime adapter
 # (node_middleware.ecs_entrypoint) loads the dispatch event from S3, invokes the
 # same @node_handler-wrapped function, heartbeats Step Functions and redeems the
@@ -24,7 +27,7 @@ FROM public.ecr.aws/lambda/python:3.13
 #    manylinux aarch64 wheel, so no dnf/apt install of ffmpeg is required.
 #    The bundled build carries the `http` protocol the loopback range proxy
 #    read requires (same streaming approach as audio-proxy).
-COPY extensions/nodes/audio-normalize-fargate/1.0.0/src/requirements.txt /tmp/requirements.txt
+COPY extensions/nodes/audio-normalize/1.0.0/src/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 # 2. The node middleware's OWN dependencies (containers cannot attach the
@@ -36,8 +39,8 @@ RUN pip install --no-cache-dir -r /tmp/node-middleware-requirements.txt
 COPY layers/node-middleware-python/python/node_middleware ${LAMBDA_TASK_ROOT}/node_middleware
 COPY layers/node-middleware-python/python/medialake_node_core ${LAMBDA_TASK_ROOT}/medialake_node_core
 
-# 4. Node handler source (identical to 1.1.0).
-COPY extensions/nodes/audio-normalize-fargate/1.0.0/src/ ${LAMBDA_TASK_ROOT}/
+# 4. Node handler source: audio-normalize's, the one source both nodes run.
+COPY extensions/nodes/audio-normalize/1.0.0/src/ ${LAMBDA_TASK_ROOT}/
 
 # The Lambda RIC adds LAMBDA_TASK_ROOT to sys.path; plain python does not, so
 # pin it explicitly for the adapter's imports (node_middleware + handler).

@@ -388,7 +388,7 @@
       "configuration": {
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "grain": "asset",
-        "namespace": "audio.lyrics_summary",
+        "namespace": "audio.lyrics-summary",
         "commit": true,
         "skipIfEmpty": true,
         "fail_on_invalid": true,

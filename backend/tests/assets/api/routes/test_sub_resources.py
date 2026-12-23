@@ -51,8 +51,10 @@ def _metadata_enforcement(monkeypatch):
     is exercised by the dedicated B3.4 tests.)
     """
     from shared_utilities.metadata_grants import MetadataGrant
+    from tests.assets.domain.metadata_fakes import AcceptingValidator
 
     monkeypatch.setattr("routes.manage_metadata._write_mode_resolver", _BindingResolver())
+    monkeypatch.setattr("routes.manage_metadata._validator", AcceptingValidator())
     monkeypatch.setattr(
         "routes.manage_metadata.resolve_effective_grants",
         lambda ctx, **_: [
@@ -467,6 +469,7 @@ def test_base_add_tags_applies_to_the_read_version(
     assert (alias_event.from_version, alias_event.to_version) == (3, 4)
 
 
+@patch("api.routes.manage_base._write_mode_resolver", _Direct())
 @patch("api.routes.manage_base.publish_event")
 @patch("api.routes.manage_base._repository")
 @patch("api.routes.manage_base.get_current_context")
@@ -540,11 +543,22 @@ def test_base_refuses_a_title_and_invalid_tags(mock_ctx, mock_repo, mock_publish
 @patch("api.routes.manage_metadata.publish_event")
 @patch("api.routes.manage_metadata._repository")
 @patch("api.routes.manage_metadata.get_current_context")
-def test_metadata_patch_checks_descriptive_base_against_its_fixed_model(
-    mock_ctx, mock_repo, mock_publish, lambda_context
+def test_metadata_patch_checks_descriptive_base_against_its_block(
+    mock_ctx, mock_repo, mock_publish, lambda_context, monkeypatch
 ):
-    """The generic metadata route can write descriptive.base too; title is refused."""
+    """The generic metadata route can write descriptive.base too; title is an unknown key."""
     from api.handler import handler
+
+    from tests.assets.domain.metadata_fakes import BindingResolver, ClosedBlockValidator
+
+    monkeypatch.setattr(
+        "routes.manage_metadata._write_mode_resolver",
+        BindingResolver([{"schema_id": "descriptive.base"}]),
+    )
+    monkeypatch.setattr(
+        "routes.manage_metadata._validator",
+        ClosedBlockValidator({"description": {"type": "string"}, "tags": {}}),
+    )
 
     mock_ctx.return_value = _ctx()
     mock_repo.find_meta_core.return_value = _base_core()
@@ -562,7 +576,7 @@ def test_metadata_patch_checks_descriptive_base_against_its_fixed_model(
 
     assert resp["statusCode"] == 422
     errors = json.loads(resp["body"])["error"]["validationErrors"]
-    assert errors[0]["field"] == "descriptive.base.title" and errors[0]["rule"] == "core_field"
+    assert errors[0]["field"] == "title" and errors[0]["rule"] == "unevaluatedProperties"
     mock_publish.assert_not_called()
 
 
@@ -660,16 +674,18 @@ def test_patch_metadata_persists_and_returns_compliance(
 @patch("api.routes.manage_metadata._repository")
 @patch("api.routes.manage_metadata.get_current_context")
 def test_patch_metadata_review_namespace_held_as_candidate_no_event(
-    mock_ctx, mock_repo, mock_publish, lambda_context
+    mock_ctx, mock_repo, mock_publish, lambda_context, monkeypatch
 ):
     from api.handler import handler
 
+    from tests.assets.domain.metadata_fakes import BindingResolver
+
+    monkeypatch.setattr(
+        "routes.manage_metadata._write_mode_resolver",
+        BindingResolver([{"schema_id": "dc", "major": 1, "write_mode": "review"}]),
+    )
     mock_ctx.return_value = _ctx()
-    mock_repo.find_meta_core.return_value = {
-        "asset_id": "a1",
-        "schemas": [{"schema_id": "dc", "major": 1, "write_mode": "review"}],
-        "metadata": {},
-    }
+    mock_repo.find_meta_core.return_value = {"asset_id": "a1", "metadata": {}}
     mock_repo.get_meta_alias.return_value = None
 
     resp = handler(
@@ -1213,6 +1229,33 @@ def test_get_metadata_returns_namespaces_and_preserves_user_keys(
 
 @patch("api.routes.manage_metadata._repository")
 @patch("api.routes.manage_metadata.get_current_context")
+def test_get_metadata_returns_a_null_block_version_for_a_namespace_with_no_version_row(
+    mock_ctx, mock_repo, lambda_context
+):
+    """A namespace with versioning off keeps only the mirror value: no version row, so no stamp.
+    The read says so with `blockVersion: null` and does not leave the key out."""
+    from api.handler import handler
+
+    mock_ctx.return_value = _ctx()
+    mock_repo.find_meta_core.return_value = {
+        "asset_id": "a1",
+        "metadata": {"plain": {"note": "x"}},
+    }
+    mock_repo.list_meta_aliases.return_value = []
+
+    resp = handler(
+        _event("GET", "/assets/a1/metadata", path_params={"asset_id": "a1"}),
+        lambda_context,
+    )
+
+    assert resp["statusCode"] == 200
+    (entry,) = json.loads(resp["body"])["data"]["namespaces"]
+    assert entry["namespace"] == "plain"
+    assert "blockVersion" in entry and entry["blockVersion"] is None
+
+
+@patch("api.routes.manage_metadata._repository")
+@patch("api.routes.manage_metadata.get_current_context")
 def test_get_metadata_versions_newest_first_paginated(mock_ctx, mock_repo, lambda_context):
     from api.handler import handler
 
@@ -1302,3 +1345,51 @@ def test_get_metadata_versions_mirror_only_namespace_returns_empty_page(
     data = json.loads(resp["body"])["data"]
     assert data["items"] == []
     assert data["pagination"]["hasMore"] is False
+
+
+@pytest.mark.parametrize("action", ["promote", "rollback"])
+@pytest.mark.parametrize(
+    ("make", "status", "code"),
+    [
+        ("unavailable", 503, "SCHEMA_UNAVAILABLE"),
+        ("no_block", 422, "METADATA_NAMESPACE_NOT_GOVERNED"),
+        ("no_usable_major", 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR"),
+    ],
+)
+@patch("api.routes.manage_metadata.publish_event")
+@patch("api.routes.manage_metadata._repository")
+@patch("api.routes.manage_metadata.get_current_context")
+def test_a_state_change_that_cannot_read_the_namespace_config_moves_nothing(
+    mock_ctx, mock_repo, mock_publish, lambda_context, monkeypatch, action, make, status, code
+):
+    """The four-eyes flag lives in the config: unreadable means refused, never "off"."""
+    from api.handler import handler
+
+    from tests.assets.domain import metadata_fakes
+
+    mock_ctx.return_value = _ctx()
+    monkeypatch.setattr(
+        "routes.manage_metadata._write_mode_resolver", getattr(metadata_fakes, make)()
+    )
+    mock_repo.find_meta_core.return_value = {"asset_id": "a1", "metadata": {}}
+    mock_repo.get_meta_version.return_value = {"version": 2, "value": {"title": "cand"}}
+    mock_repo.get_meta_alias.return_value = {
+        "namespace": "dc",
+        "production": 1,
+        "candidate": 2,
+        "latest": 2,
+    }
+
+    resp = handler(
+        _event(
+            "POST",
+            f"/assets/a1/metadata/dc/versions/2/{action}",
+            path_params={"asset_id": "a1", "ns": "dc", "n": "2"},
+        ),
+        lambda_context,
+    )
+
+    assert resp["statusCode"] == status
+    assert json.loads(resp["body"])["error"]["code"] == code
+    mock_repo.repoint_alias_and_mirror.assert_not_called()
+    mock_publish.assert_not_called()

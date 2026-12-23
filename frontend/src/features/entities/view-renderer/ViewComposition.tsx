@@ -44,9 +44,10 @@ import { PAGE_CONTAINER_CLASS, layoutVarsStyle } from './anchors';
 import { partitionWithout, type LayoutPartition } from './layout';
 import { ContentRegion } from './ContentRegion';
 import { IdentityRail } from './IdentityRail';
-import { IdentityGovernancePanels } from './IdentityGovernancePanels';
+import { IdentityPanelEntry } from './IdentityPanelEntry';
 import { LinkBusProvider } from './linking/LinkBusContext';
 import { PageHeaderRow } from './PageHeaderRow';
+import { SectionVisibilityProvider } from './SectionVisibilityContext';
 import { relationshipProfileOf } from './relationships/relationshipSectionModel';
 import { StackedHeader } from './StackedHeader';
 import type { ViewTelemetryContext } from './telemetry';
@@ -90,6 +91,12 @@ export interface ViewCompositionProps extends ViewCompositionShape {
    */
   changeKeyArtDisabledReason?: string;
   /** Test handle. Defaults to the reader's, so existing assertions keep working. */
+  /**
+   * Draw sections that report themselves empty instead of hiding them (`hideWhenEmpty`).
+   * The view builder's preview sets it: an author has to be able to select a section that
+   * currently has nothing to show.
+   */
+  drawEmptySections?: boolean;
   testId?: string;
 }
 
@@ -107,6 +114,7 @@ export function ViewComposition({
   topChromePx,
   railMaxHeight,
   changeKeyArtDisabledReason,
+  drawEmptySections = false,
   testId = 'entity-view-renderer',
 }: ViewCompositionProps) {
   /*
@@ -128,6 +136,7 @@ export function ViewComposition({
       contentRegionRef={contentRegionRef ?? ownRef}
       className={regionClassName}
       topChromePx={topChromePx}
+      columns={body?.columns}
     />
   );
 
@@ -155,8 +164,12 @@ export function ViewComposition({
       the view builder's preview — which renders this same composition — links exactly as
       the reader does.
     */
-    <LinkBusProvider scope={entityId}>
-      {/*
+    <SectionVisibilityProvider
+      defaults={body?.sectionDefaults}
+      drawEmptySections={drawEmptySections}
+    >
+      <LinkBusProvider scope={entityId}>
+        {/*
         No `max-w-5xl`. The original shell capped the page at 1024px, which would squeeze the
         `rail` arrangement's 300px column into a narrow strip; DESIGN gives that arrangement
         a `flex-1` content region and the `stacked` arrangement no max width at all.
@@ -168,64 +181,59 @@ export function ViewComposition({
         `@container` makes every layout breakpoint below measure THIS element rather than
         the browser window — see `PAGE_CONTAINER_CLASS`.
       */}
-      <div
-        className={clsx('w-full', PAGE_CONTAINER_CLASS, className)}
-        data-testid={testId}
-        data-arrangement={arrangement}
-        style={layoutVarsStyle(topChromePx, railMaxHeight)}
-      >
-        {/* A SIBLING of the content region, never a child — see the module doc. */}
-        <PageHeaderRow
-          entityId={entityId}
-          entity={entity}
-          summary={summary}
-          body={body}
-          telemetry={telemetry}
-        />
-        {arrangement === 'rail' ? (
-          <div className="flex flex-col gap-[18px] px-[18px] py-[14px] @min-[1024px]:flex-row">
-            {/* UNCONDITIONAL: the column always carries the identity
+        <div
+          className={clsx('w-full', PAGE_CONTAINER_CLASS, className)}
+          data-testid={testId}
+          data-arrangement={arrangement}
+          style={layoutVarsStyle(topChromePx, railMaxHeight)}
+        >
+          {/* A SIBLING of the content region, never a child — see the module doc. */}
+          <PageHeaderRow
+            entityId={entityId}
+            entity={entity}
+            summary={summary}
+            body={body}
+            telemetry={telemetry}
+          />
+          {arrangement === 'rail' ? (
+            <div className="flex flex-col gap-[18px] px-[18px] py-[14px] @min-[1024px]:flex-row">
+              {/* UNCONDITIONAL: the column always carries the identity
               content (key art, h1, composite subtitle, status chips), so "no
               rail-placed sections" no longer means "no rail". */}
-            <IdentityRail
-              sections={partition.rail}
-              entityId={entityId}
-              entity={entity}
-              summary={summary}
-              telemetry={telemetry}
-              body={body}
-              changeDisabledReason={changeKeyArtDisabledReason}
-            />
-            {region('flex-1')}
-          </div>
-        ) : (
-          <div className="px-5 pb-[26px] pt-4">
-            {/* Also a SIBLING of the content region — see the module doc. The 190px photo
+              <IdentityRail
+                sections={partition.rail}
+                entityId={entityId}
+                entity={entity}
+                summary={summary}
+                telemetry={telemetry}
+                body={body}
+                changeDisabledReason={changeKeyArtDisabledReason}
+              />
+              {region('flex-1')}
+            </div>
+          ) : (
+            <div className="px-5 pb-[26px] pt-4">
+              {/* Also a SIBLING of the content region — see the module doc. The 190px photo
               in here is precisely the element that would win the content region's LCP if
               it were nested inside it. */}
-            <StackedHeader
-              entityId={entityId}
-              entity={entity}
-              summary={summary}
-              body={body}
-              sections={sections}
-            />
-            {region(undefined, stackedRegionPartition)}
-            {/*
-            The governance panels, for the arrangement that has no rail to put them in.
-            After the content region rather than inside it: the region's contract is that it
-            holds every content-region SECTION and nothing else attributes its LCP, and these
-            are not sections. At the foot of the page is also where the legacy detail screen
-            put them.
-
-            Without this the two arrangements disagreed about whether a person's stored faces
-            and evidence are visible at all — and the `custom` archetype is stacked, so a
-            tenant's own identity-bearing type was the likeliest place to hit it.
-          */}
-            <IdentityGovernancePanels entityId={entityId} entity={entity} summary={summary} />
-          </div>
-        )}
-      </div>
-    </LinkBusProvider>
+              <StackedHeader
+                entityId={entityId}
+                entity={entity}
+                summary={summary}
+                body={body}
+                sections={sections}
+              />
+              {region(undefined, stackedRegionPartition)}
+              {/*
+                The identity entry row, for the arrangement that has no rail to put it in. After
+                the content region rather than inside it: the region holds content-region
+                SECTIONS and nothing else attributes its LCP, and this is not a section.
+              */}
+              <IdentityPanelEntry entity={entity} summary={summary} className="mt-4" />
+            </div>
+          )}
+        </div>
+      </LinkBusProvider>
+    </SectionVisibilityProvider>
   );
 }

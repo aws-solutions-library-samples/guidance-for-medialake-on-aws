@@ -920,7 +920,7 @@ describe('executeInvocation — video-analyze', () => {
             ).catch((e: unknown) => e);
 
             expect(error).toBeInstanceOf(ProviderTaskPendingSignal);
-            expect((error as ProviderTaskPendingSignal).handles[0]).toMatchObject({
+            expect((error as InstanceType<typeof ProviderTaskPendingSignal>).handles[0]).toMatchObject({
                 invocationArn: 'task-9',
                 status: 'InProgress',
             });

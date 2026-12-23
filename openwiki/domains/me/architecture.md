@@ -29,7 +29,7 @@ sources:
   resource: ../../../infra/constructs/compute/lambda_profiles.py
 provenance:
   extracted:
-  - '16 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '20 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '5 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class.'
   - '1 worker directory/directories with handler.py.'
@@ -112,12 +112,13 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (16 routes, verified from decorators)
+## HTTP API (20 routes, verified from decorators)
 
-- **GET** (5): `/me/favorites`, `/me/recent-assets`, `/me/saved-searches`, `/me/search/history`, `/me/settings`
+- **GET** (7): `/me/favorites`, `/me/recent-assets`, `/me/saved-searches`, `/me/search/history`, `/me/settings`, `/me/spaces/<space_id>/prefs`, `/me/spaces/<space_id>/prefs/<key>`
 - **POST** (4): `/me/favorites`, `/me/recent-assets`, `/me/saved-searches`, `/me/search/history`
+- **PUT** (1): `/me/spaces/<space_id>/prefs/<key>`
 - **PATCH** (1): `/me/settings`
-- **DELETE** (6): `/me/favorites/<item_type>/<item_id>`, `/me/recent-assets`, `/me/recent-assets/<asset_id>`, `/me/saved-searches/<saved_search_id>`, `/me/search/history`, `/me/search/history/<history_id>`
+- **DELETE** (7): `/me/favorites/<item_type>/<item_id>`, `/me/recent-assets`, `/me/recent-assets/<asset_id>`, `/me/saved-searches/<saved_search_id>`, `/me/search/history`, `/me/search/history/<history_id>`, `/me/spaces/<space_id>/prefs/<key>`
 
 ## Events
 
@@ -137,5 +138,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `events`, `exceptions`, `health_route`, `models`, `request_context`, `tenant_keys`
+`(root)`, `events`, `exceptions`, `health_route`, `models`, `request_context`, `space_manifest`, `tenant_keys`
 <!-- generated:facts:end -->

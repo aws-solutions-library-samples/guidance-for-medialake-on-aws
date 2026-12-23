@@ -26,8 +26,9 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | Name | Label | Type | Mode | Default | Help | Description |
 |---|---|---|---|---|---|---|
 | `model` | Model | `model_reference` | config | `{"kind": "providerModel", "providerId": "bedrock", "provider…` |  | Model to generate the text. Pick an alias or an onboarded provider model; the Models Service resolves the reference and applies policy and cost tracking. |
-| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "alias": "production"}` |  | Prompt template that instructs the model. Referenced by its stable id (the picker shows the friendly name + alias); the Models Service compiles it via the Prompt Service. |
-| `slots` | Prompt Slots | `prompt_slots` | config | `{}` |  | Values for the slots the selected prompt declares. Each value may reference upstream data with {{path.to.value}}. Rows come from the prompt; a slot the prompt does not declare, or a required slot left unmapped, is refused when the pipeline is saved. |
+| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "range": "^1"}` |  | The prompt the model runs, from the Prompt Service, bound to a major range (default ^1: every compatible version), a label such as production, or an exact version. An inline prompt is content this node carries (standard type only; not allowed in shipped pipeline templates). Variables the node supplies itself are listed in the node's supplied variables; the rest are mapped in Variables. |
+| `variables` | Prompt Variables | `prompt_slots` | config | `{}` |  | Values for the variables the selected prompt declares, by name. Each value may reference upstream data with {{path.to.value}}; a media variable takes an asset reference. Rows come from the prompt; a variable the prompt does not declare, or a required one left unmapped, is refused when the pipeline is saved. Variables the node supplies itself need no row. |
+| `safetyChecker` | Safety Checker | `boolean` | config | `true` |  | Keep the provider's content safety checks on (default). Turning them off needs the models:disable_safety permission and is recorded on the invocation. |
 
 ## Versions
 

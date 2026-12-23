@@ -30,15 +30,12 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
-import sys
 from collections import defaultdict
-from pathlib import Path
 
 import pytest
 
 from constants import PlatformBuckets
-from tests._app_synth import inherited_env
+from tests._app_synth import shared_app_assembly
 
 #: ``s3:`` actions that never act on a bucket or an object, so a wildcard resource is the
 #: only thing they can take. ``GetBucketLocation`` does act on a bucket but returns its
@@ -180,19 +177,8 @@ def app(tmp_path_factory):
     ``test_iam_role_ceiling``: ``app.py`` changes cwd at import and synthesizes at
     module scope.
     """
-    infra_root = Path(__file__).resolve().parents[2]
-    outdir = tmp_path_factory.mktemp("platform_bucket_wildcards") / "assembly"
-    env = {**inherited_env(), "CDK_OUTDIR": str(outdir), "JSII_DEPRECATED": "quiet"}
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synth failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
+    del tmp_path_factory  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
     templates: dict[str, dict] = {}
     buckets: list[str] = []
     for template in sorted(outdir.glob("*.template.json")):
@@ -336,6 +322,21 @@ class TestDetector:
         assert len(self._reasons(Action="s3:GetObject", NotResource=partial)) == 2
         bucket_only = [f"arn:aws:s3:::{b}" for b in self.BUCKETS]
         assert self._reasons(Action="s3:GetObject", NotResource=bucket_only)
+
+    def test_a_landing_bucket_name_is_outside_every_exclusion_pattern(self):
+        """``{prefix}-{env}-connector-{shortId}-x{7 hex}`` must match neither the exact
+        platform patterns nor the compact ``{prefix}-{env}-*-{account7}-*``, so the Assets
+        service, pipelines and nodes read it through their outside-platform grants."""
+        import fnmatch
+
+        for suffix in ("x1a2b3c4", "x0000000", "xfffffff", "x1111222"):
+            arn = f"arn:aws:s3:::p-e-connector-abc12345-{suffix}"
+            for pattern in (
+                *PlatformBuckets.arn_patterns("p", "e", "1111222"),
+                *PlatformBuckets.compact_arn_patterns("p", "e", "1111222"),
+            ):
+                assert not fnmatch.fnmatchcase(arn, pattern), (arn, pattern)
+                assert not fnmatch.fnmatchcase(f"{arn}/key", pattern), (arn, pattern)
 
     def test_a_deny_is_never_an_offender(self):
         assert not offending_resources(

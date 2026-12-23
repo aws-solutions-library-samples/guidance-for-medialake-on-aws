@@ -15,14 +15,7 @@ class ConnectorService:
     """Connector Service constants for storage connection management."""
 
     # Registered connector package types (directories under extensions/connectors/).
-    CONNECTOR_TYPES = ["s3", "tams", "box"]
-
-    #: The first S3 version that declares its settings. The connector settings
-    #: migration moves every S3 record and Worker written before it onto it.
-    SETTINGS_MIGRATION_S3_VERSION: str = "1.0.0"
-
-    #: Bump to re-run the settings migration on environments that already ran it.
-    SETTINGS_MIGRATION_REVISION: str = "1"
+    CONNECTOR_TYPES = ["s3", "tams", "box", "gcs", "azure-blob"]
 
     #: The asynchronous provisioning worker's function name (after ``{prefix}-{env}-``).
     #: The connectors API dispatches webhook activation and deactivation to it by name.
@@ -109,6 +102,38 @@ class ConnectorService:
     #: raises when either is missing rather than writing a role without the check.
     PLATFORM_BUCKET_PATTERNS_ENV = "PLATFORM_BUCKET_ARN_PATTERNS"
     MANAGED_INTAKE_BUCKET_ENV = "MANAGED_INTAKE_BUCKET"
+    #: Names the connectors API function's environment must NOT carry. That environment is
+    #: at Lambda's 4 KB limit, which Lambda enforces only when the function is created (the
+    #: first live deploy with these four failed there by 32 bytes). The service reads the
+    #: first two from SSM (``backend/src/connectors/infra/deployment_facts.py``): the key a
+    #: landing bucket's default encryption names (the core key, ``SSMPaths.core_kms_key_arn``)
+    #: and the account's AWS outbound identity federation issuer address
+    #: (``SSMPaths.outbound_oidc_issuer``, written only when
+    #: ``connectors.outbound_identity_federation`` is on). The last two have defaults in the
+    #: API's own code (the same values as below). Each name still works as an override when
+    #: someone sets it by hand, which is why they are listed.
+    LANDING_BUCKET_KMS_KEY_ENV = "LANDING_BUCKET_KMS_KEY_ARN"
+    OUTBOUND_OIDC_ISSUER_ENV = "OUTBOUND_OIDC_ISSUER_URL"
+    TEMPLATE_REPO_ENV = "CONNECTOR_TEMPLATE_REPO"
+    TEMPLATE_REF_ENV = "CONNECTOR_TEMPLATE_REF"
+    #: Where a customer reads a type's template from, for the setup view
+    #: (``GET /connectors/{id}/setup``): the public repository and the ref to read. The
+    #: API's defaults (``routes/manage_setup.py``) are these values; a test keeps them equal.
+    DEFAULT_TEMPLATE_REPO = "aws-solutions-library-samples/guidance-for-medialake-on-aws"
+    DEFAULT_TEMPLATE_REF = "v2-beta"
+    #: Bucket actions the provisioner calls to make (and, on a failed create, delete) a
+    #: landing bucket; granted on ``{prefix}-{env}-connector-*`` only.
+    LANDING_BUCKET_ACTIONS = (
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketTagging",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketNotification",
+    )
     #: IAM ``?`` matches exactly one character: eight of them match the connector
     #: short id (``SHORT_ID_LENGTH`` in ``backend/src/connectors/domain/naming.py``),
     #: so CDK names such as ``connector-sync-batch-role`` or
@@ -239,6 +264,13 @@ class ConnectorService:
 
     class SSMPaths:
         """SSM parameter paths for Connector Service resources."""
+
+        @staticmethod
+        def outbound_oidc_issuer(resource_prefix: str, environment: str) -> str:
+            """The account's outbound OIDC issuer address; exists only when
+            ``connectors.outbound_identity_federation`` is on. The connectors service
+            derives the same path (``deployment_facts.outbound_oidc_issuer_parameter``)."""
+            return f"/{resource_prefix}/{environment}/connectors/outbound-oidc-issuer"
 
         @staticmethod
         def connectors_table_name(resource_prefix: str, environment: str) -> str:

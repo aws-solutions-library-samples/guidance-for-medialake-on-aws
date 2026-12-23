@@ -102,6 +102,28 @@ the target tenant will actually have. Two forms, two rules:
 Neither id is renamed when the display name changes: the handle a body names is
 stable for the life of the record.
 
+## Self-hosted models
+
+A pipeline whose nodes call a self-hosted model (`extensions/models/<model_id>`) declares
+it, so an import installs it when it is missing:
+
+```yaml
+spec:
+  model_requirements:
+    - model_id: dinov2-vits14-reg-cls
+      version_range: '>=1.0.0 <2.0.0'
+```
+
+- Declare it on the pipeline itself. A pipeline imported alone, or pulled in as another
+  resource's dependency, has no package to say it for it. A package lists the models of
+  its pipelines as well.
+- The list must equal what the nodes call. `backend/tests/templates/test_package_model_requirements.py`
+  derives it from the nodes the newest version pins, for every pipeline and every package.
+- Content with `hydration.auto: true` may not declare a model: a model install takes longer
+  than the deploy waits. Publish refuses it (`TEMPLATE-004`).
+- Two resources in one import may ask for one model at different ranges. The import needs
+  one version that satisfies both, or it is refused (`TEMPLATE-036`).
+
 ## `release.yaml`
 
 Contract page. For templates, `change_kind: dependency-bump` is common and

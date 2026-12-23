@@ -11,7 +11,6 @@ import struct
 
 import numpy as np
 import pytest
-
 from psd_decode import PSD_EXTENSIONS, PsdDecodeError, decode_psd, is_psd_bytes
 
 
@@ -59,7 +58,7 @@ class TestMagic:
         assert not is_psd_bytes(b"")
 
     def test_both_extensions_routed(self):
-        assert PSD_EXTENSIONS == {"psd", "psb"}
+        assert {"psd", "psb"} == PSD_EXTENSIONS
 
 
 class TestDecode:

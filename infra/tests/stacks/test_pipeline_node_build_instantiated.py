@@ -77,11 +77,16 @@ class TestPipelineNodeBuildStackInstantiated:
     """The stack wires all three expected pieces together."""
 
     def test_single_codebuild_project_created(self, app, env, repo_fixture):
-        """Exactly one ``AWS::CodeBuild::Project`` is created."""
+        """The pipeline-node build, its image build and the trigger build exist, once each."""
         stack = _create_stack(app, env, repo_fixture)
         template = Template.from_stack(stack)
 
-        template.resource_count_is("AWS::CodeBuild::Project", 1)
+        projects = template.find_resources("AWS::CodeBuild::Project")
+        assert sorted(k[:-8] for k in projects) == [
+            "PipelineNodeBuildProject",
+            "PipelineNodeImageBuildProject",
+            "PipelineTriggerBuildProject",
+        ]
 
     def test_codebuild_trigger_lambda_exists(self, app, env, repo_fixture):
         """A Lambda from ``CodeBuildTriggerConstruct`` is present.

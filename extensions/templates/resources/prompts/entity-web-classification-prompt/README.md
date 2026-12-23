@@ -32,19 +32,17 @@ The node also refuses a verdict whose confidence is under its threshold and a re
 from every spelling of the group, so the model's answer is one of several checks, never the
 only one.
 
-## Slot
+## Variable
 
-- `candidates` (string): a JSON array of candidates, each with an id (`c1`, `c2`…), the name,
+- `candidates` (text): a JSON array of candidates, each with an id (`c1`, `c2`…), the name,
   its alternate spellings, the slots it was found in (which may include `organization`, a
   company or brand named in speech), its role and affiliation when known, and
   the numbered search results (title, URL, publication date, an extract of at most 600
-  characters). The node fills it itself. It is declared not required because the Pipelines
-  service judges a binding by the node's `slots` map, which this node does not use; a required
-  slot would make `create_pipeline` refuse the pipeline (PIPE_020).
+  characters). The node supplies it itself, so a pipeline maps no row for it.
 
 ## Output
 
-The prompt declares no output contract: the schema rides in a second system segment, and the
+The prompt declares no output schema: the verdict schema is written into the system turn, and the
 answer arrives as text (`output.messages[0].content`), not as `output.object`. Under a
 contract, Claude 5.x on Bedrock either decoded the verdict keys in alphabetical order, which
 produced schema-valid placeholder verdicts with Claude Haiku 5.5, or received a trailing
@@ -54,6 +52,16 @@ checks the text answer against the schema.
 
 ## Data handling
 
-The result extracts reach the model only through this slot. The node never writes them to its
+The result extracts reach the model only through this variable. The node never writes them to its
 output, a log or an entity. An account that turns on Bedrock model-invocation logging would
 log them with the rest of the request.
+
+## Rendered shape
+
+<!-- ir-shape:begin -->
+Version 1.0.0, driven through `domain.renderer.render` by `tools/gen_shipped_prompt_ir.py` with placeholder values:
+
+2 message(s), 3 text part(s), 0 media part(s), 1 cache boundary; ~1475 estimated tokens with placeholder values; no output schema.
+- message 1 `system`: 1 text part(s), 5057 chars
+- message 2 `user`: 2 text part(s), 838 chars; 1 cache boundary
+<!-- ir-shape:end -->

@@ -5,9 +5,9 @@
  * every other admin dialog in this codebase uses.
  *
  * **The capability floor is on the form, not behind an "advanced" disclosure**, and that is
- * deliberate. The floor is a CEILING on what any mount may later ask of the field, and it can
+ * deliberate. The floor is a CEILING on what any block may later ask of the field, and it can
  * only ever be tightened, never widened. A field created without `searchable` can never be
- * searched anywhere it is mounted, and the remedy is a new field rather than an edit — so
+ * searched in any block that uses it, and the remedy is a new field rather than an edit — so
  * hiding these four checkboxes would hide the one decision made here that cannot be undone.
  */
 
@@ -24,17 +24,18 @@ import {
   ignoreCleared,
 } from '@/shared/components/ui/primitives';
 
+import { cleanDisplayNames, takesUnit, type FieldUnit } from '../domain';
 import { FIELD_TYPES, type CreateFieldInput } from '../types';
+import { DisplayNameRows, UnitSelect } from './FieldPresentationInputs';
 
 interface CreateFieldDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (input: CreateFieldInput) => void;
   isPending: boolean;
+  /** The server's refusal of the last attempt, shown in the dialog. */
+  error?: string | null;
 }
-
-/** Types that take a unit — showing the input for a boolean would be noise. */
-const UNIT_BEARING_TYPES = new Set(['number', 'integer']);
 
 /** Types whose members need their own declared type before a mapping can be generated. */
 const ITEM_TYPE_BEARING_TYPES = new Set(['array']);
@@ -44,13 +45,15 @@ export function CreateFieldDialog({
   onClose,
   onSubmit,
   isPending,
+  error,
 }: CreateFieldDialogProps) {
   const { t } = useI18n(['schema', 'common']);
 
   const [displayName, setDisplayName] = useState('');
   const [type, setType] = useState<string>('string');
   const [description, setDescription] = useState('');
-  const [unit, setUnit] = useState('');
+  const [unit, setUnit] = useState<FieldUnit | null>(null);
+  const [displayNames, setDisplayNames] = useState<Record<string, string>>({});
   const [itemType, setItemType] = useState<string>('string');
   const [editable, setEditable] = useState(true);
   const [searchable, setSearchable] = useState(true);
@@ -64,7 +67,8 @@ export function CreateFieldDialog({
     setDisplayName('');
     setType('string');
     setDescription('');
-    setUnit('');
+    setUnit(null);
+    setDisplayNames({});
     setItemType('string');
     setEditable(true);
     setSearchable(true);
@@ -85,7 +89,10 @@ export function CreateFieldDialog({
       capabilityFloor: { editable, searchable, filterable, sortable },
     };
     if (description.trim()) input.description = description.trim();
-    if (unit.trim() && UNIT_BEARING_TYPES.has(type)) input.unit = unit.trim();
+    // A unit is one of the closed set and only a number or integer field takes one.
+    if (unit && takesUnit(type)) input.unit = unit;
+    const names = cleanDisplayNames(displayNames);
+    if (Object.keys(names).length > 0) input.displayNames = names;
     // An array with no declared item type cannot be mapped — the generator refuses it
     // rather than guessing, so send it as a constraint the same way the API expects.
     if (needsItemType) input.constraints = { items: itemType };
@@ -129,15 +136,18 @@ export function CreateFieldDialog({
             </Select>
           )}
 
-          {UNIT_BEARING_TYPES.has(type) && (
-            <Input
-              label={t('FIELDS.FIELD_UNIT')}
-              placeholder={t('FIELDS.FIELD_UNIT_PLACEHOLDER')}
-              value={unit}
-              onChange={setUnit}
-            />
-          )}
+          {takesUnit(type) && <UnitSelect value={unit} onChange={setUnit} />}
         </div>
+
+        <p className="text-xs text-text-secondary">
+          {type === 'openMap'
+            ? t('FIELDS.KIND_OPEN_MAP_HINT')
+            : type === 'object'
+              ? t('FIELDS.KIND_OBJECT_HINT')
+              : t('FIELDS.TYPE_FIXED')}
+        </p>
+
+        <DisplayNameRows value={displayNames} onChange={setDisplayNames} />
 
         <Input
           label={t('FIELDS.FIELD_DESCRIPTION')}
@@ -166,6 +176,12 @@ export function CreateFieldDialog({
             </Checkbox>
           </div>
         </fieldset>
+
+        {error && (
+          <p className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
+            {error}
+          </p>
+        )}
       </div>
 
       <div className="flex justify-end gap-2 pt-6">

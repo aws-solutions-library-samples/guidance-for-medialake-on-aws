@@ -28,8 +28,8 @@ sources:
   resource: ../../../layers/domain-indexes/pyproject.toml
 provenance:
   extracted:
-  - '22 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '9 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '23 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '7 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, publish_event(variable).'
   - 'DynamoDB table_name values declared in the service stack: config_table_name.'
   - '4 worker directory/directories with handler.py.'
@@ -126,9 +126,9 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (22 routes, verified from decorators)
+## HTTP API (23 routes, verified from decorators)
 
-- **GET** (7): `/indexes/search-indexes`, `/indexes/search-indexes/<index_id>`, `/indexes/vector-indexes`, `/indexes/vector-indexes/<index_id>`, `/indexes/vector-routes`, `/indexes/vector-routes/<route_id>`, `/indexes/vector-routes/resolve`
+- **GET** (8): `/indexes/content-indexes/<family>/paths`, `/indexes/search-indexes`, `/indexes/search-indexes/<index_id>`, `/indexes/vector-indexes`, `/indexes/vector-indexes/<index_id>`, `/indexes/vector-routes`, `/indexes/vector-routes/<route_id>`, `/indexes/vector-routes/resolve`
 - **POST** (8): `/indexes/search-indexes`, `/indexes/search-indexes/<index_id>/activate`, `/indexes/search-indexes/<index_id>/deactivate`, `/indexes/vector-indexes`, `/indexes/vector-indexes/<index_id>/revisions`, `/indexes/vector-routes`, `/indexes/vector-routes/<alias>/query`, `/indexes/vector-routes/<alias>/vectors`
 - **PUT** (2): `/indexes/search-indexes/<index_id>`, `/indexes/vector-routes/<route_id>/targets`
 - **PATCH** (1): `/indexes/vector-indexes/<index_id>`
@@ -136,7 +136,7 @@ Every section from here to the end of the page is derived from the code by
 
 ## Events
 
-Defined in `domain/events.py` (9): `SearchIndexCreateRequested`, `SearchIndexCreated`, `SearchIndexFailed`, `SearchIndexActivated`, `SearchIndexDeactivated`, `SearchIndexDeleteRequested`, `SearchIndexDeleted`, `DriftSummary`, `SearchIndexMappingDriftDetected`.
+Defined in `domain/events.py` (7): `SearchIndexCreateRequested`, `SearchIndexCreated`, `SearchIndexFailed`, `SearchIndexActivated`, `SearchIndexDeactivated`, `SearchIndexDeleteRequested`, `SearchIndexDeleted`.
 
 Confirmed emitted via direct `publish_event(Class(...))` (4): `SearchIndexActivated`, `SearchIndexCreateRequested`, `SearchIndexDeactivated`, `SearchIndexDeleteRequested`.
 
@@ -146,7 +146,7 @@ Also emitted via factory/helper call(s): `_SearchIndexCreated()`, `_SearchIndexD
 
 ## Consumed events (registry)
 
-`contracts/consumers.json` registers this domain as consuming: `block-version-published`, `tenant-created`, `tenant-deletion-requested`. Corroborate with the domain CDK rule before treating as live.
+`contracts/consumers.json` registers this domain as consuming: `block-settings-updated`, `block-version-published`, `tenant-created`, `tenant-deletion-requested`. Corroborate with the domain CDK rule before treating as live.
 
 ## Worker directories with handler.py (4)
 
@@ -154,9 +154,9 @@ Also emitted via factory/helper call(s): `_SearchIndexCreated()`, `_SearchIndexD
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (9)
+## Python domain modules (8)
 
-`content_index_events`, `events`, `models`, `taxonomy`, `temporal`, `validation`, `vector_index`, `vector_route`, `vectors`
+`content_index_events`, `events`, `models`, `taxonomy`, `validation`, `vector_index`, `vector_route`, `vectors`
 
 ## DynamoDB tables (declared in service stack)
 
@@ -164,5 +164,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `content_index_store`, `content_indexes`, `content_mapping`, `document_events`, `dynamo_utils`, `event_constants`, `events`, `exceptions`, `health_route`, `id_utils`, `mapping_tokens`, `models`, `pagination`, `reserved_tenants`, `runtime_registry`, `schema_client`, `tenant_index`, `time_utils`
+`(root)`, `content_index_store`, `content_indexes`, `content_mapping`, `document_events`, `dynamo_utils`, `event_constants`, `events`, `exceptions`, `health_route`, `id_utils`, `mapping_tokens`, `models`, `pagination`, `reserved_tenants`, `runtime_registry`, `schema_client`, `sqs_send`, `tenant_index`, `time_utils`
 <!-- generated:facts:end -->

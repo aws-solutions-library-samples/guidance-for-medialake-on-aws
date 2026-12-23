@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-13T17:22:17.432Z",
+  "updatedAt": "2026-12-22T03:17:56.929Z",
   "command": "update",
-  "gitHead": "9eb55b79efe0a8bd7d4e561d165ccdee326e2211",
+  "gitHead": "e3fe80134be2472a990b6c42b6666682bd2586d2",
   "model": "host-agent/kiro",
   "status": "complete",
   "language": "en"

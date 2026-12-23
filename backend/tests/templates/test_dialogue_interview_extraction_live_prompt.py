@@ -27,7 +27,7 @@ def _segment(segment_id: str, body: dict) -> dict:
 
 
 def _schema() -> dict:
-    return _load(LIVE, "body.yaml")["draft"]["outputContract"]["jsonSchema"]
+    return _load(LIVE, "body.yaml")["draft"]["output"]["schema"]
 
 
 def _answer_segment(**overrides: object) -> dict:

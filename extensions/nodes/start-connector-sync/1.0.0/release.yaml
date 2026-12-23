@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Starts a count or copy sync of a connector or one source. A busy connector
+  and a run started by an ingest of the same connector each get their own output.

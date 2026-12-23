@@ -30,7 +30,6 @@ vi.mock('../../api', () => ({
   },
   useCreateCollection: () => ({ mutate: m.create, isPending: false }),
   useUpdateCollection: () => ({ mutate: m.update, isPending: false }),
-  useUpgradeCollectionType: () => ({ mutate: m.upgrade, isPending: false }),
 }));
 
 import { ApiError } from '@/shared/api';
@@ -53,20 +52,20 @@ beforeEach(() => {
   m.schema = { typeId: 'voice', namespace: 'v', major: 1, schema: blockSchema };
   m.types = [
     { typeId: 'default', name: 'Default' },
-    { typeId: 'voice', name: 'Voice', block: { namespace: 'v', major: 2 } },
+    { typeId: 'voice', name: 'Voice', block: { namespace: 'v' } },
   ];
 });
 
 const existing = (overrides = {}) =>
   toCollectionSummary(
-    makeCollection({ typeId: 'voice', blockMajor: 1, metadata: { title: 'Old' }, ...overrides })
+    makeCollection({ typeId: 'voice', metadata: { title: 'Old' }, ...overrides })
   );
 
 describe('CollectionFormDialog metadata', () => {
-  it('edits metadata through the type schema, against the collection major', async () => {
+  it('edits metadata through the schema of the newest live major', async () => {
     const user = userEvent.setup();
     render(<CollectionFormDialog isOpen onClose={vi.fn()} collection={existing()} />);
-    expect(m.schemaArgs[0]).toEqual(['voice', 1]);
+    expect(m.schemaArgs[0]).toEqual(['voice']);
     const title = screen.getByRole('textbox', { name: /Title/ });
     expect(title).toHaveValue('Old');
     await user.type(title, '!');
@@ -125,23 +124,8 @@ describe('CollectionFormDialog metadata', () => {
     expect(screen.queryByTestId('schema-form')).not.toBeInTheDocument();
   });
 
-  it('offers the type upgrade only when the type has a newer major', async () => {
-    const user = userEvent.setup();
-    const onClose = vi.fn();
-    m.upgrade.mockImplementation((_vars, options) => options.onSuccess());
-    render(<CollectionFormDialog isOpen onClose={onClose} collection={existing()} />);
-    await user.click(screen.getByTestId('collection-upgrade-type'));
-    expect(m.upgrade).toHaveBeenCalledWith(
-      { id: 'c-1', major: 2, expectedVersion: 3 },
-      expect.anything()
-    );
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it('has no upgrade action when the collection is current', () => {
-    render(
-      <CollectionFormDialog isOpen onClose={vi.fn()} collection={existing({ blockMajor: 2 })} />
-    );
+  it('has no upgrade action: a type follows its newest live major', () => {
+    render(<CollectionFormDialog isOpen onClose={vi.fn()} collection={existing()} />);
     expect(screen.queryByTestId('collection-upgrade-type')).not.toBeInTheDocument();
   });
 });

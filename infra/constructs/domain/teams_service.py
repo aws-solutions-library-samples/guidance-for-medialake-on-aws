@@ -58,11 +58,6 @@ class TeamsServiceProps:
     teams_table_name: str
     teams_domain_layer: lambda_.ILayerVersion
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
-    # Enables the ``agents-interceptor`` service principal on
-    # ``POST /teams/keep-existing`` (branch B). The teams guard matches
-    # the service id the custom authorizer emits, not this name; a non-empty
-    # value only switches the mapping on, and empty keeps it off (fail-closed).
-    agents_interceptor_role_name: str = ""
 
 
 class TeamsService(Construct):
@@ -112,11 +107,6 @@ class TeamsService(Construct):
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
             environment_variables={
                 EnvVars.TEAMS_TABLE_NAME: self._props.teams_table_name,
-                # Non-empty enables the agents-interceptor service principal on
-                # keep-existing (branch B); empty means it is never
-                # matched (fail-closed). The guard matches the authorizer's
-                # service id, not this value.
-                "AGENTS_INTERCEPTOR_ROLE_NAME": self._props.agents_interceptor_role_name,
                 # Read-only, through the membership store: only members of a
                 # tenant can be added to its teams.
                 "USERS_TABLE_NAME": self._users_table_name(),

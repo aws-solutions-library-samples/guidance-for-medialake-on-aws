@@ -127,7 +127,7 @@ def plan_for_answers(
     # hierarchy and deprecation, never edge columns, so the ladder's answer is identical
     # either way). It is NOT enough to PLAN: `_prune_references` exists to strip an
     # `edgeFields` entry the relationship does not carry — the shipped event archetype binds
-    # `role` while the shipped `hasParticipant` carries `participantRole` — and with
+    # `role`, which a tenant's own `hasParticipant` may not declare — and with
     # `edge_fields=None` it skips, so the reference reached the create gate intact and
     # ENTITYVIEW-028 refused the draft the review step had just promised.
     discovery = build_resolution_inputs({}, partition_tenant_id, entity_type_id, scope=scope)

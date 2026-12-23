@@ -133,6 +133,8 @@ HITL_TOOL_SUFFIXES: tuple[str, ...] = (
     "create_prompt",
     "update_prompt_draft",
     "publish_prompt",
+    # Running a prompt on a model is a paid call (local tool).
+    "run_prompt",
     # Deleting a pipeline tears down what it deployed and cannot be undone.
     "delete_pipeline",
 )

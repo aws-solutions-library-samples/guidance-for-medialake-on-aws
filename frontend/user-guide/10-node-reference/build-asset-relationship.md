@@ -38,7 +38,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `assetId` | Asset ID | `text` | config |  |  | The source asset. If absent, falls back to inputs.data.detail.asset_id then inputs.data.asset_id. |
 | `targetId` | Target ID | `text` | config |  |  | The target asset id (targetKind=asset) or entity id (targetKind=entity). Overridden by targetIdSourcePath when that resolves. |
 | `targetIdSourcePath` | Target ID Source Path | `text` | config |  |  | Dot-path into inputs.data resolving to the target id (e.g. 'entity_id' after a create-entity node). |
-| `metadata` | Edge Metadata | `json` | config |  |  | Typed edge metadata carried on the relationship (e.g. {"confidence": 0.9}). |
+| `metadata` | Edge Metadata | `json` | config |  |  | Typed edge metadata carried on the relationship (e.g. {"confidence": 0.9}). Only keys the relationship type declares are accepted, plus startTime, endTime, startDate, endDate, parts, guestStartTime, positionIdentity, sourceAssetId, hourAssetId, live, confidence and evidenceModality; any other key is refused (ENT_EDGE_METADATA_INVALID). |
 
 ## Versions
 

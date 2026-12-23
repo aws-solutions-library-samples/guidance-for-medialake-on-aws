@@ -7,7 +7,8 @@
 * ``GET  /assets/<asset_id>/holds``                                   — ``assets:read``
 * ``POST /assets/<asset_id>/holds``      ``{holdId, kind, reason, reference?, expectedRev}``
                                                                        — ``assets:hold``
-* ``POST /assets/<asset_id>/holds/<hold_id>/release`` ``{expectedRev}`` — ``assets:hold``
+* ``POST /assets/<asset_id>/holds/<hold_id>/release`` ``{expectedRev}`` — ``assets:hold``;
+  a service caller is 403 ``HOLD_RELEASE_HUMAN_ONLY`` (pipelines place holds only)
 
 Every command names the ``rev`` the caller read: missing → 400, stale → 409
 ``REVISION_CONFLICT`` (re-read and retry). A command the current state does not allow is
@@ -67,7 +68,7 @@ class PlaceHoldRequest(_RevBody):
     hold_id: str
     kind: HoldKind
     reason: str = Field(min_length=1, max_length=1024)
-    reference: str | None = Field(default=None, max_length=128)
+    reference: str | None = Field(default=None, max_length=512)
 
     @field_validator("hold_id")
     @classmethod
@@ -235,6 +236,14 @@ def add_hold(asset_id: str):
 @app.post("/assets/<asset_id>/holds/<hold_id>/release")
 @tracer.capture_method
 def remove_hold(asset_id: str, hold_id: str):
+    # Pipelines place holds; only a person lifts one (Q2).
+    if getattr(get_current_context(), "is_service", False) is True:
+        raise MediaLakeError(
+            "A hold is released only by a person",
+            error_code="HOLD_RELEASE_HUMAN_ONLY",
+            status_code=403,
+            details={"assetId": asset_id, "holdId": hold_id},
+        )
     body = parse_request_body(app, _RevBody)
     return _command(
         asset_id,

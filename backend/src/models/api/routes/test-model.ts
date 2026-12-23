@@ -79,6 +79,7 @@ import {
 import { transcribe } from '../../infra/transcription-adapters.js';
 import { TestModelRequestSchema, type TestType } from '../models.js';
 import type { RouteHandler } from '../router.js';
+import { isSignedPipelineNode, principalFrom } from '../../application/run-generation-cap.js';
 
 const logger = new Logger({ serviceName: 'models-test' });
 
@@ -276,6 +277,13 @@ export function bedrockImagePayload(providerModelId: string, prompt: string): ob
 export const testModel: RouteHandler = async (event, ctx, _params) => {
     const startTime = Date.now();
     const invocationId = newId();
+
+    // A UI action (the AI Models screen's Test control). It makes real, billed provider
+    // calls and writes no job, so the per-run generation cap never sees it: a pipeline
+    // node may not use it.
+    if (isSignedPipelineNode(principalFrom(ctx.rawClaims))) {
+        return errorResponse(403, 'NOT_FOR_PIPELINES', 'Model test is not available to pipeline nodes');
+    }
 
     // Parsed defensively: `apiMiddleware`'s onError only clears the request
     // context, so a SyntaxError from a malformed body escapes the Lambda and

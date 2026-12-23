@@ -76,8 +76,7 @@ export function WebhookEndpointPanel({
   const currentCidrs = useMemo(
     () =>
       (endpoint.auth.verifiers.find((v) => v.type === 'ip_allowlist')?.config.cidrs as
-        | string[]
-        | undefined) ?? [],
+        string[] | undefined) ?? [],
     [endpoint.auth.verifiers]
   );
   const [type, setType] = useState<WebhookVerifierType>(currentType);

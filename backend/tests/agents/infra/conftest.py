@@ -32,7 +32,6 @@ os.environ.setdefault("AWS_ACCESS_KEY_ID", "testing")
 os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")
 
 AGENTS_TABLE = "test-agents-table"
-TEAMS_TABLE = "test-teams-table"
 RUN_STORE_BUCKET = "test-agent-runs"
 
 
@@ -52,7 +51,6 @@ def _evict_foreign_domain_modules() -> None:
 def _agents_env(monkeypatch):
     _evict_foreign_domain_modules()
     monkeypatch.setenv("AGENTS_TABLE_NAME", AGENTS_TABLE)
-    monkeypatch.setenv("TEAMS_TABLE_NAME", TEAMS_TABLE)
     monkeypatch.setenv("AGENT_RUN_STORE_BUCKET", RUN_STORE_BUCKET)
     monkeypatch.setenv("RECORD_RUN_CONTENT", "true")
     monkeypatch.delenv("SESSION_RETENTION_DAYS", raising=False)
@@ -108,28 +106,12 @@ def _create_agents_table(dynamodb):
     )
 
 
-def _create_teams_table(dynamodb):
-    return dynamodb.create_table(
-        TableName=TEAMS_TABLE,
-        KeySchema=[
-            {"AttributeName": "PK", "KeyType": "HASH"},
-            {"AttributeName": "SK", "KeyType": "RANGE"},
-        ],
-        AttributeDefinitions=[
-            {"AttributeName": "PK", "AttributeType": "S"},
-            {"AttributeName": "SK", "AttributeType": "S"},
-        ],
-        BillingMode="PAY_PER_REQUEST",
-    )
-
-
 @pytest.fixture
 def aws(_agents_env):
-    """A moto session with the agents + teams tables, run-store bucket, queue, bus."""
+    """A moto session with the agents table, run-store bucket, queue, bus."""
     with mock_aws():
         dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
         agents_table = _create_agents_table(dynamodb)
-        teams_table = _create_teams_table(dynamodb)
         s3 = boto3.client("s3", region_name="us-east-1")
         s3.create_bucket(Bucket=RUN_STORE_BUCKET)
         sqs = boto3.client("sqs", region_name="us-east-1")
@@ -139,7 +121,6 @@ def aws(_agents_env):
         yield {
             "dynamodb": dynamodb,
             "agents_table": agents_table,
-            "teams_table": teams_table,
             "s3": s3,
             "sqs": sqs,
             "queue_url": queue_url,

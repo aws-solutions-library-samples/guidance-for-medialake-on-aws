@@ -46,6 +46,7 @@ from routes import (  # noqa: E402, F401, I001
     create_search_index,
     deactivate_search_index,
     delete_search_index,
+    get_content_index_paths,
     get_search_index,
     list_search_indexes,
     update_search_index,

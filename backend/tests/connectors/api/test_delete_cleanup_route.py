@@ -21,7 +21,7 @@ BOX_ITEM = {
     "name": "Marketing Box",
     "connector_type": "box",
     "status": "active",
-    "deployed_version": "box#1.0.0",
+    "deployed_version": "box#2.0.0",
     "config": {"integrationId": "int-1"},
     "lambda_function_name": "ml-dev-connector-connecto-poll",
     "lambda_function_arn": "arn:aws:lambda:us-east-1:1:function:ml-dev-connector-connecto-poll",
@@ -32,10 +32,9 @@ BOX_ITEM = {
 
 @pytest.fixture
 def box(route):  # noqa: F811
-    route.repository.get_latest_version.return_value = version_entry("box", "1.0.0")
-    route.module.declaration_for = lambda item: declaration_of(template("box", "1.0.0"))
+    route.repository.get_latest_version.return_value = version_entry("box", "2.0.0")
+    route.module.declaration_for = lambda item: declaration_of(template("box", "2.0.0"))
     route.repository.get_connector.return_value = dict(BOX_ITEM)
-    route.repository.copy_targets_registered.return_value = ([], 0)
     route.repository.delete_source_rows.return_value = 0
     return route
 

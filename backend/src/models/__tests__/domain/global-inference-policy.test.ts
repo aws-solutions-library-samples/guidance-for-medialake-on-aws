@@ -27,6 +27,8 @@ function policy(overrides: Partial<ModelPolicy> = {}): ModelPolicy {
         allowedModels: [],
         blockedModels: [],
         allowCustomModels: true,
+        allowTrainingEligibleModels: false,
+        allowGlobalCrossRegionInference: false,
         updatedBy: 'u',
         updatedAt: '2026-10-09T00:00:00Z',
         ...overrides,

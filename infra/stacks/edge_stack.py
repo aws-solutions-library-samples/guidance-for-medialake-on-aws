@@ -136,16 +136,24 @@ class EdgeStack(Stack):
             CfnOutput(self, "CloudFrontWebAclArn", value=self._web_acl.attr_arn)
 
         if props.create_certificate:
+            hosted_zone_id = props.hosted_zone_id
+            hosted_zone_name = props.hosted_zone_name
+            certificate_domain_name = props.certificate_domain_name
+            if not (hosted_zone_id and hosted_zone_name and certificate_domain_name):
+                raise ValueError(
+                    "certificate_domain_name, hosted_zone_id and hosted_zone_name "
+                    "must all be set to create the CloudFront certificate"
+                )
             zone = route53.HostedZone.from_hosted_zone_attributes(
                 self,
                 "HostedZone",
-                hosted_zone_id=props.hosted_zone_id,
-                zone_name=props.hosted_zone_name,
+                hosted_zone_id=hosted_zone_id,
+                zone_name=hosted_zone_name,
             )
             self._certificate = acm.Certificate(
                 self,
                 "CloudFrontCertificate",
-                domain_name=props.certificate_domain_name,
+                domain_name=certificate_domain_name,
                 validation=acm.CertificateValidation.from_dns(zone),
             )
             ssm.StringParameter(

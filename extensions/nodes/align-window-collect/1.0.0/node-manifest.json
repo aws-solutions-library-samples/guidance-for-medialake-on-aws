@@ -56,6 +56,13 @@
       "label": "Fail on sparse ASR probability coverage",
       "description": "Refuse output below the configured coverage floor instead of publishing zero or biased sentence confidence.",
       "default": true
+    },
+    {
+      "name": "tooLittleSpeechWords",
+      "type": "number",
+      "label": "Too little speech below (words)",
+      "description": "Below this many words, coverage under the floor means too little speech to align: the result is empty (no_speech) instead of a failure. Defaults to 100.",
+      "default": 100
     }
   ],
   "connections": {
@@ -117,6 +124,16 @@
             "path": "window_count",
             "type": "number",
             "description": "Batches collected."
+          },
+          {
+            "path": "no_speech",
+            "type": "boolean",
+            "description": "True when the file has no speech to work on; the result is then empty and the pipeline ends the run as a success."
+          },
+          {
+            "path": "note",
+            "type": "string",
+            "description": "Why the result is empty when no_speech is true (too little speech to align); null otherwise."
           }
         ]
       },

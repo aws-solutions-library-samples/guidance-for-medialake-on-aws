@@ -16,7 +16,30 @@ import type { NodeFieldDescriptor } from '@/features/workflow-canvas/api/nodeTyp
 
 /** A connector type is catalog content (`s3`, …), not a closed list in code. */
 export type ConnectorType = string;
-export type ConnectorStatus = 'active' | 'inactive' | 'error' | 'syncing' | 'provisioning';
+export type ConnectorStatus =
+  | 'active'
+  | 'inactive'
+  | 'error'
+  | 'syncing'
+  | 'provisioning'
+  // Created, and waiting for the customer to deploy their side and press Check connection.
+  | 'awaiting_setup';
+
+/** The bucket Media Lake made for a connector that copies into one (`landingBucket`). */
+export interface ConnectorLandingBucket {
+  name: string;
+  region?: string;
+}
+
+/** Where a connector's files come from (`sourceStorage`): a provider and what names the place. */
+export interface ConnectorSourceStorage {
+  provider: string;
+  bucket?: string;
+  account?: string;
+}
+
+/** How a sync runs: `count` lists and reports totals, `copy` copies what the catalog lacks. */
+export type SyncMode = 'count' | 'copy';
 
 /** `ConnectorSummary.provisioning`: where the asynchronous creation of a connector stands. */
 export type ProvisioningState = 'running' | 'succeeded' | 'failed';
@@ -105,22 +128,29 @@ export interface ConnectorDeclaration {
   defaults: Record<string, unknown>;
   /** The declared source defaults applied to `{}`. */
   sourceDefaults: Record<string, unknown>;
+  /** Set by a type whose files are copied into a bucket Media Lake makes for it. */
+  landingBucket?: { ingest: { connector: string; version: string } } | null;
   /**
-   * Set by a type that copies files into another connector's bucket: which two settings
-   * name the target connector and the path in its bucket, and the connector types that
-   * may receive the copies. Absent for a type that copies nothing.
+   * Set by a type that names where its files come from: the provider, and the NAMES of the
+   * settings that hold the bucket and the account (the connector's own `sourceStorage` has
+   * their values).
    */
-  copyTarget?: CopyTargetDeclaration | null;
+  sourceStorage?: { provider: string; bucket?: string; account?: string } | null;
+  /**
+   * Set by a type the customer must deploy something for. The connector then ends creation
+   * in `awaiting_setup`, and its page offers the setup steps.
+   */
+  setup?: ConnectorSetupDeclaration | null;
 }
 
-/** The settings a copying connector type names its target with (`copy_target`). */
-export interface CopyTargetDeclaration {
-  /** The setting holding the target connector's id. */
-  connector: string;
-  /** The setting holding the path in the target's bucket (ends in `/`). */
-  prefix: string;
-  /** The connector types that may be a target. */
-  targetTypes: string[];
+/** A type's `setup` block as the declaration serves it (`values` name where each comes from). */
+export interface ConnectorSetupDeclaration {
+  kind: 'git' | 'file';
+  path: string;
+  values: Array<{ name: string; from: string }>;
+  secrets: Array<{ name: string; from: string }>;
+  outputs: string[];
+  pack?: string;
 }
 
 /**
@@ -257,6 +287,12 @@ export interface ConnectorSummary extends BaseEntity {
   authorization?: ConnectorAuthorization | null;
   /** Progress of the asynchronous creation (`status: 'provisioning'`, or a failed one). */
   provisioning?: ConnectorProvisioning | null;
+  /** The bucket Media Lake made for the connector; absent until made, and for a type without one. */
+  landingBucket?: ConnectorLandingBucket | null;
+  /** Where the files come from; absent for a type that declares none. */
+  sourceStorage?: ConnectorSourceStorage | null;
+  /** When the first `copy` sync started. A `count` never sets it. */
+  firstCopyStartedAt?: string | null;
 }
 
 /** `ConnectorSummary.authorization`: the integration whose sign-in was lost. */
@@ -396,6 +432,66 @@ export interface SyncHistoryEntry {
   /** Human-readable actor identity, denormalized at trigger time.
    * Absent on rows written before the field existed and on system syncs. */
   triggeredByEmail?: string;
+  /** `count` or `copy`; absent on rows written before sync modes. */
+  mode?: SyncMode;
+}
+
+// Setup (`GET /connectors/{id}/setup`, `POST /connectors/{id}/setup/check`)
+
+/** Where a `git` template is read from. */
+export interface SetupTemplateRepo {
+  repo: string;
+  path: string;
+  ref: string;
+}
+
+/** A `file` template: the view only says a download exists. */
+export interface SetupTemplateDownload {
+  download: boolean;
+}
+
+/** The body of `GET /connectors/{id}/setup`, built from the type's `setup` declaration. */
+export interface ConnectorSetupView {
+  provider: string | null;
+  kind: 'git' | 'file';
+  template: Partial<SetupTemplateRepo> & Partial<SetupTemplateDownload>;
+  values: Array<{ name: string; value: string }>;
+  /** The values as one base64 JSON value, when the type declares a pack. */
+  pack?: { name: string; value: string };
+  /** Secret names only. A secret is shown once, when it is made, and never read back. */
+  secrets: string[];
+  /** Settings the person types back after the deploy. */
+  outputs: Array<{ name: string; set: boolean }>;
+}
+
+/**
+ * A new setup key made by `POST /connectors/{id}/setup/secret`. Shown once: it is held in
+ * the setup panel's own state only, never in a cache, a store, storage or a log.
+ */
+export interface SetupSecretMade {
+  /** The secret's name, as the setup view's `secrets` gives it. */
+  name: string;
+  /** The new key. */
+  value: string;
+  /** ISO 8601 UTC: until when the key made before this one keeps working. */
+  previousValidUntil: string | null;
+}
+
+export type SetupCheckStatus = 'pass' | 'warn' | 'fail';
+
+export interface SetupCheckRow {
+  name: string;
+  status: SetupCheckStatus;
+  code?: string;
+  message?: string;
+}
+
+/** The body of `POST /connectors/{id}/setup/check`. */
+export interface SetupCheckResult {
+  passed: boolean;
+  checks: SetupCheckRow[];
+  /** The connector's status after the check (`active` on a pass from `awaiting_setup`). */
+  status: string;
 }
 
 // DLQ

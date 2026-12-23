@@ -29,7 +29,7 @@
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useAddFavorite, useRemoveFavorite } from '@/features/me/api/meHooks';
 import { useFavoriteStatus } from '@/features/me/hooks/useFavoriteStatus';
 import {

@@ -439,8 +439,8 @@ class TestSpeakerTurnProjection:
             "label": "First sentence. Second sentence.",
             "speaker": "SPEAKER_00",
             "confidence": 0.85,
-            "source_sentence_count": 2,
-            "source_sentence_ids": [0, 1],
+            "sourceSentenceCount": 2,
+            "sourceSentenceIds": [0, 1],
         }
         assert items[0]["timeRange"] == {
             "start_time": {"value": 0.0, "rate": 1},
@@ -494,4 +494,4 @@ class TestSpeakerTurnProjection:
         assert clamped == 0
         assert dropped == 1
         assert len(items) == 1
-        assert items[0]["payload"]["source_sentence_ids"] == [1]
+        assert items[0]["payload"]["sourceSentenceIds"] == [1]

@@ -650,8 +650,6 @@ export function useWebSocketNotifications({
   useEffect(() => {
     if (isAuthenticated && wsEndpoint) {
       void connect();
-    } else {
-      setConnectionState('disconnected');
     }
 
     return () => {
@@ -660,7 +658,8 @@ export function useWebSocketNotifications({
   }, [isAuthenticated, wsEndpoint, tenantId, sessionGeneration, connect, releaseConnection]);
 
   return {
-    connectionState,
+    // Without a session or an endpoint there is no connection to describe.
+    connectionState: isAuthenticated && wsEndpoint ? connectionState : 'disconnected',
     disconnect,
     reconnect,
   };

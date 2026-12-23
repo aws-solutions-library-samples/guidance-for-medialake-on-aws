@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 
 from domain.models import SOFT_DELETE_RETENTION_DAYS
 
@@ -51,6 +51,10 @@ class DomainEvent:
     """One event ready for the bus: its detail-type and the schema's ``detail`` object."""
 
     detail_type: str
+    # Generic transport wrapper for all 13 collection detail types: one class-level spec
+    # cannot name their per-type action/fields, so ``with_activity`` attaches the block per
+    # detail type (``ACTIVITY_BY_TYPE``) when the relay classifies a stream record.
+    activity: ClassVar[None] = None
     detail: dict[str, Any]
 
     @property
@@ -60,6 +64,52 @@ class DomainEvent:
     @property
     def event_id(self) -> str:
         return self.detail["event_id"]
+
+
+#: The activity of each user-visible detail type: (action, the detail field naming the actor).
+#: Absent types are derived facts, not acts: ``CollectionAccessChanged`` (a projection of the
+#: row's access fields) and ``CollectionRuleStateChanged`` (a rule engine state).
+ACTIVITY_BY_TYPE: dict[str, tuple[str, str | None]] = {
+    COLLECTION_CREATED: ("created", "performed_by"),
+    COLLECTION_UPDATED: ("updated", "performed_by"),
+    COLLECTION_MOVED: ("moved", "performed_by"),
+    COLLECTION_DELETED: ("deleted", "performed_by"),
+    COLLECTION_RECOVERED: ("restored", "performed_by"),
+    COLLECTION_PURGED: ("purged", None),
+    COLLECTION_GRANTED: ("granted", "granted_by"),
+    COLLECTION_GRANT_REVOKED: ("revoked", "revoked_by"),
+    COLLECTION_OWNER_CHANGED: ("owner_changed", "performed_by"),
+    COLLECTION_ITEM_ADDED: ("added", "added_by"),
+    COLLECTION_ITEM_REMOVED: ("removed", "removed_by"),
+}
+
+
+def with_activity(event: DomainEvent, collection_name: str = "") -> DomainEvent:
+    """``event`` with its ``activity`` block, or unchanged for a derived fact.
+
+    ``collection_name`` is the label (the row's name at the moment of the change); the
+    grant events carry their own ``collection_name``. The actor is the writer the row names:
+    the relay runs with no request context.
+    """
+    from shared_utilities.activity import build_activity
+
+    entry = ACTIVITY_BY_TYPE.get(event.detail_type)
+    if entry is None:
+        return event
+    action, actor_field = entry
+    spec: dict[str, Any] = {
+        "action": action,
+        "resource_type": "collection",
+        "resource_id": "collection_id",
+        "resource_label": "_label",
+    }
+    if actor_field:
+        spec["actor_id"] = actor_field
+    label = collection_name or str(event.detail.get("collection_name") or "")
+    block = build_activity(spec, {**event.detail, "_label": label}, prefer_field_actor=True)
+    if block is None:
+        return event
+    return DomainEvent(detail_type=event.detail_type, detail={**event.detail, "activity": block})
 
 
 @dataclass(frozen=True)

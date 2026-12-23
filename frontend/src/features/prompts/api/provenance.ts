@@ -76,6 +76,8 @@ export interface PromptExecution {
   nodeId?: string;
   usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
   compiledPrompt?: CompiledPromptSnapshot;
+  /** Set when the payload was offloaded to S3: the list omits it, the by-id read inlines it. */
+  payloadRef?: string | null;
   promptSlotNames?: string[];
   redactedSlots?: string[];
 }

@@ -305,8 +305,8 @@ Tenant behaviour is configured at runtime in the agent policy (see [policy](poli
 - The service publishes metrics in the namespace `MediaLake/Agents`. The tenant dimension is
   confined to `RunCost`, `ToolCallsAllowed` and `ToolCallsDenied`. Examples are `UnhealthyDeployments`
   and `UnhealthyServers` from the health worker, and `RunContentWriteRefused` from the redactor.
-- The stack builds alarms named `{prefix}-{env}-agents-<signal>` and a dashboard
-  `{prefix}-{env}-agents-fabric`. Each queue has a dead-letter queue with a depth alarm.
+- The stack builds alarms named `{prefix}-{env}-agents-<signal>`. Each queue has a
+  dead-letter queue with a depth alarm.
 - An alarm fires when the interface agent serves turns without its gateway tools, because the
   runtime stays healthy in that state.
 - The health worker sets the health of deployments and servers every 5 minutes. A deployment that

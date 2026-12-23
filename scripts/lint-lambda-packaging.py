@@ -318,6 +318,58 @@ def check_node_layer_bundling() -> list[str]:
 
 
 
+#: A deploy-time handler string that names its module through a package, e.g.
+#: ``runtime.api.handler.handler`` or ``modelctl_agent.handler.handler``.
+_DOTTED_HANDLER_RE = re.compile(r"""["']((?:[A-Za-z_][A-Za-z0-9_]*\.)+)handler\.handler["']""")
+
+
+def _package_loaded_handlers(repo_root: Path, handlers: list[Path]) -> set[Path]:
+    """Handlers Lambda loads as a MODULE OF A PACKAGE, where relative imports resolve.
+
+    The rule in ``check_handler_relative_imports`` is about ``handler="handler.handler"``,
+    where Lambda loads ``handler.py`` as a top-level module. A function deployed as
+    ``runtime.api.handler.handler`` loads it as ``runtime.api.handler`` instead, so its
+    relative imports (including ``from ...errors import x``, which no absolute fallback can
+    stand in for) are the correct form.
+
+    A handler is exempt only when a deploy handler string in ``infra/`` or ``backend/src/``
+    names it through a dotted package path that matches exactly ONE ``handler.py`` by path
+    suffix, and every directory of that path has an ``__init__.py``. An ambiguous suffix
+    (``api.handler.handler`` matches every domain's ``api/handler.py``) exempts nothing.
+    """
+    sources: list[Path] = []
+    for directory in ("infra", "backend/src"):
+        for path in (repo_root / directory).rglob("*.py"):
+            parts = path.relative_to(repo_root).parts
+            if "tests" in parts or "__pycache__" in parts or "node_modules" in parts:
+                continue
+            if path.name.startswith("test_"):
+                continue
+            sources.append(path)
+
+    prefixes: set[str] = set()
+    for path in sources:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        prefixes.update(match.rstrip(".") for match in _DOTTED_HANDLER_RE.findall(text))
+
+    packaged: set[Path] = set()
+    for prefix in sorted(prefixes):
+        suffix = "/".join(prefix.split(".")) + "/handler.py"
+        matches = [h for h in handlers if h.relative_to(repo_root).as_posix().endswith("/" + suffix)]
+        if len(matches) != 1:
+            continue
+        handler = matches[0]
+        package_dir = handler.parent
+        depth = len(prefix.split("."))
+        directories = [package_dir] + list(package_dir.parents)[: depth - 1]
+        if all((directory / "__init__.py").is_file() for directory in directories):
+            packaged.add(handler)
+    return packaged
+
+
 def check_handler_relative_imports() -> list[str]:
     """A Lambda ``handler.py`` must not rely on a relative import ALONE.
 
@@ -350,8 +402,12 @@ def check_handler_relative_imports() -> list[str]:
     repo_root = Path(__file__).resolve().parents[1]
     relative_re = re.compile(r"^\s*from\s+\.(?P<module>[A-Za-z_][A-Za-z0-9_]*)\s+import\s")
     absolute_re = re.compile(r"^\s*from\s+(?P<module>[A-Za-z_][A-Za-z0-9_]*)\s+import\s")
+    handlers = sorted((repo_root / "backend" / "src").glob("*/**/handler.py"))
+    packaged = _package_loaded_handlers(repo_root, handlers)
 
-    for handler in sorted((repo_root / "backend" / "src").glob("*/**/handler.py")):
+    for handler in handlers:
+        if handler in packaged:
+            continue
         lines = handler.read_text().splitlines()
         absolute_modules = {
             m.group("module") for line in lines if (m := absolute_re.match(line))
@@ -468,9 +524,24 @@ def check_ancestor_package_imports() -> list[str]:
                         names = ["ImportError"]  # bare except
                     if "ImportError" not in names and "ModuleNotFoundError" not in names:
                         continue
-                    for inner in ast.walk(handler):
-                        if isinstance(inner, (ast.Import, ast.ImportFrom)):
-                            fallback_nodes.add(id(inner))
+                    arm_imports = [
+                        inner
+                        for inner in ast.walk(handler)
+                        if isinstance(inner, (ast.Import, ast.ImportFrom))
+                    ]
+                    for inner in arm_imports:
+                        fallback_nodes.add(id(inner))
+                    # The mirrored shape: the package-qualified import is the TRY body (it
+                    # resolves under the suite's layout) and the flat sibling import is the
+                    # ``except ImportError`` arm that Lambda falls into, because the missing
+                    # ancestor package raises ModuleNotFoundError. Either order resolves in
+                    # both contexts; what is never accepted is a try body with NO fallback
+                    # import, so the body is exempt only when this arm holds imports.
+                    if arm_imports:
+                        for stmt in node.body:
+                            for inner in ast.walk(stmt):
+                                if isinstance(inner, (ast.Import, ast.ImportFrom)):
+                                    fallback_nodes.add(id(inner))
 
             for node in ast.walk(tree):
                 if id(node) in fallback_nodes:

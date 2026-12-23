@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process');
+import assert from 'assert';import fs from 'fs';import os from 'os';import path from 'path';import cp from 'child_process';import {fileURLToPath} from 'url';
+const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'graph-merge-test-'));
 try{
  const a={nodes:[

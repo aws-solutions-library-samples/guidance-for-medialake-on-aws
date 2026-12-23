@@ -182,6 +182,29 @@ cache key includes the version and path version of every row used, so a revocati
 the new version is projected. A missing row, an unreadable table and an open circuit breaker all
 deny.
 
+### Pipeline callers
+
+A pipeline node calls Collections as one of three callers. The authorizer decides which (see
+[strategies](../auth/strategies.md)) and the request context carries it as `actor_kind`. It is read
+only on a service principal with no user id.
+
+| Caller | Decided as | Creates |
+|---|---|---|
+| A person (the run's starter, or a run-as user) | That person, with their own teams and grants. | A collection that person owns. |
+| A run-as team | A `member` of exactly that team (`RUN_AS_TEAM_ROLE`): `editor` on what the team owns, plus the team's grants. It cannot delete or share through team ownership. | A collection the team owns. |
+| The pipeline itself | `SERVICE_PUBLIC_LEVEL` (`editor`) and, while `SERVICE_PUBLIC_CAN_DELETE` holds, delete, on a collection shared with everyone. Every other collection is not found. | A collection the tenant owns, with a tenant-wide `editor` grant. |
+
+A collection is shared with everyone when it, or an ancestor it inherits from, holds an active
+tenant-wide grant and the tenant setting is on. The level of that grant does not limit the pipeline
+itself: a `viewer` share still gives it `editor` and delete. Both constants live in
+`collection_access.py`, so this policy changes in one place.
+
+While tenant-wide sharing is off, the pipeline itself reaches nothing, and its create is refused
+with `TENANT_WIDE_DISABLED`.
+
+None of the three is a tenant admin, whatever permissions the call carries. A run-as team call that
+does not name exactly one team is given an empty id, which every use case refuses.
+
 The authorizer and the WebSocket check cannot see a caller's team role, so they treat every team
 of the caller as `member`. A member of an owning team is an `editor` there, and delete or share
 through team ownership is not recognised at the edge. The edge never computes a level higher than

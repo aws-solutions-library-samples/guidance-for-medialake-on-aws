@@ -115,6 +115,7 @@ def _publish_reconciled(message: ReconcileMessage, result: ReconcileResult) -> N
         paths_added=list(result.added_paths),
         paths_ready=list(result.ready_paths),
         flagged_paths=dict(result.flagged_paths),
+        trigger=message.trigger,
     )
     size = detail_bytes(event)
     if size > MAX_EVENT_DETAIL_BYTES:

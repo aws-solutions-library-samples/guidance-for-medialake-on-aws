@@ -53,6 +53,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import time
 from datetime import UTC, datetime
@@ -93,7 +94,7 @@ ARTIFACT_NAME = "validate-hour.json"
 REFERENCES = ("partition", "lane")
 DEFAULT_TRANSCRIPT = "audio.transcript"
 DEFAULT_REFERENCE_LANE = "editorial.interviews"
-DEFAULT_ALIAS = "production"
+DEFAULT_ALIAS = "^1"
 DEFAULT_MAX_TOKENS = 40000
 DEFAULT_MAX_RETRIES = 2
 MAX_RETRIES = 3
@@ -286,13 +287,30 @@ def degenerate_reasons(analysis: Any, cues: list[dict[str, Any]], min_coverage: 
 # ---------------------------------------------------------------- the reference call
 
 
+
+def _prompt_ref_body(prompt_id: str, binding: str) -> dict[str, str]:
+    """The ``promptRef`` the Models service compiles: id plus exactly one of version, range, label."""
+    if re.fullmatch(r"\d+\.\d+\.\d+", binding):
+        return {"promptId": prompt_id, "version": binding}
+    if re.fullmatch(r"\^\d+(\.\d+){0,2}", binding):
+        return {"promptId": prompt_id, "range": binding}
+    return {"promptId": prompt_id, "label": binding}
+
+
 def _prompt_ref(config: dict[str, Any]) -> tuple[str, str]:
     prompt = config.get("prompt")
     prompt_id = prompt.get("promptId") if isinstance(prompt, dict) else None
     if not prompt_id or "{{" in str(prompt_id):
         raise NodePermanentError("prompt must reference the whole-hour prompt by promptId")
-    alias = (prompt.get("alias") if isinstance(prompt, dict) else None) or DEFAULT_ALIAS
-    return str(prompt_id), str(alias)
+    alias = DEFAULT_ALIAS
+    if isinstance(prompt, dict):
+        # The binding: an exact version, a label, or a major range; never a moving alias.
+        for key in ("version", "label", "range"):
+            value = prompt.get(key)
+            if isinstance(value, str) and value.strip():
+                alias = value.strip()
+                break
+    return str(prompt_id), alias
 
 
 def _request_input(max_tokens: int, effort: str) -> dict[str, Any]:
@@ -351,8 +369,8 @@ def _submit(
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": slots,
+            "promptRef": _prompt_ref_body(prompt_id, alias),
+            "variables": slots,
         },
         metadata={
             "nodeId": ctx.node_id,

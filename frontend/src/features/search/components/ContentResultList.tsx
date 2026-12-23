@@ -24,7 +24,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import {
   AssetCard,

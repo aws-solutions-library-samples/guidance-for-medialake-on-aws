@@ -8,6 +8,8 @@
 
 import type { BaseEntity } from '@/shared/api/types';
 import type { Provenance } from '@/shared/provenance/types';
+import type { FieldUnit } from '@/features/schema/jobs';
+import type { MediaClock } from '@/shared/utils/wallClock';
 
 /**
  * Supported asset types in Media Lake
@@ -153,9 +155,10 @@ export interface RepresentationLocation {
   locationId: string;
   provider?: string;
   uri?: string;
-  /** 'managed' (Derived bucket, served via /media/*) or 'connector'. */
+  /** 'managed' (Derived bucket, served via /media/*), 'connector', or 'external' (the Original). */
   origin?: string;
   storageClass?: string | null;
+  /** `available` or `deleted` on an Original; the storage state of the bytes otherwise. */
   storageStatus?: string | null;
   /** Intelligent-Tiering access tier (`ARCHIVE_ACCESS` and `DEEP_ARCHIVE_ACCESS` are offline). */
   accessTier?: string | null;
@@ -295,6 +298,13 @@ export interface RepresentationComponent {
   status?: string | null;
   sourceRendition?: ComponentSourceRendition | null;
   locations: RepresentationLocation[];
+  /**
+   * The Original (`origin: 'external'`): where the file lives in the system it was copied
+   * from. A record only, shown beside the locations and kept out of them so that no play,
+   * download or other byte path ever sees it. Present only when the read asked for it
+   * (`include=externalLocations`) and the component has one.
+   */
+  externalLocations?: RepresentationLocation[];
 }
 
 /** ⭑ original marker — creation provenance of the connector-discovered rep. */
@@ -329,6 +339,12 @@ export interface AssetRepresentation {
   freshness?: { sourceVersionId?: string | null } | null;
   /** Technical spec map (codec, resolution, frame rate, …). */
   technical?: Record<string, unknown>;
+  /**
+   * The type and unit of each quantity the producer reported in `technical`, by key as stored
+   * (`sizeBytes`, `cueCount`, …). A key with no entry has no declared format and is drawn by
+   * its runtime type; the nested groups are never listed.
+   */
+  technicalFormats?: Record<string, { type: 'integer' | 'number'; unit: FieldUnit | null }>;
   /** Storage rollups for the deck pills (🧊 archived). */
   effectiveStorageClass?: string | null;
   effectiveStorageStatus?: string | null;
@@ -475,6 +491,11 @@ export interface MediaTimeline {
    * first window is planned.
    */
   windowCursor?: string | null;
+  /**
+   * The clock the timeline's instants are on: `epoch_utc`, `epoch_tai` (wall time) or
+   * `unknown`, with a declared `offsetSeconds`. Absent reads as `unknown`.
+   */
+  clock?: MediaClock | null;
 }
 
 /**

@@ -1,192 +1,214 @@
-"""Unit tests for API search gateway.
+"""Unit tests for the Activity API's OpenSearch read gateway.
 
-Tests that search_audit_events() queries AUDIT_LOGS_READ_ALIAS.
-
+The query shape against the activity-events index: alias/env resolution,
+tiebroken sort + opaque cursor round-trip, facet aggregation parsing, the
+single-event read, and error mapping.
 """
 
+import importlib
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from audit.api.models import AuditQueryRequest
-from audit.domain.exceptions import FgacDenialError, OpenSearchError
+from audit.api.models import ActivityQueryRequest
+from audit.api.search_gateway import (
+    ACTIVITY_EVENTS_READ_ALIAS,
+    decode_cursor,
+    encode_cursor,
+    facet_activity_events,
+    get_activity_event,
+    search_activity_events,
+)
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+def _q(**over) -> ActivityQueryRequest:
+    base = {"tenant_id": "tenant-1", "page_size": 2}
+    base.update(over)
+    return ActivityQueryRequest(**base)
 
 
-def _make_query(**overrides) -> AuditQueryRequest:
-    defaults = {
-        "tenant_id": "tenant-abc",
-        "event_type": None,
-        "created_after": None,
-        "created_before": None,
-        "cursor": None,
-        "page_size": 20,
+def _client(response):
+    client = MagicMock()
+    client.search.return_value = response
+    return client
+
+
+def _hit(event_id: str, ts: str) -> dict:
+    return {
+        "_source": {"event_id": event_id, "tenant_id": "tenant-1", "timestamp": ts},
+        "sort": [ts, event_id],
     }
-    defaults.update(overrides)
-    return AuditQueryRequest(**defaults)
 
 
-# ===================================================================
-# search_audit_events() — queries read alias
-# ===================================================================
+class TestListQueryShape:
+    def test_queries_the_read_alias(self):
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": []}})
+            search_activity_events(_q())
+            assert gc.return_value.search.call_args[1]["index"] == ACTIVITY_EVENTS_READ_ALIAS
 
+    def test_sort_is_timestamp_then_event_id(self):
+        """The event_id tiebreak is what makes search_after lossless inside one
+        millisecond — a burst of pipeline events shares timestamps routinely."""
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": []}})
+            search_activity_events(_q())
+            body = gc.return_value.search.call_args[1]["body"]
+            assert [next(iter(s)) for s in body["sort"]] == ["timestamp", "event_id"]
 
-class TestApiSearchAuditEvents:
-    """Tests for API search_audit_events()."""
+    def test_full_page_yields_a_cursor_that_resumes_after_the_last_hit(self):
+        hits = [_hit("evt-2", "2026-01-01T00:00:00Z"), _hit("evt-1", "2026-01-01T00:00:00Z")]
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": hits}})
+            result = search_activity_events(_q(page_size=2))
+        assert decode_cursor(result["next_cursor"]) == ["2026-01-01T00:00:00Z", "evt-1"]
 
-    @patch("audit.api.search_gateway._get_client")
-    def test_queries_audit_logs_read_alias(self, mock_get_client):
-        """Queries read alias, not hardcoded index."""
-        from audit.api.search_gateway import (
-            AUDIT_LOGS_READ_ALIAS,
-            search_audit_events,
-        )
+        # Feeding the cursor back produces a search_after at exactly those values.
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": []}})
+            search_activity_events(_q(page_size=2, cursor=result["next_cursor"]))
+            body = gc.return_value.search.call_args[1]["body"]
+            assert body["search_after"] == ["2026-01-01T00:00:00Z", "evt-1"]
 
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.return_value = {"hits": {"hits": []}}
-
-        search_audit_events(_make_query())
-
-        mock_client.search.assert_called_once()
-        call_kwargs = mock_client.search.call_args
-        assert call_kwargs[1]["index"] == AUDIT_LOGS_READ_ALIAS
-
-    @patch("audit.api.search_gateway._get_client")
-    def test_returns_items_and_cursor(self, mock_get_client):
-        """Search returns items and next_cursor."""
-        from audit.api.search_gateway import search_audit_events
-
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.return_value = {
-            "hits": {
-                "hits": [
-                    {
-                        "_source": {"event_id": "evt-1", "tenant_id": "tenant-abc"},
-                        "sort": [1234567890],
-                    }
-                ]
-            }
-        }
-
-        result = search_audit_events(_make_query())
-
-        assert len(result["items"]) == 1
-        assert result["items"][0]["event_id"] == "evt-1"
-        assert result["next_cursor"] == 1234567890
-
-    @patch("audit.api.search_gateway._get_client")
-    def test_empty_results_return_none_cursor(self, mock_get_client):
-        """Empty results have None cursor."""
-        from audit.api.search_gateway import search_audit_events
-
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.return_value = {"hits": {"hits": []}}
-
-        result = search_audit_events(_make_query())
-
-        assert result["items"] == []
+    def test_short_page_means_no_cursor(self):
+        """A page shorter than page_size is the last page; a cursor would invite
+        one guaranteed-empty extra round trip per listing."""
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": [_hit("evt-1", "t1")]}})
+            result = search_activity_events(_q(page_size=2))
         assert result["next_cursor"] is None
 
-    @patch("audit.api.search_gateway._get_client")
-    def test_applies_tenant_filter(self, mock_get_client):
-        """Tenant_id filter applied."""
-        from audit.api.search_gateway import search_audit_events
+    def test_malformed_cursor_raises_value_error(self):
+        with pytest.raises(ValueError, match="cursor"):
+            search_activity_events(_q(cursor="not-base64-json"))
+        with pytest.raises(ValueError, match="cursor"):
+            decode_cursor(encode_cursor([1, 2, 3]))  # wrong arity
 
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.return_value = {"hits": {"hits": []}}
+    def test_non_scalar_cursor_elements_raise_value_error(self):
+        """A crafted cursor with nested values must be a 400 (ValueError), not
+        whatever OpenSearch does with an object in search_after."""
+        with pytest.raises(ValueError, match="cursor"):
+            decode_cursor(encode_cursor([{"ts": 1}, "evt-1"]))
+        with pytest.raises(ValueError, match="cursor"):
+            decode_cursor(encode_cursor([["2026-01-01"], "evt-1"]))
+        with pytest.raises(ValueError, match="cursor"):
+            decode_cursor(encode_cursor([None, "evt-1"]))
 
-        search_audit_events(_make_query(tenant_id="tenant-xyz"))
 
-        body = mock_client.search.call_args[1]["body"]
-        must_clauses = body["query"]["bool"]["must"]
-        tenant_filter = must_clauses[0]
-        # `tenant_id` is mapped as `keyword` in AUDIT_LOGS_TEMPLATE_BODY, which is
-        # already the exact-match form — it carries NO `.keyword` sub-field. Terming
-        # on `tenant_id.keyword` addresses a field that does not exist: it does not
-        # error, it matches nothing, and since this term is mandatory for a
-        # tenant-scoped caller it made every audit query return zero results.
-        #
-        # The `.keyword` idiom this once asserted is correct only for a `text` field
-        # with an explicit multi-field (as `title` has on the assets index). It was
-        # applied here on the strength of that general habit rather than this index's
-        # actual mapping.
-        assert tenant_filter == {"term": {"tenant_id": "tenant-xyz"}}
+class TestFacets:
+    _RESPONSE = {
+        "hits": {"hits": []},
+        "aggregations": {
+            "action_type": {"buckets": [{"key": "deleted", "doc_count": 3}]},
+            "resource_type": {"buckets": [{"key": "team", "doc_count": 3}]},
+            "severity": {"buckets": [{"key": "info", "doc_count": 2}]},
+            "source": {"buckets": []},
+            "detail_type": {"buckets": []},
+            "actor_id": {
+                "buckets": [
+                    {
+                        "key": "user:u-1",
+                        "doc_count": 3,
+                        "label": {
+                            "hits": {
+                                "hits": [
+                                    {"_source": {"actor_label": "Ann Smith", "actor_type": "user"}}
+                                ]
+                            }
+                        },
+                    }
+                ]
+            },
+        },
+    }
 
-    @patch("audit.api.search_gateway._get_client")
-    def test_applies_event_type_filter(self, mock_get_client):
-        """Event_type filter applied when present."""
-        from audit.api.search_gateway import search_audit_events
+    def test_buckets_become_value_count_pairs(self):
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client(self._RESPONSE)
+            facets = facet_activity_events(_q())
+        assert facets["action_type"] == [{"value": "deleted", "count": 3}]
+        assert facets["severity"] == [{"value": "info", "count": 2}]
 
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.return_value = {"hits": {"hits": []}}
+    def test_actor_facet_carries_the_label_beside_the_id(self):
+        """The UID is the filter value; the label is what a human reads. Two
+        users named Ann Smith therefore stay two distinct facet entries."""
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client(self._RESPONSE)
+            facets = facet_activity_events(_q())
+        assert facets["actor_id"] == [
+            {"value": "user:u-1", "count": 3, "label": "Ann Smith", "actor_type": "user"}
+        ]
 
-        search_audit_events(_make_query(event_type="AssetCreated"))
+    def test_facets_run_size_zero(self):
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client(self._RESPONSE)
+            facet_activity_events(_q())
+            assert gc.return_value.search.call_args[1]["body"]["size"] == 0
 
-        body = mock_client.search.call_args[1]["body"]
-        must_clauses = body["query"]["bool"]["must"]
-        assert {"term": {"detail_type": "AssetCreated"}} in must_clauses
 
-    @patch("audit.api.search_gateway._get_client")
-    def test_fgac_denial_propagates(self, mock_get_client):
-        """FgacDenialError propagated."""
+class TestGetById:
+    def test_tenant_scoped_read_terms_on_both(self):
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": [_hit("evt-1", "t1")]}})
+            record = get_activity_event("evt-1", tenant_id="tenant-1", platform_scope=False)
+            body = gc.return_value.search.call_args[1]["body"]
+        assert record["event_id"] == "evt-1"
+        assert {"term": {"event_id": "evt-1"}} in body["query"]["bool"]["must"]
+        assert {"term": {"tenant_id": "tenant-1"}} in body["query"]["bool"]["must"]
+
+    def test_missing_event_returns_none(self):
+        with patch("audit.api.search_gateway._get_client") as gc:
+            gc.return_value = _client({"hits": {"hits": []}})
+            assert get_activity_event("nope", tenant_id="tenant-1", platform_scope=False) is None
+
+    def test_scopeless_read_is_denied(self):
+        with pytest.raises(Exception) as exc_info:
+            get_activity_event("evt-1", tenant_id=None, platform_scope=False)
+        assert type(exc_info.value).__name__ == "FgacDenialError"
+
+
+class TestAliasResolution:
+    def _reload(self):
+        return importlib.reload(sys.modules["audit.api.search_gateway"])
+
+    def test_default_alias(self, monkeypatch):
+        monkeypatch.delenv("ACTIVITY_EVENTS_READ_ALIAS", raising=False)
+        module = self._reload()
+        try:
+            assert module.ACTIVITY_EVENTS_READ_ALIAS == "activity-events-read"
+        finally:
+            self._reload()
+
+    def test_env_override(self, monkeypatch):
+        monkeypatch.setenv("ACTIVITY_EVENTS_READ_ALIAS", "custom-activity-read")
+        module = self._reload()
+        try:
+            assert module.ACTIVITY_EVENTS_READ_ALIAS == "custom-activity-read"
+        finally:
+            monkeypatch.delenv("ACTIVITY_EVENTS_READ_ALIAS", raising=False)
+            self._reload()
+
+
+class TestErrorMapping:
+    def test_authorization_exception_maps_to_fgac_denial(self):
         from opensearchpy.exceptions import AuthorizationException
 
-        from audit.api.search_gateway import search_audit_events
+        with patch("audit.api.search_gateway._get_client") as gc:
+            client = MagicMock()
+            client.search.side_effect = AuthorizationException(403, "denied")
+            gc.return_value = client
+            with pytest.raises(Exception) as exc_info:
+                search_activity_events(_q())
+        assert type(exc_info.value).__name__ == "FgacDenialError"
 
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.side_effect = AuthorizationException(403, "Forbidden", {})
-
-        with pytest.raises(FgacDenialError):
-            search_audit_events(_make_query())
-
-    @patch("audit.api.search_gateway._get_client")
-    def test_opensearch_error_propagates(self, mock_get_client):
-        """OpenSearchError propagated."""
+    def test_other_opensearch_errors_map_to_opensearch_error(self):
         from opensearchpy.exceptions import OpenSearchException
 
-        from audit.api.search_gateway import search_audit_events
-
-        mock_client = MagicMock()
-        mock_get_client.return_value = mock_client
-        mock_client.search.side_effect = OpenSearchException("cluster unavailable")
-
-        with pytest.raises(OpenSearchError):
-            search_audit_events(_make_query())
-
-
-# ===================================================================
-# Environment variable defaults
-# ===================================================================
-
-
-class TestApiEnvVarDefaults:
-    """Tests for read alias environment variable defaults."""
-
-    def test_audit_logs_read_alias_default(self, monkeypatch):
-        """Default audit-logs-read."""
-        monkeypatch.delenv("AUDIT_LOGS_READ_ALIAS", raising=False)
-        import importlib
-
-        import audit.api.search_gateway as sg
-
-        importlib.reload(sg)
-        assert sg.AUDIT_LOGS_READ_ALIAS == "audit-logs-read"
-
-    def test_custom_read_alias_from_env(self, monkeypatch):
-        """Env var overrides default."""
-        monkeypatch.setenv("AUDIT_LOGS_READ_ALIAS", "custom-audit-read")
-        import importlib
-
-        import audit.api.search_gateway as sg
-
-        importlib.reload(sg)
-        assert sg.AUDIT_LOGS_READ_ALIAS == "custom-audit-read"
+        with patch("audit.api.search_gateway._get_client") as gc:
+            client = MagicMock()
+            client.search.side_effect = OpenSearchException("boom")
+            gc.return_value = client
+            with pytest.raises(Exception) as exc_info:
+                search_activity_events(_q())
+        assert type(exc_info.value).__name__ == "OpenSearchError"

@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests.entities.workers.conftest import T, claim_for_purge, make_entity
 
 
@@ -51,7 +51,7 @@ class TestTrash:
     def test_a_trashed_entity_keeps_a_minimal_document(self, indexer):
         logic, gateway, repo = indexer
         make_entity(repo, "e1", external_ids={"imdb": "nm1"})
-        trashed = repo.soft_delete(T, "e1", ctx=test_ctx(), retention_days=3)
+        trashed = repo.soft_delete(T, "e1", ctx=make_test_ctx(), retention_days=3)
         logic.process_event("ev", T, "EntityDeleted", {"entity_id": "e1"})
         doc = _indexed(gateway)
         assert doc["status"] == "deleted"
@@ -69,15 +69,15 @@ class TestTrash:
     def test_the_event_name_does_not_change_the_result(self, indexer, event):
         logic, gateway, repo = indexer
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         logic.process_event("ev", T, event, {"entity_id": "e1"})
         assert _indexed(gateway)["status"] == "deleted"
 
     def test_restore_rebuilds_the_full_document(self, indexer):
         logic, gateway, repo = indexer
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
-        repo.restore(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
+        repo.restore(T, "e1", ctx=make_test_ctx())
         logic.process_event("ev", T, "EntityRestored", {"entity_id": "e1"})
         doc = _indexed(gateway)
         assert doc["status"] == "active" and doc["aliases"] == ["Alias"]
@@ -86,8 +86,8 @@ class TestTrash:
     def test_a_delete_event_that_lost_the_race_to_a_restore_does_not_hide_the_entity(self, indexer):
         logic, gateway, repo = indexer
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
-        repo.restore(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
+        repo.restore(T, "e1", ctx=make_test_ctx())
         logic.process_event("ev", T, "EntityDeleted", {"entity_id": "e1"})
         assert _indexed(gateway)["status"] == "active"
 
@@ -96,7 +96,7 @@ class TestPurge:
     def test_a_purging_entity_has_no_document(self, indexer):
         logic, gateway, repo = indexer
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         claim_for_purge(repo, "e1")
         logic.process_event("ev", T, "EntityDeleted", {"entity_id": "e1"})
         gateway.index_entity.assert_not_called()

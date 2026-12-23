@@ -131,13 +131,39 @@ class TestFetchAndIndex:
         assert records["audio.transcript"]["levels"] == levels
         assert records["audio.transcript"]["colorToken"] == "compliance"
 
-    def test_carries_color_by_through(self, _tenant):
-        # Per-entity colour. Named in the copy list rather than left to
-        # the catch-all, for the same reason every other field is: an addition
-        # here should be a decision, not a side effect.
-        client = FakeClient(_envelope([_record(colorBy="personId")]))
-        records = SegmentNamespaceCatalogResolver(http_client=client).resolve()
-        assert records["audio.transcript"]["colorBy"] == "personId"
+    def test_the_colour_key_job_becomes_the_records_color_by(self, _tenant):
+        # Per-entity colour. The lane's colour key is the field that holds the `color_key`
+        # job on its display list; marker bars read it as the record's `colorBy`.
+        presentation = {
+            "field_display": [
+                {"name": "label", "show": "card", "job": "title"},
+                {"name": "personId", "show": "hidden", "job": "color_key"},
+                {"name": "confidence", "show": "card", "job": "confidence"},
+                {"name": "notes", "show": "card", "job": None},
+            ]
+        }
+        client = FakeClient(_envelope([_record(presentation=presentation)]))
+        record = SegmentNamespaceCatalogResolver(http_client=client).resolve()["audio.transcript"]
+        assert record["colorBy"] == "personId"
+        assert record["jobs"] == {
+            "title": "label",
+            "color_key": "personId",
+            "confidence": "confidence",
+        }
+
+    def test_a_lane_with_no_colour_key_job_has_no_color_by(self, _tenant):
+        presentation = {"field_display": [{"name": "label", "show": "card", "job": "title"}]}
+        client = FakeClient(_envelope([_record(presentation=presentation)]))
+        record = SegmentNamespaceCatalogResolver(http_client=client).resolve()["audio.transcript"]
+        assert "colorBy" not in record
+        assert record["jobs"] == {"title": "label"}
+
+    def test_a_stored_color_by_key_is_not_read(self, _tenant):
+        client = FakeClient(
+            _envelope([_record(colorBy="personId", presentation={"color_by": "personId"})])
+        )
+        record = SegmentNamespaceCatalogResolver(http_client=client).resolve()["audio.transcript"]
+        assert "colorBy" not in record
 
     def test_skips_records_with_no_namespace(self, _tenant):
         client = FakeClient(_envelope([{"displayName": "orphan"}, _record()]))

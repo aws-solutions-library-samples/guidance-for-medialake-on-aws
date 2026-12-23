@@ -31,6 +31,12 @@ from typing import Any
 #: no intake (``lifecycle_events.ingest_state_of``) and takes no operator command.
 PROVISIONING_STATUS = "provisioning"
 
+#: The record ``status`` of a connector of a ``setup`` type whose infrastructure is built
+#: and whose customer has not yet deployed their side. It accepts no intake (intake state
+#: ``paused``), and takes Check connection, edit and delete. A passing setup check makes
+#: it ``active``.
+AWAITING_SETUP_STATUS = "awaiting_setup"
+
 #: ``provisioning.state`` values.
 RUNNING = "running"
 SUCCEEDED = "succeeded"
@@ -179,6 +185,11 @@ def frame(connector_id: str, status: str, stored: Mapping[str, Any]) -> dict[str
 def is_provisioning(record: Mapping[str, Any]) -> bool:
     """Whether the connector's infrastructure is being built (status ``provisioning``)."""
     return record.get("status") == PROVISIONING_STATUS
+
+
+def is_awaiting_setup(record: Mapping[str, Any]) -> bool:
+    """Whether the connector is built and waits for the customer's setup to pass."""
+    return record.get("status") == AWAITING_SETUP_STATUS
 
 
 def is_running(record: Mapping[str, Any]) -> bool:

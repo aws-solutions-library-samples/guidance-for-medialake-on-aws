@@ -9,7 +9,9 @@ sentinel tests run a real Powertools ``Logger`` and inspect what it actually wro
 from __future__ import annotations
 
 import io
+import itertools
 import json
+import sys
 from unittest.mock import MagicMock
 
 import pytest
@@ -412,6 +414,10 @@ _ACCESS_FIELDS = {
 }
 
 
+_SERIAL = itertools.count()
+_ACCESS_SPACE_FIELDS = _ACCESS_FIELDS | {"space_id"}
+
+
 def _access_records(stream: io.StringIO) -> list[dict]:
     return [r for r in _records(stream) if r.get("message") == "request_completed"]
 
@@ -440,6 +446,81 @@ def test_one_access_record_per_request_with_only_allowlisted_fields(tracer_and_m
     # Nothing from the headers or body is copied into the record.
     flat = json.dumps(record)
     assert SECRET not in flat and JWT not in flat and "application/json" not in flat
+
+
+def _space_event(value, header="X-Space-Id"):
+    event = _event({})
+    event["headers"] = {**event["headers"], header: value}
+    return event
+
+
+def _space_id_in_log(tracer_and_metrics, event) -> tuple[dict, str]:
+    logger, stream = _capturing_logger(f"mw-space-{next(_SERIAL)}")
+    tracer, metrics = tracer_and_metrics
+
+    @api_middleware(logger, tracer, metrics)
+    def handler(event, context):
+        return {"statusCode": 200, "headers": {}, "body": "{}"}
+
+    handler(event, _lambda_context())
+    (record,) = _access_records(stream)
+    return record, stream.getvalue()
+
+
+@pytest.mark.parametrize("header", ["X-Space-Id", "x-space-id", "X-SPACE-ID"])
+def test_access_record_carries_a_well_formed_space_id(tracer_and_metrics, header):
+    record, _ = _space_id_in_log(tracer_and_metrics, _space_event("agents", header))
+    assert record["space_id"] == "agents"
+
+
+def test_access_record_key_list_with_a_space_id_is_pinned(tracer_and_metrics):
+    record, _ = _space_id_in_log(tracer_and_metrics, _space_event("my-space-2"))
+    assert set(record) >= _ACCESS_FIELDS | {"space_id"}
+    assert "space_id" in _ACCESS_SPACE_FIELDS
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "a" * 33,  # one past the 32-character bound, though the pattern matches
+        "Agents",
+        "agents\n",  # a trailing newline must not slip past ``$``
+        "agents ",
+        "agents.x",
+        "../x",
+        "%61gents",
+        "agents--x",
+        "-agents",
+        "1agents",
+        "",
+        f"agents {SECRET}",
+        "<script>alert(1)</script>",
+    ],
+)
+def test_access_record_drops_a_space_id_that_is_not_well_formed(tracer_and_metrics, value):
+    record, raw = _space_id_in_log(tracer_and_metrics, _space_event(value))
+    assert "space_id" not in record
+    # Nothing of the raw value reaches the log.
+    assert value.strip() == "" or value.strip() not in raw
+
+
+def test_access_record_has_no_space_id_without_the_header(tracer_and_metrics):
+    record, _ = _space_id_in_log(tracer_and_metrics, _event({}))
+    assert "space_id" not in record
+
+
+def test_a_space_id_of_exactly_32_characters_is_kept(tracer_and_metrics):
+    value = "a" * 32
+    record, _ = _space_id_in_log(tracer_and_metrics, _space_event(value))
+    assert record["space_id"] == value
+
+
+@pytest.mark.parametrize("headers", [None, {"X-Space-Id": None}, {"X-Space-Id": 7}])
+def test_access_record_survives_odd_header_shapes(tracer_and_metrics, headers):
+    event = _event({})
+    event["headers"] = headers
+    record, _ = _space_id_in_log(tracer_and_metrics, event)
+    assert "space_id" not in record
 
 
 def test_access_record_carries_the_envelope_error_code_not_the_message(tracer_and_metrics):
@@ -543,3 +624,17 @@ def test_background_event_logging_is_opt_in_and_redacted(monkeypatch, tracer_and
     output = stream.getvalue()
     assert "UserCreated" in output  # the operator asked for the event
     assert JWT not in output  # but credentials are still scrubbed
+
+
+def test_a_failing_space_manifest_import_cannot_silence_the_access_line(
+    tracer_and_metrics, monkeypatch
+):
+    """The Space id helper must not import anything per request.
+
+    ``_log_access_record`` swallows every exception, so an import inside the helper that failed
+    would drop the access line of every request, with or without the header.
+    """
+    monkeypatch.setitem(sys.modules, "shared_utilities.space_manifest", None)  # import now fails
+    for event in (_space_event("agents"), _event({})):
+        record, _ = _space_id_in_log(tracer_and_metrics, event)
+        assert record["http_method"] == "POST"

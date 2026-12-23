@@ -20,7 +20,7 @@ const type: CollectionType = {
   allowedMediaTypes: ['audio', 'video'],
   noDuplicateAssets: true,
   versioned: false,
-  block: { namespace: 'voice_ns', major: 2 },
+  block: { namespace: 'voice_ns' },
   actions: {
     toolbar: [
       {
@@ -62,7 +62,7 @@ describe('form conversion', () => {
       expectedVersion: 4,
       name: 'Voice',
       allowedMediaTypes: ['audio', 'video'],
-      block: { namespace: 'voice_ns', major: 2 },
+      block: { namespace: 'voice_ns' },
     });
     expect(update.actions?.toolbar?.[0]).toEqual({
       id: 'export',
@@ -73,7 +73,7 @@ describe('form conversion', () => {
   });
 
   it('sends block null on update when the block was removed, and omits it on create', () => {
-    const form = { ...formFromType(type), blockNamespace: '', blockMajor: null };
+    const form = { ...formFromType(type), blockNamespace: '' };
     expect(toUpdateInput(form, 4).block).toBeNull();
     expect(toCreateInput({ ...form, typeId: ' voice ' })).toMatchObject({ typeId: 'voice' });
     expect(toCreateInput(form).block).toBeUndefined();
@@ -81,7 +81,7 @@ describe('form conversion', () => {
 });
 
 describe('validateForm', () => {
-  it('needs a valid id on create, a name, and a complete block', () => {
+  it('needs a valid id on create and a name; a block is a namespace alone', () => {
     expect(validateForm(emptyForm(), 'create').problems).toEqual([
       'TYPE_ID_REQUIRED',
       'NAME_REQUIRED',
@@ -91,7 +91,7 @@ describe('validateForm', () => {
     ).toEqual(['TYPE_ID_INVALID']);
     expect(
       validateForm({ ...emptyForm(), name: 'x', blockNamespace: 'ns' }, 'edit').problems
-    ).toEqual(['BLOCK_INCOMPLETE']);
+    ).toEqual([]);
     expect(validateForm({ ...emptyForm(), typeId: 'ok', name: 'x' }, 'create').isValid).toBe(true);
   });
 
@@ -127,5 +127,12 @@ describe('rows', () => {
     expect(moveRow([1, 2, 3], 2, 1)).toEqual([1, 2, 3]);
     expect(slotIsFull(Array.from({ length: 10 }, newActionDraft))).toBe(true);
     expect(slotIsFull(Array.from({ length: 9 }, newActionDraft))).toBe(false);
+  });
+});
+
+describe('the block a type binds', () => {
+  it('is sent as a namespace with no major', () => {
+    const form = { ...emptyForm(), typeId: 'voice', name: 'Voice', blockNamespace: 'voice_ns' };
+    expect(toCreateInput(form).block).toEqual({ namespace: 'voice_ns' });
   });
 });

@@ -21,8 +21,14 @@ lifecycle command now derives it in the same conditional write
 ``purge_after`` has been scheduled. The worker re-checks the expired image anyway, as
 defence in depth: it purges only a REMOVE made by the TTL service of a core whose state
 was ``trashed`` with no holds. Unit G moves the TTL to a revisioned purge marker row.
+
+It also deletes the files of a removed representation. ``POST .../representations/{rep}/remove``
+deletes the rows, records ``RepresentationRemoved`` and writes a removal record with the file
+list (``REPREMOVED#<rep>#<rev>``) in the same transaction; the outbox publishes the event, a
+rule puts it on this worker's SQS queue, and the worker deletes the files that record lists. One role deletes derived files, so the derived bucket exempts one role.
 """
 
+import json
 import os
 from typing import Any
 
@@ -33,6 +39,7 @@ from aws_lambda_powertools.utilities.typing import LambdaContext
 from boto3.dynamodb.types import TypeDeserializer
 from domain.events import AssetPermanentlyDeleted
 from domain.lifecycle import LifecycleState, holds_of, state_of
+from domain.original_location import is_external
 from infra.lane_maintenance import enqueue_purge_sweep
 from infra.lane_repository import LaneRepository
 from infra.repositories import AssetRepository
@@ -65,6 +72,15 @@ class DerivedFilesNotDeleted(RuntimeError):
     than as an error, so they have to be raised by hand: treating the 200 as success
     would delete the rows that name files still in the bucket, and nothing could find
     those files again.
+    """
+
+
+class RemovalNotTrusted(RuntimeError):
+    """A ``RepresentationRemoved`` message the worker will not act on.
+
+    The representation still exists, or a recorded prefix reaches past one
+    representation's files. Raising makes SQS redeliver and then dead-letter it, and the
+    dead-letter queue alarms, so a forged or bad message is seen rather than dropped.
     """
 
 
@@ -138,6 +154,10 @@ def _recorded_locations(rows: list[dict[str, Any]]) -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for row in rows:
         entity_type = row.get("entity_type")
+        if is_external(row):
+            # An Original names the source system's object: no file of Media Lake's and
+            # no location pointer. Its row goes with the partition.
+            continue
         if entity_type == "location":
             entries = [row]
         elif entity_type == "version":
@@ -283,8 +303,18 @@ def _remove_outside_partition(tenant_id: str, asset_id: str) -> dict[str, int]:
 
     rows = _repository.read_asset_partition(tenant_id, asset_id)
     locations = _recorded_locations(rows)
+    # A removal record whose message never ran still lists its files: they go with the asset.
+    removed = {
+        (_DEFAULT_PROVIDER, f)
+        for row in rows
+        if row.get("entity_type") == "representation_removal"
+        for f in row.get("managed_files") or []
+        if isinstance(f, str) and f
+    }
 
-    object_keys, prefixes = _owned_derived_targets(locations, bucket=bucket, key_prefix=key_prefix)
+    object_keys, prefixes = _owned_derived_targets(
+        locations | removed, bucket=bucket, key_prefix=key_prefix
+    )
     if prefixes:
         object_keys |= _keys_under(bucket, prefixes)
     files_deleted = _delete_objects(bucket, object_keys)
@@ -368,14 +398,112 @@ def _purge_from_record(record: dict[str, Any]) -> bool:
     return True
 
 
+@tracer.capture_method
+def _delete_removed_representation_files(detail: dict[str, Any]) -> int:
+    """Delete the files a committed remove recorded (``RepresentationRemoved``).
+
+    The message only says where to look; it is not proof and nothing in it chooses a file.
+    The transaction that commits a remove writes a removal record (``REPREMOVED#<rep>#<rev>``,
+    the asset rev that remove committed) with the final file list; the message's ``rev``
+    names which record. The worker reads that record (consistent read) and deletes
+    only its files, with the same rules as a purge: only the derived bucket, only under
+    ``tenant/{t}/assets/{a}/``, a recorded prefix is listed as given, and any key the
+    asset's remaining rows still name is kept. Then it deletes the record.
+
+    * No record: the remove never committed (a forged id) or the record is done (a second
+      delivery). Nothing is deleted and nothing is raised.
+    * The representation still exists: a forged or replayed message. Raises, so SQS
+      dead-letters it and the alarm fires.
+    * A refused delete raises and keeps the record, so the redelivery retries it.
+    """
+    tenant_id = str(detail.get("tenant_id") or "")
+    asset_id = str(detail.get("asset_id") or "")
+    rep_id = str(detail.get("representation_id") or "")
+    rev = detail.get("rev")
+    if not tenant_id or not asset_id or not rep_id:
+        raise RemovalNotTrusted("RepresentationRemoved names no tenant, asset or representation")
+    if isinstance(rev, bool) or not isinstance(rev, int) or rev < 1:
+        raise RemovalNotTrusted(f"RepresentationRemoved carries no usable rev: {rev!r}")
+    if _repository.get_representation(tenant_id, asset_id, rep_id) is not None:
+        raise RemovalNotTrusted(
+            f"representation {rep_id} of asset {asset_id} still exists; deleting nothing"
+        )
+    # One record per committed remove, keyed by the rev that remove committed: the message
+    # only picks among real records, and a second remove of the same id has its own.
+    record = _repository.get_representation_removal(tenant_id, asset_id, rep_id, rev)
+    if record is None:
+        logger.info(
+            "No removal record; nothing to delete",
+            extra={"tenant_id": tenant_id, "asset_id": asset_id, "representation_id": rep_id},
+        )
+        return 0
+    files = [f for f in record.get("managed_files") or [] if isinstance(f, str) and f]
+    bucket = _derived_bucket()
+    key_prefix = _asset_key_prefix(tenant_id, asset_id)
+    # A recorded prefix lists every key under it. One at or above the asset's
+    # representations/ folder would reach files no removed row named.
+    reps_folder = f"{key_prefix}representations/"
+    too_wide = sorted(
+        key
+        for key in (k for _, k in filter(None, (_split_s3_uri(f) for f in files)))
+        if key.endswith("/") and reps_folder.startswith(key)
+    )
+    if too_wide:
+        raise RemovalNotTrusted(
+            f"refusing a prefix that reaches past one representation: {too_wide}"
+        )
+    object_keys, prefixes = _owned_derived_targets(
+        {(_DEFAULT_PROVIDER, f) for f in files}, bucket=bucket, key_prefix=key_prefix
+    )
+    if prefixes:
+        object_keys |= _keys_under(bucket, prefixes)
+    live = _recorded_locations(_repository.read_asset_partition(tenant_id, asset_id))
+    live_keys, live_prefixes = _owned_derived_targets(live, bucket=bucket, key_prefix=key_prefix)
+    kept = {k for k in object_keys if k in live_keys or any(k.startswith(p) for p in live_prefixes)}
+    deleted = _delete_objects(bucket, object_keys - kept)
+    _repository.delete_representation_removal(tenant_id, asset_id, rep_id, rev)
+    logger.info(
+        "Removed representation files deleted",
+        extra={
+            "tenant_id": tenant_id,
+            "asset_id": asset_id,
+            "representation_id": rep_id,
+            "files_deleted": deleted,
+            "files_still_referenced": len(kept),
+        },
+    )
+    return deleted
+
+
+def _sqs_detail(record: dict[str, Any]) -> dict[str, Any]:
+    """The EventBridge ``detail`` an SQS record carries (the rule delivers the whole event)."""
+    body = json.loads(record.get("body") or "{}")
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if body.get("detail-type") != "RepresentationRemoved" or not isinstance(detail, dict):
+        raise ValueError(f"unexpected message on the representation file queue: {body!r:.200}")
+    return detail
+
+
 @background_middleware(logger, tracer, metrics)
 def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  # noqa: ARG001
-    """Process DynamoDB stream REMOVE records, purging expired trashed assets."""
+    """Purge expired trashed assets (stream records); delete removed representations' files
+    (SQS records of ``RepresentationRemoved``)."""
     records = event.get("Records", [])
     batch_item_failures: list[dict[str, str]] = []
     purged = 0
 
     for record in records:
+        if record.get("eventSource") == "aws:sqs":
+            message_id = record.get("messageId", "")
+            try:
+                _delete_removed_representation_files(_sqs_detail(record))
+            except Exception:
+                logger.exception(
+                    "Failed to delete a removed representation's files",
+                    extra={"message_id": message_id},
+                )
+                batch_item_failures.append({"itemIdentifier": message_id})
+            continue
         sequence = record.get("dynamodb", {}).get("SequenceNumber", "")
         try:
             if _purge_from_record(record):

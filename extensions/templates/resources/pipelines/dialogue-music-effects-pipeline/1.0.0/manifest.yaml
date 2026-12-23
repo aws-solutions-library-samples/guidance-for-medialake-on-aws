@@ -56,3 +56,7 @@ spec:
         Which stems to separate. dme (the default) asks for dialogue, music_fx (music and
         effects without the dialogue) and effects; a comma-separated list of stem ids such
         as dialogue,music_fx asks for fewer, and on AudioShake every stem is billed.
+  dependencies:
+    - type: depends_on
+      target: audio-separation-schema
+      version_range: ^1.0.0

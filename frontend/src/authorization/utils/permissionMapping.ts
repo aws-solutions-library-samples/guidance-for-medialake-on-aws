@@ -54,7 +54,6 @@ export const RESOURCE_TO_SUBJECT: Record<string, string> = {
   roles: 'Role',
   tenants: 'Tenant',
   groups: 'Group',
-  audit: 'AuditLog',
   settings: 'Setting',
   activity: 'Activity',
   notifications: 'Notification',
@@ -64,6 +63,10 @@ export const RESOURCE_TO_SUBJECT: Record<string, string> = {
   dashboards: 'Dashboard',
   entities: 'Entity',
   'entities.activity': 'EntityActivity',
+  // Stored face templates. Without this entry `entities.faces:*` grants map to nothing
+  // and are dropped, so the UI could not tell a reader who may list faces from one who
+  // may not and would ask the server (a 403 in the console) for every person page.
+  'entities.faces': 'EntityFace',
   // Entity view definitions. Without this entry the backend's
   // `entity-views:*` grants map to nothing and are SILENTLY DROPPED by
   // `mapBackendPermission`, which would leave the view builder invisible to
@@ -94,6 +97,10 @@ export const RESOURCE_TO_SUBJECT: Record<string, string> = {
   // while a tenant `*:*` still gets nothing, because the bare wildcard is
   // deliberately not a platform resource.
   'platform.observability': 'PlatformObservability',
+  // The cross-tenant lens on the activity stream. Its tenant-plane pair is the
+  // `activity` entry above; same split as observability — `platform.*:*` lights
+  // it up by hierarchy, a tenant `*:*` never does.
+  'platform.activity': 'PlatformActivity',
   // A tenant's face indexes (tenant-face-indexes). Its own subject for the same
   // reason as observability: `platform.*:*` lights it up by hierarchy, a tenant
   // `*:*` never does, and `read` vs `manage` stay separately grantable.

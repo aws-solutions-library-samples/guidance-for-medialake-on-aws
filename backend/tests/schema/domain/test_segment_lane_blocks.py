@@ -6,7 +6,7 @@ record.
 
 Two ACs, and both are about a *restriction* rather than a capability:
 
-**One policy per block, no mount override.** Two mounts of one lane chunked differently
+**One policy per block.** Two uses of one lane chunked differently
 would emit **incomparable** units — different stride, different boundary snapping,
 different aggregation — and cross-mount comparability is precisely what makes an ASR lane
 and a human-corrected lane rankable against each other. So the policy sits on the block and
@@ -31,22 +31,17 @@ catalog holds the only copy and the parity tests went with it.
 
 from __future__ import annotations
 
-import dataclasses
 import re
 
 import pytest
 from domain.catalog import (
     ONTOLOGY_BLOCK_IDS,
     SEGMENT_BLOCK_IDS,
-    SEGMENT_LANE_MOUNTS,
     SYSTEM_BLOCKS,
     CatalogBlock,
-    CatalogMount,
     block_by_id,
     block_by_namespace,
     field_by_id,
-    profile_by_name,
-    segment_lanes_for_profile,
 )
 from domain.granularity_policy import GranularityPolicy
 
@@ -147,7 +142,7 @@ class TestPlaneAndPolicyAreEnforcedNotConventional:
                 namespace="audio.nothing",
                 major=1,
                 plane="segment",
-                field_ids=(),
+                field_refs=(),
             )
 
     def test_an_asset_block_with_a_policy_is_refused(self):
@@ -159,7 +154,7 @@ class TestPlaneAndPolicyAreEnforcedNotConventional:
                 namespace="technical.nothing",
                 major=1,
                 plane="asset",
-                field_ids=(),
+                field_refs=(),
                 granularity_policy=GranularityPolicy(enabled=False, policy_version=1),
             )
 
@@ -174,74 +169,58 @@ class TestPlaneAndPolicyAreEnforcedNotConventional:
                 namespace="x.y",
                 major=1,
                 plane=bad_plane,
-                field_ids=(),
+                field_refs=(),
             )
 
 
 # ---------------------------------------------------------------------------
-# AC 1 — one policy per block, no mount override
+# AC 1 — one policy per block, and each lane says which media types it applies to
 # ---------------------------------------------------------------------------
 
 
-class TestOnePolicyPerBlockWithNoMountOverride:
+def _lanes_for(media_type: str) -> tuple[str, ...]:
+    """The segment lane namespaces that apply to a media type, in manifest order."""
+    return tuple(
+        b.namespace for b in SYSTEM_BLOCKS if b.plane == "segment" and media_type in b.applies_to
+    )
+
+
+class TestOnePolicyPerBlockAndLanesCarryTheirMediaTypes:
     def test_the_policy_lives_on_the_block(self):
         for namespace in _LANES:
             assert isinstance(block_by_namespace(namespace).granularity_policy, GranularityPolicy)
 
-    def test_a_mount_cannot_carry_a_policy_at_all(self):
-        """The structural form of the AC. Asserting that no mount *currently* sets a policy
-        would pass against a dataclass that allows one — the guarantee has to be that the
-        field does not exist, so an override is unrepresentable."""
-        names = {f.name for f in dataclasses.fields(CatalogMount)}
-        assert "granularity_policy" not in names
-        assert not any("granular" in n or "policy" in n for n in names), (
-            f"CatalogMount grew a policy-ish field {sorted(names)}; two mounts of one lane "
-            "chunked differently emit incomparable units, which is what makes an ASR lane "
-            "and a human-corrected lane rankable against each other in the first place"
-        )
-        with pytest.raises(TypeError):
-            CatalogMount(  # type: ignore[call-arg]
-                mount_id="mnt-x",
-                block_id="blk-x",
-                path="",
-                granularity_policy=GranularityPolicy(enabled=False, policy_version=1),
-            )
-
-    def test_a_lane_mounted_twice_is_mounted_with_one_policy(self):
-        """`audio.transcript` is carried by BOTH `audio` and `video`. That is the case the
+    def test_a_lane_for_two_media_types_has_one_policy(self):
+        """`audio.transcript` applies to BOTH `audio` and `video`. That is the case the
         restriction exists for: the same policy object serves both, so a transcript hit on a
         video is comparable with one on an audio file."""
-        assert SEGMENT_LANE_MOUNTS["audio.transcript"] == ("audio", "video")
-        assert "audio.transcript" in segment_lanes_for_profile("audio")
-        assert "audio.transcript" in segment_lanes_for_profile("video")
-        policy = block_by_namespace("audio.transcript").granularity_policy
-        assert policy is not None
-        assert policy.target_duration_ms == 20_000
+        lane = block_by_namespace("audio.transcript")
+        assert set(lane.applies_to) == {"audio", "video"}
+        assert lane.granularity_policy is not None
+        assert lane.granularity_policy.target_duration_ms == 20_000
 
     def test_audio_lanes_reach_video_and_visual_lanes_do_not_reach_audio(self):
-        """Mapped, not derived from the group prefix. A video HAS audio — the same fact the catalog
-        makes about `technical.audio` — so deriving `audio.*` lanes from the prefix would
-        silently give video none of them. The converse is a real exclusion: an audio file
-        has nothing on screen, and a governed lane nothing can write is an empty promise."""
-        assert segment_lanes_for_profile("audio") == ("audio.transcript", "audio.speaker-turns")
-        assert segment_lanes_for_profile("video") == _LANES + _CROP_LANES
-        assert segment_lanes_for_profile("image") == ()
+        """Mapped, not derived from the group prefix. A video HAS audio, so deriving `audio.*`
+        lanes from the prefix would silently give video none of them. The converse is a real
+        exclusion: an audio file has nothing on screen, and a governed lane nothing can write
+        is an empty promise."""
+        assert _lanes_for("audio") == ("audio.transcript", "audio.speaker-turns")
+        assert set(_lanes_for("video")) == set(_LANES) | set(_CROP_LANES)
+        assert _lanes_for("image") == ()
 
-    def test_a_non_media_profile_carries_no_lanes(self):
+    def test_a_non_media_type_carries_no_lanes(self):
         for name in ("document", "archive", "data", "other"):
-            assert segment_lanes_for_profile(name) == ()
+            assert _lanes_for(name) == ()
 
-    def test_an_unknown_profile_is_refused_rather_than_answered_empty(self):
-        """`()` and "no such profile" are different answers and only one of them is a fact.
-        Returning `()` for a typo would read as "this profile has no lanes"."""
-        with pytest.raises(KeyError):
-            segment_lanes_for_profile("vidoe")
+    def test_every_segment_lane_names_only_media_types(self):
+        from domain.applies_to import validate_applies_to
 
-    def test_every_mounted_profile_exists(self):
-        for namespace, profiles in SEGMENT_LANE_MOUNTS.items():
-            for name in profiles:
-                profile_by_name(name)  # KeyError if the table names a profile that is gone
-            assert block_by_namespace(namespace)
+        for block in SYSTEM_BLOCKS:
+            if block.plane == "segment":
+                assert block.applies_to, block.namespace
+                assert validate_applies_to("asset", list(block.applies_to)) == list(
+                    block.applies_to
+                )
 
 
 # ---------------------------------------------------------------------------

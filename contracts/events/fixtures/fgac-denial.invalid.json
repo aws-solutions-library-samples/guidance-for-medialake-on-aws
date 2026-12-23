@@ -1,0 +1,11 @@
+{
+  "detail-type": "FgacDenial",
+  "source": "media-lake.audit",
+  "detail": {
+    "tenant_id": "t-acme",
+    "event_id": "evt-01J8Z4K2R9",
+    "timestamp": "2026-12-19T10:15:00Z",
+    "domain": "audit",
+    "action": "search"
+  }
+}

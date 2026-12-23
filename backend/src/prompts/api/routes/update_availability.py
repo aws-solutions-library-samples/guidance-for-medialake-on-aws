@@ -1,20 +1,19 @@
 """POST /prompts/update-availability — bulk prompt version update-availability.
 
-The prompt-plane producer of the shared :class:`UpdateAvailability` answer.
-Given a page of ``{promptId, version}`` references (the integer
-version a consumer pinned), returns one answer per reference in the shared shape,
-keyed ``{promptId}@{version}`` so the client zips without positional bookkeeping.
-
-Prompt versions are integers; the domain compute owns that (a published version
-is immutable and additive, so an update is never "breaking"). A prompt whose
-lookup fails answers ``no_lineage`` — the calm "nothing to say" — rather than
-dropping the row, so a page renders whole.
+Given a page of references ``{promptId, range? | label? | version?}``, returns one
+answer per reference in the shared :class:`UpdateAvailability` shape, keyed
+``{promptId}@{reference}`` so the client zips without positional bookkeeping. A
+range is behind only when a newer major exists; a label or exact version also
+when a newer minor or patch exists. A prompt whose lookup fails answers
+``no_lineage`` rather than dropping the row, so a page renders whole.
 """
 
 from aws_lambda_powertools import Logger
 from deps import create_service, require_permission
+from domain.errors import AmbiguousPromptReferenceError, PromptNotFoundError
 from domain.update_availability import compute_prompt_update_availability
 from handler import app, tracer
+from pydantic import Field
 
 from shared_utilities import get_current_context, json_response, parse_request_body
 from shared_utilities.models import BaseRequest
@@ -25,18 +24,21 @@ logger = Logger(child=True)
 
 class _Ref(BaseRequest):
     prompt_id: str
-    version: int
+    version: str | None = None
+    label: str | None = None
+    range: str | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.prompt_id}@{self.version or self.label or self.range or 'latest'}"
+
+
+#: One page of bindings per call: a canvas asks for the prompts it shows.
+MAX_REFS = 100
 
 
 class _Request(BaseRequest):
-    refs: list[_Ref]
-
-
-def _to_int(value: object) -> int | None:
-    try:
-        return int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
+    refs: list[_Ref] = Field(max_length=MAX_REFS)
 
 
 @app.post("/prompts/update-availability")
@@ -50,16 +52,21 @@ def prompt_update_availability():
 
     seen: dict[str, dict] = {}
     for ref in body.refs:
-        key = f"{ref.prompt_id}@{ref.version}"
+        key = ref.key
         if key in seen:
             continue
         try:
-            meta = service.get_prompt(ref.prompt_id)
-            latest = _to_int(getattr(meta, "latest_published_version", None))
+            meta = service.get_prompt(service.resolve_prompt_id(ref.prompt_id))
             answer = compute_prompt_update_availability(
-                pinned_version=ref.version, latest_version=latest
+                range_=ref.range,
+                label=ref.label,
+                pinned_version=ref.version,
+                labels=meta.labels,
+                latest_version=meta.latest_version,
             )
-        except Exception:  # noqa: BLE001 — an unresolvable prompt is a row, not a 500
+        except (PromptNotFoundError, AmbiguousPromptReferenceError):
+            # An unresolvable prompt is a row, not a 500; anything else (a store
+            # read that failed) still propagates.
             answer = UpdateAvailability.no_lineage()
 
         row = answer.model_dump(mode="json", by_alias=True, exclude_none=True)

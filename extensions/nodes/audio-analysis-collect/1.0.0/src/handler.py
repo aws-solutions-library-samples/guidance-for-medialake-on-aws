@@ -466,8 +466,8 @@ def lyric_line_rows(
     ``label`` is the line — the lane's display and search field, where every lyrics
     producer puts the sung text — and ``words`` its timed words, ``[{start, end, text}]``
     in seconds on the asset's timeline, clamped as the line is. ``words`` is not one of
-    the lane's governed fields; blocks are open, so it is stored and returned, but it is
-    neither searchable nor filterable. ``language`` is stamped on every line when known.
+    the lane's governed fields; `lyric-segment-schema` declares its block open, so it is
+    stored and returned, but it is neither searchable nor filterable. ``language`` is stamped on every line when known.
     AudioShake scores nothing here, so no ``confidence`` is written.
 
     A line or word with unreadable times or no text is dropped and counted, and a line

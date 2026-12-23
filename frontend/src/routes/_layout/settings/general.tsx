@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router';
 import { motion } from 'framer-motion';
 import { useI18n } from '@/i18n';
 import { TenantOverview } from '@/features/config/components/TenantOverview';
+import { TenantPolicyCard } from '@/features/config/components/TenantPolicyCard';
+import { usePermission, Subjects } from '@/authorization';
 import { OnboardingAdminCard } from '@/features/onboarding';
 import { useTenant } from '@/features/tenants/api/tenantHooks';
 import { useTenantContext } from '@/features/tenants/hooks/useTenantContext';
@@ -16,6 +18,7 @@ function GeneralSettingsPage() {
   // (or a platform admin who has switched) must see the tenant they're in.
   const { currentTenantId } = useTenantContext();
   const { data: tenant, isLoading } = useTenant(currentTenantId ?? 'default');
+  const { can } = usePermission();
 
   return (
     <motion.div
@@ -30,6 +33,8 @@ function GeneralSettingsPage() {
       </div>
 
       <TenantOverview tenant={tenant} isLoading={isLoading} />
+
+      <TenantPolicyCard canEdit={can('update', Subjects.SETTING)} />
 
       <OnboardingAdminCard />
     </motion.div>

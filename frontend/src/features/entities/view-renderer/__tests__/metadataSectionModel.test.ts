@@ -8,10 +8,9 @@
  * candidate with no production value).
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
-  VISIBLE_FIELDS,
   activeVersionOf,
   candidateVersionOf,
   displayedVersion,
@@ -28,10 +27,11 @@ import {
   namespaceValues,
   provenanceOf,
   sectionFieldEntries,
+  splitLooseEntries,
   versionAuthorLabel,
   versionCountOf,
   versionsNewestFirst,
-  withOverflow,
+  splitTableEntries,
 } from '../metadata/metadataSectionModel';
 import type { EntityMetaVersion, EntityNamespaceVersions } from '../../api';
 import type { Entity } from '../../types';
@@ -256,26 +256,61 @@ describe('fieldGroupNamespace', () => {
   });
 });
 
-describe('withOverflow', () => {
-  const entries = Array.from({ length: 9 }, (_, index) => [`f${index}`, index] as const);
+describe('splitTableEntries', () => {
+  const entries = [
+    ['a', 1],
+    ['b', undefined],
+    ['c', 3],
+    ['zeta', 4],
+    ['alpha', 5],
+  ] as const;
+  const keys = (rows: ReadonlyArray<readonly [string, unknown]>) => rows.map(([k]) => k);
+  const states = (map: Record<string, 'card' | 'more' | 'hidden'>) => (name: string) =>
+    map[name] ?? 'card';
 
-  it('caps at the limit and reports the remainder', () => {
-    const { visible, hiddenCount } = withOverflow(entries, VISIBLE_FIELDS, false);
-    expect(VISIBLE_FIELDS).toBe(6);
-    expect(visible).toHaveLength(6);
-    expect(visible[5]).toEqual(['f5', 5]);
-    expect(hiddenCount).toBe(3);
+  it('draws every row in stored order while the block is unknown', () => {
+    const { shown, more } = splitTableEntries(entries, [], states({ a: 'more' }), 'more');
+    expect(keys(shown)).toEqual(['a', 'b', 'c', 'zeta', 'alpha']);
+    expect(more).toEqual([]);
   });
 
-  it('shows everything once expanded, and whenever there is no cap', () => {
-    expect(withOverflow(entries, VISIBLE_FIELDS, true).visible).toHaveLength(9);
-    expect(withOverflow(entries, VISIBLE_FIELDS, true).hiddenCount).toBe(0);
-    expect(withOverflow(entries, null, false).visible).toHaveLength(9);
-    expect(withOverflow(entries, null, false).hiddenCount).toBe(0);
+  it("orders the rows by the block's order and puts the more fields behind the pill", () => {
+    const { shown, more } = splitTableEntries(
+      entries,
+      ['c', 'b', 'a'],
+      states({ a: 'more' }),
+      'more'
+    );
+    expect(keys(shown)).toEqual(['c', 'b']);
+    expect(keys(more)).toEqual(['a', 'alpha', 'zeta']);
   });
 
-  it('reports no overflow when the list is exactly at the cap', () => {
-    expect(withOverflow(entries.slice(0, 6), 6, false).hiddenCount).toBe(0);
+  it('drops a hidden field from both lists, and unnamed keys when they are hidden', () => {
+    const { shown, more } = splitTableEntries(
+      entries,
+      ['c', 'b', 'a'],
+      states({ a: 'more', b: 'hidden' }),
+      'hidden'
+    );
+    expect(keys(shown)).toEqual(['c']);
+    expect(keys(more)).toEqual(['a']);
+  });
+
+  it('keeps a named field with no value as a row, so the reader sees it exists', () => {
+    const { shown } = splitTableEntries(entries, ['a', 'b'], states({}), 'more');
+    expect(shown).toContainEqual(['b', undefined]);
+  });
+
+  it('has no cap: nine shown fields all show', () => {
+    const nine = Array.from({ length: 9 }, (_, i) => [`f${i}`, i] as const);
+    const { shown, more } = splitTableEntries(
+      nine,
+      nine.map(([k]) => k),
+      states({}),
+      'more'
+    );
+    expect(shown).toHaveLength(9);
+    expect(more).toHaveLength(0);
   });
 });
 
@@ -662,5 +697,78 @@ describe('isFieldEditAffordanceOffered', () => {
       })
     ).toBe(false);
     expect(calls).toEqual([['episode', 'sch-episode', 'synopsis']]);
+  });
+});
+
+describe("splitLooseEntries — an uncurated group follows the entity type's settings", () => {
+  const entries = [
+    ['orgType', 'company'],
+    ['webClassification', 'organization'],
+    ['website', 'https://example.test'],
+    ['externalIds', { wikidata: 'Q1' }],
+  ] as const;
+  const keys = (list: ReadonlyArray<readonly [string, unknown]>) => list.map(([key]) => key);
+
+  it('leaves the entries alone when the type sets nothing', () => {
+    const { shown, more } = splitLooseEntries(entries, []);
+    expect(keys(shown)).toEqual(['orgType', 'webClassification', 'website', 'externalIds']);
+    expect(more).toEqual([]);
+  });
+
+  it('puts the more fields behind the pill and keeps every other value shown', () => {
+    const { shown, more } = splitLooseEntries(entries, [
+      { name: 'externalIds', show: 'more' },
+      { name: 'orgType', show: 'more' },
+    ]);
+    // A value the block does not name (webClassification) is ordinary content here.
+    expect(keys(shown)).toEqual(['webClassification', 'website']);
+    expect(keys(more)).toEqual(['externalIds', 'orgType']);
+  });
+
+  it('drops a hidden field and never governs an unnamed value', () => {
+    const { shown, more } = splitLooseEntries(entries, [{ name: 'externalIds', show: 'hidden' }]);
+    expect(keys(shown)).toEqual(['orgType', 'webClassification', 'website']);
+    expect(more).toEqual([]);
+  });
+
+  it('puts ordered fields first, in the saved order, and the rest after in their own order', () => {
+    const { shown, more } = splitLooseEntries(entries, [
+      { name: 'website', show: 'card' },
+      { name: 'notOnThisEntity', show: 'card' },
+      { name: 'externalIds', show: 'more' },
+      { name: 'orgType', show: 'card' },
+    ]);
+    expect(keys(shown)).toEqual(['website', 'orgType', 'webClassification']);
+    expect(keys(more)).toEqual(['externalIds']);
+  });
+});
+
+describe('versionAuthorLabel: a human author', () => {
+  const human = { version: 1, createdBy: 'user-9' } as EntityMetaVersion;
+
+  it('names the person through the caller, never as their id', () => {
+    const label = versionAuthorLabel(human, {
+      unknownLabel: 'unknown',
+      personLabel: (id) => (id === 'user-9' ? 'Maria Ruiz' : 'A person'),
+    });
+    expect(label).toBe('Maria Ruiz');
+  });
+
+  it('does not ask for a person on a workflow version', () => {
+    const personLabel = vi.fn(() => 'never');
+    const label = versionAuthorLabel(
+      { version: 1, createdBy: 'run-1', createdByRunId: 'run-12345678' } as EntityMetaVersion,
+      { unknownLabel: 'unknown', personLabel }
+    );
+    expect(personLabel).not.toHaveBeenCalled();
+    expect(label).toContain('12345678');
+  });
+
+  it('says unknown when nobody is recorded', () => {
+    const label = versionAuthorLabel({ version: 1 } as EntityMetaVersion, {
+      unknownLabel: 'unknown',
+      personLabel: () => 'never',
+    });
+    expect(label).toBe('unknown');
   });
 });

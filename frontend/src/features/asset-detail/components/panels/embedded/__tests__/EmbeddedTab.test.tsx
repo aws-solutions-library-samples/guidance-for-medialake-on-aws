@@ -226,11 +226,15 @@ describe('export builders + filter', () => {
     expect(embeddedGroupMatches(group, 'codec')).toBe(false);
   });
 
-  it('humanizes pinned technical keys and values without changing raw registry data', () => {
-    expect(embeddedFieldLabel('Video.FileSizeBytes', 'File size')).toBe('File size');
-    expect(embeddedFieldValue('Video.FileSizeBytes', '612000000')).toBe('583.65 MB');
-    expect(embeddedFieldValue('Video.Duration', '90')).toBe('1m 30s');
-    expect(embeddedFieldValue('Video.Resolution', '1920x1080')).toBe('1920 × 1080');
-    expect(embeddedFieldValue('Video.FrameCount', '1048576')).toBe('1,048,576');
+  it('humanizes pinned technical keys and shows values by runtime type', () => {
+    // A raw tag is labelled by its humanized leaf, whatever the tag is called.
+    expect(embeddedFieldLabel('Video.FileSizeBytes')).toBe('File Size Bytes');
+    // A raw tag has no catalog field: text stays as written, a real number is grouped.
+    expect(embeddedFieldValue('612000000')).toBe('612000000');
+    expect(embeddedFieldValue('90')).toBe('90');
+    expect(embeddedFieldValue(1048576)).toBe('1,048,576');
+    // Two numbers joined by `x` read as dimensions, whatever the tag is called.
+    expect(embeddedFieldValue('1920x1080')).toBe('1920 × 1080');
+    expect(embeddedFieldValue('1280 × 720')).toBe('1280 × 720');
   });
 });

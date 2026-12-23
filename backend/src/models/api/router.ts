@@ -16,6 +16,9 @@ import { renderError } from './http/render-error.js';
 
 // ── Route handler imports ─────────────────────────────────────────────
 import { invoke } from './routes/invoke.js';
+import { fit } from './routes/fit.js';
+import { estimate } from './routes/estimate.js';
+import { attachLibrary, getLibrary, prepareLibrary } from './routes/libraries.js';
 import { embed } from './routes/embed.js';
 import { rerank } from './routes/rerank.js';
 import { decide } from './routes/decide.js';
@@ -115,6 +118,12 @@ const routes: Route[] = [
 
     // ── Invocation & embedding ────────────────────────────────────
     route('POST', '/invoke', invoke),
+    route('POST', '/fit', fit),
+    route('POST', '/estimate', estimate),
+    // Reference libraries: prepared provider resources per collection.
+    route('GET', '/libraries/{collectionId}', getLibrary),
+    route('POST', '/libraries/{collectionId}/prepare', prepareLibrary),
+    route('POST', '/libraries/{collectionId}/attach', attachLibrary),
     route('POST', '/embed', embed),
     route('POST', '/rerank', rerank),
     route('POST', '/decide', decide),

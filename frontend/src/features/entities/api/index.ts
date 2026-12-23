@@ -15,16 +15,33 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import {
+  readFieldDisplay,
+  readUnnamedKeys,
+  type FieldDisplayEntry,
+  type UnnamedKeys,
+} from '@/features/asset-detail/components/panels/asset-metadata/metadata-model';
 import type { QueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { activityFromResponse, recordPendingActivity } from './pendingActivity';
-import { cappedFacets, recordRemovals, withoutRecentRemovals } from './recentlyRemoved';
+import {
+  capSummaryLinkCounts,
+  cappedFacets,
+  forgetLinkCeilings,
+  recordRemovals,
+  useLinkCeilings,
+  withoutRecentRemovals,
+} from './recentlyRemoved';
+import { useEntityFacePermissions } from '@/authorization';
 import { useAuthUser } from '@/features/auth/store/authStore';
 import { api, createQueryKeys, type ApiListResponse, type ApiResponse } from '@/shared/api';
 import { DEFAULT_INFINITE_PAGE_SIZE } from '@/shared/api/pagination';
 import { DEFAULT_ART_SLOT, type ArtSlot, type BakedArt } from '@/shared/imaging/art-bake';
 import type { ArtAttribution } from '@/shared/imaging/art-credit';
 import { logger } from '@/utils/logger';
+import { FIELD_UNITS, type FieldUnit } from '@/features/schema/jobs';
+import type { FieldFormat } from '@/shared/utils/fieldValue';
+import { readValueNames } from '@/shared/utils/localizedName';
 import {
   ENTITY_ORIGINS,
   IDENTITY_KINDS,
@@ -1019,6 +1036,21 @@ export interface EntityTypePresentation {
    */
   listColumns?: string[];
   /**
+   * The type's one display list (`presentation.fieldDisplay` of its block): list order is the
+   * order a detail card draws the fields in, and `show` is `card`, `more` (behind the
+   * `＋N more fields` pill) or `hidden`. Absent when the block lists none. Display only: a
+   * hidden field is still read, searched and edited through the API.
+   */
+  fieldDisplay?: FieldDisplayEntry[];
+  /**
+   * Each field's catalog type and unit by field name, from the type's live version: what a
+   * card formats a value from, so a `bytes` field reads as a size whatever it is called.
+   * Absent when the read carries none.
+   */
+  fieldFormats?: Record<string, FieldFormat>;
+  /** What a detail card does with a key the block does not name. Absent means `more`. */
+  unnamedKeys?: UnnamedKeys;
+  /**
    * The type's geo display role — the name of its `geoPoint` field (narrative-location
    * spec §4.1). A POINTER, like every role here: it says which field a counterpart's
    * projected `geo` came from, never a value. Absent for a type with no geo field (a
@@ -1079,7 +1111,38 @@ export interface RawEntityTypePresentation {
   thumbnailField?: string | null;
   color?: string | null;
   listColumns?: unknown;
+  fieldDisplay?: unknown;
+  unnamedKeys?: unknown;
   geoField?: string | null;
+  /** `{ [field name]: { type, unit } }`, beside the display list. */
+  fieldFormats?: unknown;
+}
+
+const UNIT_NAMES: readonly string[] = FIELD_UNITS;
+
+/**
+ * The type read's `fieldFormats` (`{ [name]: { type, unit } }`), narrowed from `unknown`. An
+ * entry without a text `type` is dropped; a unit outside the closed set reads as no unit.
+ */
+export function readFieldFormats(raw: unknown): Record<string, FieldFormat> {
+  const formats: Record<string, FieldFormat> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return formats;
+  for (const [name, entry] of Object.entries(raw)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { type, unit, valueNames } = entry as {
+      type?: unknown;
+      unit?: unknown;
+      valueNames?: unknown;
+    };
+    if (typeof type !== 'string' || !type) continue;
+    const names = readValueNames(valueNames);
+    formats[name] = {
+      type,
+      unit: typeof unit === 'string' && UNIT_NAMES.includes(unit) ? (unit as FieldUnit) : null,
+      ...(Object.keys(names).length > 0 ? { valueNames: names } : {}),
+    };
+  }
+  return formats;
 }
 
 interface RawEntityTypeItem {
@@ -1124,7 +1187,13 @@ export function toPresentation(raw: RawEntityTypePresentation | null | undefined
     ? raw.listColumns.filter((column): column is string => typeof column === 'string' && !!column)
     : [];
   if (columns.length > 0) presentation.listColumns = columns;
+  const fieldDisplay = readFieldDisplay(raw.fieldDisplay);
+  if (fieldDisplay.length > 0) presentation.fieldDisplay = fieldDisplay;
+  // `more` is the default, so only `hidden` is carried.
+  if (readUnnamedKeys(raw.unnamedKeys) === 'hidden') presentation.unnamedKeys = 'hidden';
   if (raw.geoField) presentation.geoField = raw.geoField;
+  const fieldFormats = readFieldFormats(raw.fieldFormats);
+  if (Object.keys(fieldFormats).length > 0) presentation.fieldFormats = fieldFormats;
   return presentation;
 }
 
@@ -1985,10 +2054,17 @@ export function useCreateRelationship(entityId: string) {
       });
       return response.data;
     },
-    onSuccess: () => {
+    onSuccess: (_created, input) => {
       queryClient.invalidateQueries({ queryKey: relationshipsKey(entityId) });
       queryClient.invalidateQueries({ queryKey: entityKeys.detail(entityId) });
       queryClient.invalidateQueries({ queryKey: entityKeys.lists() });
+      // The page's group counts come from the context summary and the sections' rows from
+      // their own reads: both are re-read so the band, the jump bar chip and the card show
+      // the new number together. An earlier unlink's cap is lifted for this type first,
+      // since the number may now go up.
+      forgetLinkCeilings(entityId, input.relationshipType);
+      queryClient.invalidateQueries({ queryKey: contextSummaryKey(entityId) });
+      queryClient.invalidateQueries({ queryKey: ['entities', entityId, 'sections'] });
     },
     onError: (error) => {
       logger.error('[Entity] Create relationship failed', { message: error.message });
@@ -2300,9 +2376,13 @@ const facesKey = (entityId: string) => ['entities', entityId, 'faces'] as const;
  */
 export function useEntityFaces(entityId: string | null | undefined) {
   const id = entityId ?? '';
+  // The route needs `entities.faces:read`, which the built-in Viewer lacks. Without the
+  // grant no request is made (a disabled query), so the console shows no 403 and every
+  // caller sees an idle query with no data, never an error.
+  const { canRead } = useEntityFacePermissions();
   return useQuery<IdentityFaces>({
     queryKey: facesKey(id),
-    enabled: id !== '',
+    enabled: id !== '' && canRead,
     queryFn: async () => {
       const response = await api.get<ApiResponse<IdentityFaces>>(`entities/${id}/faces`);
       return {
@@ -2853,6 +2933,17 @@ export interface ContextSummaryViewEcho {
   rung: string;
 }
 
+/** The named actor that made a link. See {@link RelationshipSectionRow.linkedBy}. */
+export interface RelationshipLinkedBy {
+  /** `user` | `api_key` | `pipeline` | `agent` | `service` | `system` | `connector`. */
+  type: string;
+  id: string;
+  /** The pipeline's or agent's name at write time; empty for a person or the system. */
+  name: string;
+  /** The pipeline run that made the link, when there was one; otherwise empty. */
+  executionId: string;
+}
+
 /** One `(relationshipType, direction)` count row. */
 export interface ContextSummaryRelationshipCount {
   relationshipType: string;
@@ -2953,6 +3044,12 @@ export interface RelationshipSectionParams extends SectionPagingParams {
    * the second hop's edges, each carrying the intermediate as `via`.
    */
   via?: { relationshipType: string; direction: 'incoming' | 'outgoing' };
+  /**
+   * Fields of each COUNTERPART to carry on its row as `counterpart.fields`: the names a
+   * relationship table's `target` and `length` columns read. Sent comma-joined; absent
+   * means none. At most 24 plain field names (more, or anything else, is a 400).
+   */
+  targetFields?: readonly string[];
 }
 
 /** `GET entities/{id}/sections/assets` params (all filters optional). */
@@ -3018,6 +3115,13 @@ export interface RelationshipSectionRow {
      */
     analysisStatus?: string | null;
     closedReason?: string | null;
+    /**
+     * The counterpart's own fields a relationship table asked for as columns
+     * (`targetFields` on the read), holding only the names that have a value. Read by the
+     * section route from the counterpart's own row. Absent when none were asked for or
+     * none has a value.
+     */
+    fields?: Record<string, string | number | boolean> | null;
     /** `trashed` when the counterpart is in Trash (still readable), `gone` when purged. */
     status?: LinkedEntityStatus | string | null;
     /**
@@ -3049,6 +3153,16 @@ export interface RelationshipSectionRow {
    * arrive here) is deliberately not reused.
    */
   createdBy?: string | null;
+  /**
+   * WHO `createdBy` is. `createdBy` is a bare actor id (a pipeline's or a user's, with
+   * nothing to say which), so on its own it could only be printed raw. This says the
+   * actor's type and, for a pipeline or an agent, its name when the link was written,
+   * plus the pipeline run to open.
+   *
+   * `null` when the read plane cannot say: the document was projected before it carried
+   * the block, or the link was written before provenance stamping.
+   */
+  linkedBy?: RelationshipLinkedBy | null;
   /**
    * The intermediate of a two-hop row (`relationshipProfile.via`): the first hop's
    * counterpart this row was reached THROUGH — the production scene a narrative scene's
@@ -3322,8 +3436,18 @@ export function totalScreenTimeMs(rollups: IdentityRollups | undefined): number 
  * is cacheable across principals.
  */
 export function useContextSummary(entityId: string) {
+  // The relationship counts come back capped at what this session's unlinks left, until a
+  // refetch returns a summary that already excludes the rows (see `recentlyRemoved.ts`).
+  // Applied here, once, so every number the page reads off the summary agrees: the band,
+  // the jump bar chip and the card. A new ceilings map is a new `select`, so it re-runs.
+  const linkCeilings = useLinkCeilings();
+  const select = useCallback(
+    (data: ContextSummary) => capSummaryLinkCounts(data, linkCeilings),
+    [linkCeilings]
+  );
   return useQuery<ContextSummary>({
     queryKey: contextSummaryKey(entityId),
+    select,
     enabled: entityId !== '',
     queryFn: async () => {
       const response = await api.get<ApiResponse<ContextSummary>>(
@@ -3365,6 +3489,9 @@ export function useSectionRelationships(
       if (params.via?.relationshipType) {
         search.set('viaRelationshipType', params.via.relationshipType);
         search.set('viaDirection', params.via.direction);
+      }
+      if (params.targetFields && params.targetFields.length > 0) {
+        search.set('targetFields', params.targetFields.join(','));
       }
       appendSectionPagingParams(search, params);
       return unwrapSectionPage(

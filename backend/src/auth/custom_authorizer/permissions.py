@@ -148,8 +148,11 @@ CONNECTOR_ACTIONS: set[str] = {
 # means ``agents:read``/``agents:invoke`` never imply it; ``agents:*`` grants it
 # only through the wildcard. It sits beside ``read_logs`` and, like it, is in
 # the Editor and Admin system sets, never Viewer.
-AUDIT_ACTIONS: set[str] = {"export", "view_audit", "read_logs", "read_run_content"}
-MODEL_ACTIONS: set[str] = {"invoke"}
+AUDIT_ACTIONS: set[str] = {"export", "read_logs", "read_run_content"}
+# ``disable_safety`` turns a provider's safety checker off for one request.
+# (``safetyChecker: false`` on invoke/generate). Admin-only in the
+# system sets; recorded on the invocation. ``invoke`` never implies it.
+MODEL_ACTIONS: set[str] = {"invoke", "disable_safety"}
 # Review-service verbs: ``assign`` transfers/assigns reviewers,
 # ``decide`` submits a decision (approve/reject/request_changes) or skips, and
 # ``admin`` gates review-type/queue CRUD and admin-only listings. CRUD covers
@@ -182,6 +185,11 @@ COMMENT_ACTIONS: set[str] = {"moderate"}
 # role holds for its own inbox (mark read, dismiss); a role that may manage its
 # own bell must not thereby be able to put messages in everyone else's.
 NOTIFICATION_ACTIONS: set[str] = {"send"}
+# ``open`` is the entry permission of a Space: ``spaces.<id>:open`` lets a user open
+# that Space (Spaces, design "Access"). Its own action rather than ``read`` so that no
+# data grant opens a screen, and no entry grant reads data. The resource is
+# ``spaces.<id>``; the id pattern is validated by the permission-set validator.
+SPACE_ACTIONS: set[str] = {"open"}
 # Provenance plumbing between services (mirrors shared_utilities.permissions).
 PROVENANCE_ACTIONS: set[str] = {"declare_provenance", "verify_run"}
 # Registration without pipeline triggers (mirrors shared_utilities.permissions).
@@ -206,6 +214,7 @@ ACTIONS: set[str] = (
     | REGISTRATION_ACTIONS
     | COMMENT_ACTIONS
     | NOTIFICATION_ACTIONS
+    | SPACE_ACTIONS
     | WILDCARD_ACTIONS
 )
 
@@ -218,6 +227,11 @@ RESOURCES: set[str] = {
     "assets",
     "assets.versions",
     "assets.metadata",
+    # One representation of an asset. Its one action, ``remove`` (POST
+    # /assets/{id}/representations/{repId}/remove), deletes the representation's
+    # catalog rows and managed files for good. Held by Admin (``*:*``) and the
+    # pipeline-node service ceiling; no other human role holds it.
+    "assets.representations",
     # Timeline segment lanes. Reads and normal writes ride ``assets:read`` /
     # ``assets:update``; this sub-resource exists for ``redact`` alone
     # so erasure can be granted without granting any
@@ -365,6 +379,11 @@ RESOURCES: set[str] = {
     # Platform plane (cross-tenant; subject to the platform carve-out in
     # permission_granted — a global "*" resource never satisfies these).
     "platform",
+    # The cross-tenant lens on the activity stream (GET /activity with
+    # platformScope / an explicit tenantId). Platform-plane dual of ``activity``:
+    # a tenant ``*:*`` satisfies ``activity:*`` but never this (carve-out).
+    # Mirror of the shared catalog.
+    "platform.activity",
     # Platform-plane governance of model profiles and platform-owned agent
     # items. ``platform.agents:manage`` is held by the default
     # tenant's Admin (``platform.*:*``) but NOT by a tenant ``*:*`` (carve-out).
@@ -493,6 +512,9 @@ RESOURCES: set[str] = {
     # evaluates).
     "uploads.aliases",
     "search",
+    # Entry permissions of Spaces: ``spaces.<id>:open``. The bare resource is catalogued;
+    # the per-Space ``spaces.<id>`` form is accepted by the permission-set validator.
+    "spaces",
     # Registering a collection rule's saved match with Search
     # (PUT/DELETE /search/saved-matches/{ownerRef} and POST .../backfill). Its one action,
     # ``write``, is held only by the collections-service identity; no human role holds it.

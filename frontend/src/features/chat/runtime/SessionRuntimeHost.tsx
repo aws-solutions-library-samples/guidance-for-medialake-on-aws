@@ -22,7 +22,7 @@ import { useAuth } from '@/features/auth/context/AuthContext';
 import { logger } from '@/utils/logger';
 import { api } from '@/shared/api';
 import { MediaLakeAgUiAgent } from './MediaLakeAgUiAgent';
-import { createTurnController } from './turnController';
+import { createTurnController, registerTurnController } from './turnController';
 import { createClientTimings } from './clientTimings';
 import { setResolvedModel } from '../composer/resolvedModels';
 import { ChatRunNotifier } from './ChatRunNotifier';
@@ -66,6 +66,11 @@ export function SessionRuntimeHost({
     [sessionId]
   );
   const timings = useMemo(() => createClientTimings(), []);
+  // The composer's Stop reaches this session's controller by its session id.
+  useEffect(
+    () => (sessionId && controller ? registerTurnController(sessionId, controller) : undefined),
+    [sessionId, controller]
+  );
 
   const agent = useMemo(
     () =>

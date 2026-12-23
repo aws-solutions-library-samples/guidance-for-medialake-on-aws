@@ -60,18 +60,31 @@ fail_fast: false
 # Default to pre-commit stage unless overridden
 default_stages: [pre-commit]
 
+# Python hook environments (ruff, pip-audit, pre-commit-hooks, ...) are built with the
+# same Python as CI (python:3.13 image), the Lambda runtime (python3.13) and the
+# .python-version files. Without this, pre-commit uses whatever Python it was installed
+# under, and pip-audit resolves dependencies for that Python instead.
+# `make install-hooks` puts python3.13 on PATH through `uv python install 3.13`.
+default_language_version:
+  python: python3.13
+
 repos:
   # ============================================================================
   # GENERAL FILE QUALITY CHECKS
   # Implements: Requirement 3
   # ============================================================================
+  # Same rev as the detect-aws-credentials block below: one pre-commit-hooks version.
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
+    rev: v5.0.0
     hooks:
+      # Byte-exact files are excluded from the three fixers: EBU STL subtitle fixtures
+      # are binary with an ASCII header (so they look like text), *.canonical.txt
+      # goldens are compared byte for byte, and the vendored seedvr2 tree must match
+      # upstream (tests/test_vendored.py checks every file's hash).
       - id: trailing-whitespace
-        exclude: ^(cdk\.out/|frontend/dist/|\.kiro/)
+        exclude: ^(cdk\.out/|frontend/dist/|\.kiro/|extensions/images/seedvr-serving/[^/]+/src/seedvr2/)|\.stl$|\.canonical\.txt$
       - id: end-of-file-fixer
-        exclude: ^(cdk\.out/|frontend/dist/|\.kiro/)
+        exclude: ^(cdk\.out/|frontend/dist/|\.kiro/|extensions/images/seedvr-serving/[^/]+/src/seedvr2/)|\.stl$|\.canonical\.txt$
       - id: check-yaml
         args: [--unsafe]
       - id: check-json
@@ -87,6 +100,7 @@ repos:
       - id: check-case-conflict
       - id: mixed-line-ending
         args: [--fix=lf]
+        exclude: ^extensions/images/seedvr-serving/[^/]+/src/seedvr2/|\.stl$|\.canonical\.txt$
 
   # ============================================================================
   # PYTHON CODE QUALITY (Ruff)
@@ -127,7 +141,9 @@ repos:
         # measured. Per-file it is ~1.5s. `${@#frontend/}` strips the
         # repo-relative prefix because the command runs from `frontend/`.
         # `--no-warn-ignored` keeps an eslint-ignored path from failing the hook.
-        entry: bash -c 'cd frontend && exec npx eslint --fix --cache --no-warn-ignored "${@#frontend/}"' --
+        # The lockfile's eslint from node_modules, never `npx`: with node_modules missing,
+        # npx downloads the newest eslint instead of the pinned one.
+        entry: bash -c 'cd frontend && exec ./node_modules/.bin/eslint --fix --cache --no-warn-ignored "${@#frontend/}"' --
         language: system
         files: ^frontend/(src|\.storybook)/.*\.(ts|tsx)$
         exclude: (routeTree\.gen\.ts)
@@ -150,26 +166,27 @@ repos:
       # contract — pre-commit was never the thing meant to catch it.
       - id: tsc
         name: typescript (whole program)
-        entry: bash -c 'cd frontend && npx tsc --noEmit --incremental'
+        # Same two projects as `pnpm typecheck` (the CI step), with the lockfile's tsc.
+        # `npx tsc` without node_modules installs the unrelated `tsc` npm package.
+        entry: bash -c 'cd frontend && ./node_modules/.bin/tsc --noEmit --incremental -p tsconfig.json && ./node_modules/.bin/tsc --noEmit -p tsconfig.node.json'
         language: system
         files: ^frontend/(src|\.storybook)/.*\.(ts|tsx)$
         exclude: (routeTree\.gen\.ts)
         stages: [pre-push]
         pass_filenames: false
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.2.0
+  # mypy from the infra venv, so it type-checks against the versions infra/uv.lock pins
+  # (mypy==2.2.0 and aws-cdk-lib from infra/pyproject.toml). The mirrors-mypy repo used
+  # to install the NEWEST aws-cdk-lib instead and reported errors CI never saw. The CI
+  # lint job runs the same script.
+  - repo: local
     hooks:
       - id: mypy
         name: mypy (python type checking)
+        entry: scripts/ci/mypy-infra.sh
+        language: system
         files: ^infra/(constructs|stacks)/.*\.py$
-        args: [--ignore-missing-imports, --no-error-summary, --disable-error-code=attr-defined, --disable-error-code=has-type, --config-file=infra/pyproject.toml]
-        additional_dependencies:
-          - aws-cdk-lib>=2.276.0
-          - constructs>=10.0.0
-          - pydantic>=2.0.0
-          - types-python-dateutil>=2.8.0
-          - types-PyYAML>=6.0.0
+        pass_filenames: false
 
   # ============================================================================
   # SECURITY SCANNING
@@ -265,7 +282,7 @@ repos:
         name: i18n key synchronization
         entry: node scripts/pre-commit/check-i18n-keys.mjs
         language: system
-        files: ^frontend/src/(i18n/locales/.*\.json|.*\.(ts|tsx))$
+        files: ^(frontend/src/(i18n/locales/.*\.json|.*\.(ts|tsx))|extensions/spaces/.*(locales/.*\.json|\.(ts|tsx)|first-party\.yaml)|scripts/pre-commit/check-i18n-keys\.mjs|frontend/scripts/sync-spaces\.mjs)$
         pass_filenames: false
         verbose: true
 
@@ -294,6 +311,19 @@ repos:
         language: system
         files: ^(infra/pyproject\.toml|backend/pyproject\.toml|extensions/ruff\.toml|\.pre-commit-config\.yaml)$
         pass_filenames: false
+
+      # `ruff check` for extensions/, against a baseline: a touched file fails only
+      # on findings ABOVE its count in scripts/pre-commit/ruff-extensions-baseline.json.
+      # The `ruff` hook above cannot cover extensions/ because it fails on every
+      # pre-existing finding in a file you touch. Runs the pinned ruff from
+      # backend/.venv or infra/.venv (`make test-setup`); the CI `lint:extensions`
+      # job runs the same script over the whole tree.
+      - id: ruff-extensions
+        name: ruff (extensions/, new findings only)
+        entry: scripts/pre-commit/check-ruff-extensions.py
+        language: system
+        files: ^extensions/.*\.py$
+        exclude: ^extensions/images/seedvr-serving/[^/]+/src/seedvr2/
 
   # ============================================================================
   # CDK VALIDATION

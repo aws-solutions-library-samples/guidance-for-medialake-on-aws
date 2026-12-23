@@ -49,6 +49,7 @@ from shared_utilities import queue_tags
 from shared_utilities.custom_tags import merge_custom_tags
 from shared_utilities.live_sources.metrics import DEFAULT_NAMESPACE as CONNECTOR_METRICS_NAMESPACE
 from shared_utilities.live_sources.metrics import NAMESPACE_ENV as METRICS_NAMESPACE_VARIABLE
+from shared_utilities.runtime_network import with_runtime_network
 from shared_utilities.sdk_retry import with_sdk_retry_env
 
 logger = Logger(child=True)
@@ -158,9 +159,6 @@ class PollWorkerSpec:
     published_detail_types: Sequence[str] = ()
     #: The type's declared extra worker functions, each fed by its own queue.
     functions: Sequence[WorkerFunction] = ()
-    #: A copying type's target bucket and its own path there (both or neither).
-    copy_bucket: str = ""
-    copy_prefix: str = ""
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -268,7 +266,12 @@ StepHook = Callable[[str], None]
 #: Steps that only shape what the plan answers: nothing is built, so they are neither
 #: reported as progress nor counted.
 BOOKKEEPING_STEPS = frozenset(
-    {"queue_shape_result", "poll_shape_result", "poll_shape_functions_result"}
+    {
+        "queue_shape_result",
+        "poll_shape_result",
+        "poll_shape_functions_result",
+        "landing_shape_result",
+    }
 )
 
 #: The hook :func:`run_plan` falls back to. A run in progress sets it (``step_hook``)
@@ -560,9 +563,29 @@ def queue_worker_function(run: PlanRun) -> None:
     Outside this account and Region the artifact bucket is not readable by Lambda, so
     the code is downloaded and passed as ``ZipFile``.
     """
-    prov, spec = run.provisioner, run.spec
+    name, arn = _create_queue_function(
+        run, run.spec, run.values["role_arn"], created_key="lambdaFunctionName"
+    )
+    run.values["function_name"] = name
+    run.values["function_arn"] = arn
+
+
+def _create_queue_function(
+    run: PlanRun,
+    spec: QueueWorkerSpec,
+    role_arn: str,
+    *,
+    created_key: str,
+    extra_environment: dict[str, str] | None = None,
+) -> tuple[str, str]:
+    """Create the queue-shape worker described by ``spec``; answer ``(name, arn)``.
+
+    The function's name is recorded under ``created_key`` as soon as it exists, so a
+    later failure still tears it down.
+    """
+    prov = run.provisioner
     function_name = prov._names.ingest_lambda(spec.connector_id)
-    env_vars = _queue_worker_environment(spec)
+    env_vars = {**_queue_worker_environment(spec), **(extra_environment or {})}
     check_environment(env_vars)
     try:
         if prov._is_cross_account_or_region(spec.version_s3_bucket):
@@ -577,29 +600,34 @@ def queue_worker_function(run: PlanRun) -> None:
         else:
             code = {"S3Bucket": spec.version_s3_bucket, "S3Key": spec.version_s3_key}
         function_arn = prov.lambda_client.create_function(
-            FunctionName=function_name,
-            Runtime="python3.13",
-            Role=run.values["role_arn"],
-            Handler="handler.handler",
-            Code=code,
-            Timeout=spec.lambda_timeout_seconds,
-            MemorySize=1024,
-            Environment={"Variables": with_sdk_retry_env(env_vars, spec.lambda_timeout_seconds)},
-            Architectures=["arm64"],
-            Layers=list(spec.lambda_layers or []),
-            Tags=_function_tags(spec),
-            TracingConfig={"Mode": "Active"},
+            **with_runtime_network(
+                {
+                    "FunctionName": function_name,
+                    "Runtime": "python3.13",
+                    "Role": role_arn,
+                    "Handler": "handler.handler",
+                    "Code": code,
+                    "Timeout": spec.lambda_timeout_seconds,
+                    "MemorySize": 1024,
+                    "Environment": {
+                        "Variables": with_sdk_retry_env(env_vars, spec.lambda_timeout_seconds)
+                    },
+                    "Architectures": ["arm64"],
+                    "Layers": list(spec.lambda_layers or []),
+                    "Tags": _function_tags(spec),
+                    "TracingConfig": {"Mode": "Active"},
+                }
+            )
         )["FunctionArn"]
         # Recorded as soon as it exists, so a later failure still tears it down.
-        run.created["lambdaFunctionName"] = function_name
-        run.values["function_name"] = function_name
-        run.values["function_arn"] = function_arn
+        run.created[created_key] = function_name
         logger.info(
             "Per-connector Lambda created",
             extra={"function_name": function_name, "version": spec.deployed_version},
         )
         if not prov._wait_for_lambda_active(function_name):
             raise RuntimeError(f"Lambda {function_name} did not become Active within timeout")
+        return function_name, function_arn
     except Exception as e:
         logger.error(
             "Failed to create per-connector Lambda",
@@ -610,11 +638,15 @@ def queue_worker_function(run: PlanRun) -> None:
 
 def queue_trigger(run: PlanRun) -> None:
     """The ingestion queue feeds the worker, ten at a time, partial failures reported."""
-    prov, spec = run.provisioner, run.spec
+    _create_queue_trigger(run, run.spec, run.values["function_arn"])
+
+
+def _create_queue_trigger(run: PlanRun, spec: QueueWorkerSpec, function_arn: str) -> None:
+    prov = run.provisioner
     try:
         kwargs: dict[str, Any] = {
             "EventSourceArn": run.values["queue_arn"],
-            "FunctionName": run.values["function_arn"],
+            "FunctionName": function_arn,
             "BatchSize": 10,
             "Enabled": True,
             "FunctionResponseTypes": ["ReportBatchItemFailures"],
@@ -727,11 +759,6 @@ def poll_worker_environment(spec: PollWorkerSpec, prov: Any) -> dict[str, str]:
         # Where the worker's live-source metrics land (the gateway reads them there).
         METRICS_NAMESPACE_VARIABLE: CONNECTOR_METRICS_NAMESPACE,
     }
-    if spec.copy_bucket and spec.copy_prefix:
-        # A copying type writes into its target's bucket under its own path; the role's S3
-        # grant names exactly these (role_policies), and the worker needs the bucket name.
-        variables["COPY_TARGET_BUCKET"] = spec.copy_bucket
-        variables["COPY_TARGET_PREFIX"] = spec.copy_prefix
     if spec.event_bus_name and spec.published_detail_types:
         variables["EVENT_BUS_NAME"] = spec.event_bus_name
         # EventsV2 (only a V2 ARN): the publish helper sends there.
@@ -758,8 +785,6 @@ def poll_worker_role(run: PlanRun) -> None:
         event_bus_name=spec.event_bus_name,
         published_detail_types=spec.published_detail_types,
         function_queue_arns=function_queue_arns(prov, spec.connector_id, spec.functions),
-        copy_bucket=spec.copy_bucket,
-        copy_prefix=spec.copy_prefix,
     )
     role_arn = prov._create_poll_role(
         spec.connector_id, spec.tenant_id, policy, spec.connector_type
@@ -773,18 +798,22 @@ def poll_worker_function(run: PlanRun) -> None:
     settings = spec.settings
     function_name = prov._names.poll_lambda(spec.connector_id)
     function_arn = prov.lambda_client.create_function(
-        FunctionName=function_name,
-        Runtime=str(settings.get("runtime") or "python3.13"),
-        Role=run.values["role_arn"],
-        Handler="handler.handler",
-        Code={"S3Bucket": spec.version_s3_bucket, "S3Key": spec.version_s3_key},
-        Timeout=int(settings.get("timeout_seconds") or 60),
-        MemorySize=int(settings.get("memory_mb") or 512),
-        Environment={"Variables": run.values["environment"]},
-        Architectures=[str(settings.get("architecture") or "arm64")],
-        Layers=list(spec.lambda_layers or []),
-        Tags=_function_tags(spec),
-        TracingConfig={"Mode": "Active"},
+        **with_runtime_network(
+            {
+                "FunctionName": function_name,
+                "Runtime": str(settings.get("runtime") or "python3.13"),
+                "Role": run.values["role_arn"],
+                "Handler": "handler.handler",
+                "Code": {"S3Bucket": spec.version_s3_bucket, "S3Key": spec.version_s3_key},
+                "Timeout": int(settings.get("timeout_seconds") or 60),
+                "MemorySize": int(settings.get("memory_mb") or 512),
+                "Environment": {"Variables": run.values["environment"]},
+                "Architectures": [str(settings.get("architecture") or "arm64")],
+                "Layers": list(spec.lambda_layers or []),
+                "Tags": _function_tags(spec),
+                "TracingConfig": {"Mode": "Active"},
+            }
+        )
     )["FunctionArn"]
     run.created["lambdaFunctionName"] = function_name
     run.values["function_name"] = function_name
@@ -940,19 +969,25 @@ def worker_functions(run: PlanRun) -> None:
         environment = {**run.values["environment"], "WORKER_FUNCTION": fn.name}
         check_environment(environment)
         prov.lambda_client.create_function(
-            FunctionName=name,
-            Runtime=str(settings.get("runtime") or "python3.13"),
-            Role=run.values["role_arn"],
-            Handler=fn.handler,
-            Code={"S3Bucket": spec.version_s3_bucket, "S3Key": spec.version_s3_key},
-            Timeout=fn.timeout_seconds,
-            MemorySize=fn.memory_mb,
-            EphemeralStorage={"Size": fn.ephemeral_storage_mb},
-            Environment={"Variables": with_sdk_retry_env(environment, fn.timeout_seconds)},
-            Architectures=[str(settings.get("architecture") or "arm64")],
-            Layers=list(spec.lambda_layers or []),
-            Tags=_function_tags(spec),
-            TracingConfig={"Mode": "Active"},
+            **with_runtime_network(
+                {
+                    "FunctionName": name,
+                    "Runtime": str(settings.get("runtime") or "python3.13"),
+                    "Role": run.values["role_arn"],
+                    "Handler": fn.handler,
+                    "Code": {"S3Bucket": spec.version_s3_bucket, "S3Key": spec.version_s3_key},
+                    "Timeout": fn.timeout_seconds,
+                    "MemorySize": fn.memory_mb,
+                    "EphemeralStorage": {"Size": fn.ephemeral_storage_mb},
+                    "Environment": {
+                        "Variables": with_sdk_retry_env(environment, fn.timeout_seconds)
+                    },
+                    "Architectures": [str(settings.get("architecture") or "arm64")],
+                    "Layers": list(spec.lambda_layers or []),
+                    "Tags": _function_tags(spec),
+                    "TracingConfig": {"Mode": "Active"},
+                }
+            ),
         )
         _append(run, "workerFunctionNames", name)
         if not prov._wait_for_lambda_active(name):

@@ -12,6 +12,7 @@
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  DEGRADED_POLL_MS,
   useRealtimeChannel,
   type RealtimeChannelState,
   type RealtimeFrame,
@@ -74,5 +75,7 @@ export function useCommentsLive(
     onMessage,
     messageTypes: MESSAGE_TYPES,
     onResubscribe,
+    // No socket (a private deployment): other people's comments still arrive.
+    pollWhileDegradedMs: DEGRADED_POLL_MS,
   });
 }

@@ -2,7 +2,7 @@
 
 Connection lifecycle storage is a transport concern, not a notifications
 concern, so it lives here rather than in the notifications package. Backed by
-the dedicated ``websocket-connections`` table (WST-3). Stores three row shapes
+the dedicated ``websocket-connections`` table. Stores three row shapes
 in one table:
 
 - ``CONN#{id}`` / ``META``                    → connection metadata (+ TTL)

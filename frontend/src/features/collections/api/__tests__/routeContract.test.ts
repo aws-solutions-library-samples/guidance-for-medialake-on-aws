@@ -66,7 +66,6 @@ const CLIENT_ROUTES: [string, string, string][] = [
   ['GET', 'collection-types/*/schema', 'collection-types:read'],
   ['PATCH', 'collection-types/*', 'collection-types:update'],
   ['DELETE', 'collection-types/*', 'collection-types:delete'],
-  ['POST', 'collections/*/upgrade-type', 'collections:update'],
   ['PUT', 'collections/*/cover/*', 'collections:update'],
   ['DELETE', 'collections/*/cover/*', 'collections:update'],
   ['GET', 'collections/*/cover/credits', 'collections:read'],

@@ -48,6 +48,8 @@ logger = Logger(child=True)
 
 __all__ = [
     "AUTO_EXPAND_REPLICAS",
+    "BACKFILL_ERROR_LIMIT",
+    "BACKFILL_FAILED_AFTER",
     "BACKFILL_REQUESTS_PER_SECOND",
     "BACKFILL_SCOPE_FIELD",
     "BACKFILL_WINDOW",
@@ -777,6 +779,35 @@ def row_partition(family: Family | str) -> str:
     return f"CONTENTINDEX#{Family(family).value}"
 
 
+#: A namespace's backfill is reported ``failed`` once it has failed this many reconcile runs in
+#: a row. One failure is routine (a lost task, a throttled shard) and the next sweep repairs it,
+#: so a single failure only counts; the second consecutive one is a backfill that is not mending.
+BACKFILL_FAILED_AFTER = 2
+
+#: The failure text kept on the row is the start of the engine's answer, not all of it.
+BACKFILL_ERROR_LIMIT = 300
+
+
+@dataclass(frozen=True)
+class BackfillFailure:
+    """A namespace's backfill failing in a row, as the last poll saw it.
+
+    Attributes:
+        count: Reconcile runs in a row that found the backfill failed or lost.
+        error: Why the last of them failed.
+        at: When the last of them failed.
+    """
+
+    count: int
+    error: str
+    at: str
+
+    @property
+    def failing(self) -> bool:
+        """Whether the backfill has failed enough runs in a row to be called failed."""
+        return self.count >= BACKFILL_FAILED_AFTER
+
+
 @dataclass(frozen=True)
 class ContentIndexRow:
     """One ``CONTENTINDEX#{family}#{tenant}`` row.
@@ -800,6 +831,9 @@ class ContentIndexRow:
             has been unreadable for this tenant, which ``last_run_at`` cannot say: it
             moves on every retry, so an outage of any length looks seconds old.
         error: The last failure, namespace and reason.
+        backfill_failures: ``{namespace: BackfillFailure}`` for the backfills whose last poll
+            found them failed or lost. An entry is removed when a later backfill of the
+            namespace finishes clean, so a transient failure leaves no trace once repaired.
         revision: The write counter: the condition of every row write, and the
             ``revision`` carried by ``ContentIndexReconciled``.
     """
@@ -816,6 +850,7 @@ class ContentIndexRow:
     last_run_at: str | None = None
     pending_since: str | None = None
     error: str | None = None
+    backfill_failures: Mapping[str, BackfillFailure] = MappingProxyType({})
     revision: int = 0
 
     @property
@@ -922,14 +957,15 @@ class ReconcileMessage:
         event_id: The triggering event's id, which the FIFO deduplication id is built
             from. Deduplication is per event id and never per time bucket: a per-minute id
             would drop a publish that lands after the run has read the ledgers.
-        trigger: ``event``, ``sweep`` or ``deploy``, for the log and the metric only.
+        trigger: Why the run happens: ``publish``, ``platform-publish``, ``lifecycle``,
+            ``sweep`` or ``deploy``. Logged, and repeated on ``ContentIndexReconciled``.
     """
 
     family: str
     tenant: str
     detail_type: str = ""
     event_id: str = ""
-    trigger: str = "event"
+    trigger: str = "lifecycle"
 
     @property
     def creates_row(self) -> bool:
@@ -979,7 +1015,7 @@ class ReconcileMessage:
             tenant=tenant,
             detail_type=str(raw.get("detail_type") or ""),
             event_id=str(raw.get("event_id") or ""),
-            trigger=str(raw.get("trigger") or "event"),
+            trigger=str(raw.get("trigger") or "lifecycle"),
         )
 
 
@@ -1078,6 +1114,7 @@ def _pending_schemas(
     tasks: Mapping[str, str],
     baseline_revision: int,
     now: Callable[[], datetime],
+    failures: Mapping[str, BackfillFailure] | None = None,
 ) -> ContentIndexRow:
     """The ``pending-schemas`` row, keeping the bookkeeping this pass accumulated.
 
@@ -1099,6 +1136,9 @@ def _pending_schemas(
         physical_index=physical_index,
         paths=MappingProxyType(dict(paths)),
         tasks=MappingProxyType(dict(tasks)),
+        backfill_failures=MappingProxyType(
+            dict(row.backfill_failures if failures is None else failures)
+        ),
         error=f"schemas: {error}",
         last_run_at=to_iso(now()),
         pending_since=(
@@ -1133,6 +1173,17 @@ def _earliest(introduced: Mapping[str, str], paths: Iterable[str]) -> str | None
     """The oldest ``introducedAt`` among ``paths``: the backfill window's start."""
     stamps = sorted(introduced[path] for path in paths if path in introduced)
     return stamps[0] if stamps else None
+
+
+def _backfill_error(status: Mapping[str, Any]) -> str:
+    """Why a backfill failed, from its task status; a lost task has no status to read."""
+    if not status:
+        return "the backfill task was not found"
+    response = status.get("response") or {}
+    failures = response.get("failures") or []
+    detail = status.get("error") or (failures[0] if failures else None)
+    text = f"the backfill finished with failures: {detail}" if detail else "the backfill failed"
+    return text[:BACKFILL_ERROR_LIMIT]
 
 
 def _task_finished(status: Mapping[str, Any]) -> bool | None:
@@ -1226,6 +1277,10 @@ def reconcile(
 
     paths = dict(row.paths)
     tasks = dict(row.tasks)
+    stuck = dict(row.backfill_failures)
+    # Namespaces whose failure this run already counted: a run loops when a publish lands
+    # mid-run, and one run is one attempt however many times it polls.
+    failed_this_run: set[str] = set()
     # What step 3 read in the CURRENT pass. Step 8 compares against this and not against
     # the row: the question it asks is "did a publish land while this run was working",
     # and comparing against the row would instead re-run the whole pass once for every
@@ -1248,7 +1303,7 @@ def reconcile(
         if read.error is not None:
             row = store.put(
                 _pending_schemas(
-                    row, physical_index, read.error, paths, tasks, baseline_revision, now
+                    row, physical_index, read.error, paths, tasks, baseline_revision, now, stuck
                 )
             )
             return ReconcileResult(row=row, created=created, pending_schemas=True, loops=loops)
@@ -1281,15 +1336,33 @@ def reconcile(
         refused = [
             f"{outcome.namespace}: {outcome.refused}" for outcome in outcomes if outcome.refused
         ]
+        by_outcome = {outcome.namespace: outcome for outcome in outcomes}
         for outcome in outcomes:
-            keyed = by_namespace[outcome.namespace]
             for path in outcome.pending:
                 paths[mapping_path(outcome.namespace, path)] = PathState.PENDING
-            if not outcome.added:
+        for derivation in derivations:
+            outcome = by_outcome.get(derivation.namespace) or NamespaceOutcome(derivation.namespace)
+            if outcome.refused:
+                continue
+            keyed = by_namespace[outcome.namespace]
+            prefix = f"{METADATA}.{outcome.namespace}."
+            # A path an earlier run left pending without a refusal is mapped by now (only a
+            # refusal leaves one unmapped), and it was never backfilled. It joins this run's
+            # added paths, so a pending path is always revisited and never stays for ever.
+            waiting = tuple(
+                key.removeprefix(prefix)
+                for key, state in sorted(paths.items())
+                if state is PathState.PENDING
+                and key.startswith(prefix)
+                and key.removeprefix(prefix) in derivation.paths
+                and key.removeprefix(prefix) not in outcome.added
+            )
+            to_backfill = (*outcome.added, *waiting)
+            if not to_backfill:
                 continue
             # Step 6. Backfill the namespace's added paths on each kind it maps, over the
             # documents written since the path appeared.
-            keys = [mapping_path(outcome.namespace, path) for path in outcome.added]
+            keys = [mapping_path(outcome.namespace, path) for path in to_backfill]
             # A namespace holds ONE task id, and step 7 marks EVERY backfilling
             # path of the namespace ready when that task finishes. So a task that
             # replaces one still recorded must cover the paths the earlier one was
@@ -1304,7 +1377,12 @@ def reconcile(
                 if state is PathState.BACKFILLING
                 and key.startswith(f"{METADATA}.{outcome.namespace}.")
             ]
-            since = _earliest(introduced.get(outcome.namespace) or {}, [*outcome.added, *widen])
+            stamps_of = introduced.get(outcome.namespace) or {}
+            # A path with no time of its own cannot predate its namespace, so the oldest
+            # time of any path of the namespace bounds the window.
+            since = _earliest(stamps_of, [*to_backfill, *widen]) or _earliest(
+                stamps_of, list(stamps_of)
+            )
             document_kind = kinds[str(keyed.kind)]
             if since is None:
                 # No ``introducedAt`` means no window to scope a backfill to, so the
@@ -1370,6 +1448,14 @@ def reconcile(
                 )
             if finished is None:
                 continue
+            if finished is False and namespace not in failed_this_run:
+                failed_this_run.add(namespace)
+                previous = stuck.get(namespace)
+                stuck[namespace] = BackfillFailure(
+                    count=(previous.count if previous else 0) + 1,
+                    error=_backfill_error(status),
+                    at=to_iso(now()),
+                )
             keys = [
                 key
                 for key, state in paths.items()
@@ -1377,6 +1463,7 @@ def reconcile(
             ]
             if finished:
                 del tasks[namespace]
+                stuck.pop(namespace, None)
                 done_kind = next(
                     (str(item.kind) for item in read.items if item.namespace == namespace), None
                 )
@@ -1433,6 +1520,7 @@ def reconcile(
             )
             if item_kind is None or item_kind not in kinds or not keys:
                 del tasks[namespace]
+                stuck.pop(namespace, None)
                 continue
             tasks[namespace] = backfill(
                 client,
@@ -1448,7 +1536,7 @@ def reconcile(
         if recheck.error is not None:
             row = store.put(
                 _pending_schemas(
-                    row, physical_index, recheck.error, paths, tasks, baseline_revision, now
+                    row, physical_index, recheck.error, paths, tasks, baseline_revision, now, stuck
                 )
             )
             return ReconcileResult(row=row, created=created, pending_schemas=True, loops=loops)
@@ -1494,6 +1582,7 @@ def reconcile(
             ),
             paths=MappingProxyType(dict(sorted(paths.items()))),
             tasks=MappingProxyType(dict(sorted(tasks.items()))),
+            backfill_failures=MappingProxyType(dict(sorted(stuck.items()))),
             baseline_revision=baseline_revision or row.baseline_revision,
             last_run_at=to_iso(now()),
             # The run read the catalog, so whatever outage held this tenant in

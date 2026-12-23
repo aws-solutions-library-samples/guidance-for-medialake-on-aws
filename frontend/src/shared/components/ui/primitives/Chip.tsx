@@ -11,13 +11,7 @@ import { useI18n } from '@/i18n';
 // Types
 
 export type ChipVariant =
-  | 'default'
-  | 'primary'
-  | 'success'
-  | 'warning'
-  | 'danger'
-  | 'soft'
-  | 'accent';
+  'default' | 'primary' | 'success' | 'warning' | 'danger' | 'soft' | 'accent';
 export type ChipColor = 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'accent';
 export type ChipSize = 'sm' | 'md' | 'lg';
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from typing import Any
 
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError
@@ -141,6 +142,42 @@ def parse_counterpart_types(params: dict[str, str]) -> list[str] | None:
             seen.append(slug)
     if len(seen) > MAX_COUNTERPART_TYPES:
         raise BadRequestError(f"counterpartTypes supports at most {MAX_COUNTERPART_TYPES} types")
+    return seen or None
+
+
+#: Target-field bound: the names a relationship table's columns read off each counterpart.
+#: A table draws at most 12 columns, so 24 names covers a start and an end list on every
+#: one that needs both.
+MAX_TARGET_FIELDS = 24
+
+#: A field name as the Schema Service writes one. Refusing anything else keeps a caller
+#: from naming a path into the row.
+_FIELD_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")
+
+
+def parse_target_fields(params: dict[str, str]) -> list[str] | None:
+    """``targetFields`` — comma-separated field names of the counterpart, or absent.
+
+    Trimmed, de-duplicated in first-seen order, empty entries dropped; nothing left means
+    none were asked for. A name that is not a plain field name, or more than
+    ``MAX_TARGET_FIELDS`` of them, is a typed 400 — never a silent drop, which would
+    leave a column empty with nothing said.
+    """
+    raw = params.get("targetFields")
+    if raw is None or raw == "":
+        return None
+    if len(raw) > _MAX_CURSOR_CHARS:
+        raise BadRequestError(f"targetFields supports at most {MAX_TARGET_FIELDS} fields")
+    seen: list[str] = []
+    for part in raw.split(","):
+        name = part.strip()
+        if not name or name in seen:
+            continue
+        if not _FIELD_NAME.match(name):
+            raise BadRequestError("targetFields must be plain field names")
+        seen.append(name)
+    if len(seen) > MAX_TARGET_FIELDS:
+        raise BadRequestError(f"targetFields supports at most {MAX_TARGET_FIELDS} fields")
     return seen or None
 
 

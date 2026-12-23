@@ -70,6 +70,8 @@ def _parse_manifest(version: Version) -> tuple[bool, str]:
         elif version.family == "model":
             # Shape only; G19 validates the driver references against the registry.
             common.runtime_models()["parse_model_package"](load_yaml(path))
+        elif version.family == "space":
+            common.space_manifest()["SpaceManifest"].model_validate(load_json(path))
         return True, ""
     except Exception as exc:  # noqa: BLE001 — any parse failure is the finding
         return False, common.pretty_validation_error(exc)
@@ -313,6 +315,9 @@ def generated_docs() -> dict[Path, dict[str, Any]]:
         docs_api / "models-manifests.schema.json": common.runtime_models()[
             "build_model_package_schema"
         ](),
+        # Not under docs/: the sync step reads it at synth, and release bundles ship
+        # without ``docs/`` (infra/tests/test_release_bundle_inputs.py).
+        common.SPACE_MANIFEST_SCHEMA: common.space_manifest()["SpaceManifest"].model_json_schema(),
     }
 
 
@@ -405,7 +410,20 @@ def gate_g9_semver(ctx: Context) -> GateResult:
                         version.release_yaml,
                         f"supersedes is missing; previous version is {prev.version}",
                     )
-            elif rec.change_kind is ChangeKind.BREAKING:
+            elif rec.change_kind is ChangeKind.BREAKING and not _replaces_removed_major(
+                version.version
+            ):
                 result.add(version.release_yaml, "a first version cannot be a breaking change")
             prev = version
     return result
+
+
+def _replaces_removed_major(version: str) -> bool:
+    """Whether a directory's first version is past major 1.
+
+    Its earlier majors were removed from the tree, so it is the breaking change that
+    replaced them and its record may say so. A first version of major 0 or 1 has nothing
+    to break.
+    """
+    major = version.lstrip("v").split(".", 1)[0]
+    return major.isdigit() and int(major) > 1

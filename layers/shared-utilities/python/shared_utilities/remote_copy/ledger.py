@@ -5,8 +5,10 @@ conditional writes so several Lambda runs can work one file side by side without
 copying a part twice.
 
 Row size: DynamoDB rows are capped at 400 KB. A finished part is stored as a compact
-binary (8-byte size, 1 flag byte, ETag: 16 bytes when it is an MD5 hex, else its text),
-about 35 bytes with its key, so 10,000 parts stay near 350 KB. Claims are short-lived
+binary (8-byte size, 1 flag byte, optional 4-byte CRC32C, ETag: 16 bytes when it is an MD5
+hex, else its text), about 35 bytes with its key (39 with the CRC), so 10,000 parts stay
+near 350 KB (390 KB with CRCs, under the cap). Flag bit 1: ETag is MD5 hex; bit 2: a CRC
+follows the header. A record without bit 2 reads as before. Claims are short-lived
 and only exist for parts in flight.
 """
 
@@ -34,6 +36,7 @@ _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 class PartRecord:
     etag: str
     size: int
+    crc: int | None = None  # CRC32C of the part's bytes, kept for crc32c sources
 
 
 @dataclass
@@ -72,17 +75,30 @@ class CopyLedger(Protocol):
         """Set a terminal status and start the row's TTL."""
 
 
+_FLAG_MD5_ETAG = 1
+_FLAG_CRC = 2  # 4 bytes of CRC32C follow the 9-byte header, before the ETag
+
+
 def _pack(rec: PartRecord) -> Binary:
-    if _HEX32.match(rec.etag):
-        return Binary(struct.pack(">QB", rec.size, 1) + bytes.fromhex(rec.etag))
-    return Binary(struct.pack(">QB", rec.size, 0) + rec.etag.encode())
+    md5 = bool(_HEX32.match(rec.etag))
+    flag = (_FLAG_MD5_ETAG if md5 else 0) | (_FLAG_CRC if rec.crc is not None else 0)
+    head = struct.pack(">QB", rec.size, flag)
+    if rec.crc is not None:
+        head += struct.pack(">I", rec.crc)
+    return Binary(head + (bytes.fromhex(rec.etag) if md5 else rec.etag.encode()))
 
 
 def _unpack(raw: Any) -> PartRecord:
     data = bytes(raw.value if isinstance(raw, Binary) else raw)
     size, flag = struct.unpack(">QB", data[:9])
     body = data[9:]
-    return PartRecord(etag=body.hex() if flag else body.decode(), size=size)
+    crc: int | None = None
+    if flag & _FLAG_CRC:
+        (crc,) = struct.unpack(">I", body[:4])
+        body = body[4:]
+    return PartRecord(
+        etag=body.hex() if flag & _FLAG_MD5_ETAG else body.decode(), size=size, crc=crc
+    )
 
 
 def _cond_fail(exc: Exception) -> bool:

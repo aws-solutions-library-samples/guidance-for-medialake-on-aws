@@ -215,6 +215,7 @@ class TestTheTwoLifecyclesAreNotInterchangeable:
             "draft",
             "active",
             "deprecated",
+            "superseded",
             "archived",
         )
 
@@ -315,12 +316,13 @@ class TestPreconditionsAreLabelsNotEvaluations:
         assert any("granularityPolicy" in p for p in preconditions)
         assert any("unique" in p for p in preconditions)
 
-    def test_archive_carries_the_mount_precondition(self):
-        """Archiving out from under a live mount leaves instances validating against a
-        major that can no longer be resolved, so the contract makes the mount check a hard
-        precondition rather than a warning."""
+    def test_archive_carries_the_last_live_major_precondition(self):
+        """Archiving the last live major leaves the block with nothing to validate against,
+        so the contract names the confirmation it needs. No mount check: other services hold
+        bindings this one never reads."""
         preconditions = preconditions_for(LIFECYCLE_BLOCK_VERSION, "archive")
-        assert any("mount" in p.lower() for p in preconditions)
+        assert any("last live major" in p for p in preconditions)
+        assert not any("mount" in p.lower() for p in preconditions)
 
     def test_every_transition_declares_at_least_one_precondition(self):
         """A transition with none would be legal from any state that reaches it, which the

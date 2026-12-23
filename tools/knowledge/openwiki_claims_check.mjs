@@ -14,21 +14,29 @@
 //   node tools/knowledge/openwiki_claims_check.mjs --warn     # report only, exit 0
 //   node tools/knowledge/openwiki_claims_check.mjs --json     # machine-readable issue list
 //
-// Env: OPENWIKI_BIN (default "openwiki"; CI uses a pinned global install).
+// Env: OPENWIKI_BIN (default "openwiki"; CI uses a pinned global install). The claims store
+// module is found from that program's real path, not from `npm root -g`. When it cannot be
+// loaded the page-version check is reported as NOT run and the exit is non-zero, with or
+// without --warn.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
+import { locateStoreModule } from './openwiki_store.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const RUN_STATE = resolve(REPO, 'openwiki/.run.json');
 const LAST_UPDATE = resolve(REPO, 'openwiki/.last-update.json');
+const PAGE_MANIFEST = resolve(REPO, 'openwiki/.page-manifest.json');
 const args = new Set(process.argv.slice(2));
 const hadRunState = existsSync(RUN_STATE);
-// openwiki_begin stamps .last-update.json even for a run that is never finished; a check must be
-// read-only, so the original bytes are restored on exit.
+// openwiki_begin stamps .last-update.json even for a run that is never finished, and it rewrites
+// a page's `gitHead` and `sourceFingerprint` in .page-manifest.json when the page's sources
+// moved while its claims still hold. A check must be read-only, so the original bytes of both
+// files are restored on exit.
 const lastUpdateBefore = existsSync(LAST_UPDATE) ? readFileSync(LAST_UPDATE) : null;
+const pageManifestBefore = existsSync(PAGE_MANIFEST) ? readFileSync(PAGE_MANIFEST) : null;
 
 function mcpSession() {
     const env = { ...process.env, OPENWIKI_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' };
@@ -93,12 +101,17 @@ async function coverageIssues() {
             .filter(Boolean),
     );
     let store = null;
-    try {
-        const root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim();
-        const mod = await import(pathToFileURL(resolve(root, 'openwiki/dist/claims/brains/code/store.js')).href);
-        store = new mod.ClaimsStore(REPO);
-    } catch {
-        // Internal module path moved (OpenWiki upgrade): keep the git-tracking check, skip versions.
+    let storeError = null;
+    const found = locateStoreModule(process.env.OPENWIKI_BIN || 'openwiki');
+    if (found.path) {
+        try {
+            const mod = await import(pathToFileURL(found.path).href);
+            store = new mod.ClaimsStore(REPO);
+        } catch (e) {
+            storeError = `${found.path} could not be loaded: ${String(e.message || e).split('\n')[0]}`;
+        }
+    } else {
+        storeError = found.reason;
     }
     // The bundle is the wiki (2026-10-09): pages live at any depth. Only the pages that OWN
     // claims are checked for durability — a document with no sidecar is narrative that OpenWiki
@@ -121,7 +134,7 @@ async function coverageIssues() {
             out.push({ kind: 'unverified', page, resources: [String(e.message || e).slice(0, 160)] });
         }
     }
-    return out;
+    return { issues: out, storeError };
 }
 
 function cleanup() {
@@ -129,6 +142,8 @@ function cleanup() {
     if (!hadRunState && existsSync(RUN_STATE)) rmSync(RUN_STATE);
     if (lastUpdateBefore !== null) writeFileSync(LAST_UPDATE, lastUpdateBefore);
     else if (existsSync(LAST_UPDATE)) rmSync(LAST_UPDATE);
+    if (pageManifestBefore !== null) writeFileSync(PAGE_MANIFEST, pageManifestBefore);
+    else if (existsSync(PAGE_MANIFEST)) rmSync(PAGE_MANIFEST);
 }
 
 async function main() {
@@ -154,9 +169,25 @@ async function main() {
         const text = (r.result?.content || []).map((c) => c.text || '').join('');
         if (r.error || r.result?.isError) throw new Error(`openwiki_begin failed: ${r.error?.message || text}`);
         const state = JSON.parse(text);
-        const issues = [...(state.claimIssues || []), ...(await coverageIssues())];
+        const coverage = await coverageIssues();
+        const issues = [...(state.claimIssues || []), ...coverage.issues];
+        // A check that could not run must never read as "0 stale".
+        const versionCheckSkipped = coverage.storeError !== null;
+        if (versionCheckSkipped) {
+            console.error(
+                `OpenWiki page-version check could NOT run: ${coverage.storeError}. Pages edited outside OpenWiki are not detected.`,
+            );
+        }
         if (args.has('--json')) {
-            console.log(JSON.stringify({ status: state.status, issues }, null, 1));
+            console.log(
+                JSON.stringify(
+                    { status: state.status, issues, pageVersionCheck: versionCheckSkipped ? { ran: false, reason: coverage.storeError } : { ran: true } },
+                    null,
+                    1,
+                ),
+            );
+        } else if (versionCheckSkipped && issues.length === 0) {
+            console.log('OpenWiki claims: no stale claims found, but the page-version check did NOT run (see above).');
         } else if (state.status === 'noop' || issues.length === 0) {
             console.log('OpenWiki claims current: 0 stale.');
         } else {
@@ -167,9 +198,11 @@ async function main() {
             );
         }
         // Stale claims honour --warn (re-authoring needs an agent); broken coverage never does —
-        // it is a repository-state error that makes every future OpenWiki update run fail.
+        // it is a repository-state error that makes every future OpenWiki update run fail. A
+        // page-version check that could not run is treated the same way: the pipeline runs this
+        // check with --warn, and passing there would hide a page edited outside OpenWiki.
         const broken = issues.some((i) => i.kind === 'uncommitted' || i.kind === 'unverified');
-        return broken || (issues.length && !args.has('--warn')) ? 1 : 0;
+        return broken || versionCheckSkipped || (issues.length && !args.has('--warn')) ? 1 : 0;
     } finally {
         s.close();
         cleanup();

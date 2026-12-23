@@ -20,7 +20,6 @@ from domain.mapping_generator import (
     generate_field_mapping,
     generate_namespace_mapping,
     mapping_for_block_major,
-    promoted_sibling_path,
 )
 from domain.records import BlockFieldReference, Capability, Field
 
@@ -131,14 +130,13 @@ class TestBug1CaseDrift:
         """
         mapping = generate_namespace_mapping(
             [_declare(name="sampleRate", field_type="number", exact=True)],
-            extension_slot=None,
         )
         assert set(mapping["properties"]) == {"sampleRate"}
 
     def test_it_does_not_normalise_the_name(self) -> None:
         """Normalising here would reintroduce the second spelling on the other side."""
         mapping = generate_namespace_mapping(
-            [_declare(name="sample_rate", field_type="number")], extension_slot=None
+            [_declare(name="sample_rate", field_type="number")],
         )
         assert "sample_rate" in mapping["properties"]
         assert "sampleRate" not in mapping["properties"]
@@ -431,7 +429,6 @@ class TestTheNamespaceBlock:
                 _declare(name="title", field_type="text", free_text=True, exact=True),
                 _declare(name="sampleRate", field_type="number", facet=True),
             ],
-            extension_slot=None,
         )
         assert set(mapping["properties"]) == {"title", "sampleRate"}
         assert mapping["properties"]["sampleRate"]["type"] == "double"
@@ -439,43 +436,13 @@ class TestTheNamespaceBlock:
     def test_dynamic_false_is_kept(self) -> None:
         """With a generator there is no reason to let OpenSearch infer, and inference
         is what produces a field per distinct key across all tenants."""
-        mapping = generate_namespace_mapping([], extension_slot=None)
+        mapping = generate_namespace_mapping([])
         assert mapping["dynamic"] is False
 
-    def test_the_extension_slot_is_one_flat_object_entry(self) -> None:
-        mapping = generate_namespace_mapping([], extension_slot="ext")
-        assert mapping["properties"]["ext"] == {"type": "flat_object"}
-
-    def test_a_sealed_block_emits_no_slot(self) -> None:
-        mapping = generate_namespace_mapping([], extension_slot=None)
+    def test_a_block_with_no_fields_maps_no_properties(self) -> None:
+        """There is no extension slot: loose keys of an open block stay out of the mapping."""
+        mapping = generate_namespace_mapping([])
         assert mapping["properties"] == {}
-
-
-# --------------------------------------------------------------------------- #
-# Promotion adds a TYPED SIBLING, it does not retype
-# --------------------------------------------------------------------------- #
-
-
-class TestPromotionIsASearchPlaneOperation:
-    def test_the_promoted_path_is_a_sibling_of_the_slot(self) -> None:
-        """A `flat_object` CANNOT carry typed sub-properties, so "the same path, now
-        typed" is not expressible — the earlier wording had no implementable meaning."""
-        assert promoted_sibling_path("technical.audio", "loudness") == (
-            "technical.audio.ext_bound.loudness"
-        )
-
-    def test_the_stored_path_is_untouched_by_promotion(self) -> None:
-        """The value stays at `{blockPath}.{slot}.{key}`, still validated by the
-        compiled artifact — the metadata API and the write path do not move."""
-        promoted = promoted_sibling_path("technical.audio", "loudness")
-        assert promoted != "technical.audio.ext.loudness"
-        assert promoted.startswith("technical.audio.")
-
-    def test_a_root_mounted_block_promotes_at_the_top_level(self) -> None:
-        assert promoted_sibling_path("", "loudness") == "ext_bound.loudness"
-
-    def test_a_custom_slot_name_is_honoured(self) -> None:
-        assert promoted_sibling_path("a.b", "x", slot="extras") == "a.b.extras_bound.x"
 
 
 # --------------------------------------------------------------------------- #
@@ -571,7 +538,6 @@ class TestArrayItemType:
                 capability_floor=Capability(filterable=True),
             )
             physical, queryable, _ = mapping_for_block_major(
-                namespace_extension_slot=None,
                 references=[BlockFieldReference(field_id=field.field_id, name="occursAt")],
                 resolved_fields=[field],
             )

@@ -30,7 +30,9 @@ from .conftest import (
     EXECUTION_ID,
     INSTANCE_ID,
     PIPELINE_ID,
+    PIPELINE_NAME,
     TENANT_ID,
+    TRIGGERED_BY,
     seed_input,
 )
 
@@ -91,6 +93,8 @@ def test_handler_receives_node_context(
     assert ctx.node_id == "send-email"
     assert ctx.instance_id == INSTANCE_ID
     assert ctx.version == "1.0.0"
+    assert ctx.pipeline_name == PIPELINE_NAME
+    assert ctx.triggered_by == TRIGGERED_BY
     assert ctx.correlation_id
     assert ctx.data_bucket == DATA_BUCKET
     assert ctx.derived_bucket == DERIVED_BUCKET
@@ -106,6 +110,27 @@ def test_handler_receives_node_context(
     inputs = captured["inputs"]
     assert isinstance(inputs, NodeInput)
     assert inputs.data == {"body": "hello"}
+
+
+def test_event_started_run_has_no_run_starter(
+    s3_client: Any,
+    base_event: dict[str, Any],
+    lambda_context,
+) -> None:
+    """A run an event or a schedule started carries ``triggered_by == ""``."""
+    seed_input(s3_client)
+    base_event["context"]["triggered_by"] = ""
+    captured: dict[str, Any] = {}
+
+    @node_handler
+    def execute(ctx: NodeContext, inputs: NodeInput) -> dict[str, Any]:
+        captured["ctx"] = ctx
+        return {}
+
+    execute(base_event, lambda_context)
+
+    assert captured["ctx"].triggered_by == ""
+    assert captured["ctx"].pipeline_name == PIPELINE_NAME
 
 
 def test_none_return_produces_empty_output(

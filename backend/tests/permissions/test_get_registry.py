@@ -76,6 +76,8 @@ class TestGetRegistrySchemaVersion:
             "notification",
             # ``suppress_triggers`` — register an asset without starting pipelines.
             "registration",
+            # ``open`` — the entry permission of a Space (``spaces.<id>:open``).
+            "space",
         }
 
     def test_projection_covers_every_catalogued_action(self) -> None:

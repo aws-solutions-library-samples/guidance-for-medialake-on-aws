@@ -1,7 +1,22 @@
 {
   "namespace": "editorial.speakers",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "speaker", "show": "card" },
+      { "name": "speakerRole", "show": "card" },
+      { "name": "affiliation", "show": "card" },
+      { "name": "presence", "show": "card" },
+      { "name": "sentiment", "show": "card" },
+      { "name": "othersOnScreen", "show": "card" },
+      { "name": "keyQuote", "show": "card" },
+      { "name": "nameEvidence", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video", "audio"],
   "displayName": "Speakers",
   "description": "Who is speaking over the timeline: one row per continuous turn of a named speaker, with their role, title and whether they are on camera.",
   "fields": [

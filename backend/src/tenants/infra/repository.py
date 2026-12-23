@@ -70,8 +70,8 @@ class TenantRepository:
         Forces is_default=False for manually created tenants.
         Only initialize_defaults() can create the default tenant.
 
-        Accepts either snake_case keys (``tenant_id``, ``feature_flags``) or
-        legacy camelCase keys (``tenantId``, ``featureFlags``) in ``tenant_data``
+        Accepts either snake_case keys (``tenant_id``, ``settings``) or
+        camelCase keys (``tenantId``) in ``tenant_data``
         and normalizes them to snake_case for DynamoDB storage. This keeps the
         route handlers' ``CreateTenantRequest.model_dump()`` (which produces
         camelCase via ``BaseRequest``'s alias generator) compatible with the
@@ -191,27 +191,44 @@ class TenantRepository:
         except self._dynamodb.meta.client.exceptions.ConditionalCheckFailedException:
             return None
 
-    def update_tenant_features(
-        self, tenant_id: str, features_update: dict[str, Any]
+    def update_tenant_settings(
+        self, tenant_id: str, settings_update: dict[str, Any]
     ) -> Tenant | None:
-        """Update tenant feature flags with partial merge.
+        """Update tenant settings with partial merge.
 
         Accepts snake_case or camelCase keys and normalizes to snake_case.
-        Writes into the ``feature_flags`` map attribute.
+        Writes into the ``settings`` map attribute, which a row written before the rename
+        (holding ``feature_flags``) does not have: the map is created if absent.
         """
         now = datetime.now(UTC).isoformat()
 
         set_parts = ["updated_at = :now"]
         expr_values: dict[str, Any] = {":now": now}
+        expr_names: dict[str, str] = {"#settings": "settings"}
 
-        for key, value in _camel_to_snake_keys(features_update).items():
-            set_parts.append(f"feature_flags.{key} = :ff_{key}")
+        for key, value in _camel_to_snake_keys(settings_update).items():
+            set_parts.append(f"#settings.{key} = :ff_{key}")
             expr_values[f":ff_{key}"] = value
+
+        # A nested SET fails when the parent map is missing, and a path may not appear twice
+        # in one expression, so the map is created first. A row written before the rename
+        # holds ``feature_flags`` and no ``settings``.
+        try:
+            self._table.update_item(
+                Key={"PK": f"TENANT#{tenant_id}", "SK": "CONFIG"},
+                UpdateExpression="SET #settings = if_not_exists(#settings, :empty)",
+                ExpressionAttributeNames=expr_names,
+                ExpressionAttributeValues={":empty": {}},
+                ConditionExpression="attribute_exists(PK)",
+            )
+        except self._dynamodb.meta.client.exceptions.ConditionalCheckFailedException:
+            return None
 
         try:
             response = self._table.update_item(
                 Key={"PK": f"TENANT#{tenant_id}", "SK": "CONFIG"},
                 UpdateExpression=f"SET {', '.join(set_parts)}",
+                ExpressionAttributeNames=expr_names,
                 ExpressionAttributeValues=expr_values,
                 ConditionExpression="attribute_exists(PK)",
                 ReturnValues="ALL_NEW",
@@ -641,7 +658,6 @@ _CAMEL_TO_SNAKE = {
     "createdAt": "created_at",
     "updatedAt": "updated_at",
     "createdBy": "created_by",
-    "featureFlags": "feature_flags",
     "userId": "user_id",
     "joinedAt": "joined_at",
     "invitedBy": "invited_by",
@@ -687,15 +703,15 @@ def _split_camel(name: str) -> str:
 def _normalize_tenant_input(tenant_data: dict[str, Any]) -> dict[str, Any]:
     """Normalize a create_tenant input payload to snake_case storage shape.
 
-    Top-level camelCase keys (``tenantId``, ``featureFlags``, ``isDefault``) are
+    Top-level camelCase keys (``tenantId``, ``isDefault``) are
     renamed to their snake_case equivalents. Nested map attributes (``limits``,
-    ``feature_flags``, ``branding``) are recursively snake_cased so values like
+    ``settings``, ``branding``) are recursively snake_cased so values like
     ``{"maxUsers": 50}`` become ``{"max_users": 50}`` before landing in DynamoDB.
     """
     out: dict[str, Any] = {}
     for key, value in tenant_data.items():
         snake_key = _CAMEL_TO_SNAKE.get(key, _split_camel(key))
-        if isinstance(value, dict) and snake_key in ("limits", "feature_flags", "branding"):
+        if isinstance(value, dict) and snake_key in ("limits", "settings", "branding"):
             out[snake_key] = _camel_to_snake_keys(value)
         else:
             out[snake_key] = value

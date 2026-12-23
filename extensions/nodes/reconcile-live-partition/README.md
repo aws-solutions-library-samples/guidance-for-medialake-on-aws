@@ -131,7 +131,9 @@ the 08:00Z hour had no entity for that reason. A `shadow` run still mints nothin
   interview and from the hour, `features-organization`, `about-topic`), `upsert_mention`
   (people and places the interview mentions, from the interview and from the hour), each
   depending on the `upsert_interview`. Every link is closed: it carries the interview's
-  `startTime` and `endTime` (the on-screen speaker's starts at the card's time). The endpoints come from `lookup`, `collect-entities`' lookup (keys
+  `startTime` and `endTime` (the on-screen speaker's starts at the card's time). From 1.0.1 a `has-participant` link also
+  carries the participant's `role` when the extraction read one (a job title such as
+  "Managing director"; nothing is written for a participant without one). The endpoints come from `lookup`, `collect-entities`' lookup (keys
   `person`, `mentionedPerson`, `onScreenSpeaker`, `topic`, `organization`, `location`),
   folded into `hour.resolved`, so a later run or the close still knows them; a speaker
   bound or tagged by voice falls back to its person. A mention of someone the hour hears

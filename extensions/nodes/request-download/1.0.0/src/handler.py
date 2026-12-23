@@ -25,9 +25,11 @@ Both headers are set before SigV4 signing, so they are covered by the signature
 (the authorizer refuses them otherwise). ``assets:download`` must be in the
 ``pipeline-node`` ceiling for this to work at all; it is.
 
-Items come from ``items`` (a ``{{…}}`` reference, usually
-``params.batch.produced`` of a batch-settled-trigger, or a ``representations[]``
-output), filtered by ``purposes`` when the entries carry them. ``always_job``
+What to download is picked by the shared ``items`` / ``scope`` / ``purposes`` /
+``representation_ids`` settings (``medialake_node_core.targets``), usually
+``params.batch.produced`` of a batch-settled-trigger. ``POST /downloads`` resolves one
+file per item, so the node always sends explicit representation ids (and an item's
+``version_id``): ``scope: asset`` expands to every file of the asset. ``always_job``
 asks for a job row even for one hot file, because a step has nowhere to put a URL
 minted now.
 """
@@ -41,6 +43,8 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+from medialake_node_core.flags import read_flag  # noqa: E402
+from medialake_node_core.targets import resolve_targets  # noqa: E402
 from node_middleware import (  # noqa: E402
     NodeContext,
     NodeInput,
@@ -51,12 +55,11 @@ from node_middleware import (  # noqa: E402
     node_handler,
 )
 
-__all__ = ["handler", "select_items", "resolve_actor"]
+__all__ = ["handler", "resolve_actor"]
 
 logger = logging.getLogger(__name__)
 
 PRESENTATION_KEYS = frozenset({"label"})
-DEFAULT_PURPOSES = ("proxy/reframe",)
 MAX_ITEMS = 10_000
 
 ON_BEHALF_OF_USER = "X-On-Behalf-Of-User"
@@ -71,65 +74,6 @@ JOURNAL_DOWNLOAD_REQUESTED = "DOWNLOAD_REQUESTED"
 # ---------------------------------------------------------------------------
 # Pure helpers
 # ---------------------------------------------------------------------------
-
-
-def _as_list(value: Any) -> list[Any]:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return value
-    if isinstance(value, dict):
-        # A representations handle: {"representations": [...]} or {"produced": [...]}.
-        for key in ("produced", "representations", "items"):
-            if isinstance(value.get(key), list):
-                return value[key]
-    return []
-
-
-def select_items(
-    raw_items: Any,
-    *,
-    purposes: list[str] | None,
-) -> list[dict[str, Any]]:
-    """Download items (``POST /downloads`` wire form) from produced/representation entries.
-
-    An entry is ``{asset_id, representation_id?, version_id?, purposes?}`` (snake or
-    camel; ``version_id`` is the opaque id of a representation version). When ``purposes`` is given, entries that carry purposes are kept only
-    when they share one; entries without purposes are kept (a bare asset is the
-    user's whole selection). Entries are deduplicated on (asset, representation,
-    version).
-    """
-    wanted = {p for p in (purposes or []) if p}
-    out: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str]] = set()
-    for entry in _as_list(raw_items):
-        if isinstance(entry, str):
-            entry = {"asset_id": entry}
-        if not isinstance(entry, dict):
-            continue
-        asset_id = str(entry.get("asset_id") or entry.get("assetId") or "")
-        if not asset_id:
-            continue
-        rep_id = entry.get("representation_id") or entry.get("representationId")
-        raw_version = entry.get("version_id") or entry.get("versionId")
-        version = str(raw_version).strip() if isinstance(raw_version, str) else None
-        entry_purposes = {str(p) for p in (entry.get("purposes") or [])}
-        if wanted and entry_purposes and not (entry_purposes & wanted):
-            continue
-        key = (asset_id, str(rep_id or ""), version or "")
-        if key in seen:
-            continue
-        seen.add(key)
-        item: dict[str, Any] = {"assetId": asset_id}
-        if rep_id:
-            item["representationId"] = str(rep_id)
-        if version:
-            item["versionId"] = version
-        elif not rep_id and wanted and len(wanted) == 1:
-            # A bare asset with one wanted purpose: let the service pick that purpose.
-            item["purpose"] = next(iter(wanted))
-        out.append(item)
-    return out
 
 
 def resolve_actor(data: dict[str, Any]) -> tuple[str, list[str]]:
@@ -194,25 +138,43 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     config = {k: v for k, v in (ctx.config or {}).items() if k not in PRESENTATION_KEYS}
     data = inputs.data or {}
 
-    purposes = config.get("purposes")
-    if purposes is None or purposes == "":
-        purposes = list(DEFAULT_PURPOSES)
-    if isinstance(purposes, str):
-        purposes = [p.strip() for p in purposes.split(",") if p.strip()]
     quality = str(config.get("quality") or "viewing")
 
-    raw_items = config.get("items")
-    if raw_items in (None, ""):
-        params = data.get("params") if isinstance(data.get("params"), dict) else {}
-        batch = params.get("batch") if isinstance(params.get("batch"), dict) else {}
-        raw_items = batch.get("produced") or data.get("representations") or data.get("produced")
-    items = select_items(raw_items, purposes=purposes)
+    assets = getattr(ctx, "assets", None)
+    if assets is None:
+        raise NodePermanentError("Asset accessor is not configured on the node context.")
+    params = data.get("params") if isinstance(data.get("params"), dict) else {}
+    batch = params.get("batch") if isinstance(params.get("batch"), dict) else None
+    if (
+        batch is not None
+        and not config.get("items")
+        and not batch.get("produced")
+        and not data.get("representations")
+    ):
+        # A settled batch that produced nothing names nothing. Without this guard the
+        # shared helper would fall back to the trigger's subject asset and download the
+        # first member's original.
+        targets = []
+    else:
+        targets = resolve_targets(
+            config,
+            data,
+            assets,
+            default_scope="representations",
+            default_purposes=["source/original"],
+            expand=True,
+        )
+    items: list[dict[str, Any]] = []
+    for entry in (e for t in targets for e in t.entries()):
+        item = {"assetId": entry["asset_id"], "representationId": entry["representation_id"]}
+        if entry.get("version_id"):
+            item["versionId"] = entry["version_id"]
+        items.append(item)
     if not items:
-        if bool(config.get("fail_when_empty", True)):
+        if read_flag(config, "fail_when_empty", True):
             raise NodePermanentError(
-                "Nothing to download: no items matched "
-                f"(purposes {purposes!r}). The batch's runs produced nothing with these "
-                "purposes, or 'items' points at an empty list."
+                "Nothing to download: 'items' is empty and the upstream payload names no "
+                "asset. The batch's runs produced nothing, or 'items' points at an empty list."
             )
         return NodeOutput(
             data={"mode": "none", "item_count": 0, "download_job_id": "", "on_behalf_of": ""}
@@ -240,8 +202,8 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     body: dict[str, Any] = {
         "items": items,
         "quality": quality,
-        "includeMetadata": bool(config.get("include_metadata", False)),
-        "alwaysJob": bool(config.get("always_job", True)),
+        "includeMetadata": read_flag(config, "include_metadata"),
+        "alwaysJob": read_flag(config, "always_job", True),
     }
     if archive_name:
         body["archiveName"] = archive_name

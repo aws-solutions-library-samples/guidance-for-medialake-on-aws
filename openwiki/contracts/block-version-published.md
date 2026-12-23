@@ -36,8 +36,8 @@ provenance:
 - **detail-type const:** `BlockVersionPublished`
 - **source const:** `media-lake.schema`
 - **Required envelope fields:** `detail-type`, `source`, `detail`
-- **Required detail fields (7):** `tenant_id`, `block_id`, `namespace`, `major`, `content_hash`, `plane`, `scope`
-- **Optional declared detail fields (7):** `at`, `performed_by`, `correlation_id`, `event_id`, `is_breaking`, `supersedes_major`, `fields`
+- **Required detail fields (10):** `tenant_id`, `block_id`, `namespace`, `version`, `major`, `minor`, `patch`, `publish_seq`, `plane`, `scope`
+- **Optional declared detail fields (17):** `at`, `timestamp`, `activity`, `performed_by`, `correlation_id`, `event_id`, `field_types`, `open`, `loose_blob_index`, `display_name`, `presentation`, `relationship`, `fields`, `mapping`, `queryable_fields`, `applies_to`, `updated_at`
 
 The schema does not explicitly forbid unknown envelope fields. The detail schema does not explicitly forbid unknown detail fields.
 
@@ -62,8 +62,11 @@ Schema-valid minimal EventBridge envelope synthesized from `contracts/events/blo
     "tenant_id": "t-0a1b2c3d",
     "block_id": "block-123",
     "namespace": "<namespace>",
+    "version": "1.2.0",
     "major": 1,
-    "content_hash": "<content_hash>",
+    "minor": 1,
+    "patch": 1,
+    "publish_seq": 1,
     "plane": "asset",
     "scope": "asset"
   }

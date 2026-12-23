@@ -6,11 +6,10 @@ import io
 import logging
 from typing import Any
 
+import handler as h
 import pytest
 from node_middleware import NodeContext, NodeInput
 from PIL import Image
-
-import handler as h
 
 BUCKET = "derived"
 

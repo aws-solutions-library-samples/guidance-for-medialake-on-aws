@@ -65,6 +65,8 @@ class JWTClaims(BaseModel):
 
     sub: str
     email: str | None = None
+    #: ``given family`` from the pre-token trigger: the activity log's actor label.
+    name: str | None = None
     username: str | None = None
     # tenant_id from custom:tenant_id claim — required for tenant isolation
     tenant_id: str | None = Field(None, alias="custom:tenant_id")
@@ -151,10 +153,9 @@ class ServiceIdentity(BaseModel):
     #: ``burstLimit``, which nothing reads — the limiter is a fixed 60s window with
     #: no separate burst allowance, so tuning that key has no effect.
     rate_limit: dict[str, int] = Field(alias="rateLimit")
-    # Always true: once the deployment enforces (enforcement.py), a service call
-    # without a verified signed identity is refused whatever this field says. The
-    # seeder writes it so the record states the rule, and a guardrail fails the
-    # build on a record without it.
+    # Always true: a service call without a verified signed identity is refused
+    # whatever this field says. The seeder writes it so the record states the rule,
+    # and a guardrail fails the build on a record without it.
     require_signed_identity: bool = Field(default=True, alias="requireSignedIdentity")
     # Actions this service may exercise ONLY while acting on behalf of a user
     # whose own permissions also allow them. Purely documentary on the record —
@@ -182,6 +183,8 @@ class Principal(BaseModel):
     principal_id: str = Field(alias="principalId")
     tenant_id: str = Field(alias="tenantId")
     email: str | None = None
+    #: The person's display name (the token's ``name`` claim); None for non-users.
+    display_name: str | None = Field(default=None, alias="displayName")
     # teams — the user's team ids in the active tenant, from custom:teams. Fed
     # as AVP principal parents.
     teams: list[str] = Field(default_factory=list)
@@ -267,6 +270,8 @@ class AuthorizerContext(BaseModel):
     principal_id: str = Field(default="", alias="principalId")
     tenant_id: str = Field(alias="tenantId")
     email: str | None = None
+    #: Display name for attribution (activity actor labels); "" when unknown.
+    display_name: str = Field(default="", alias="displayName")
     # Comma-separated team ids in the active tenant, from the custom:teams
     # claim. Forwarded so downstream services (e.g. the pipelines
     # authorize()/visibility filter) can resolve team-scoped grants.
@@ -317,6 +322,11 @@ class AuthorizerContext(BaseModel):
     # for every other principal. The assets service stamps it on the cores the
     # Worker registers, so a purge event can name the connector type.
     caller_connector_type: str = Field(default="", alias="callerConnectorType")
+    # Who a pipeline node's collections call acts as (``pipeline_actor``): ``user`` (the
+    # person who started the run, or the run-as user; ``userId`` names them), ``team`` (the
+    # run-as team; ``teams`` is exactly that team) or ``service`` (the pipeline itself).
+    # "" for every other call. Collections builds its caller from it.
+    actor_kind: str = Field(default="", alias="actorKind")
 
     model_config = {"populate_by_name": True}
 

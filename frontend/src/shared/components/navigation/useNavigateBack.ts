@@ -9,15 +9,17 @@
  */
 import { useCallback } from 'react';
 import { useCanGoBack, useRouter, type NavigateOptions } from '@tanstack/react-router';
+import { mapOptions, usePathMap } from './spaceLinks';
 
 export function useNavigateBack(fallback: NavigateOptions): () => void {
   const router = useRouter();
+  const map = usePathMap();
   const canGoBack = useCanGoBack();
   return useCallback(() => {
     if (canGoBack) router.history.back();
-    else void router.navigate(fallback);
+    else void router.navigate(mapOptions(map, fallback) as NavigateOptions);
     // `fallback` is a literal at every call site; depending on its identity would
     // re-create the handler on every render for no change in behaviour.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canGoBack, router]);
+  }, [canGoBack, router, map]);
 }

@@ -41,12 +41,23 @@ import type {
   ViewGroup,
   ViewGroupPlacement,
   ViewHeader,
+  ViewColumns,
   ViewMapSize,
   ViewRelationshipProfile,
   ViewSectionDefinition,
   ViewSectionStyle,
+  ViewSpan,
+  ViewZone,
 } from '@/features/entities/view-renderer';
-import { groupOf, isRailPlacement, spanOf, zoneOf } from '@/features/entities/view-renderer';
+import {
+  effectiveZone,
+  groupOf,
+  isRailPlacement,
+  resolveArrangement,
+  resolveRegionColumns,
+  spanOf,
+  zoneOf,
+} from '@/features/entities/view-renderer';
 
 /** The four aspect presets the contract offers, shared by the header and asset sections. */
 export type ViewAspect = NonNullable<ViewSectionStyle['aspect']>;
@@ -313,7 +324,15 @@ export function nudgeSection(
   const section = sections.find((candidate) => candidate.id === sectionId);
   if (!section) return body;
 
-  const peers = sections.filter((candidate) => sameLane(candidate, section));
+  // Steps within the section's COLUMN, because that is the vertical list the author sees
+  // on the canvas. In a single-column region every member shares the one column.
+  const preset = lanePresetOf(body, section);
+  const zone = effectiveZone(section, preset);
+  const peers = sections.filter(
+    (candidate) =>
+      sameLane(candidate, section) &&
+      (isRailPlacement(section.placement) || effectiveZone(candidate, preset) === zone)
+  );
   const positionInLane = peers.findIndex((candidate) => candidate.id === sectionId);
   const neighbour = peers[positionInLane + direction];
   if (!neighbour) return body;
@@ -539,7 +558,7 @@ export function setSectionGroup(
 export function setSectionZone(
   body: ViewDefinitionBody,
   sectionId: string,
-  zone: 'a' | 'b'
+  zone: ViewZone
 ): ViewDefinitionBody {
   return withSection(body, sectionId, (section) => {
     if (isRailPlacement(section.placement)) return section;
@@ -564,7 +583,7 @@ export function setSectionZone(
 export function setSectionSpan(
   body: ViewDefinitionBody,
   sectionId: string,
-  span: 1 | 2
+  span: ViewSpan
 ): ViewDefinitionBody {
   return withSection(body, sectionId, (section) => {
     if (isRailPlacement(section.placement)) return section;
@@ -572,6 +591,74 @@ export function setSectionSpan(
     const current = (section.placement as ViewGroupPlacement | undefined) ?? {};
     return { ...section, placement: { ...current, span } };
   });
+}
+
+// Region layout: column presets
+
+/**
+ * The preset a lane is laid out with, resolved the way the page resolves it.
+ *
+ * A lane is a group's body (`groupId`), or the groupless flow (`null`). The stated preset is
+ * the group's `columns` or the body's; whether it is `two` or, in a rail view that states
+ * nothing, `one` is `resolveRegionColumns`' decision, shared with the renderer so the canvas,
+ * the inspector and the page cannot disagree.
+ */
+export function laneColumnsOf(body: ViewDefinitionBody, groupId: string | null): ViewColumns {
+  const members = sectionsOf(body).filter(
+    (section) => !isRailPlacement(section.placement) && groupOf(section) === groupId
+  );
+  const stated =
+    groupId === null ? body.columns : groupsOf(body).find((group) => group.id === groupId)?.columns;
+  return resolveRegionColumns(members, stated, resolveArrangement(body));
+}
+
+/** {@link laneColumnsOf} for the lane a section sits in. */
+export function lanePresetOf(
+  body: ViewDefinitionBody,
+  section: ViewSectionDefinition
+): ViewColumns {
+  return laneColumnsOf(body, groupOf(section));
+}
+
+/**
+ * Set a group's column preset, or clear it (`null`).
+ *
+ * Only the preset changes. Every section keeps the zone and span it states, because the
+ * renderer decides where a placement the preset cannot honour draws (the last zone it has,
+ * a clamped span) and the server reports it as advisory ENTITYVIEW-048; switching back
+ * restores the authored layout. Choosing the preset a group already resolves to, while it
+ * states none, writes nothing: that would be a diff with no change of meaning.
+ */
+export function setGroupColumns(
+  body: ViewDefinitionBody,
+  groupId: string,
+  columns: ViewColumns | null
+): ViewDefinitionBody {
+  const groups = groupsOf(body);
+  const index = groups.findIndex((group) => group.id === groupId);
+  if (index < 0) return body;
+  const group = groups[index];
+  if (columns === null) {
+    if (group.columns === undefined) return body;
+  } else if (group.columns === columns) {
+    return body;
+  } else if (group.columns === undefined && laneColumnsOf(body, groupId) === columns) {
+    return body;
+  }
+  const next = [...groups];
+  next[index] = columns === null ? omit(group, 'columns') : { ...group, columns };
+  return { ...body, groups: next };
+}
+
+/** Set the page-level grid's column preset (groupless views, rail content region), or clear it. */
+export function setPageColumns(
+  body: ViewDefinitionBody,
+  columns: ViewColumns | null
+): ViewDefinitionBody {
+  if (columns === null) return body.columns === undefined ? body : omit(body, 'columns');
+  if (body.columns === columns) return body;
+  if (body.columns === undefined && laneColumnsOf(body, null) === columns) return body;
+  return { ...body, columns };
 }
 
 // Groups
@@ -921,6 +1008,51 @@ export function setSectionLinking(
     if (enabled) return section.linking === undefined ? section : omit(section, 'linking');
     return section.linking === false ? section : { ...section, linking: false };
   });
+}
+
+/** The two per-section empty-handling flags the inspector writes. */
+export type SectionEmptyFlag = 'hideEmptyFields' | 'hideWhenEmpty';
+
+/**
+ * Set a section's own value for one empty-handling flag, or clear it.
+ *
+ * `null` DELETES the key: "Page default" is the property being absent, so choosing it
+ * round-trips the document to exactly what it was. `true` and `false` are both written
+ * explicitly, including a value equal to the built-in one, because an explicit section
+ * value is what overrides a page default that says otherwise.
+ */
+export function setSectionEmptyFlag(
+  body: ViewDefinitionBody,
+  sectionId: string,
+  flag: SectionEmptyFlag,
+  value: boolean | null
+): ViewDefinitionBody {
+  return withSection(body, sectionId, (section) => {
+    if (value === null) return section[flag] === undefined ? section : omit(section, flag);
+    return section[flag] === value ? section : { ...section, [flag]: value };
+  });
+}
+
+/**
+ * Set the page-wide default for one empty-handling flag, or clear it.
+ *
+ * The page switch shows the EFFECTIVE state, so the caller passes `null` when the switch
+ * lands on the built-in value: flipping back to where the platform already is leaves no
+ * trace in the document, and an empty `sectionDefaults` object is removed rather than
+ * persisted.
+ */
+export function setSectionDefault(
+  body: ViewDefinitionBody,
+  flag: SectionEmptyFlag,
+  value: boolean | null
+): ViewDefinitionBody {
+  const current = body.sectionDefaults ?? {};
+  const next: Record<string, boolean> = { ...current };
+  if (value === null) delete next[flag];
+  else next[flag] = value;
+  if (sameJson(next, current)) return body;
+  if (Object.keys(next).length === 0) return omit(body, 'sectionDefaults');
+  return { ...body, sectionDefaults: next };
 }
 
 // The header block

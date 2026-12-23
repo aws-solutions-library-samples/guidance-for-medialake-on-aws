@@ -10,6 +10,7 @@
 import { useCallback } from 'react';
 import { useAbility } from '@casl/react';
 import { useRouter } from '@tanstack/react-router';
+import { mapHref, usePathMap } from '@/shared/components/navigation/spaceLinks';
 import { AbilityContext } from '@/authorization/ability';
 import type { AppAbility } from '@/authorization/types';
 import { useAuthUser } from '@/features/auth';
@@ -65,8 +66,13 @@ export function useCollectionActions(
 ): UseCollectionActionsResult {
   const ability = useAbility(AbilityContext) as AppAbility;
   const router = useRouter();
+  const pathMap = usePathMap();
   const tenantId = useAuthUser()?.tenantId ?? '';
-  const typeQuery = useCollectionType(collection?.typeId, { enabled: Boolean(collection) });
+  const typeQuery = useCollectionType(collection?.typeId, {
+    enabled: Boolean(collection),
+    // Without the types right a collection has no type actions.
+    expectedStatuses: [403],
+  });
   const runAction = useRunCollectionAction();
 
   const actionsFor = useCallback(
@@ -95,7 +101,8 @@ export function useCollectionActions(
         if (!isInternalRoute(action.target.route)) {
           throw new Error('A link action must target an in-app route');
         }
-        router.history.push(linkPath(action.target.route, collection.id));
+        const path = linkPath(action.target.route, collection.id);
+        router.history.push((pathMap && mapHref(pathMap, path)) ?? path);
         return { kind: 'navigated', action };
       }
       // Only an action that acts on items sends them; a whole-collection action never does.
@@ -108,7 +115,7 @@ export function useCollectionActions(
       });
       return toOutcome(action, result, selection.length);
     },
-    [collection, router, runAction]
+    [collection, router, pathMap, runAction]
   );
 
   return {

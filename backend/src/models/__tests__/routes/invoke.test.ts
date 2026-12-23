@@ -53,10 +53,11 @@ vi.mock('../../domain/catalog-resolver.js', () => ({
 vi.mock('../../domain/policy-checker.js', () => ({
     validateModelPolicy: (...args: unknown[]) => mockValidateModelPolicy(...args),
     ForbiddenError: class ForbiddenError extends Error {
-        code = 'MODEL_NOT_ALLOWED';
+        code: string;
         statusCode = 403;
-        constructor(code = 'MODEL_NOT_ALLOWED') {
-            super(code);
+        constructor(code = 'MODEL_NOT_ALLOWED', message?: string) {
+            super(message ?? code);
+            this.code = code;
             this.name = 'ForbiddenError';
         }
     },
@@ -568,7 +569,7 @@ describe('POST /models/invoke', () => {
     // ── Prompt-ref request shape ─────────────────────────────────────
 
     describe('prompt-ref request shape', () => {
-        it('rejects `variables` on a prompt ref as an unrecognized key', async () => {
+        it('rejects `slots` on a prompt ref as an unrecognized key (v3 takes variables)', async () => {
             const result = await invoke(
                 makeEvent(
                     validInvokeBody({
@@ -576,7 +577,7 @@ describe('POST /models/invoke', () => {
                         prompt: {
                             type: 'prompt_service',
                             promptRef: { promptId: 'p-1' },
-                            variables: { topic: 'otters' },
+                            slots: { topic: 'otters' },
                         },
                     }),
                 ),
@@ -615,7 +616,7 @@ describe('POST /models/invoke', () => {
             expect(mockGenerateText).not.toHaveBeenCalled();
         });
 
-        it('accepts a prompt ref with slots and no input.messages', () => {
+        it('accepts a prompt ref with variables and no input.messages', () => {
             // Asserted on the schema rather than through the route: the guard is a
             // schema rule, and this is the over-rejection half of it — the two
             // rejections above are worthless if the valid shape also fails.
@@ -624,8 +625,8 @@ describe('POST /models/invoke', () => {
                     input: { temperature: 0.7 },
                     prompt: {
                         type: 'prompt_service',
-                        promptRef: { promptId: 'p-1' },
-                        slots: { topic: 'otters' },
+                        promptRef: { promptId: 'p-1', range: '^1' },
+                        variables: { topic: 'otters' },
                     },
                 }),
             );
@@ -986,5 +987,84 @@ describe('POST /models/invoke', () => {
             const body = JSON.parse(result.body);
             expect(body.error.code).toBe('NOT_FOUND');
         });
+    });
+});
+
+// ── The person and the source behind a call ──────────
+
+describe('onBehalfOfFrom', () => {
+    it('forwards the acting user and their permissions', async () => {
+        const { onBehalfOfFrom } = await import('../../api/routes/invoke.js');
+        expect(
+            onBehalfOfFrom({ userId: 'u-1', permissions: ['prompts:execute'] } as unknown as RequestContext),
+        ).toEqual({ userId: 'u-1', permissions: ['prompts:execute'] });
+    });
+
+    it('forwards nobody for a service acting as itself', async () => {
+        const { onBehalfOfFrom } = await import('../../api/routes/invoke.js');
+        // The authorizer emits an empty userId for a service principal with no
+        // on-behalf-of actor (a pipeline run), so there is no person to forward.
+        expect(
+            onBehalfOfFrom({ userId: '', permissions: ['models:invoke'] } as unknown as RequestContext),
+        ).toBeUndefined();
+    });
+});
+
+describe('executionSourceFrom', () => {
+    it('names the surface the call came from', async () => {
+        const { executionSourceFrom } = await import('../../api/routes/invoke.js');
+        expect(executionSourceFrom({ sourceService: 'pipeline-node' }, undefined)).toBe('pipeline');
+        expect(executionSourceFrom({ sourceService: 'agents-runtime' }, { source: 'interface-agent' })).toBe('chat');
+        expect(executionSourceFrom({ sourceService: 'agents-runtime' }, undefined)).toBe('agent');
+        expect(executionSourceFrom({}, undefined)).toBe('models_service');
+    });
+
+    it('is carried into the resolution context with the request tags', async () => {
+        setupSuccessfulInvocation();
+        const event = makeEvent({
+            ...validInvokeBody(),
+            metadata: { tags: ['batch-tier'], source: 'interface-agent' },
+        });
+        event.headers = { 'X-Source-Service': 'agents-runtime' };
+        await invoke(event, { ...ctx, permissions: ['models:invoke'] } as RequestContext, {});
+
+        const [, resolutionCtx] = mockResolveTarget.mock.calls[0];
+        expect(resolutionCtx).toMatchObject({
+            tenantId: 'test-tenant',
+            tags: ['batch-tier'],
+            onBehalfOf: { userId: 'test-user', permissions: ['models:invoke'] },
+            executionSource: 'chat',
+        });
+    });
+});
+
+describe('the safety checker', () => {
+    it('refuses to turn it off without models:disable_safety', async () => {
+        setupSuccessfulInvocation();
+        const event = makeEvent({ ...validInvokeBody(), metadata: { safetyChecker: false } });
+        const res = await invoke(event, { ...ctx, permissions: ['models:invoke'] } as RequestContext, {});
+        expect(res.statusCode).toBe(403);
+        expect(JSON.parse(res.body).error.code).toBe('SAFETY_CHECKER_REQUIRED');
+        expect(mockGenerateText).not.toHaveBeenCalled();
+    });
+
+    it('records the decision on the invocation when the caller may', async () => {
+        setupSuccessfulInvocation();
+        const event = makeEvent({ ...validInvokeBody(), metadata: { safetyChecker: false } });
+        const res = await invoke(
+            event,
+            { ...ctx, permissions: ['models:invoke', 'models:disable_safety'] } as RequestContext,
+            {},
+        );
+        expect(res.statusCode).toBe(200);
+        await new Promise((r) => setTimeout(r, 10));
+        expect(mockWriteInvocationRecord.mock.calls[0][0]).toMatchObject({ safetyChecker: false });
+    });
+
+    it('records nothing when the default is left alone', async () => {
+        setupSuccessfulInvocation();
+        await invoke(makeEvent(validInvokeBody()), ctx, {});
+        await new Promise((r) => setTimeout(r, 10));
+        expect(mockWriteInvocationRecord.mock.calls[0][0]).not.toHaveProperty('safetyChecker');
     });
 });

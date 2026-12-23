@@ -1,0 +1,21 @@
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: descriptive-generated-schema
+  name: Generated Description
+  kind: schema
+  description: >-
+    Descriptive text a model wrote for an asset, kept apart from the descriptive.base fields a person edits.
+  category: image
+  tags: [descriptive, generated, schema, governed]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/descriptive-generated-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

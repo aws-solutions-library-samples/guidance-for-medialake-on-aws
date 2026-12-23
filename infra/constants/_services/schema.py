@@ -42,12 +42,13 @@ class SchemaService:
         #: rules must name it or an author's presentation edit reaches no
         #: entity surface until the next publish, silently.
         BLOCK_PRESENTATION_UPDATED = "BlockPresentationUpdated"
+        #: A block's index-affecting settings changed in place. The content-index reconcile and
+        #: the entity read plane subscribe; mirrored like the rest and asserted equal by a test.
+        BLOCK_SETTINGS_UPDATED = "BlockSettingsUpdated"
         #: One major of a block retired. The entity type catalog demotes the type row's
         #: resolvable major on these, so its rule must name them.
         BLOCK_VERSION_DEPRECATED = "BlockVersionDeprecated"
         BLOCK_VERSION_ARCHIVED = "BlockVersionArchived"
-        #: A mount left a profile; the schema path-removal worker records the plan.
-        PATH_REMOVAL_REQUESTED = "PathRemovalRequested"
 
     class ResolverRoutes:
         """Resolver-routing registry for the capabilities document.

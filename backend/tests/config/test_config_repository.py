@@ -101,10 +101,10 @@ class TestUpdateSystemSettings:
         repo = _config_repo()
 
         result = repo.update_system_settings(
-            "default", {"feature_flags": {"api_keys": False}}, actor="admin@example.com"
+            "default", {"tenant_defaults": {"api_keys_enabled": False}}, actor="admin@example.com"
         )
 
-        assert result.feature_flags.api_keys is False
+        assert result.tenant_defaults.api_keys_enabled is False
 
     @mock_aws
     def test_an_update_does_not_clobber_a_flag_it_was_not_given(self, monkeypatch):
@@ -117,24 +117,28 @@ class TestUpdateSystemSettings:
         race deterministically, without threads.
         """
         monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-        _make_config_table()
+        table = _make_config_table()
         repo = _config_repo()
 
-        # Both flags start true (model defaults).
-        repo.update_system_settings("default", {"feature_flags": {}})
+        repo.update_system_settings("default", {"tenant_defaults": {}})
 
-        # Admin A reads, Admin B reads, then both write different flags.
+        # Admin A reads, Admin B reads, then both write different members of the map.
+        # ``api_keys_enabled`` is the only member the model knows, so the second member is read
+        # from the stored row: the method SETs whatever members it is given.
         repo.get_system_settings("default")
         repo.get_system_settings("default")
-        repo.update_system_settings("default", {"feature_flags": {"semantic_search": False}})
-        result = repo.update_system_settings("default", {"feature_flags": {"api_keys": False}})
+        repo.update_system_settings("default", {"tenant_defaults": {"other_member": False}})
+        result = repo.update_system_settings(
+            "default", {"tenant_defaults": {"api_keys_enabled": False}}
+        )
 
         # Both changes survive. Under the old put_item merge the second write
-        # would have restored semantic_search to True.
-        assert result.feature_flags.semantic_search is False
-        assert result.feature_flags.api_keys is False
-        # Untouched flag keeps its default.
-        assert result.feature_flags.workflow_canvas is True
+        # would have dropped ``other_member``.
+        assert result.tenant_defaults.api_keys_enabled is False
+        stored = table.get_item(Key={"PK": "TENANT#default#SYSTEM_SETTINGS", "SK": "SETTINGS"})[
+            "Item"
+        ]["tenant_defaults"]
+        assert stored == {"other_member": False, "api_keys_enabled": False}
 
     @mock_aws
     def test_a_none_value_is_not_written(self, monkeypatch):
@@ -143,13 +147,12 @@ class TestUpdateSystemSettings:
         _make_config_table()
         repo = _config_repo()
 
-        repo.update_system_settings("default", {"feature_flags": {"api_keys": False}})
+        repo.update_system_settings("default", {"tenant_defaults": {"api_keys_enabled": False}})
         result = repo.update_system_settings(
-            "default", {"feature_flags": {"api_keys": None, "workflow_canvas": False}}
+            "default", {"tenant_defaults": {"api_keys_enabled": None}}
         )
 
-        assert result.feature_flags.api_keys is False
-        assert result.feature_flags.workflow_canvas is False
+        assert result.tenant_defaults.api_keys_enabled is False
 
 
 class TestReadSystemSettings:
@@ -169,18 +172,32 @@ class TestReadSystemSettings:
         assert repo.get_system_settings("default") is None
         settings = repo.read_system_settings("default")
 
-        assert settings.feature_flags.semantic_search is True
-        assert settings.feature_flags.workflow_canvas is True
-        assert settings.feature_flags.api_keys is True
+        assert settings.tenant_defaults.api_keys_enabled is True
 
     @mock_aws
     def test_a_saved_record_wins_over_the_defaults(self, monkeypatch):
         monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
         _make_config_table()
         repo = _config_repo()
-        repo.update_system_settings("default", {"feature_flags": {"semantic_search": False}})
+        repo.update_system_settings("default", {"tenant_defaults": {"api_keys_enabled": False}})
 
         settings = repo.read_system_settings("default")
 
-        assert settings.feature_flags.semantic_search is False
-        assert settings.feature_flags.api_keys is True
+        assert settings.tenant_defaults.api_keys_enabled is False
+
+    @mock_aws
+    def test_removed_members_in_a_saved_record_are_ignored(self, monkeypatch):
+        """``semantic_search`` and ``workflow_canvas`` left the catalog; old rows still hold them."""
+        monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+        _make_config_table()
+        repo = _config_repo()
+        repo.update_system_settings(
+            "default",
+            {"tenant_defaults": {"semantic_search": False, "workflow_canvas": False}},
+        )
+
+        settings = repo.read_system_settings("default")
+
+        assert settings.tenant_defaults.api_keys_enabled is True
+        assert not hasattr(settings.tenant_defaults, "semantic_search")
+        assert not hasattr(settings.tenant_defaults, "workflow_canvas")

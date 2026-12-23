@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-source-updated.schema.json",
+  "title": "TamsSourceUpdated",
+  "description": "A Source in the watched source's scope was updated in the store (sources/updated). Shares the envelope of tams-event-envelope.schema.json (asset_id, event_group_id and deduplication_id required). Delivery is at-least-once; consumers are idempotent. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TamsSourceUpdated"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "tams-event-envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "tams_event_type": {
+              "const": "sources/updated"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "changed_source_id": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/tamsId"
+        },
+        "member": {
+          "type": "boolean",
+          "description": "True when the changed Source is a member Source of the watched one, not the watched Source itself."
+        }
+      },
+      "required": [
+        "changed_source_id",
+        "member"
+      ]
+    }
+  }
+}

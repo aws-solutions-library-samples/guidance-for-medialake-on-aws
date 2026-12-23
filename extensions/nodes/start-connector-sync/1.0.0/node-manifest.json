@@ -1,0 +1,211 @@
+{
+  "node_id": "start-connector-sync",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Start Connector Sync",
+  "summary": "Starts a sync of a connector, or of one source, and reports whether it started.",
+  "description": "Starts a count or copy sync of a connector or one source and does not wait for it. A busy connector and a run started by its own ingest have their own outputs.",
+  "icon": "refresh-cw",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 60
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "shared_resource",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any upstream step; its output is not read.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "sync",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Sync",
+        "description": "The sync was started (or, on a dry run, would be).",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "sync",
+            "type": "object",
+            "description": "The sync request and what came of it."
+          },
+          {
+            "path": "sync.outcome",
+            "type": "string",
+            "description": "started, dry_run, already_running or SELF_SYNC."
+          },
+          {
+            "path": "sync.sync_id",
+            "type": "string",
+            "description": "The new sync's id; empty when none was started."
+          },
+          {
+            "path": "sync.connector_id",
+            "type": "string",
+            "description": "The connector asked to sync."
+          },
+          {
+            "path": "sync.mode",
+            "type": "string",
+            "description": "count or copy."
+          }
+        ]
+      },
+      {
+        "name": "already_running",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Already Running",
+        "description": "The connector was already syncing. The step succeeds and nothing new started.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "sync",
+            "type": "object",
+            "description": "The sync request and what came of it."
+          },
+          {
+            "path": "sync.outcome",
+            "type": "string",
+            "description": "started, dry_run, already_running or SELF_SYNC."
+          },
+          {
+            "path": "sync.sync_id",
+            "type": "string",
+            "description": "The new sync's id; empty when none was started."
+          },
+          {
+            "path": "sync.connector_id",
+            "type": "string",
+            "description": "The connector asked to sync."
+          },
+          {
+            "path": "sync.mode",
+            "type": "string",
+            "description": "count or copy."
+          }
+        ]
+      },
+      {
+        "name": "refused",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Refused",
+        "description": "SELF_SYNC: this run was started by an ingest of the same connector, so no sync was sent.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "sync",
+            "type": "object",
+            "description": "The sync request and what came of it."
+          },
+          {
+            "path": "sync.outcome",
+            "type": "string",
+            "description": "started, dry_run, already_running or SELF_SYNC."
+          },
+          {
+            "path": "sync.sync_id",
+            "type": "string",
+            "description": "The new sync's id; empty when none was started."
+          },
+          {
+            "path": "sync.connector_id",
+            "type": "string",
+            "description": "The connector asked to sync."
+          },
+          {
+            "path": "sync.mode",
+            "type": "string",
+            "description": "count or copy."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when the route refuses the sync (awaiting setup, count on a batch connector) or the call is denied.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "connector_id",
+      "type": "text",
+      "label": "Connector ID",
+      "description": "The connector to sync.",
+      "help": "The connector to sync.",
+      "required": true,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true
+    },
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Mode",
+      "description": "copy ingests the files it finds; count only lists them. Required, no default.",
+      "help": "copy writes assets; count only lists. Batch-engine connectors refuse count.",
+      "required": true,
+      "face": true,
+      "options": [
+        {
+          "value": "count",
+          "label": "Count only"
+        },
+        {
+          "value": "copy",
+          "label": "Copy files in"
+        }
+      ]
+    },
+    {
+      "name": "source_ref",
+      "type": "text",
+      "label": "Source",
+      "description": "Sync one watched source of the connector instead of the whole connector.",
+      "help": "Empty syncs the whole connector.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Preview Only",
+      "description": "Check the run's origin and report what would start. Sends nothing.",
+      "help": "Sends nothing.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "connectors",
+    "sync",
+    "ingest"
+  ]
+}

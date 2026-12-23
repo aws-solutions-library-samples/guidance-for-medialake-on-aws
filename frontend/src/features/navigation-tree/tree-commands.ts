@@ -51,7 +51,10 @@ export function toEntity(c: Collection): TreeNodeEntity {
     subtreeItemCount: summary.subtreeItemCount,
     countsAsOf: c.counts.asOf,
     isShared: summary.isShared,
-    status: summary.status,
+    // `deleted` marks the collection that was itself deleted: the one Recover applies to.
+    // The API also reads everything under it as deleted; the tree shows those as deleted
+    // through their ancestor, so marking them here would offer a Recover that is refused.
+    status: summary.deletedHere ? 'deleted' : 'active',
     // A tenant-owned collection has no person or team to answer for it.
     isOrphaned: summary.owner.kind === 'tenant',
     canDelete: summary.canDelete,

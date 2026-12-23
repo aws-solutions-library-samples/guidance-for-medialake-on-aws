@@ -40,6 +40,7 @@ permission; `GET` `/media/health`, registered by the shared health route, requir
 | GET | `/media/tams/<asset_id>/flows/<flow_id>` | The flow, narrowed to the asset. | path: `asset_id`, `flow_id` | defined by return path; delegated/direct |
 | GET | `/media/tams/<asset_id>/flows/<flow_id>/segments` | The flow's segments within the asset. | path: `asset_id`, `flow_id`<br>query: `page`, `reverseOrder`, `timerange`, `limit` | defined by return path; delegated/direct |
 | GET | `/media/tams/<asset_id>/sources/<source_id>` | The asset's own source; any other source reads as absent. | path: `asset_id`, `source_id` | defined by return path; delegated/direct |
+| GET | `/media/tams/<asset_id>/window` | One bounded window of the asset as a flat, playable segment list. | path: `asset_id`<br>query: `startMs`, `spanSeconds` | defined by return path; delegated/direct |
 | GET | `/media/tams/preview/<integration_id>/<source_ref>/flows` | The previewed Source's flows, narrowed to the window. | path: `integration_id`, `source_ref` | defined by return path; delegated/direct |
 | GET | `/media/tams/preview/<integration_id>/<source_ref>/flows/<flow_id>` | One flow of the previewed Source (or of a Source it collects), narrowed. | path: `integration_id`, `source_ref`, `flow_id` | defined by return path; delegated/direct |
 | GET | `/media/tams/preview/<integration_id>/<source_ref>/flows/<flow_id>/segments` | The flow's segments within the window. | path: `integration_id`, `source_ref`, `flow_id` | defined by return path; delegated/direct |
@@ -210,6 +211,29 @@ Content-Type: application/json
 ```
 
 Implementation result: `source_answer(_Asset(asset_id), source_id)`.
+
+</details>
+
+<details>
+<summary><code>GET /media/tams/&lt;asset_id&gt;/window</code> — request/response example</summary>
+
+Source: `backend/src/media/api/routes/tams_window.py`
+
+**Request**
+
+```http
+GET /media/tams/asset-id-123/window?startMs=<startMs>&spanSeconds=<spanSeconds> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by window_answer(_Asset(asset_id))>
+```
+
+Implementation result: `window_answer(_Asset(asset_id))`.
 
 </details>
 

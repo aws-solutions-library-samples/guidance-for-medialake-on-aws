@@ -284,6 +284,48 @@ class TestTheToolCatalogueIsTheGatewaySpec:
             assert by_name[name]["approvalNeed"] == "always", name
             assert by_name[name]["effectClass"] == "write"
 
+    def test_the_seeded_approval_list_matches_the_runtimes(
+        self, bundle, gateway_operations
+    ) -> None:
+        """The seeded ``approvalAlways`` and the runtime's ``HITL_TOOL_SUFFIXES``
+        are two spellings of one list. Every gateway tool the runtime gates is
+        seeded as ``always``, and nothing is seeded ``always`` that the runtime
+        would let through. The runtime's local tools (``run_prompt``) are not
+        gateway operations and so are excluded here."""
+        from hydration import latest_agent_version
+
+        version = latest_agent_version("interface-agent", REPO_ROOT)
+        # Read the tuple from the source: importing the module pulls in the
+        # container's runtime dependencies.
+        import ast
+
+        source = (
+            REPO_ROOT
+            / "extensions"
+            / "agents"
+            / "interface-agent"
+            / version
+            / "src"
+            / "agui_runtime.py"
+        ).read_text(encoding="utf-8")
+        assignment = next(
+            node
+            for node in ast.parse(source).body
+            if isinstance(node, (ast.Assign, ast.AnnAssign))
+            and any(
+                isinstance(t, ast.Name) and t.id == "HITL_TOOL_SUFFIXES"
+                for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
+            )
+        )
+        hitl = set(ast.literal_eval(assignment.value))
+        operations = {name for name, _m, _p in gateway_operations}
+        gated_in_runtime = hitl & operations
+        seeded_always = {
+            t["sourceName"] for t in bundle["tools"]["entries"] if t["approvalNeed"] == "always"
+        }
+        assert seeded_always == gated_in_runtime
+        assert "run_prompt" in hitl  # a paid model call, local tool
+
     def test_reads_are_read_and_writes_are_never_read(self, bundle) -> None:
         for tool in bundle["tools"]["entries"]:
             method = tool["route"]["method"]

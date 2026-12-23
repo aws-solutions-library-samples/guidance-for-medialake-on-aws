@@ -416,3 +416,13 @@ def _seed_session(repo, tenant_id, session_id, user_id, agent_id):
         )
         assert erased == ["t-1"]
         assert result == {"batchItemFailures": [{"itemIdentifier": "m-2"}]}
+
+
+def test_the_ack_carries_the_critical_erasure_activity():
+    """One deletion lists one kind of row per domain: critical, about the erased tenant."""
+    from workers.tenant_deprovision.logic import build_erased_event
+
+    activity = build_erased_event("t-gone", {})["detail"]["activity"]
+    assert activity["action"] == "erased"
+    assert activity["resource"] == {"type": "tenant", "id": "t-gone"}
+    assert activity["severity"] == "critical"

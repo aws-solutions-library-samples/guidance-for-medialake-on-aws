@@ -10,7 +10,6 @@ It reads no table.
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any
 
@@ -27,6 +26,7 @@ try:  # pragma: no cover - the Lambda flat-module context
         RELAY,
         RUN_ARCHIVER,
         message_body,
+        record_tenant,
         route_record,
     )
 except ImportError:  # pragma: no cover - exercised by tests loading by path
@@ -38,10 +38,12 @@ except ImportError:  # pragma: no cover - exercised by tests loading by path
         RELAY,
         RUN_ARCHIVER,
         message_body,
+        record_tenant,
         route_record,
     )
 
 from shared_utilities import background_middleware
+from shared_utilities.sqs_send import send_message
 
 logger = Logger()
 tracer = Tracer()
@@ -72,9 +74,11 @@ def _send(queue: str, record: dict[str, Any]) -> None:
     queue_url = os.environ.get(_QUEUE_URL_ENV[queue], "")
     if not queue_url:
         raise RuntimeError(f"no queue URL configured for {queue}")
-    _sqs_client().send_message(
-        QueueUrl=queue_url,
-        MessageBody=json.dumps(message_body(record), default=str),
+    send_message(
+        queue_url,
+        message_body(record),
+        tenant_id=record_tenant(record),
+        client=_sqs_client(),
     )
 
 

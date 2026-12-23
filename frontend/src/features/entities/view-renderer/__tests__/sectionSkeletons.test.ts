@@ -33,6 +33,7 @@ import {
   MAX_PAGE_SIZE,
   RELATIONSHIP_CARDS_SKELETON,
   RELATIONSHIP_CHIPS_SKELETON,
+  RELATIONSHIP_TILES_SKELETON,
   RELATIONSHIP_LIST_CHROME,
   RELATIONSHIP_TABLE_CHROME,
   RELATIONSHIP_TABLE_ROW_HEIGHT,
@@ -459,6 +460,7 @@ describe('the asset heights equal the sum of the pieces the components render', 
       ...Object.values(SECTION_SKELETONS).map((spec) => spec.grid),
       RELATIONSHIP_CARDS_SKELETON.grid,
       RELATIONSHIP_CHIPS_SKELETON.grid,
+      RELATIONSHIP_TILES_SKELETON.grid,
     ].filter((grid) => grid !== undefined);
     const registered = Object.values(SKELETON_GRIDS);
     for (const grid of registered) expect(declared).toContain(grid);

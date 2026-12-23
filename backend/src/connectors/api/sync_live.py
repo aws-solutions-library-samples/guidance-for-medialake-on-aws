@@ -20,6 +20,7 @@ from domain.sync_pipeline import (
 )
 from domain.worker_settings import config_of
 from infra import sync_failures
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message_batch
 
 __all__ = [
     "InvalidConsumerSettings",
@@ -224,12 +225,11 @@ def retry_failures(
     queued = 0
     for i in range(0, len(claimed), 10):
         chunk = claimed[i : i + 10]
-        resp = sqs.send_message_batch(
-            QueueUrl=work_queue_url,
-            Entries=[
-                {"Id": str(n), "MessageBody": json.dumps({**base, "key": key, "retry": True})}
-                for n, key in enumerate(chunk)
-            ],
+        (resp,) = send_message_batch(
+            work_queue_url,
+            [{"body": {**base, "key": key, "retry": True}} for key in chunk],
+            tenant_id=base["tenantId"] or PLATFORM_TENANT,
+            client=sqs,
         )
         failed = {int(f["Id"]) for f in resp.get("Failed") or []}
         queued += len(chunk) - len(failed)

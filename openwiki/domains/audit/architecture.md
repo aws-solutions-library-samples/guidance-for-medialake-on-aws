@@ -25,7 +25,7 @@ sources:
   resource: ../../../backend/src/audit/infra
 provenance:
   extracted:
-  - '2 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '5 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '3 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: none detected via known patterns, publish_event(variable).'
   - 'CDK detail_type patterns in the service stack: TenantDataErased, TenantDeletionRequested.'
@@ -42,58 +42,59 @@ provenance:
 ```mermaid
 flowchart LR
     client[API clients] --> gw[API Gateway]
-    gw --> api[Audit API function]
-    api --> os[(audit-logs index)]
+    gw --> api[Activity API function]
+    api --> os[(activity-events index)]
     api --> tbl[(audit table)]
+    api -- async invoke --> exp[Export worker]
+    exp --> os
+    exp --> s3[(runtime-data bucket)]
     bus{{Application event bus}} -- "source media-lake.*" --> iq[[audit-ingest]]
     bus -- "source media-lake.*" --> aq[[audit-archive]]
     iq --> idx[Index worker]
     idx --> tbl
     idx --> os
-    idx --> act[(activity-logs index)]
     idx --> rq[[audit-index-retry]]
     rq --> retry[Retry worker]
     retry --> os
-    retry --> act
     aq --> arch[Archiver]
     arch --> cold[(Iceberg events table)]
-    sched[Daily schedule] --> purge[Purge worker]
-    purge --> tbl
     bus -- "cascade detail types" --> dep[Erasure worker]
     dep --> tbl
     dep --> cold
     dep --> bus
 ```
 
-The diagram shows the API function that reads the two stores, the two queues fed by the event
-bus, the workers that write the stores, and the erasure worker that reads and writes the bus.
+The diagram shows the API function that reads the two stores and invokes the export worker, the
+two queues fed by the event bus, the workers that write the stores, and the erasure worker that
+reads and writes the bus.
 
-`AuditServiceStack` deploys the service. The Audit API (`backend/src/audit/api/`) serves every
-route under `/audit` in one function behind the shared REST API. The API function and the four
-Lambda workers `index_audit_events`, `retry_index`, `purge_old_events` and `deprovision_tenant` run with
-the shared activity-audit role. Only the API, `index_audit_events`, `retry_index` and `deprovision_tenant` (tenant erasure) call OpenSearch.
-The archiver runs with its own role, has no OpenSearch access and does not use the audit table.
+`AuditServiceStack` deploys the service. The Activity API (`backend/src/audit/api/`) serves every
+route under `/activity` in one function behind the shared REST API. The API function and the four
+Lambda workers `index_audit_events`, `retry_index`, `export_activity` and `deprovision_tenant` run
+with the shared activity-audit role; all of them call OpenSearch. There is no purge worker: the
+audit table expires records through its native TTL. The archiver runs with its own role, has no
+OpenSearch access and does not use the audit table.
 
 ## Workers
 
 | Worker | Trigger | Purpose |
 |---|---|---|
-| `index_audit_events` | The `audit-ingest` queue: batch of 10, at most 40 concurrent executions, partial batch failures | Write the audit record, index it in `audit-logs`, index the activity document. |
-| `retry_index` | The `audit-index-retry` queue: batch of 5, partial batch failures | Re-index one record into the stream the message names. |
+| `index_audit_events` | The `audit-ingest` queue: batch of 10, at most 40 concurrent executions, partial batch failures | Write the audit record (with its TTL) and index it, with its flattened semantics, in `activity-events`. |
+| `retry_index` | The `audit-index-retry` queue: batch of 5, partial batch failures | Re-index one record into `activity-events` from the table, through the same gateway as ingest. |
+| `export_activity` | Asynchronous invoke by the API's `POST /activity/export` | Page the index under the request's filters, write a CSV or NDJSON file to the runtime-data bucket, update the job record. |
 | `archive_audit_events` | The `audit-archive` queue: batch of up to 1,000 messages within a 60-second window, reserved concurrency 1 | Merge a batch of events into the Iceberg table in one commit. |
-| `purge_old_events` | Schedule, once a day | Delete expired audit records from the audit table. |
 | `deprovision_tenant` | Rule `TenantErasureCascadeRule` on `TenantDeletionRequested` and `TenantDataErased`; three retries and a dead-letter queue | Erase or retain a deleted tenant's audit data, record acknowledgements, and verify the cascade. |
 
-The ingest consumer is capped at 40 concurrent executions. The ingest worker and the retry worker
-both write to the `audit-index-retry` queue.
+The ingest consumer is capped at 40 concurrent executions. Only the ingest worker writes to the
+`audit-index-retry` queue.
 
 ## Stores
 
 | Store | Declared as | Used by |
 |---|---|---|
-| Audit table | DynamoDB table `audit`, customer-managed KMS key, no time-to-live attribute | The API and every worker except the archiver |
-| `audit-logs` index | Aliases `audit-logs-write` and `audit-logs-read`, lifecycle policy `audit-logs-policy` | Ingest and retry workers write; the API reads; the erasure worker deletes a deleted tenant's documents |
-| `activity-logs` index | Alias `activity-logs-write`, lifecycle policy `activity-logs-policy` | Ingest and retry workers write; the erasure worker deletes a deleted tenant's documents |
+| Audit table | DynamoDB table `audit`, customer-managed KMS key, native TTL on `expires_at` | The API and every worker except the archiver |
+| `activity-events` index | Read alias `activity-events-read` (template-declared) and write alias `activity-events-write` (owned by the lifecycle policy's rollover), lifecycle policy `activity-events-policy` | Ingest and retry workers write; the API and the export worker read; the erasure worker deletes a deleted tenant's documents |
+| Runtime-data bucket, `activity-exports/` prefix | Shared bucket; the prefix is the domain boundary, with a 7-day expiry rule | The export worker writes; the API presigns reads |
 | Iceberg `events` table | S3 Tables, audit namespace, schema in `backend/src/audit/infra/cold_mappings.py` | The archiver writes; the erasure worker deletes |
 
 The data model and retention of each store are in [overview](overview.md#data-model).
@@ -112,9 +113,10 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (2 routes, verified from decorators)
+## HTTP API (5 routes, verified from decorators)
 
-- **GET** (2): `/audit`, `/audit/<event_id>`
+- **GET** (4): `/activity`, `/activity/<event_id>`, `/activity/export/<job_id>`, `/activity/facets`
+- **POST** (1): `/activity/export`
 
 ## Events
 
@@ -136,7 +138,7 @@ Literal/symbolic patterns from the service stack; symbolic constants are not rew
 
 ## Worker directories with handler.py (5)
 
-`archive_audit_events`, `deprovision_tenant`, `index_audit_events`, `purge_old_events`, `retry_index`
+`archive_audit_events`, `deprovision_tenant`, `export_activity`, `index_audit_events`, `retry_index`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
@@ -150,5 +152,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `cold_store`, `events`, `health_route`, `models`, `pagination`
+`(root)`, `cold_store`, `events`, `health_route`, `models`, `pagination`, `service_signing`, `service_urls`
 <!-- generated:facts:end -->

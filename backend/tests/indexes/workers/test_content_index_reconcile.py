@@ -55,11 +55,27 @@ def _publish(scope: str, plane: str, tenant: str = TENANT) -> dict[str, Any]:
     }
 
 
+def _settings(scope: str, tenant: str = TENANT) -> dict[str, Any]:
+    return {
+        "id": "evt-2",
+        "source": "media-lake.schema",
+        "detail-type": "BlockSettingsUpdated",
+        "detail": {
+            "tenant_id": tenant,
+            "scope": scope,
+            "namespace": "x.y",
+            "publish_seq": 5,
+            "changed": ["indexing"],
+        },
+    }
+
+
 class TestRouter:
     def test_tenant_created_creates_the_row(self) -> None:
         event = {"id": "e", "detail-type": "TenantCreated", "detail": {"tenant_id": TENANT}}
         [message] = router.messages_for(event, tenants=[])
         assert message.creates_row
+        assert message.trigger == "lifecycle"
         assert message.group_id == f"assets#{TENANT}"
         assert message.dedupe_id == f"e#{TENANT}"
 
@@ -116,13 +132,35 @@ class TestRouter:
         [message] = router.messages_for(_publish("asset", "asset"), tenants=["default"])
         assert message.tenant == TENANT
         assert not message.creates_row
+        assert message.trigger == "publish"
 
     def test_a_system_publish_fans_out_over_the_rows(self) -> None:
         messages = router.messages_for(
             _publish("asset", "segment", "SYSTEM"), tenants=["default", TENANT]
         )
         assert [m.tenant for m in messages] == ["default", TENANT]
-        assert {m.trigger for m in messages} == {"system"}
+        assert {m.trigger for m in messages} == {"platform-publish"}
+
+    def test_a_settings_change_routes_like_a_publish(self) -> None:
+        [message] = router.messages_for(_settings("asset"), tenants=["default"])
+        assert message.tenant == TENANT and not message.creates_row
+        assert message.trigger == "publish"
+
+    def test_a_system_settings_change_fans_out_as_a_platform_publish(self) -> None:
+        messages = router.messages_for(_settings("asset", "SYSTEM"), tenants=["default", TENANT])
+        assert [m.tenant for m in messages] == ["default", TENANT]
+        assert {m.trigger for m in messages} == {"platform-publish"}
+
+    def test_a_settings_change_of_a_block_the_family_does_not_map_is_dropped(self) -> None:
+        for scope in ("representation", "collection", "relationship", "entity"):
+            assert router.messages_for(_settings(scope), tenants=[TENANT]) == []
+
+    def test_the_entities_family_takes_entity_settings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("CONTENT_INDEX_FAMILY", "entities")
+        assert len(router.messages_for(_settings("entity"), tenants=[])) == 1
+        assert router.messages_for(_settings("asset"), tenants=[]) == []
 
     @pytest.mark.parametrize("scope", ["representation", "collection", "relationship", "entity"])
     def test_a_block_the_family_does_not_map_is_dropped(self, scope: str) -> None:
@@ -140,6 +178,36 @@ class TestRouter:
     def test_a_sweep_fans_out(self) -> None:
         messages = router.messages_for({"mode": "sweep", "time": "t"}, tenants=["default"])
         assert [(m.tenant, m.trigger) for m in messages] == [("default", "sweep")]
+
+    def test_each_message_keeps_its_group_ids_and_is_stamped_with_its_tenant(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        batches: list[dict[str, Any]] = []
+
+        class _Sqs:
+            def send_message_batch(self, **kwargs: Any) -> dict[str, Any]:
+                batches.append(kwargs)
+                return {}
+
+        monkeypatch.setattr(router, "_client", lambda: _Sqs())
+        monkeypatch.setenv("RECONCILE_QUEUE_URL", "https://sqs/reconcile.fifo")
+        messages = [
+            ReconcileMessage(family="assets", tenant="default"),
+            ReconcileMessage(family="assets", tenant=TENANT),
+        ]
+
+        assert router.send(messages) == 2
+
+        by_tenant = {
+            entry["MessageAttributes"]["tenant_id"]["StringValue"]: entry
+            for batch in batches
+            for entry in batch["Entries"]
+        }
+        assert set(by_tenant) == {"default", TENANT}
+        for message in messages:
+            entry = by_tenant[message.tenant]
+            assert entry["MessageGroupId"] == message.group_id
+            assert entry["MessageDeduplicationId"] == message.dedupe_id
 
     def test_a_refused_entry_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         class _Sqs:
@@ -193,6 +261,27 @@ class TestRun:
         assert event.paths_added == ["metadata.x.y.a"]
         assert event.mapped_fields == 140
         assert out["created"] is True
+
+    @pytest.mark.parametrize(
+        "trigger", ["publish", "platform-publish", "lifecycle", "sweep", "deploy"]
+    )
+    def test_the_announcement_says_why_the_run_happened(
+        self, monkeypatch: pytest.MonkeyPatch, trigger: str
+    ) -> None:
+        published = self._wire(monkeypatch, ReconcileResult(row=_row()))
+        logic.process_message(
+            {"family": "assets", "tenant_id": TENANT, "trigger": trigger}, client=object()
+        )
+        [event] = published.events
+        assert event.trigger == trigger
+
+    def test_a_message_that_names_no_trigger_announces_a_lifecycle_run(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Never ``platform-publish``: a missing cause must not trigger the read-plane sweeps."""
+        published = self._wire(monkeypatch, ReconcileResult(row=_row()))
+        logic.process_message({"family": "assets", "tenant_id": TENANT}, client=object())
+        assert published.events[0].trigger == "lifecycle"
 
     def test_a_finished_backfill_announces_each_document_it_covered(
         self, monkeypatch: pytest.MonkeyPatch, published: list[dict[str, Any]]

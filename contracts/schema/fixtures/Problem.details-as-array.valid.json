@@ -1,14 +1,14 @@
 {
   "error": {
-    "code": "SCHEMA-057",
-    "message": "Mount declares neither cardinality nor required.",
+    "code": "SCHEMA-027",
+    "message": "Temporal field declares neither a unit nor a precision.",
     "details": [
       {
-        "field": "cardinality",
+        "field": "unit",
         "message": "required"
       },
       {
-        "field": "required",
+        "field": "precision",
         "message": "required"
       }
     ]

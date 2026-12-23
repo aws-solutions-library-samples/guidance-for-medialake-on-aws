@@ -14,6 +14,7 @@ import { AbstractAgent, type RunAgentInput } from '@ag-ui/client';
 import { useAgUiRuntime } from '@assistant-ui/react-ag-ui';
 import { AssistantRuntimeProvider, type DataMessagePartComponent } from '@assistant-ui/react';
 import { AssistantThread } from '../AssistantThread';
+import { ThreadQueryProvider } from './ThreadQueryProvider';
 import { GenericActionCard } from '../AssistantActionRenderers';
 
 // jsdom lacks Element.scrollTo (assistant-ui's viewport auto-scroll calls it).
@@ -68,7 +69,9 @@ function Harness({ renderer }: { renderer: DataMessagePartComponent }) {
   }, [runtime]);
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AssistantThread uiActionRenderer={renderer} />
+      <ThreadQueryProvider>
+        <AssistantThread uiActionRenderer={renderer} />
+      </ThreadQueryProvider>
     </AssistantRuntimeProvider>
   );
 }

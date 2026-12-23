@@ -496,7 +496,10 @@ function buildDefaultThemeConfig(
         ? [dtc.FRAME_BACKWARD, dtc.FRAME_FORWARD, dtc.TEN_FRAMES_BACKWARD, dtc.TEN_FRAMES_FORWARD]
         : []),
     ],
-    timeFormat: omakase.ChromingTimeFormat.TIMECODE,
+    timeFormat:
+      themeConfig?.timeDisplay === 'elapsed'
+        ? omakase.ChromingTimeFormat.MEDIA_TIME
+        : omakase.ChromingTimeFormat.TIMECODE,
     playbackRates: themeConfig?.playbackRates ?? DEFAULT_PLAYBACK_RATES,
   };
 }
@@ -700,9 +703,7 @@ export function useOmakasePlayer({
   // Per-instance high-frequency time store (see module docs). An
   // external store (init-time option) takes precedence so features can share
   // one store between the player and playback-following components.
-  const timeStoreRef = useRef<PlayerTimeStore | null>(externalTimeStore ?? null);
-  timeStoreRef.current ??= createPlayerTimeStore();
-  const timeStore = timeStoreRef.current;
+  const [timeStore] = useState<PlayerTimeStore>(() => externalTimeStore ?? createPlayerTimeStore());
 
   const [state, setState] = useState<PlayerState>({
     ...initialState,
@@ -1526,6 +1527,28 @@ export function useOmakasePlayer({
     if (video.currentTime > 0 || !video.paused) return;
     video.setAttribute('poster', poster);
   }, [poster, playerEpoch, isReady]);
+
+  // Keep the time store on the element's position while paused. Omakase reports time only
+  // while playing and on its own seeks, so a position the media layer sets itself (a live
+  // load starting at its live edge, ~an hour in) left the store at 0 until play: the page's
+  // playhead and a live source's "Recorded" time then read the start of the load.
+  useEffect(() => {
+    if (!isReady) return;
+    const video = containerRef.current?.querySelector('video');
+    if (!video) return;
+    const sync = () => {
+      if (video.paused && Number.isFinite(video.currentTime)) {
+        timeStore.getState().setCurrentTime(video.currentTime);
+      }
+    };
+    sync();
+    video.addEventListener('seeked', sync);
+    video.addEventListener('timeupdate', sync);
+    return () => {
+      video.removeEventListener('seeked', sync);
+      video.removeEventListener('timeupdate', sync);
+    };
+  }, [isReady, mediaLoadId, playerEpoch, timeStore]);
 
   // Apply themeConfig changes to the LIVE player (no re-init).
   useEffect(() => {

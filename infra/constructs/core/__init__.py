@@ -14,7 +14,6 @@ from .managed_queue import (
 )
 from .rule_target_dlq import RuleTargetDlqs
 from .service_alarms import ServiceAlarms, ServiceAlarmsProps
-from .service_dashboards import ServiceDashboards, ServiceDashboardsProps
 from .service_linked_roles import (
     DEFAULT_SERVICE_PRINCIPALS,
     ServiceLinkedRoles,
@@ -34,8 +33,6 @@ __all__ = [
     "RuleTargetDlqs",
     "ServiceAlarms",
     "ServiceAlarmsProps",
-    "ServiceDashboards",
-    "ServiceDashboardsProps",
     "ServiceLinkedRoles",
     "ServiceLinkedRolesProps",
     "import_alarm_topic",

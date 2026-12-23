@@ -316,6 +316,42 @@ class TestValidatePipeline:
         assert error["instanceId"] == "n_a"
         assert "'prompt' is required" in error["message"]
 
+    def test_validate_warns_self_review_without_refusing(self, app):
+        """PIPE_SELF_REVIEW: a review trigger plus a review node is advice only."""
+        body = {
+            "name": "self-review",
+            "configuration": {
+                "nodes": [
+                    {
+                        "instance_id": "n_trig",
+                        "node_type": "service-event-trigger",
+                        "alias": "reviews",
+                        "category": "trigger",
+                        "execution_pattern": "eventbridge",
+                        "configuration": {
+                            "service": "media-lake.reviews",
+                            "event_types": ["ReviewCreated"],
+                        },
+                    },
+                    {
+                        "instance_id": "n_qc",
+                        "node_type": "human-review",
+                        "alias": "qc",
+                        "category": "review",
+                        "execution_pattern": "lambda",
+                        "configuration": {"reviewType": "qc"},
+                    },
+                ],
+                "edges": [{"id": "e1", "source": "n_trig", "target": "n_qc"}],
+            },
+        }
+        result = _resolve(app, _make_event("POST", "/pipelines/validate", body=body))
+        assert result["statusCode"] == 200
+        data = result["body"]["data"]
+        [warning] = [w for w in data["warnings"] if w["code"] == "PIPE_SELF_REVIEW"]
+        assert "this pipeline's own reviews never start it" in warning["message"]
+        assert not [e for e in data["errors"] if e["code"] == "PIPE_SELF_REVIEW"]
+
     def test_validate_pipeline_with_cycle(self, app):
         body = {
             "name": "cycle-pipeline",

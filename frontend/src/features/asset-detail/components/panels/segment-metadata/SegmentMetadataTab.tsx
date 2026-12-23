@@ -59,6 +59,7 @@ import {
   type SegmentAlias,
   type SegmentItem,
 } from '../../../api/segments';
+import { useNamespaceFieldDisplay } from '../../../api/namespace-catalog';
 import { SegmentVersionPanel } from './SegmentVersionPanel';
 import { useSegmentSources } from './useSegmentSources';
 import { useWorkflowWriter } from '../../../api/writer-label';
@@ -78,6 +79,7 @@ import {
   useDetailPlayerCurrentTime,
   useDetailPlayerDuration,
 } from '../../../store/detailPlayerTimeStore';
+import { useAssetTimeFormat } from '../../../hooks/useAssetTimeFormat';
 import {
   activeTranscriptIndex,
   coverageSpans,
@@ -91,7 +93,6 @@ import {
   turnSpeakerLabel,
   appearanceLabel,
   APPEARANCES_NAMESPACE,
-  APPEARANCE_IDENTITY_FIELDS,
   assetSpeakerParticipants,
   type AssetSpeakerParticipant,
   type SpeakerLabel,
@@ -99,8 +100,11 @@ import {
   type TranscriptSpeakerMode,
   itemConfidence,
   itemDetailEntries,
-  FIELD_LABEL_KEYS,
+  splitItemDetails,
+  type RowDisplay,
+  fieldLabel,
   humanizeFieldKey,
+  itemProse,
   laneDisplayLabel,
   itemEntityKey,
   itemPrimaryText,
@@ -243,8 +247,12 @@ function TranscriptReader({
   labels,
   participants,
   speakerColor,
+  formatTime,
+  display,
 }: {
   items: SegmentItem[];
+  /** The lane block's display settings, which name each cue's text; undefined while unread. */
+  display?: RowDisplay;
   currentTimeMs: number;
   onActivate: (item: SegmentItem) => void;
   selectedSegmentId: string | null;
@@ -256,6 +264,8 @@ function TranscriptReader({
   /** The asset's interview participants, which name a whole-asset run's diarizer labels. */
   participants: readonly AssetSpeakerParticipant[];
   speakerColor: (colorKey: string | null) => string;
+  /** Asset ms → the time shown (wall clock for a live source on a real clock). */
+  formatTime: (ms: number) => string;
 }) {
   const { t } = useI18n(['assets']);
   const activeIndex = activeTranscriptIndex(items, currentTimeMs);
@@ -308,7 +318,7 @@ function TranscriptReader({
       {items.map((item, index) => {
         const selected = item.id === selectedSegmentId;
         const timeActive = index === activeIndex;
-        const text = itemPrimaryText(item);
+        const text = itemPrimaryText(item, display);
         const speaker = headerAt[index] ? speakers[index] : null;
         return (
           <Fragment key={item.id}>
@@ -344,10 +354,10 @@ function TranscriptReader({
                 className="rounded-sm font-mono text-[10px] text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
                 aria-label={t('DETAIL.SHELL.LANES.SEEK_TO', {
                   name: text,
-                  time: fmtMs(item.startMs),
+                  time: formatTime(item.startMs),
                 })}
               >
-                {fmtMs(item.startMs)}
+                {formatTime(item.startMs)}
               </button>
               <span className="min-w-0 flex-1 text-text-secondary">{text}</span>
             </PanelCollectionRow>
@@ -359,20 +369,8 @@ function TranscriptReader({
   );
 }
 
-/**
- * Speaker-turn fields the chip and its marker already show (or that are internal keys), so
- * they are not repeated as detail fields.
- */
-const SPEAKER_IDENTITY_FIELDS = [
-  'speaker',
-  'speakerId',
-  'speakerName',
-  'resolvedSpeakerName',
-  'personId',
-  'nameSource',
-  'globalSpeakerId',
-  'speakerAssignmentId',
-];
+/** The row's own key for its confidence entry; never a payload field name. */
+const CONFIDENCE_ROW_KEY = 'row-confidence';
 
 /** One generic (non-prose) row: primary text, timecode seek, payload details. */
 function SegmentRowLine({
@@ -386,6 +384,8 @@ function SegmentRowLine({
   speakerLabel,
   entityColor,
   entityKey,
+  formatTime,
+  display,
 }: {
   item: SegmentItem;
   onActivate: (item: SegmentItem) => void;
@@ -405,39 +405,47 @@ function SegmentRowLine({
   entityColor?: string | null;
   /** The entity the hue stands for — the dot's accessible name, and its title. */
   entityKey?: string | null;
+  /** Asset ms → the time shown (wall clock for a live source on a real clock). */
+  formatTime: (ms: number) => string;
+  /**
+   * The lane block's display settings: its fields' order and states, and which fields are
+   * the row's title and confidence. Undefined while the block is unread.
+   */
+  display?: RowDisplay;
 }) {
   const { t } = useI18n(['assets']);
-  const spokenText = itemPrimaryText(item);
-  const defaultPrimary = rowAdBreak(item)
+  const [showMore, setShowMore] = useState(false);
+  const spokenText = itemPrimaryText(item, display);
+  const defaultPrimary = rowAdBreak(item, display)
     ? t('DETAIL.SHELL.SEGMENTS.ROW_AD_BREAK')
     : spokenText || item.id;
-  const part = rowPart(item);
+  const part = rowPart(item, display);
   const identityLane = speakerLane || faceLane;
   const speaker = identityLane ? (speakerLabel?.name ?? null) : null;
   const primary = speaker ?? defaultPrimary;
-  const confidence = itemConfidence(item);
-  const identityFields = faceLane ? APPEARANCE_IDENTITY_FIELDS : SPEAKER_IDENTITY_FIELDS;
-  const details = itemDetailEntries(item).filter(
-    ([key]) => !identityLane || !identityFields.includes(key)
-  );
-  const fieldLabel = (key: string) =>
-    FIELD_LABEL_KEYS[key] ? t(FIELD_LABEL_KEYS[key]) : humanizeFieldKey(key);
-  // The summary is prose and reads as a paragraph; every other detail is a labelled value.
-  // They used to be one ` · `-joined run, so "Type", "People" and the summary sentence
+  const confidence = itemConfidence(item, display);
+  // The lane block's display settings decide which details the row draws, in what order, and
+  // which sit behind its `＋ N more` control. The identity lanes' own keys are `hidden` fields
+  // of their blocks. A field holding a job is drawn by that job, never as a detail.
+  const split = splitItemDetails(itemDetailEntries(item, display), display);
+  const details = showMore ? [...split.shown, ...split.more] : split.shown;
+  const moreCount = showMore ? 0 : split.more.length;
+  // The `prose` field reads as a paragraph; every other detail is a labelled value.
+  // They used to be one ` · `-joined run, so "Type", "People" and the paragraph
   // blurred into a single blob that had to be read left to right to find anything.
-  const summary = details.find(([key]) => key === 'summary')?.[1] ?? null;
-  const fields: Array<{ key: string; label: string; value: string; wide: boolean }> = details
-    .filter(([key]) => key !== 'summary')
-    .map(([key, value]) => ({
+  const summary = itemProse(item, display);
+  const fields: Array<{ key: string; label: string; value: string; wide: boolean }> = details.map(
+    ([key, value]) => ({
       key,
-      label: fieldLabel(key),
+      label: fieldLabel(key, display),
       value,
       // Lists and long text take the full width; short values pair up two to a row.
       wide: value.length > 24 || value.includes(','),
-    }));
+    })
+  );
   if (confidence != null) {
     fields.push({
-      key: 'confidence',
+      key: CONFIDENCE_ROW_KEY,
       label: t(
         speakerLane
           ? 'DETAIL.SHELL.SEGMENTS.FIELD_TRANSCRIPTION_CONFIDENCE'
@@ -532,7 +540,7 @@ function SegmentRowLine({
           )}
           {/* A live interview: its end is the head of what has been
             analysed so far, so the timecode below still moves. Opacity pulse only. */}
-          {rowInProgress(item) && (
+          {rowInProgress(item, display) && (
             <span
               className="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary"
               data-testid={`row-in-progress-${item.id}`}
@@ -553,10 +561,10 @@ function SegmentRowLine({
             )}
             aria-label={t('DETAIL.SHELL.LANES.SEEK_TO', {
               name: primary,
-              time: fmtMs(item.startMs),
+              time: formatTime(item.startMs),
             })}
           >
-            {fmtMs(item.startMs)} – {fmtMs(item.endMs)}
+            {formatTime(item.startMs)} – {formatTime(item.endMs)}
           </button>
         </div>
         {/* An on-screen face row has no spoken text: its `label` is the stored English
@@ -599,6 +607,21 @@ function SegmentRowLine({
               </div>
             ))}
           </dl>
+        )}
+        {moreCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowMore(true)}
+            aria-label={t('DETAIL.SHELL.SEGMENTS.ROW_MORE_LABEL', { count: moreCount })}
+            data-testid={`row-more-${item.id}`}
+            className={clsx(
+              'mt-1 rounded-full border border-border bg-surface px-2 py-0.5 text-[9px] font-extrabold text-text',
+              'transition-colors duration-150 hover:border-primary/60 hover:text-primary',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+            )}
+          >
+            {t('DETAIL.SHELL.SEGMENTS.ROW_MORE', { count: moreCount })}
+          </button>
         )}
       </div>
     </PanelCollectionRow>
@@ -759,6 +782,7 @@ function LaneBlock({
   // one; otherwise a transcript with no media timeline loads whole, so its single-run check
   // is made on every row. A live transcript (with a timeline) never shows its own labels.
   const { data: asset } = useAsset(assetId, { enabled: !!assetId });
+  const formatTime = useAssetTimeFormat(assetId, fmtMs);
   const transcript = isTranscriptLane(namespace);
   const hasTurnsLane = transcript && speakerTurnsLane != null;
   const hasMediaTimeline = asset?.mediaTimeline != null;
@@ -769,6 +793,7 @@ function LaneBlock({
   const items = segmentsFromPages(data);
   const laneName = laneDisplayLabel(namespace, lane.label);
   const speakerLane = /(^|[.])speaker[-_.]?turns?$/i.test(namespace);
+  const fieldDisplay = useNamespaceFieldDisplay(namespace);
   const appearancesLane = namespace === APPEARANCES_NAMESPACE;
   // The reader always reads the turns lane at `production`; it shares the query cache with
   // the turns lane's own section only while that section reads `production` too.
@@ -1153,6 +1178,8 @@ function LaneBlock({
           turns={turns}
           labels={labels}
           participants={participants}
+          formatTime={formatTime}
+          display={fieldDisplay}
           speakerColor={(colorKey) =>
             resolveEntityMarkerColor(
               {
@@ -1208,6 +1235,8 @@ function LaneBlock({
                   faceLane={appearancesLane}
                   speakerLabel={speakerLabel}
                   entityKey={entityKey}
+                  formatTime={formatTime}
+                  display={fieldDisplay}
                   entityColor={
                     entityKey
                       ? resolveEntityMarkerColor(

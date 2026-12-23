@@ -65,8 +65,10 @@ function makeJob(overrides?: Partial<JobRecord>): JobRecord {
         deadlineAt: '2099-01-01T00:00:00.000Z',
         pollGeneration: 0,
         cost: null,
+        aliasId: null,
+        routeIndex: null,
         ...overrides,
-    };
+    } as JobRecord;
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────
@@ -91,6 +93,8 @@ describe('Async Job Lifecycle', () => {
                 provider: 'bedrock',
                 providerModelId: 'stability.stable-diffusion-xl',
                 region: 'us-east-1',
+                aliasId: null,
+                routeIndex: null,
                 invocationType: 'image_generation' as const,
                 requestPayload: { prompt: 'test' },
             };

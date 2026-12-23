@@ -1,29 +1,35 @@
 /**
- * The identity rail's GOVERNANCE panels — stored faces and identity evidence.
+ * The identity rail and the identity record's new home.
  *
- * Both are persona-identity surfaces that live outside the component catalog, and that
- * placement is the thing under test. A catalog member is something a view author places
- * into a group and can therefore leave out; these two must appear on a person's page
- * whatever the resolved definition says, because they are the record of what identifies
- * that person.
+ * The stored faces, voice, appearances and evidence bindings are persona-identity surfaces
+ * that sit outside the component catalog, so a view definition cannot remove them. They used
+ * to be pinned on the page (rail column, or after the content when stacked); they are now the
+ * Identity tab of the Provenance & activity panel, and the page keeps ONE compact entry row
+ * that opens it.
  *
- * ## Why this file exists at all
+ * ## What is pinned here
  *
- * It is a regression guard for a defect that has now happened TWICE, the same way both
- * times: a panel was mounted only on `LegacyEntityDetail`, which the reader route stopped
- * rendering for every entity type that has a designed view. `EvidenceSection` was moved
- * into the rail when live E2E caught it; `FaceProfileSection` was missed by that same
- * sweep and was found by the next one — the tenant's custom face index was invisible on
- * the person page, because the home-index badge lives in that panel.
+ * - the rail draws no panel and issues no identity-panel read, however the entity is typed;
+ * - the entry row exists for an identity and for nothing else, and asks the page to open the
+ *   panel on the Identity tab;
+ * - the panels' body (`IdentityGovernancePanels`) still renders every panel, in order, which
+ *   is the regression guard for the defect class this file was written for: a panel mounted
+ *   where the reader route does not render it silently loses a tenant's stored faces.
  *
- * A unit render of the rail is what closes the loop cheaply: the earlier miss was
- * invisible to the suite precisely because no test asserted the panels were REACHABLE
- * from the designed page, only that they rendered correctly once mounted.
+ * `identityTab.test.tsx` pins the tab itself (gate, laziness, remembered tab).
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Whether the reader holds `entities.faces:read`. Flipped per test; the ability itself is
+// covered in `@/authorization/__tests__/entityFaceSubject.test.tsx`.
+const faceGrant = vi.hoisted(() => ({ canRead: true }));
+vi.mock('@/authorization/hooks/useEntityFacePermissions', () => ({
+  useEntityFacePermissions: () => ({ canRead: faceGrant.canRead }),
+}));
 
 const mockGet = vi.fn();
 
@@ -65,6 +71,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 });
 
 import { IdentityRail } from '../IdentityRail';
+import { ViewSurfaceProvider } from '../ViewSurfaceContext';
 import { IdentityGovernancePanels } from '../IdentityGovernancePanels';
 import type { Entity } from '../../types';
 
@@ -143,68 +150,101 @@ function entity(entityTypeId: string, overrides: Partial<Entity> = {}): Entity {
   } as Entity;
 }
 
-function renderRail(entityTypeId: string, overrides: Partial<Entity> = {}) {
+function renderRail(
+  entityTypeId: string,
+  overrides: Partial<Entity> = {},
+  openActivity?: (tab?: 'origin' | 'activity' | 'identity') => void
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const rail = (
+    <IdentityRail
+      sections={[]}
+      entityId={ENTITY_ID}
+      entity={entity(entityTypeId, overrides)}
+      telemetry={{ entityId: ENTITY_ID, entityType: entityTypeId }}
+      body={null}
+    />
+  );
   return render(
     <QueryClientProvider client={client}>
-      <IdentityRail
-        sections={[]}
-        entityId={ENTITY_ID}
-        entity={entity(entityTypeId, overrides)}
-        telemetry={{ entityId: ENTITY_ID, entityType: entityTypeId }}
-        body={null}
-      />
+      {openActivity ? (
+        <ViewSurfaceProvider
+          openVersionHistory={() => {}}
+          openAssetPicker={() => {}}
+          openLinkRelationship={() => {}}
+          launchWorkflow={() => {}}
+          openGraph={() => {}}
+          graphLaunch={{ launcherSection: false, available: false }}
+          openActivity={openActivity}
+        >
+          {rail}
+        </ViewSurfaceProvider>
+      ) : (
+        rail
+      )}
     </QueryClientProvider>
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  faceGrant.canRead = true;
   mockGet.mockImplementation(answer);
 });
 
-describe('identity rail governance panels', () => {
-  it('mounts the stored-faces panel on a person page with no rail-placed sections', async () => {
-    renderRail('person');
+describe('identity rail', () => {
+  const IDENTITY_READS = ['evidence', 'rollups'] as const;
 
-    // The panel, reached through the designed page rather than the legacy one. Asserted
-    // via the READ as well as the heading: the heading could be satisfied by a panel
-    // that renders its title and nothing else.
-    await waitFor(() => expect(screen.getByText('FACES.TITLE')).toBeInTheDocument());
-    expect(mockGet).toHaveBeenCalledWith(`entities/${ENTITY_ID}/faces`);
-  });
+  it('draws no identity panel on a person page, and issues none of their reads', async () => {
+    renderRail('person', {}, vi.fn());
 
-  it('mounts the appearances rollup panel too, above the faces panel', async () => {
-    renderRail('person');
-
-    await waitFor(() => expect(screen.getByText('ROLLUPS.TITLE')).toBeInTheDocument());
-    expect(mockGet).toHaveBeenCalledWith(`entities/${ENTITY_ID}/rollups`);
-
-    // Legacy order, and it is the order somebody opening a person reads in: where is this
-    // person, then what is stored about them.
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings.indexOf('ROLLUPS.TITLE')).toBeLessThan(headings.indexOf('FACES.TITLE'));
-  });
-
-  it('names the home face index on the panel, which is why a custom index is visible at all', async () => {
-    renderRail('person');
-
-    // `FACES.HOME_INDEX:Cast` — the mocked `t` appends interpolated values, so this
-    // pins the display NAME reaching the badge, not merely that a badge exists.
-    await waitFor(() => expect(screen.getByText('FACES.HOME_INDEX:Cast')).toBeInTheDocument());
-  });
-
-  it('issues neither identity read for a non-person type that is not an identity', async () => {
-    renderRail('location', { identityKind: undefined });
-
-    // Awaiting the rail itself, so this is not a vacuous pass on an unrendered tree.
     await waitFor(() =>
       expect(screen.getByTestId('entity-view-identity-rail')).toBeInTheDocument()
     );
+    await screen.findByTestId('identity-panel-entry');
     expect(screen.queryByText('FACES.TITLE')).not.toBeInTheDocument();
+    expect(screen.queryByText('ROLLUPS.TITLE')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('identity-biometrics')).not.toBeInTheDocument();
+    for (const read of IDENTITY_READS) {
+      expect(mockGet).not.toHaveBeenCalledWith(`entities/${ENTITY_ID}/${read}`);
+    }
+    expect(mockGet).not.toHaveBeenCalledWith('entities/face-collection');
+  });
+
+  it('draws one entry row that opens the panel on the Identity tab', async () => {
+    const openActivity = vi.fn();
+    const user = userEvent.setup();
+    renderRail('person', {}, openActivity);
+
+    const entry = await screen.findByTestId('identity-panel-entry');
+    expect(screen.getAllByTestId('identity-panel-entry')).toHaveLength(1);
+    expect(entry).toHaveTextContent('VIEW_RENDERER.IDENTITY_ENTRY');
+    await user.click(entry);
+    expect(openActivity).toHaveBeenCalledExactlyOnceWith('identity');
+  });
+
+  it('draws the entry for an identity of a custom type, which has no other home for its faces', async () => {
+    renderRail('cast-member', {}, vi.fn());
+    expect(await screen.findByTestId('identity-panel-entry')).toBeInTheDocument();
+  });
+
+  it('draws no entry for a type that is not an identity', async () => {
+    renderRail('location', { identityKind: undefined }, vi.fn());
+
+    await waitFor(() =>
+      expect(screen.getByTestId('entity-view-identity-rail')).toBeInTheDocument()
+    );
+    expect(screen.queryByTestId('identity-panel-entry')).not.toBeInTheDocument();
     expect(mockGet).not.toHaveBeenCalledWith(`entities/${ENTITY_ID}/faces`);
-    expect(mockGet).not.toHaveBeenCalledWith(`entities/${ENTITY_ID}/evidence`);
-    expect(mockGet).not.toHaveBeenCalledWith(`entities/${ENTITY_ID}/rollups`);
+  });
+
+  it('draws no entry on a surface with no panel to open (the builder preview)', async () => {
+    renderRail('person');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('entity-view-identity-rail')).toBeInTheDocument()
+    );
+    expect(screen.queryByTestId('identity-panel-entry')).not.toBeInTheDocument();
   });
 
   /**
@@ -246,48 +286,57 @@ describe('identity rail governance panels', () => {
 });
 
 /**
- * The gate itself, unit-rendered — the claim being that ONE component decides this, so the
- * `stacked` arrangement (which has no rail) cannot quietly disagree with `rail` about
- * whether a person's stored faces are visible. `arrangements.test.tsx` pins where each
- * arrangement puts it.
+ * The panels' body, unit-rendered: every panel the Identity tab holds, in the order a reader
+ * opening a person asks for them. The gate is `isIdentityEntity`, pinned in `identityTab.test`.
  */
 describe('IdentityGovernancePanels', () => {
-  function renderPanels(entityTypeId?: string, overrides: Partial<Entity> = {}) {
+  function renderPanels() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={client}>
-        <IdentityGovernancePanels
-          entityId={ENTITY_ID}
-          entity={entityTypeId ? entity(entityTypeId, overrides) : undefined}
-        />
+        <IdentityGovernancePanels entityId={ENTITY_ID} />
       </QueryClientProvider>
     );
   }
 
-  it('renders both panels for a person', async () => {
-    renderPanels('person');
-    await waitFor(() => expect(screen.getByText('FACES.TITLE')).toBeInTheDocument());
-  });
+  it('renders appearances above faces, in one column', async () => {
+    renderPanels();
 
-  it('renders nothing at all for another type that is not an identity', () => {
-    const { container } = renderPanels('location', { identityKind: undefined });
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('mounts for an identity of a custom type, which has no other home for its faces', async () => {
-    // A tenant whose cast members are a custom type. The entity says it is an identity;
-    // the type catalog cannot. The retired generic screen was where these showed.
-    renderPanels('cast-member');
     await waitFor(() => expect(screen.getByText('FACES.TITLE')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('ROLLUPS.TITLE')).toBeInTheDocument());
     expect(mockGet).toHaveBeenCalledWith(`entities/${ENTITY_ID}/faces`);
+    expect(mockGet).toHaveBeenCalledWith(`entities/${ENTITY_ID}/rollups`);
+    expect(mockGet).toHaveBeenCalledWith(`entities/${ENTITY_ID}/evidence`);
+
+    // Where is this person, then what is stored about them.
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings.indexOf('ROLLUPS.TITLE')).toBeLessThan(headings.indexOf('FACES.TITLE'));
+
+    // One column: the panel is as narrow as 360px, so faces and voice no longer pair up.
+    const body = screen.getByTestId('identity-biometrics');
+    expect(body.className).not.toContain('grid-cols-2');
+    expect(body.querySelector('.\\@container')).toBeNull();
   });
 
-  it('renders nothing while the type is still unknown, rather than guessing', () => {
-    // The type-unknown first paint. Mounting on a guess would fire two per-entity reads on
-    // every page open, including the types that never hold faces.
-    const { container } = renderPanels(undefined);
-    expect(container).toBeEmptyDOMElement();
+  it('makes no faces request and draws no faces panel without entities.faces:read', async () => {
+    // The built-in Viewer: it reads the entity but not its stored face templates, and the
+    // route would answer 403 (a console error on every person page).
+    faceGrant.canRead = false;
+    renderPanels();
+
+    await waitFor(() => expect(screen.getByText('ROLLUPS.TITLE')).toBeInTheDocument());
+    expect(screen.queryByText('FACES.TITLE')).not.toBeInTheDocument();
     expect(mockGet).not.toHaveBeenCalledWith(`entities/${ENTITY_ID}/faces`);
+    expect(mockGet).not.toHaveBeenCalledWith(expect.stringContaining(`${ENTITY_ID}/faces/`));
+    expect(mockGet).not.toHaveBeenCalledWith('entities/face-collection');
+  });
+
+  it('names the home face index, which is why a custom index is visible at all', async () => {
+    renderPanels();
+
+    // `FACES.HOME_INDEX:Cast` — the mocked `t` appends interpolated values, so this pins the
+    // display NAME reaching the badge, not merely that a badge exists.
+    await waitFor(() => expect(screen.getByText('FACES.HOME_INDEX:Cast')).toBeInTheDocument());
   });
 });
 

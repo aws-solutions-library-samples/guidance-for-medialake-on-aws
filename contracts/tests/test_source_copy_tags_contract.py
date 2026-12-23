@@ -27,6 +27,24 @@ def test_valid_fixtures_validate(name):
     Draft202012Validator(SCHEMA).validate(_fixture(name))
 
 
+@pytest.mark.parametrize(
+    ("value", "valid"),
+    [
+        ("sha1:da39a3ee5e6b4b0d3255bfef95601890afd80709", True),
+        ("md5:d41d8cd98f00b204e9800998ecf8427e", True),
+        ("crc32c:e3069283", True),
+        ("crc32c:E3069283", False),
+        ("crc32c:e306928", False),
+        ("md5:da39a3ee5e6b4b0d3255bfef95601890afd80709", False),
+        ("sha256:" + "a" * 64, False),
+        ("da39a3ee5e6b4b0d3255bfef95601890afd80709", False),
+    ],
+)
+def test_checksum_tag_is_checked_per_algorithm(value, valid):
+    tags = {**_fixture("source-copy-tags.minimal.valid.json"), "medialake-copy-checksum": value}
+    assert Draft202012Validator(SCHEMA).is_valid(tags) is valid
+
+
 def test_invalid_fixture_is_refused():
     assert not Draft202012Validator(SCHEMA).is_valid(_fixture("source-copy-tags.invalid.json"))
 

@@ -52,6 +52,7 @@ from domain.schema_events import (
     PRESENTATION_DETAIL_TYPES,
     PUBLISH_DETAIL_TYPES,
     RETIRE_DETAIL_TYPES,
+    SETTINGS_DETAIL_TYPES,
     VERSION_RETIRE_DETAIL_TYPES,
     normalise_publish_detail,
 )
@@ -82,14 +83,19 @@ def _origin_for(tenant_id: str) -> str:
     return "system" if tenant_id == SYSTEM_TENANT_ID else "tenant"
 
 
-def _stored_majors(tenant_id: str, schema_id: str) -> tuple[dict[str, str], int | None]:
+def _stored_majors(
+    tenant_id: str, schema_id: str, *, scope: str = _ENTITY_SCOPE
+) -> tuple[dict[str, str], int | None]:
     """The type row's ``major_statuses`` and ``majors_revision``; empty for a tombstone.
 
     The row is written with a full put, so a republish or a presentation edit has to carry
     the stored majors through or it would erase what the version events recorded. A
     tombstone (the block was retired) carries none: a re-publish starts the set over.
     """
-    row = _repository.get_entity_type(tenant_id, schema_id) or {}
+    if scope == _RELATIONSHIP_SCOPE:
+        row = _repository.get_relationship_type(tenant_id, schema_id, consistent=True) or {}
+    else:
+        row = _repository.get_entity_type(tenant_id, schema_id) or {}
     if row.get("removed"):
         return {}, None
     statuses = {str(k): str(v) for k, v in (row.get("major_statuses") or {}).items()}
@@ -140,9 +146,29 @@ def _project_entity_type(
     # The type's field summary: what the view validator and the wizard read instead of
     # resolving the compiled artifact.
     fields = field_summaries_for_row(detail.get("fields"))
-    if fields is None and published_major is None:
+    existing: dict[str, Any] = {}
+    if published_major is None or fields is None:
         existing = _repository.get_entity_type(tenant_id, schema_id) or {}
+    if fields is None and published_major is None:
         fields = field_summaries_for_row(existing.get("fields"))
+    # The loose-blob switch and the closure of the live version. A publish carries both as of
+    # its own `publish_seq`; a presentation edit carries neither, so the stored ones stay. A
+    # settings change newer than the publish being projected keeps its (newer) switch.
+    open_version = (
+        bool(existing.get("open")) if published_major is None else bool(detail.get("open"))
+    )
+    loose_blob_index = (
+        bool(detail.get("loose_blob_index"))
+        if published_major
+        else bool(existing.get("loose_blob_index"))
+    )
+    settings_seq = int(existing.get("settings_seq") or 0)
+    if published_major:
+        event_seq = int(detail.get("publish_seq") or 0)
+        if settings_seq > event_seq:
+            loose_blob_index = bool(existing.get("loose_blob_index"))
+        else:
+            settings_seq = event_seq
     wrote = _repository.upsert_entity_type(
         tenant_id,
         schema_id,
@@ -172,6 +198,10 @@ def _project_entity_type(
             for column in (presentation.get("list_columns") or [])
             if isinstance(column, str) and column
         ],
+        # Display only: the fields a detail card folds, and the order it draws them in.
+        # Coerced like `list_columns`, for the same reason: this is an event body.
+        field_display=_display_list(presentation.get("field_display")),
+        unnamed_keys="hidden" if presentation.get("unnamed_keys") == "hidden" else "more",
         ontology_refs=_ontology_refs(detail),
         status="active",
         origin=origin,
@@ -182,6 +212,9 @@ def _project_entity_type(
         major_statuses=major_statuses,
         majors_revision=majors_revision,
         fields=fields,
+        open_version=open_version,
+        loose_blob_index=loose_blob_index,
+        settings_seq=settings_seq,
     )
     logger.info(
         "Projected entity type" if wrote else "Skipped stale entity-type projection",
@@ -192,6 +225,28 @@ def _project_entity_type(
         # the queue), but the major it announces is still a fact the row must record. The
         # newer put carried the majors it read, which may predate this one.
         _record_major(tenant_id, schema_id, published_major)
+
+
+def _display_list(raw: Any) -> list[dict[str, str]]:
+    """The display list off an event body as ``{name, show}`` entries, in the order given.
+
+    Entries without a non-empty string name are dropped, a name already seen is skipped, and a
+    missing or unknown ``show`` reads as ``card``.
+    """
+    if not isinstance(raw, list):
+        return []
+    entries: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for entry in raw:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name or name in seen:
+            continue
+        seen.add(name)
+        show = entry.get("show")
+        entries.append(
+            {"name": name, "show": show if show in ("card", "more", "hidden") else "card"}
+        )
+    return entries
 
 
 def _record_major(tenant_id: str, schema_id: str, major: int) -> None:
@@ -205,7 +260,9 @@ def _record_major(tenant_id: str, schema_id: str, major: int) -> None:
     )
 
 
-def _project_relationship_type(tenant_id: str, schema_id: str, detail: dict[str, Any]) -> None:
+def _project_relationship_type(
+    tenant_id: str, schema_id: str, detail: dict[str, Any], *, published_major: int | None = None
+) -> None:
     """Upsert a relationship-type catalog row from a ``scope=relationship`` publish.
 
     Reads the snake_case ``relationship`` contract block on ``BlockVersionPublished``.
@@ -222,6 +279,14 @@ def _project_relationship_type(tenant_id: str, schema_id: str, detail: dict[str,
     display_name = detail.get("display_name") or slug
     contract = detail.get("relationship") or {}
     origin = _origin_for(tenant_id)
+    # The row is replaced whole, so the majors the version events recorded are carried through,
+    # and the major this publish made active is added: the newest live one is what the
+    # artifact is read at when the row carries no field summary.
+    major_statuses, majors_revision = _stored_majors(
+        tenant_id, schema_id, scope=_RELATIONSHIP_SCOPE
+    )
+    if published_major:
+        major_statuses[str(published_major)] = _MAJOR_ACTIVE
     _repository.upsert_relationship_type(
         tenant_id,
         schema_id,
@@ -246,6 +311,8 @@ def _project_relationship_type(tenant_id: str, schema_id: str, detail: dict[str,
         # The contract's EDGE fields: what the link path checks an edge's values against
         # and what the relationship-type wire offers the link dialog.
         fields=field_summaries_for_row(detail.get("fields")),
+        major_statuses=major_statuses,
+        majors_revision=majors_revision,
     )
     logger.info(
         "Projected relationship type",
@@ -254,38 +321,43 @@ def _project_relationship_type(tenant_id: str, schema_id: str, detail: dict[str,
 
 
 def _retire_major(tenant_id: str, schema_id: str, detail_type: str, detail: dict) -> None:
-    """Demote one major on the entity-type row after a version-level retire.
+    """Demote one major on the type row after a version-level retire.
 
     Deprecated majors stay resolvable as a fallback (the Schema Service's own rule);
-    archived ones are dropped. A relationship-type row has no resolvable major, and an
+    archived ones are dropped. The event carries no scope, so the block's entity-type row and
+    its relationship-type row are both tried; a block is only ever one of the two, and an
     absent or withdrawn row has nothing to demote.
     """
     major = detail.get("major")
     if not major:
         raise ValueError(f"{detail_type} for {schema_id} carries no major")
-    major_statuses, majors_revision = _stored_majors(tenant_id, schema_id)
     key = str(int(major))
-    if key not in major_statuses:
+    for scope, set_majors in (
+        (_ENTITY_SCOPE, _repository.set_entity_type_majors),
+        (_RELATIONSHIP_SCOPE, _repository.set_relationship_type_majors),
+    ):
+        major_statuses, majors_revision = _stored_majors(tenant_id, schema_id, scope=scope)
+        if key not in major_statuses:
+            continue
+        if detail_type == _VERSION_DEPRECATED:
+            major_statuses[key] = _MAJOR_DEPRECATED
+        else:
+            major_statuses.pop(key)
+        wrote = set_majors(tenant_id, schema_id, major_statuses, expected_revision=majors_revision)
         logger.info(
-            "Retired major is not recorded on the type row; nothing to demote",
-            extra={"schema_id": schema_id, "tenant_id": tenant_id, "major": major},
+            "Demoted type major" if wrote else "No live type row to demote",
+            extra={
+                "schema_id": schema_id,
+                "tenant_id": tenant_id,
+                "major": major,
+                "detail_type": detail_type,
+                "scope": scope,
+            },
         )
         return
-    if detail_type == _VERSION_DEPRECATED:
-        major_statuses[key] = _MAJOR_DEPRECATED
-    else:
-        major_statuses.pop(key)
-    wrote = _repository.set_entity_type_majors(
-        tenant_id, schema_id, major_statuses, expected_revision=majors_revision
-    )
     logger.info(
-        "Demoted entity-type major" if wrote else "No live entity-type row to demote",
-        extra={
-            "schema_id": schema_id,
-            "tenant_id": tenant_id,
-            "major": major,
-            "detail_type": detail_type,
-        },
+        "Retired major is not recorded on a type row; nothing to demote",
+        extra={"schema_id": schema_id, "tenant_id": tenant_id, "major": major},
     )
 
 
@@ -310,8 +382,24 @@ def record_handler(record: SQSRecord) -> None:
                 tenant_id, schema_id, detail, published_major=int(detail.get("major") or 0)
             )
         elif scope == _RELATIONSHIP_SCOPE:
-            _project_relationship_type(tenant_id, schema_id, detail)
+            _project_relationship_type(
+                tenant_id, schema_id, detail, published_major=int(detail.get("major") or 0)
+            )
         # Any other scope (asset/collection/...) is not a type catalog entry here.
+    elif detail_type in SETTINGS_DETAIL_TYPES:
+        # An in-place settings change. Only the loose-blob switch is kept on the type row; the
+        # index flags and applies-to are read from the mapping and the capabilities document.
+        if detail.get("scope") == _ENTITY_SCOPE and "loose_blob_index" in detail:
+            moved = _repository.set_entity_type_loose_blob_index(
+                tenant_id,
+                schema_id,
+                enabled=bool(detail.get("loose_blob_index")),
+                seq=int(detail.get("publish_seq") or 0),
+            )
+            logger.info(
+                "Projected the loose-blob switch" if moved else "Skipped the loose-blob switch",
+                extra={"schema_id": schema_id, "tenant_id": tenant_id, "moved": moved},
+            )
     elif detail_type in VERSION_RETIRE_DETAIL_TYPES:
         _retire_major(tenant_id, schema_id, detail_type, detail)
     elif detail_type in PRESENTATION_DETAIL_TYPES:

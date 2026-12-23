@@ -34,6 +34,17 @@ def template(connector_type: str, version: str) -> dict[str, Any]:
     path = _CONNECTORS / connector_type / version / "template.yaml"
     if not path.is_file():
         path = _CONNECTORS / connector_type / SHIPPED_VERSION / "template.yaml"
+    if not path.is_file():
+        # A type whose first version is not 1.0.0 (Box ships 2.0.0 only): its lowest one.
+        shipped = sorted(
+            (
+                p
+                for p in (_CONNECTORS / connector_type).iterdir()
+                if (p / "template.yaml").is_file()
+            ),
+            key=lambda p: tuple(int(part) for part in p.name.split(".")),
+        )
+        path = shipped[0] / "template.yaml"
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 

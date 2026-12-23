@@ -439,19 +439,17 @@ def test_existing_asset_uri_unaffected() -> None:
 # get_duration_seconds — the bound segment producers clamp against
 # ===========================================================================
 #
-# Wire contract: GET /v1/assets/{id} → {"data": {"metadata": {"technical":
-# {"general": {"duration_seconds": <float>}}}}}. Namespace payloads are
-# free-form dicts, so unlike the model's own fields they are NOT run through
-# the Asset Service's camelCase alias generator — the stored key is snake_case
-# (see backend/src/assets/domain/segment_service.py::apply_segment_batch, which
-# reads exactly this path to validate a batch).
+# Wire contract: GET /v1/assets/{id} → {"data": {"metadata": {"technical.general":
+# {"duration": <float>}}}}. The namespace is a flat key and its value is keyed by the
+# block's own field names (``technical.general`` names ``duration``), which are not
+# re-cased (see backend/src/assets/domain/segment_service.py, which reads the same key).
 
 
 def _wire_asset_with_duration(value) -> dict:
     return {
         "data": {
             "assetId": "a1",
-            "metadata": {"technical": {"general": {"duration_seconds": value}}},
+            "metadata": {"technical.general": {"duration": value}},
         },
         "meta": {},
     }
@@ -465,18 +463,18 @@ def test_get_duration_seconds_reads_the_probed_duration() -> None:
     assert fake_http.get.call_args[0][0] == "https://asset-service.internal/v1/assets/a1"
 
 
-def test_get_duration_seconds_accepts_a_camel_case_spelling() -> None:
-    """Tolerance for a producer that wrote the other spelling of the key."""
+def test_get_duration_seconds_no_longer_reads_the_raw_mediainfo_spelling() -> None:
+    """``duration_seconds`` is MediaInfo's own name; nothing writes it to the namespace now."""
     fake_http = MagicMock()
     fake_http.get.return_value = _make_response(
         200,
         {
-            "data": {"metadata": {"technical": {"general": {"durationSeconds": 12.5}}}},
+            "data": {"metadata": {"technical.general": {"duration_seconds": 12.5}}},
             "meta": {},
         },
     )
 
-    assert _accessor(fake_http).get_duration_seconds("a1") == 12.5
+    assert _accessor(fake_http).get_duration_seconds("a1") is None
 
 
 def test_get_duration_seconds_coerces_a_string() -> None:
@@ -492,8 +490,7 @@ def test_get_duration_seconds_coerces_a_string() -> None:
     [
         {"data": {}, "meta": {}},  # never probed
         {"data": {"metadata": {}}, "meta": {}},
-        {"data": {"metadata": {"technical": {}}}, "meta": {}},
-        {"data": {"metadata": {"technical": {"general": {}}}}, "meta": {}},
+        {"data": {"metadata": {"technical.general": {}}}, "meta": {}},
         {"data": None, "meta": {}},
     ],
 )
@@ -629,7 +626,7 @@ def test_get_duration_seconds_namespace_still_wins_over_representations() -> Non
         200,
         {
             "data": {
-                "metadata": {"technical": {"general": {"duration_seconds": 21.6}}},
+                "metadata": {"technical.general": {"duration": 21.6}},
                 "representations": [
                     {"purposes": ["source/original"], "technical": {"durationSeconds": "10"}}
                 ],

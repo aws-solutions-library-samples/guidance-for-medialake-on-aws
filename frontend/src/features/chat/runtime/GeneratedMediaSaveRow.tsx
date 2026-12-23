@@ -48,6 +48,7 @@ import {
 import { api } from '@/shared/api';
 import { useI18n } from '@/i18n';
 
+import { InAppLink } from '@/shared/components/navigation';
 import type { GeneratedMedia } from './ChatAssetCard';
 
 /** What the save claims about the landed bytes. */
@@ -310,14 +311,14 @@ export function GeneratedMediaSaveRow({
         {/* A plain href, as the lineage explorer uses: this is a
                     cross-feature navigation and the transcript has no router
                     context assumption to preserve. */}
-        <a
+        <InAppLink
           href={`/assets/${encodeURIComponent(phase.assetId)}`}
           className="underline hover:text-[var(--color-text-primary)]"
         >
           {phase.linked
             ? t('chat:SAVE.OPEN_LINKED_ASSET', { defaultValue: 'Saved and linked — open asset' })
             : t('chat:SAVE.OPEN_ASSET', { defaultValue: 'Saved — open asset' })}
-        </a>
+        </InAppLink>
       </div>
     );
   }

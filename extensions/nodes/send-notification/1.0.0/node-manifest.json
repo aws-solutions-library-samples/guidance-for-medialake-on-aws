@@ -1,0 +1,222 @@
+{
+  "node_id": "send-notification",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "flow",
+  "title": "Send Notification",
+  "summary": "Sends an in-app message to people and teams as the pipeline.",
+  "description": "Sends an in-app message to named people, teams and the person who started the run. Held to the tenant's recipient limit; a retried step sends no second message.",
+  "icon": "inbox",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Any upstream output; wire values into the title, body or recipients with {{...}} references.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "sent",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Sent",
+        "description": "Who got the message, who turned pipeline messages off, and who was not found.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "delivered",
+            "type": "array",
+            "description": "User ids the message reached."
+          },
+          {
+            "path": "filtered",
+            "type": "array",
+            "description": "User ids who turned pipeline messages off."
+          },
+          {
+            "path": "not_found",
+            "type": "array",
+            "description": "User ids that are unknown, inactive or in another tenant."
+          },
+          {
+            "path": "counts",
+            "type": "object",
+            "description": "How many of each: delivered, filtered, not_found."
+          },
+          {
+            "path": "counts.delivered",
+            "type": "number",
+            "description": "People the message reached."
+          },
+          {
+            "path": "counts.filtered",
+            "type": "number",
+            "description": "People who turned pipeline messages off."
+          },
+          {
+            "path": "counts.not_found",
+            "type": "number",
+            "description": "Ids that matched no active person."
+          },
+          {
+            "path": "run_starter",
+            "type": "string",
+            "description": "added, skipped_no_starter (an event started the run) or not_requested.",
+            "example": "added"
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when there is no recipient, the recipient limit is exceeded, or the send is refused.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "users",
+      "type": "array",
+      "items": "text",
+      "label": "Users",
+      "description": "User ids to notify.",
+      "help": "User ids to send the message to.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "max_items": 1000
+    },
+    {
+      "name": "teams",
+      "type": "array",
+      "items": "text",
+      "label": "Teams",
+      "description": "Team ids; each team is expanded to its members. An unknown team adds nobody.",
+      "help": "Team ids. Each team's members get the message.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "max_items": 100
+    },
+    {
+      "name": "notify_run_starter",
+      "type": "boolean",
+      "label": "Notify Run Starter",
+      "description": "Also send to the person who started the run. Skipped when an event started it.",
+      "help": "Also send to the person who started the run, if a person did.",
+      "default": false,
+      "face": true
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "label": "Title",
+      "description": "The message title, 1 to 500 characters.",
+      "help": "The message title.",
+      "required": true,
+      "face": true,
+      "min_length": 1,
+      "max_length": 500,
+      "allow_expression": true
+    },
+    {
+      "name": "body",
+      "type": "textarea",
+      "label": "Message",
+      "description": "The message text, 1 to 5000 characters.",
+      "help": "The message text.",
+      "required": true,
+      "face": false,
+      "min_length": 1,
+      "max_length": 5000,
+      "allow_expression": true
+    },
+    {
+      "name": "priority",
+      "type": "select",
+      "label": "Priority",
+      "description": "low: inbox only. normal: the type's default. high: always shows a toast.",
+      "help": "Low stays in the inbox; high always pops up.",
+      "required": false,
+      "default": "normal",
+      "face": false,
+      "options": [
+        {
+          "value": "low",
+          "label": "Low"
+        },
+        {
+          "value": "normal",
+          "label": "Normal"
+        },
+        {
+          "value": "high",
+          "label": "High"
+        }
+      ]
+    },
+    {
+      "name": "action_url",
+      "type": "text",
+      "label": "Link",
+      "description": "An in-app path the message opens, such as /assets/<id>. Empty: the run's asset page.",
+      "help": "In-app path to open, starting with one /. Empty: the run's asset page.",
+      "required": false,
+      "face": false,
+      "allow_expression": true,
+      "max_length": 2048
+    },
+    {
+      "name": "group_key",
+      "type": "text",
+      "label": "Group Key",
+      "description": "Messages with the same key are grouped in the inbox.",
+      "help": "Messages with the same key are grouped together.",
+      "required": false,
+      "face": false,
+      "allow_expression": true
+    },
+    {
+      "name": "max_recipients",
+      "type": "number",
+      "integer": true,
+      "label": "Max Recipients",
+      "description": "Most people one step may reach, after teams are expanded. Can only lower the tenant limit.",
+      "help": "Most people one step may reach. Can only lower the tenant limit.",
+      "required": false,
+      "face": false,
+      "min": 1,
+      "max": 200
+    }
+  ],
+  "tags": [
+    "notifications",
+    "inbox",
+    "messages",
+    "alerts"
+  ]
+}

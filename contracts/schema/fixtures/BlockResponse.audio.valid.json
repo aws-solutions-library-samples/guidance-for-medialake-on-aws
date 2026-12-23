@@ -7,7 +7,6 @@
     "origin": "system",
     "status": "active",
     "isOutputContract": false,
-    "extensionSlot": "ext",
     "latestMajor": 3,
     "presentation": {
       "group": "Technical",

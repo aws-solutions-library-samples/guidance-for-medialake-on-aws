@@ -92,7 +92,7 @@ def _set_tenant_wide(flag: bool | None) -> None:
     """Store ``collections.tenant_wide_grants_enabled`` (``None``: nothing stored)."""
     item = {"PK": f"TENANT#{TENANT}", "SK": "CONFIG", "status": "active"}
     if flag is not None:
-        item["feature_flags"] = {"collections_tenant_wide_grants_enabled": flag}
+        item["settings"] = {"collections_tenant_wide_grants_enabled": flag}
     boto3.resource("dynamodb", region_name="us-east-1").Table(CONFIG_TABLE).put_item(Item=item)
 
 

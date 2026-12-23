@@ -1,33 +1,27 @@
-"""Compile an effective mount table to one Draft 2020-12 artifact.
+"""Compile one block version to a standalone Draft 2020-12 artifact.
 
-One ``$defs`` entry per block, referenced by ``$ref`` at each mount, with three
-mechanics that were settled **against the validator the consumer
-side actually runs** rather than against the specification:
+A block compiles to one object schema whose properties are the block's own named fields plus
+the ``_block`` stamp. There is no ``$ref`` into another block and no placement: every block is
+the value of its own namespace, so the artifact validates exactly that value.
 
-* **Closure goes on the object the block occupies.** ``cardinality: one`` gets
-  ``unevaluatedProperties: false`` as a sibling of the ``$ref``; ``cardinality:
-  many`` gets it **inside ``items``**; a root mount compiles to ``allOf: [{$ref}]``
-  plus closure at the root. Emitting it beside ``items`` on the *array* schema —
-  the shape the design originally drew — is a **silent no-op**, because
-  ``unevaluatedProperties`` applies to the instance location where it appears and
-  an array is not an object. Every unknown property inside every array item would
-  be accepted and nothing would error.
-* **``"_block": {"const": "{namespace}@{major}"}``** is declared inside the
-  ``$defs`` entry, so the ``$ref``'s annotation marks it evaluated before the
-  closure runs — the two mechanics do not collide. The ``const``
-  makes a *wrong* stamp a validation failure rather than a convention violation,
-  which is what lets the stamp be trusted for capability joins and error grouping.
-* **Blocks are open internally** — never ``additionalProperties: false``, which
-  cannot see ``$ref``-introduced properties and would reject every field a
-  referenced block contributes.
+Mechanics settled **against the validator the consumer side actually runs** rather than
+against the specification:
 
-Two things this compiler never emits. **``$dynamicRef``**: the indirection buys
-nothing here and no two validators agree on its annotation behaviour. And
-**``additionalProperties: false`` anywhere**, for the reason above.
+* **A closed block uses ``unevaluatedProperties: false``** on the object, so a key the block
+  does not name is a validation error. ``additionalProperties: false`` is never emitted as a
+  closure: the closure is ``unevaluatedProperties``, which every consumer validator honours.
+* **An open block accepts loose keys** beside the named ones, bounded by
+  :data:`LOOSE_KEY_PATTERN`, :data:`LOOSE_MAX_KEYS` and :data:`LOOSE_MAX_DEPTH`. The limits are
+  expressed in the schema itself, so every validator enforces them the same way.
+* **``"_block": {"const": "{namespace}@{major}"}``** is declared in the properties, so a
+  stamped value is never a loose key. The ``const`` makes a *wrong* stamp a validation failure
+  rather than a convention violation, which is what lets the stamp be trusted for capability
+  joins and error grouping.
 
-``x-medialake-capabilities`` is keyed ``(blockId, fieldId)``, so a block mounted
-twice yields **one** entry — which is exactly why a mount may not tighten a
-capability flag: there is one slot for the answer.
+This compiler never emits ``$dynamicRef``: the indirection buys nothing here and no two
+validators agree on its annotation behaviour.
+
+``x-medialake-capabilities`` is keyed ``(blockId, fieldId)``.
 
 """
 
@@ -35,27 +29,32 @@ from __future__ import annotations
 
 from typing import Any
 
-from domain.errors import MountShapeUndeclaredError, ZeroResolvedFieldsError
+from domain.errors import ZeroResolvedFieldsError
 from domain.hashing import canonical_hash
-from domain.mount_table import (
-    COMPILER_FORMAT_VERSION,
-    CacheKeyInputs,
-    EffectiveMountTable,
-    mount_key,
-)
-from domain.path_resolver import ResolvedBlockField, resolve_paths
-from domain.records import Block, BlockVersion, Mount, block_major_token
-from domain.vocabulary import Cardinality, MountKind, Rung, Scope
+from domain.path_resolver import ResolvedBlockField, resolve_fields
+from domain.records import Block, BlockVersion, block_major_token
+from domain.vocabulary import Rung
 
 __all__ = [
     "COMPILED_SCHEMA_DIALECT",
     "compile_block_major",
-    "compile_composition",
     "compute_artifact_hash",
     "field_to_json_schema",
 ]
 
 COMPILED_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
+
+#: The artifact's own format. Bumped when the shape of a compiled artifact changes.
+COMPILER_FORMAT_VERSION = 2
+
+#: What a loose key (one an open block does not name) may be called.
+LOOSE_KEY_PATTERN = r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$"
+#: The most keys one value of an open block may carry, named and loose together. JSON Schema
+#: cannot count only the keys a block does not name, so the bound is on the whole object.
+LOOSE_MAX_KEYS = 200
+#: The deepest a loose key may sit: a top-level loose key is depth 1; a key inside its object
+#: value is depth 2. A key at the deepest level holds a scalar or an array of scalars only.
+LOOSE_MAX_DEPTH = 6
 
 #: The stamp property. Underscore-prefixed so it cannot collide with a field wire
 #: name, which the field-name pattern forbids from starting with one.
@@ -167,7 +166,7 @@ def _schema_for_type(field_type: str, constraints: dict[str, Any]) -> dict[str, 
         }
     # An unknown type compiles to an unconstrained schema rather than raising:
     # the field type vocabulary is validated at authoring time, and failing
-    # compilation here would take an entire tenant's composition down over one
+    # compilation here would take a whole block down over one
     # field.
     return {}
 
@@ -222,70 +221,62 @@ def _subtype_schema(subtype: Any) -> dict[str, Any]:
     return structural or {"type": "string"}
 
 
-def _defs_entry(
-    block: Block, major: int, fields: list[ResolvedBlockField], extension_slot: str | None
-) -> dict[str, Any]:
-    """One ``$defs`` entry: the stamp, the block's properties, and its slot.
+def _loose_value_schema(depth: int) -> dict[str, Any]:
+    """The schema for the value of a loose key at ``depth`` (1 for a top-level loose key).
 
-    Deliberately **not** closed. ``additionalProperties: false`` here cannot see
-    properties introduced through a ``$ref`` at the mount site and would reject
-    every one of them; closure belongs at the mount, on the object the block
-    occupies.
+    Unrolled rather than recursive: ``$ref`` recursion would need ``$defs`` and a validator
+    that resolves it, and the artifact must stay self-contained. At :data:`LOOSE_MAX_DEPTH`
+    only scalars and arrays of scalars are allowed, so nothing nests deeper.
     """
-    properties: dict[str, Any] = {BLOCK_STAMP: {"const": block_major_token(block.namespace, major)}}
+    scalar = {"type": ["string", "number", "boolean", "null"]}
+    if depth >= LOOSE_MAX_DEPTH:
+        return {"anyOf": [scalar, {"type": "array", "items": scalar}]}
+    inner = _loose_value_schema(depth + 1)
+    return {
+        "anyOf": [
+            scalar,
+            {"type": "array", "items": inner},
+            {
+                "type": "object",
+                "maxProperties": LOOSE_MAX_KEYS,
+                "propertyNames": {"pattern": LOOSE_KEY_PATTERN},
+                "additionalProperties": inner,
+            },
+        ]
+    }
+
+
+def _block_object(
+    block: Block, version: BlockVersion, fields: list[ResolvedBlockField]
+) -> dict[str, Any]:
+    """The block's object: the stamp, the named properties, and the closure rule.
+
+    A closed block (``version.open`` false) refuses every key it does not name. An open block
+    accepts loose keys: ``additionalProperties`` carries the value limits, ``propertyNames``
+    the key rule (a named key or a loose-pattern key) and ``maxProperties`` the key count
+    (named and loose together).
+    """
+    properties: dict[str, Any] = {
+        BLOCK_STAMP: {"const": block_major_token(block.namespace, version.major)}
+    }
     required: list[str] = []
     for field in fields:
         properties[field.name] = field_to_json_schema(field)
         if field.required:
             required.append(field.name)
 
-    if extension_slot:
-        # Declared so the slot itself counts as evaluated; its CONTENTS are a
-        # separate instance location and stay open, which is the whole point of a
-        # slot.
-        properties[extension_slot] = {"type": "object"}
-
     entry: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         entry["required"] = sorted(required)
-    return entry
-
-
-def _mount_site(ref: str, cardinality: Cardinality) -> dict[str, Any]:
-    """The schema emitted **at** a mount, carrying the closure.
-
-    ``one`` → ``{"$ref": ..., "unevaluatedProperties": false}``. The bare sibling
-    is preferred over an ``allOf`` wrapper — they behave identically, but the
-    sibling is one level shallower and OpenAPI 3.1 permits ``$ref`` siblings, so
-    the same shape survives publication.
-
-    ``many`` → the closure goes **inside ``items``**, because that is where the
-    object is. Beside ``items`` on the array schema it is a silent no-op.
-    """
-    if cardinality is Cardinality.MANY:
-        return {
-            "type": "array",
-            "items": {"$ref": ref, "unevaluatedProperties": False},
+    if version.open:
+        entry["propertyNames"] = {
+            "anyOf": [{"enum": sorted(properties)}, {"pattern": LOOSE_KEY_PATTERN}]
         }
-    return {"$ref": ref, "unevaluatedProperties": False}
-
-
-def _set_nested(root: dict[str, Any], path: str, schema: dict[str, Any]) -> None:
-    """Place ``schema`` at a dotted ``path`` under ``root['properties']``.
-
-    Intermediate objects are created open and **without** closure: the closure at
-    the leaf covers the block's own object, and closing an intermediate would
-    reject a sibling mount placed deeper on the same branch.
-    """
-    parts = path.split(".")
-    node = root
-    for part in parts[:-1]:
-        node.setdefault("properties", {})
-        child = node["properties"].setdefault(part, {"type": "object"})
-        child.setdefault("type", "object")
-        node = child
-    node.setdefault("properties", {})
-    node["properties"][parts[-1]] = schema
+        entry["maxProperties"] = LOOSE_MAX_KEYS
+        entry["additionalProperties"] = _loose_value_schema(1)
+    else:
+        entry["unevaluatedProperties"] = False
+    return entry
 
 
 def _capability_entries(resolved: list[ResolvedBlockField]) -> dict[str, Any]:
@@ -296,8 +287,6 @@ def _capability_entries(resolved: list[ResolvedBlockField]) -> dict[str, Any]:
     """
     capabilities: dict[str, Any] = {}
     for field in resolved:
-        # Keyed (blockId, fieldId): a block mounted twice yields ONE entry, which
-        # is why a mount may not tighten a capability flag.
         block_id, field_id = field.capability_key
         capabilities[f"{block_id}:{field_id}"] = {
             "blockId": block_id,
@@ -311,6 +300,8 @@ def _capability_entries(resolved: list[ResolvedBlockField]) -> dict[str, Any]:
             "sortable": field.capability.sortable,
             "matchStrategies": sorted(field.capability.match_strategies),
         }
+        if field.source_tag is not None:
+            capabilities[f"{block_id}:{field_id}"]["sourceTag"] = field.source_tag
     return capabilities
 
 
@@ -319,8 +310,8 @@ def resolve_block_major(
 ) -> list[ResolvedBlockField]:
     """The resolved fields of ONE block major, in member order by default.
 
-    ``member_order=False`` keeps the resolver's own order, which is what the compiled
-    artifact has always been built from (so its bytes do not move).
+    ``member_order=False`` keeps the resolver's own order (sorted by name), which is what the
+    compiled artifact is built from, so its bytes are stable.
 
     Split out of :func:`compile_block_major` so the artifact route can describe the same
     fields the artifact was compiled from, instead of re-resolving them another way.
@@ -328,20 +319,7 @@ def resolve_block_major(
     Raises:
         ZeroResolvedFieldsError: the major resolves to no fields (``SCHEMA-015``).
     """
-    mount = Mount(
-        mount_id=f"synthetic:{block.block_id}@{version.major}",
-        block_id=block.block_id,
-        major=version.major,
-        kind=MountKind.PATH,
-        path="",
-        cardinality=Cardinality.ONE,
-    )
-    table = EffectiveMountTable(entries={mount_key(mount): mount})
-    resolved = resolve_paths(
-        table,
-        blocks={block.block_id: block},
-        versions={f"{block.block_id}@{version.major}": version},
-    )
+    resolved = resolve_fields(block, version)
     if not resolved:
         raise ZeroResolvedFieldsError(
             f"Block major {block.namespace}@{version.major} resolves to zero fields. An "
@@ -380,6 +358,8 @@ def describe_block_fields(resolved: list[ResolvedBlockField]) -> list[dict[str, 
             "itemType": constraints.get("items") if field.field_type == "array" else None,
             "constraints": constraints,
         }
+        if field.source_tag is not None:
+            entry["sourceTag"] = field.source_tag
         described.append(entry)
     return described
 
@@ -387,199 +367,29 @@ def describe_block_fields(resolved: list[ResolvedBlockField]) -> list[dict[str, 
 def compile_block_major(block: Block, version: BlockVersion) -> dict[str, Any]:
     """Compile ONE block major to a standalone artifact.
 
-    **Why this exists alongside** :func:`compile_composition`. A composition answers "what
-    shape is this *instance*", which is the join of a profile set. Several consumers ask a
-    narrower question — "what does this one block major declare" — because they validate a
-    single namespace's metadata payload, not a whole composed document: both
-    ``schema_validator_adapter`` modules, the entity field-set resolver, and the prompts
-    output-contract gateway. Before this existed the only compiler entry point required an
-    ``EffectiveMountTable``, so those consumers had no call to make and stayed on the retired model's
-    per-schema ``/resolve``.
-
-    **The fields land at the ROOT, not behind a ``$ref``**, and that is the point rather than
-    a shortcut. A composition puts each block in ``$defs`` and references it from its mount
-    path, because a mount path is where the block sits in the instance. A standalone major has
-    no mount and no path — the payload *is* the block's object — so its properties belong at
-    the top level. It also matters practically: consumers read ``compiled["properties"]``
-    directly (the entity field-set resolver returns "unresolvable" on an empty one), and a
-    ``$ref``-only root would read as a schema that declares nothing.
-
-    **Deliberately NOT closed.** ``unevaluatedProperties``/``additionalProperties`` are a
-    *mount-site* decision here and there is no mount here, so there is nothing to
-    close against. Closing anyway would start refusing metadata payloads that resolved clean
-    under the retired model — a behaviour change in the write path, which is the one place a change must not
-    be silent. Required fields and types are still enforced; only unknown-key rejection is
-    absent, exactly as ``_defs_entry`` leaves it.
+    The payload *is* the block's object, so its properties sit at the top level: consumers
+    read ``compiled["properties"]`` directly (the entity field-set resolver returns
+    "unresolvable" on an empty one). Whether the object is closed or open is the version's
+    ``open`` switch.
 
     Raises:
         ZeroResolvedFieldsError: the major resolves to no fields (``SCHEMA-015``). A
             constraint-free document validates anything, so handing one back would silently
-            disable validation for that namespace — the same reason
-            :func:`compile_composition` refuses an empty table.
+            disable validation for that namespace.
     """
-    # A synthetic root mount (see `resolve_block_major`), because `resolve_paths` is
-    # table-shaped and the resolution rules (snapshot-over-live, capability floors, path
-    # joining) must not be reimplemented here.
     resolved = resolve_block_major(block, version, member_order=False)
-
-    # The `$defs` entry IS the block's object, so it is inlined at the root rather than
-    # referenced. Reusing `_defs_entry` keeps the stamp, the property set and the `required`
-    # list identical to what a composition would emit for the same major.
-    entry = _defs_entry(block, version.major, resolved, block.extension_slot)
-    root: dict[str, Any] = {
+    return {
         "$schema": COMPILED_SCHEMA_DIALECT,
         "$id": f"urn:medialake:block:{block.block_id}@{version.major}",
-        **entry,
+        **_block_object(block, version, resolved),
         "x-medialake-capabilities": _capability_entries(resolved),
         "x-medialake-compiler-format-version": COMPILER_FORMAT_VERSION,
-    }
-    return root
-
-
-def compile_composition(
-    table: EffectiveMountTable,
-    *,
-    blocks: dict[str, Block],
-    versions: dict[str, BlockVersion],
-    composition_id: str,
-    cache_key_inputs: CacheKeyInputs | None = None,
-) -> dict[str, Any]:
-    """Compile a composed mount table into one Draft 2020-12 artifact.
-
-    Raises:
-        ZeroResolvedFieldsError: the table resolves to no fields at all
-            (``SCHEMA-015``). An empty artifact validates every document, so
-            emitting one would silently disable validation for that composition.
-        MountShapeUndeclaredError: a mount reached compilation without a
-            cardinality. Authoring validation should have caught it
-            (``SCHEMA-057``); this is the second line, because a mount can be
-            written by a path that skipped the route.
-    """
-    resolved = resolve_paths(table, blocks=blocks, versions=versions)
-    if not resolved:
-        raise ZeroResolvedFieldsError(
-            "The composed mount table resolves to zero fields. An empty artifact "
-            "validates every document, so it would silently disable validation "
-            "(SCHEMA-015)."
-        )
-
-    by_mount: dict[str, list[ResolvedBlockField]] = {}
-    for field in resolved:
-        by_mount.setdefault(field.mount_id, []).append(field)
-
-    defs: dict[str, Any] = {}
-    root: dict[str, Any] = {
-        "$schema": COMPILED_SCHEMA_DIALECT,
-        "$id": f"urn:medialake:composition:{composition_id}",
-        "type": "object",
-    }
-    all_of: list[dict[str, Any]] = []
-    close_root = False
-    # Representation-scope blocks describe one rendition, not the asset, so they compile
-    # under the per-representation object rather than at the asset root.
-    representation_metadata: dict[str, Any] = {}
-
-    for mount in table.mounts():
-        block = blocks[mount.block_id]
-        if mount.cardinality is None:  # pragma: no cover — defensive
-            raise MountShapeUndeclaredError(
-                f"Mount {mount.mount_id!r} reached compilation with no cardinality (SCHEMA-057)."
-            )
-        token = block_major_token(block.namespace, mount.major)
-        fields = by_mount.get(mount.mount_id, [])
-        # The $defs key is the same token the stamp carries, so the stamp stays
-        # truthful and a capability join keyed on it cannot break.
-        defs.setdefault(token, _defs_entry(block, mount.major, fields, block.extension_slot))
-        ref = f"#/$defs/{token}"
-
-        if block.scope is Scope.REPRESENTATION:
-            site = _mount_site(ref, mount.cardinality)
-            if mount.purposes:
-                # Recorded so a reader can see which renditions the mount targets; the
-                # artifact does not enforce it.
-                site = {**site, "x-purposes": sorted(mount.purposes)}
-            representation_metadata[block.namespace] = site
-            continue
-
-        if mount.kind is MountKind.SLOT:
-            # A slot mount materialises at every mount of its parent, so it has no
-            # absolute path of its own here. Its ref is emitted into the parent's
-            # slot region by the caller that knows the parent's paths;
-            # nothing is placed at the root for it.
-            continue
-
-        if mount.path == "":
-            # Root mount: allOf + root closure. It contributes its properties to
-            # the instance's own object, so there is no property to hang the
-            # closure on.
-            all_of.append({"$ref": ref})
-            close_root = True
-            continue
-
-        _set_nested(root, mount.path, _mount_site(ref, mount.cardinality))
-
-    if representation_metadata:
-        root.setdefault("properties", {})["representations"] = _representations_section(
-            representation_metadata
-        )
-
-    # Built by the shared helper, so a standalone major and a composition cannot key or
-    # populate this map differently — consumers join on it.
-    capabilities = _capability_entries(resolved)
-
-    if all_of:
-        root["allOf"] = all_of
-    if close_root:
-        root["unevaluatedProperties"] = False
-    if defs:
-        root["$defs"] = defs
-    root["x-medialake-capabilities"] = capabilities
-    root["x-medialake-compiler-format-version"] = COMPILER_FORMAT_VERSION
-    if cache_key_inputs is not None:
-        # The artifact stores what it was built from, so a stale cache entry is
-        # detectable rather than merely unlikely.
-        root["x-medialake-cache-key-inputs"] = cache_key_inputs.as_dict()
-    return root
-
-
-#: A representation id, as the assets service mints it (``rep-<uuid>``).
-REPRESENTATION_ID_PATTERN = "^rep-[0-9a-f-]+$"
-
-
-def _representations_section(metadata: dict[str, Any]) -> dict[str, Any]:
-    """The ``representations`` object: one entry per rendition, keyed by its id.
-
-    Each rendition carries a ``metadata`` object holding the representation-scope blocks by
-    namespace. Every rendition shares one shape here; which blocks apply to which rendition is
-    the mounts' ``purposes``, recorded as ``x-purposes`` on each site.
-    """
-    return {
-        "type": "object",
-        "patternProperties": {
-            REPRESENTATION_ID_PATTERN: {
-                "type": "object",
-                "properties": {
-                    "metadata": {
-                        "type": "object",
-                        "properties": dict(sorted(metadata.items())),
-                    }
-                },
-            }
-        },
     }
 
 
 def compute_artifact_hash(artifact: dict[str, Any]) -> str:
-    """A deterministic hash of a compiled artifact.
-
-    The cache-key inputs are **excluded** from the hash: they describe what the
-    artifact was built from, not what it says, and including them would make the
-    hash change when the inputs change even if the compiled output is identical —
-    defeating the "did this edit actually change anything" question the hash
-    answers.
-    """
-    hashable = {k: v for k, v in artifact.items() if k != "x-medialake-cache-key-inputs"}
-    return canonical_hash(hashable)
+    """A deterministic hash of a compiled artifact."""
+    return canonical_hash(artifact)
 
 
 def compiled_rungs(artifact: dict[str, Any]) -> dict[str, Rung]:

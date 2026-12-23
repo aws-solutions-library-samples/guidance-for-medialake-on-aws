@@ -34,6 +34,11 @@ from domain.variable_resolver import (
     VariableResolver,
 )
 from infra.authorization import authorize_pipeline_id
+
+try:
+    from routes._run_as import require_run_as_authority
+except ImportError:  # pragma: no cover — direct-module import path in tests
+    from ._run_as import require_run_as_authority
 from pydantic import BaseModel, Field
 
 from shared_utilities.models import BaseRequest
@@ -162,7 +167,11 @@ def _authorize_variables(action: str, pipeline_id: str) -> None:
     from shared_utilities import get_current_context
 
     ctx = get_current_context()
-    authorize_pipeline_id(action, ctx.tenant_id, pipeline_id)
+    pipeline = authorize_pipeline_id(action, ctx.tenant_id, pipeline_id)
+    # A variable can name the collection a step writes to, so a write to the variables of
+    # a pipeline with a run-as is a change to what it does with that actor's access.
+    if action == "edit":
+        require_run_as_authority(ctx, pipeline, "change this pipeline's variables")
 
 
 def register_variable_routes(app: APIGatewayRestResolver) -> None:

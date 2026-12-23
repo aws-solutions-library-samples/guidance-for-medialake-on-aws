@@ -1,15 +1,15 @@
 /**
  * Prompt compare — split a prompt into the two things it is.
  *
- * `bodyToText` renders the segments as a Markdown document for the Monaco text
- * diff; `structureOf` reshapes everything else for the shared structured grid.
- * v2 content is a *list* of segments rather than three fixed slots, so a segment's
- * heading carries its id, role, and content type: two versions that reordered
- * their segments produce a readable move rather than one enormous rewritten
- * block, and a segment whose `contentType` changed shows it on the heading line.
+ * `bodyToText` is the prose a character-level text diff should read: the body (or,
+ * for a segmentation prompt, the instructions and each definition's description).
+ * `structureOf` reshapes everything else — variables, output, settings, definitions'
+ * fields — for the shared structured grid, keyed by name so a rename reads as a
+ * remove plus an add rather than a rewrite of a positional entry.
+ *
  */
 
-import type { ComparableContent, PromptSegment } from '../types';
+import type { PromptContent } from '../types';
 
 /** Pretty-print a value as stable JSON; '' when empty/nullish. */
 export function toPrettyJson(value: unknown): string {
@@ -23,60 +23,68 @@ export function toPrettyJson(value: unknown): string {
   }
 }
 
-/**
- * The body of one segment, rendered as the text it actually contributes.
- *
- * A media or schema segment has no meaningful `templateBody`, so falling back to
- * the URL or the schema makes the diff show what changed instead of two empty
- * blocks.
- */
-function segmentBody(segment: PromptSegment): string {
-  const parts: string[] = [];
-  if (segment.templateBody?.trim()) parts.push(segment.templateBody.trim());
-  if (segment.mediaUrl) parts.push(`mediaUrl: ${segment.mediaUrl}`);
-  if (segment.schemaRef) {
-    const ref = segment.schemaRef;
-    parts.push(`schemaRef: ${ref.blockId}@v${ref.major}`);
-    if (segment.renderAs) parts.push(`renderAs: ${segment.renderAs}`);
+/** The prompt's PROSE: the body, or the instructions plus definition descriptions. */
+export function bodyToText(content: PromptContent): string {
+  if (content.promptType === 'segmentation') {
+    const chunks: string[] = [];
+    if (content.instructions?.trim()) chunks.push(content.instructions.trim());
+    for (const definition of content.definitions) {
+      chunks.push(
+        `### ${definition.id} [${definition.coverage}]\n${definition.description.trim()}`
+      );
+    }
+    return chunks.join('\n\n');
   }
-  if (segment.jsonSchema) parts.push(toPrettyJson(segment.jsonSchema));
-  if (segment.entityRefs?.length) parts.push(toPrettyJson(segment.entityRefs));
-  if (segment.conditional) parts.push(`conditional: ${segment.conditional}`);
-  if (segment.cacheable) parts.push('cacheable: true');
-  return parts.join('\n');
+  return content.body ?? '';
 }
 
-/**
- * The prompt BODY alone — its segments as a Markdown document — for Monaco.
- *
- * The compare dialog splits a prompt in two: the body is prose, and a
- * character-level text diff is how prose is read; everything else (slots,
- * variables, contract, invocation context, facets) is structure, and a
- * field-by-field grid is how structure is read. One document that folded both together
- * made a slot rename appear as a JSON blob rewrite.
- */
-export function bodyToText(content: ComparableContent): string {
-  const segments = content.segments ?? [];
-  return segments
-    .map((segment, index) => {
-      const heading = `### ${index + 1}. ${segment.segmentId || '(unnamed)'} [${segment.role}/${segment.contentType}]`;
-      return `${heading}\n${segmentBody(segment)}`;
-    })
-    .join('\n\n');
+function compactSettings(settings: Record<string, unknown> | null | undefined) {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings ?? {})) {
+    if (value !== null && value !== undefined) out[key] = value;
+  }
+  return out;
 }
 
-/** Everything in a prompt that is not body: the structured half for the grid. */
-export function structureOf(content: ComparableContent): Record<string, unknown> {
+/** Everything that is not prose, keyed for a field-by-field grid. */
+export function structureOf(content: PromptContent): Record<string, unknown> {
+  const variables: Record<string, unknown> = {};
+  for (const variable of content.variables) {
+    const { name, ...rest } = variable;
+    variables[name] = Object.fromEntries(
+      Object.entries(rest).filter(([, v]) => v !== null && v !== undefined && v !== '')
+    );
+  }
+  const definitions: Record<string, unknown> = {};
+  for (const definition of content.definitions) {
+    const fields: Record<string, unknown> = {};
+    for (const field of definition.fields) {
+      const { name, ...rest } = field;
+      fields[name] = Object.fromEntries(
+        Object.entries(rest).filter(([, v]) => v !== null && v !== undefined && v !== '')
+      );
+    }
+    definitions[definition.id] = {
+      coverage: definition.coverage,
+      ...(definition.referenceImages.length ? { referenceImages: definition.referenceImages } : {}),
+      ...(definition.schemaBinding ? { schemaBinding: definition.schemaBinding } : {}),
+      fields,
+    };
+  }
   return {
-    category: content.category ?? null,
-    modalityIo: content.modalityIo ?? null,
-    // Keyed by slot name so a renamed slot reads as remove + add, and a changed
-    // slot reads under its own name rather than as `slots[2].maxLength`.
-    slots: Object.fromEntries((content.slots ?? []).map((slot) => [slot.name, slot])),
-    templateVariables: Object.fromEntries(
-      (content.templateVariables ?? []).map((v) => [v.name, v])
-    ),
-    outputContract: content.outputContract ?? null,
-    invocationContext: content.invocationContext ?? null,
+    promptType: content.promptType,
+    produces: content.produces,
+    cache: content.cache,
+    variables,
+    ...(content.output ? { output: content.output } : {}),
+    ...(content.recommended?.model ? { recommendedModel: content.recommended.model } : {}),
+    settings: compactSettings(content.recommended?.settings as Record<string, unknown>),
+    ...(content.promptType === 'segmentation'
+      ? {
+          timeSource: content.timeSource,
+          ...(content.segmentDuration ? { segmentDuration: content.segmentDuration } : {}),
+          definitions,
+        }
+      : {}),
   };
 }

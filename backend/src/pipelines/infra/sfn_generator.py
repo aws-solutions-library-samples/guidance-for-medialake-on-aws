@@ -67,9 +67,14 @@ Error handling:
     - Each Task state gets a Retry block from the node's retry_policy
       (default 3 attempts, 30s initial, 2.0 backoff rate)
     - NON_RETRYABLE_ERRORS are always excluded from retry
-    - Each Task state's Catch block routes ``["NodeTimeout", "NodeExecutionError"]``
-      to a per-node ``Handle_{instance_id}_Error`` Fail state. For nodes inside a
-      synthetic wave ``Parallel`` the handler lives inside that branch's States.
+    - A node's task has NO ``Catch`` of its own. When its retries are spent the run
+      fails AT that task, so Resume (native Step Functions redrive, which restarts at
+      the state that failed last) re-runs the node and everything after it and keeps
+      the results of the nodes that passed. A ``Catch`` to a ``Fail`` state would make
+      that ``Fail`` state the last failed one, and a resumed run would fail there again.
+      A ``Catch`` is added only where a failure must be handled: a wired failure output,
+      ``on_failure: continue`` and a tolerant join. Those runs cannot be Resumed; Re-run
+      them (``domain.redrive`` and the resume route say so).
 """
 
 from __future__ import annotations
@@ -114,7 +119,7 @@ from domain.native_controls import (
     resolve_through_controls,
 )
 from domain.parameter_defaults import with_parameter_defaults
-from domain.retry_taxonomy import build_taxonomy_retriers, catch_error_equals
+from domain.retry_taxonomy import build_taxonomy_retriers
 from domain.runtime_config import runtime_configuration
 from domain.sequential_plan import END as PLAN_END
 from domain.sequential_plan import ParallelRegion, SequentialPlan, plan_sequential
@@ -149,14 +154,6 @@ class ResolvedRetry:
     interval_seconds: int
     backoff_rate: float
 
-
-# Catch block error list — only these routed to failure handler
-#: DEPRECATED module-level alias, retained for any external reference. The
-#: authoritative list is :func:`domain.retry_taxonomy.catch_error_equals`;
-#: this mirrors it so the two never diverge. (The old value was
-#: ``["NodeTimeout", "NodeExecutionError"]`` — ``"NodeTimeout"`` never matched
-#: the emitted ``NodeTimeoutError``.)
-_CATCH_ERROR_EQUALS: list[str] = catch_error_equals()
 
 #: Error class the async-job completion router raises via ``SendTaskFailure`` when a
 #: third-party provider job (MediaConvert, Transcribe, Rekognition, Bedrock, ...)
@@ -201,11 +198,12 @@ def _isolate_map_items(waves: list[list[NodeConfig]]) -> list[list[NodeConfig]]:
     """Split any wave containing a ``map-items`` node so each gets a wave of its own.
 
     A wave with two or more nodes compiles to a synthetic ``Parallel``, one branch per
-    node. A ``map-items`` node cannot live in a branch: it emits a THREE-state chain
-    (prepare → Map → finalize) whose ``Catch`` routes to a top-level
-    ``Handle_{id}_Error``, and in ASL a Catch inside a Parallel branch may only target a
-    state WITHIN that branch. So a map-items node in a shared wave produces a definition
-    CreateStateMachine rejects with ``MISSING_TRANSITION_TARGET``.
+    node. A ``map-items`` node is kept out of branches: it emits a THREE-state chain
+    (prepare → Map → finalize). In a shared wave that chain once produced a definition
+    CreateStateMachine rejected with ``MISSING_TRANSITION_TARGET`` (its ``Catch`` routed
+    to a top-level handler, and in ASL a Catch inside a Parallel branch may only target a
+    state WITHIN that branch). The chain has no such ``Catch`` now; the split stays so the
+    compiled shape of every Map pipeline is unchanged.
 
     Splitting rather than refusing is what lets a Map coexist with a FAN-OUT. Before this,
     the presence of any map-items node forced whole-pipeline sequential emission, and
@@ -579,39 +577,6 @@ def _retarget(scope: dict[str, dict], old: str, new: str) -> None:
         for catch in state.get("Catch", []) or []:
             if catch.get("Next") == old:
                 catch["Next"] = new
-
-
-def _referenced(scope: dict[str, dict], target: str) -> bool:
-    """True when any state in ``scope`` transitions to ``target``."""
-    for state in scope.values():
-        if state.get("Next") == target or state.get("Default") == target:
-            return True
-        if any(c.get("Next") == target for c in state.get("Choices", []) or []):
-            return True
-        if any(c.get("Next") == target for c in state.get("Catch", []) or []):
-            return True
-    return False
-
-
-def _has_catch_handler(node: NodeConfig) -> bool:
-    """True when the node compiles to a state carrying a Catch → Fail handler.
-
-    Task, approval, task-token and condition+lambda states have Catch blocks;
-    pure Choice routers and native flow constructs do not. ``map_items``
-    compiles to a three-state chain (prepare → Map → finalize) where EVERY
-    state's Catch routes to the node's ``Handle_{id}_Error`` — omitting it
-    here left all three Catch targets dangling and CreateStateMachine
-    rejected the definition with MISSING_TRANSITION_TARGET (found live on
-    the first deployed map pipeline).
-    """
-    return _state_kind(node) in {
-        "approval",
-        "task_token",
-        "ecs_fargate",
-        "condition_lambda",
-        "task",
-        "map_items",
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -1139,7 +1104,6 @@ class SfnDefinitionGenerator:
                 entry_names.append(name)
 
         states: dict[str, dict] = {}
-        top_level_nodes: list[NodeConfig] = []
 
         for i, wave in enumerate(ordered_waves):
             is_last_wave = i == len(ordered_waves) - 1
@@ -1174,7 +1138,6 @@ class SfnDefinitionGenerator:
                         lambda_arns=lambda_arns,
                         settings=settings,
                     )
-                top_level_nodes.append(node)
             else:
                 states[entry_names[i]] = self._build_wave_parallel_state(
                     wave=wave,
@@ -1186,10 +1149,6 @@ class SfnDefinitionGenerator:
                     next_state=next_entry,
                     is_last=is_last_wave,
                 )
-
-        # Error handlers for single-node-wave nodes live at the top level;
-        # multi-node-wave nodes carry their handlers inside their branch.
-        states.update(self._build_error_handler_states(top_level_nodes, state_names))
 
         return states, entry_names[0]
 
@@ -1313,17 +1272,8 @@ class SfnDefinitionGenerator:
                     settings=settings,
                 )
             if node.instance_id in region_next:
-                mine = {k: states.pop(k) for k in set(states) - before}
-                mine.update(
-                    self._error_handler_states_for_node(node, state_names[node.instance_id])
-                )
-                owned[node.instance_id] = mine
+                owned[node.instance_id] = {k: states.pop(k) for k in set(states) - before}
 
-        states.update(
-            self._build_error_handler_states(
-                [n for n in sorted_nodes if n.instance_id not in owned], state_names
-            )
-        )
         for region in regions:
             self._emit_region(region, owned, states, state_names, claimed)
         return states
@@ -1511,8 +1461,7 @@ class SfnDefinitionGenerator:
         Its Catch (after the Retry) becomes ``States.ALL`` → ``{name}__handled``, which
         publishes ``StepFailureHandled`` (``handling: join_tolerated``: the steps after
         the stage run even though it failed) and goes to the branch's ``exit_name``.
-        The rest of the branch is skipped. The now unreferenced ``Handle_*_Error``
-        Fail state is dropped.
+        The rest of the branch is skipped.
         """
         state = inner[name]
         handled = self._unique_state_name(f"{name}__handled", {*claimed, *inner})
@@ -1530,9 +1479,6 @@ class SfnDefinitionGenerator:
         state["Catch"] = [
             {"ErrorEquals": ["States.ALL"], "ResultPath": error_path, "Next": handled}
         ]
-        handler = f"Handle_{node.instance_id}_Error"
-        if handler in inner and not _referenced(inner, handler):
-            del inner[handler]
 
     def _build_wave_parallel_state(
         self,
@@ -1573,14 +1519,10 @@ class SfnDefinitionGenerator:
                 lambda_arns=lambda_arns,
                 settings=settings,
             )
-            branch_states: dict[str, dict] = {state_names[node.instance_id]: node_state}
-            branch_states.update(
-                self._error_handler_states_for_node(node, state_names[node.instance_id])
-            )
             branches.append(
                 {
                     "StartAt": state_names[node.instance_id],
-                    "States": branch_states,
+                    "States": {state_names[node.instance_id]: node_state},
                 }
             )
 
@@ -1703,8 +1645,9 @@ class SfnDefinitionGenerator:
         if retry:
             state["Retry"] = retry
 
-        # Catch block — route node-level errors to a terminal handler
-        state["Catch"] = self._build_catch_block(node.instance_id)
+        # No Catch: an exhausted failure (timeout, heartbeat, provider failure included)
+        # fails the run at this node's own state, so a Resume (native redrive) restarts
+        # the node itself. See "Failure and Resume" in the module docstring.
 
         # Terminal or chained
         if is_last or next_state is None:
@@ -1759,7 +1702,7 @@ class SfnDefinitionGenerator:
         # Safety net: the SFN heartbeat timeout is set to SLA + 1h. The
         # Review Service's per-review EventBridge Scheduler is the primary
         # timeout; the heartbeat only fires if that callback never arrives, and
-        # then the workflow error path handles it (Handle_{id}_Error via Catch).
+        # then the run fails at this approval state and a Resume restarts it.
         # Only set when the node declares an SLA — an approval with no SLA config
         # keeps the plain wait (no heartbeat), preserving the linear golden.
         heartbeat_seconds = self._approval_heartbeat_seconds(node)
@@ -1771,8 +1714,6 @@ class SfnDefinitionGenerator:
         retry = self._build_retry_block(retry_policy)
         if retry:
             state["Retry"] = retry
-
-        state["Catch"] = self._build_catch_block(node.instance_id)
 
         if is_last or next_state is None:
             state["End"] = True
@@ -1911,9 +1852,9 @@ class SfnDefinitionGenerator:
                 *retry,
             ]
 
-        # Catch blocks: heartbeat timeout → reconciliation, overall timeout → fail,
-        # plus standard node-level error catch
-        state["Catch"] = self._build_task_token_catch_block(node.instance_id)
+        # No Catch: an exhausted failure (timeout, heartbeat, provider failure included)
+        # fails the run at this node's own state, so a Resume (native redrive) restarts
+        # the node itself. See "Failure and Resume" in the module docstring.
 
         # Terminal or chained
         if is_last or next_state is None:
@@ -1922,42 +1863,6 @@ class SfnDefinitionGenerator:
             state["Next"] = next_state
 
         return state
-
-    @staticmethod
-    def _build_task_token_catch_block(instance_id: str) -> list[dict]:
-        """Build Catch blocks for task_token states.
-
-        Includes:
-        - States.HeartbeatTimeout → reconciliation handler (heartbeat missed)
-        - States.Timeout → timeout handler (overall timeout exceeded)
-        - ExternalJobFailed → per-node error handler (terminal provider failure)
-        - Standard node-level errors → per-node error handler
-        """
-        return [
-            {
-                "ErrorEquals": ["States.HeartbeatTimeout"],
-                "ResultPath": f"$.nodes.{instance_id}.error",
-                "Next": f"Handle_{instance_id}_Heartbeat",
-            },
-            {
-                "ErrorEquals": ["States.Timeout"],
-                "ResultPath": f"$.nodes.{instance_id}.error",
-                "Next": f"Handle_{instance_id}_Error",
-            },
-            {
-                # A terminal provider failure is a node failure: route it through the
-                # node's normal error handler so the step is recorded and surfaced to
-                # the UI, instead of propagating as an unhandled Task failure.
-                "ErrorEquals": [_EXTERNAL_JOB_FAILED_ERROR],
-                "ResultPath": f"$.nodes.{instance_id}.error",
-                "Next": f"Handle_{instance_id}_Error",
-            },
-            {
-                "ErrorEquals": catch_error_equals(),
-                "ResultPath": f"$.nodes.{instance_id}.error",
-                "Next": f"Handle_{instance_id}_Error",
-            },
-        ]
 
     def _build_ecs_fargate_state(
         self,
@@ -2030,10 +1935,9 @@ class SfnDefinitionGenerator:
         retry = [dict(_ECS_FARGATE_HEARTBEAT_RETRY), *self._build_retry_block(retry_policy)]
         state["Retry"] = retry
 
-        # Same three-way Catch as task_token — the heartbeat entry is what
-        # routes a never-started container to Handle_{id}_Heartbeat once the
-        # heartbeat retries above are spent.
-        state["Catch"] = self._build_task_token_catch_block(node.instance_id)
+        # No Catch: an exhausted failure (timeout, heartbeat, provider failure included)
+        # fails the run at this node's own state, so a Resume (native redrive) restarts
+        # the node itself. See "Failure and Resume" in the module docstring.
 
         if is_last or next_state is None:
             state["End"] = True
@@ -2138,21 +2042,15 @@ class SfnDefinitionGenerator:
         claimed.add(write)
         route = self._unique_state_name(f"{state_name}__timed_out_route", claimed)
         claimed.add(route)
-        catches = task.get("Catch") or []
-        for catch in catches:
-            if catch.get("ErrorEquals") == ["States.Timeout"]:
-                catch["Next"] = capture
-                break
-        else:  # pragma: no cover — task-token states always catch States.Timeout
-            catches.insert(
-                0,
-                {
-                    "ErrorEquals": ["States.Timeout"],
-                    "ResultPath": f"$.nodes.{iid}.error",
-                    "Next": capture,
-                },
-            )
-            task["Catch"] = catches
+        # The only Catch on the task: a timeout is routed, not failed. Every other error
+        # is uncaught and fails the run at this task, so a Resume restarts the wait.
+        task["Catch"] = [
+            {
+                "ErrorEquals": ["States.Timeout"],
+                "ResultPath": f"$.nodes.{iid}.error",
+                "Next": capture,
+            }
+        ]
         timeout_seconds = task.get("TimeoutSeconds")
         out[capture] = {
             "Type": "Pass",
@@ -2197,14 +2095,8 @@ class SfnDefinitionGenerator:
                     "BackoffRate": 2.0,
                 }
             ],
-            # The timeout steps cannot run without their input: fail as the timeout.
-            "Catch": [
-                {
-                    "ErrorEquals": ["States.ALL"],
-                    "ResultPath": None,
-                    "Next": f"Handle_{iid}_Error",
-                }
-            ],
+            # The timeout steps cannot run without their input. No Catch: a write that
+            # stays down fails the run here, and a Resume restarts this write.
             "Next": route,
         }
         # Only routed_to stays in state; the timeout itself now lives in S3.
@@ -2258,8 +2150,9 @@ class SfnDefinitionGenerator:
         if retry:
             task_state["Retry"] = retry
 
-        # Catch block — same as regular task nodes
-        task_state["Catch"] = self._build_catch_block(node.instance_id)
+        # No Catch: an exhausted failure (timeout, heartbeat, provider failure included)
+        # fails the run at this node's own state, so a Resume (native redrive) restarts
+        # the node itself. See "Failure and Resume" in the module docstring.
 
         # The Task always transitions to the Choice state; it is never terminal.
         task_state["Next"] = choice_state_name
@@ -2834,7 +2727,6 @@ class SfnDefinitionGenerator:
                 else {"ResultPath": None}
             ),
             "Next": finalize_state_name,
-            "Catch": self._build_catch_block(node.instance_id),
         }
 
         # --- finalize Task ---------------------------------------------------
@@ -3086,6 +2978,10 @@ class SfnDefinitionGenerator:
             # keys or service calls from ``pipeline_id`` would miss the
             # execution prefix the trigger worker seeded.
             "pipeline_id.$": "$.context.pipeline_id",
+            # The pipeline's name and the user id of the person who started the run
+            # ("" when an event or a schedule did), both from the start input.
+            "pipeline_name.$": "$.context.pipeline_name",
+            "triggered_by.$": "$.context.triggered_by",
             "execution_id.$": "$$.Execution.Name",
             # The execution's ARN, which is a DIFFERENT fact from its name and cannot be
             # derived from one: the ARN needs the state-machine name too, and a node knows
@@ -3157,6 +3053,13 @@ class SfnDefinitionGenerator:
             # for. This is the field that replaces each node reverse-engineering
             # a subject out of whatever its upstream happened to emit.
             "subject_assets.$": "$.context.input_subjects",
+            # The run's lineage: the run and pipeline that started it, and the run at
+            # the top of its chain (for a top-level run the parents are "" and the root
+            # is its own id; every start path writes all three). The Models Service counts generation spend against the root,
+            # so a child run shares its chain's budget.
+            "parent_execution_id.$": "$.context.parent_execution_id",
+            "parent_pipeline_id.$": "$.context.parent_pipeline_id",
+            "root_execution_id.$": "$.context.root_execution_id",
             # Pipeline state: only on nodes that declare it.
             **self._state_fields(node),
             # The run's correlation id, from the StartExecution input the trigger
@@ -3285,88 +3188,6 @@ class SfnDefinitionGenerator:
             )
 
         return retriers
-
-    @staticmethod
-    def _build_catch_block(instance_id: str) -> list[dict]:
-        """Build a Catch block routing node-level errors to a terminal handler.
-
-        Routes the contract taxonomy classes (their retriers, if any, run
-        first; the Catch fires only after retries are exhausted) plus the
-        unclassified ``NodeExecutionError`` catch-all to the per-node
-        ``Handle_{id}_Error`` Fail state. See
-        :func:`domain.retry_taxonomy.catch_error_equals`.
-
-        This replaces the previous ``["NodeTimeout", "NodeExecutionError"]``
-        list: the middleware emits ``NodeTimeoutError`` (Lambda serialises the
-        exception CLASS name), so ``"NodeTimeout"`` matched nothing and a timed
-        -out node propagated as a raw ``States.TaskFailed`` instead of routing
-        to its handler.
-        """
-        return [
-            {
-                "ErrorEquals": catch_error_equals(),
-                "ResultPath": f"$.nodes.{instance_id}.error",
-                "Next": f"Handle_{instance_id}_Error",
-            }
-        ]
-
-    # ------------------------------------------------------------------
-    # Error handler states
-    # ------------------------------------------------------------------
-
-    def _error_handler_states_for_node(
-        self,
-        node: NodeConfig,
-        display_name: str,
-    ) -> dict[str, dict]:
-        """Build the terminal Fail handler state(s) for a single node.
-
-        Returns ``Handle_{instance_id}_Error`` for any node that carries a Catch
-        block, plus ``Handle_{instance_id}_Heartbeat`` for task_token nodes.
-        Empty when the node compiles to a state without a Catch handler.
-        """
-        handlers: dict[str, dict] = {}
-        if _has_catch_handler(node):
-            handlers[f"Handle_{node.instance_id}_Error"] = {
-                "Type": "Fail",
-                "Error": "NodeExecutionFailed",
-                "Cause": f"Node '{display_name}' failed during execution.",
-            }
-        # Task-token AND agentcore nodes compile to a ``task_token`` state (see
-        # _state_kind: AGENTCORE → "task_token"), whose Catch routes
-        # States.HeartbeatTimeout → Handle_{id}_Heartbeat. Emit that handler for
-        # BOTH patterns — gating only on TASK_TOKEN left agentcore nodes with a
-        # dangling Catch target (MISSING_TRANSITION_TARGET at CreateStateMachine).
-        # ``ecs_fargate`` states share the same three-way Catch and need the
-        # same handler.
-        if _state_kind(node) in {"task_token", "ecs_fargate"}:
-            handlers[f"Handle_{node.instance_id}_Heartbeat"] = {
-                "Type": "Fail",
-                "Error": "HeartbeatTimeout",
-                "Cause": (
-                    f"Node '{display_name}' missed heartbeat — possible callback system failure."
-                ),
-            }
-        return handlers
-
-    def _build_error_handler_states(
-        self,
-        nodes: list[NodeConfig],
-        state_names: dict[str, str],
-    ) -> dict[str, dict]:
-        """Build terminal error handler Fail states for the given nodes.
-
-        Each Task state's Catch block routes to ``Handle_{instance_id}_Error``,
-        a Fail state that terminates the execution with error details.
-        Task-token nodes additionally get a ``Handle_{instance_id}_Heartbeat``
-        Fail state for heartbeat timeout reconciliation.
-        """
-        handlers: dict[str, dict] = {}
-        for node in nodes:
-            handlers.update(
-                self._error_handler_states_for_node(node, state_names[node.instance_id])
-            )
-        return handlers
 
     # ------------------------------------------------------------------
     # Graph traversal
@@ -3601,10 +3422,6 @@ class SfnDefinitionGenerator:
             scope[name]["Catch"] = [
                 {"ErrorEquals": ["States.ALL"], "ResultPath": error_path, "Next": capture}
             ]
-            # The node's terminal handler is no longer a Catch target.
-            handler_state = f"Handle_{failed_id}_Error"
-            if handler_state in scope and not _referenced(scope, handler_state):
-                del scope[handler_state]
 
             first = state_names[chain[0]]
             scope[capture] = {
@@ -3679,7 +3496,6 @@ class SfnDefinitionGenerator:
                         node.alias: failure_source_id(failed_id),
                     }
                 scope[state_names[handler_id]] = handler_state
-                scope.update(self._error_handler_states_for_node(handler, state_names[handler_id]))
             # "Handle then fail": the run ends failed with the ORIGINAL error, so
             # alarms and the class-routed step DLQ still see what happened. In
             # continue mode the handlers lead on to where the node would have gone,
@@ -4006,9 +3822,6 @@ class SfnDefinitionGenerator:
             state["Catch"] = [
                 {"ErrorEquals": ["States.ALL"], "ResultPath": error_path, "Next": cont}
             ]
-            handler = f"Handle_{input_id}_Error"
-            if handler in scope and not _referenced(scope, handler):
-                del scope[handler]
 
         for join_id, inputs in plan.checks.items():
             name = state_names[join_id]

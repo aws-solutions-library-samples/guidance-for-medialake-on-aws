@@ -145,6 +145,12 @@ class TestPlacementCases:
             pytest.param({"zone": "b"}, id="groupless-zone-b"),
             pytest.param({"span": 2}, id="groupless-span"),
             pytest.param({"zone": "b", "span": 1}, id="groupless-zone-and-span"),
+            # The third column and the three-wide span the column presets added. Whether a
+            # region's preset can honour them is a semantic question (ENTITYVIEW-048), so
+            # the structural stage accepts both everywhere.
+            pytest.param({"zone": "c"}, id="third-zone"),
+            pytest.param({"span": 3}, id="three-wide-span"),
+            pytest.param({"group": "g1", "zone": "c", "span": 3}, id="group-third-zone-wide"),
         ],
     )
     def test_accepted(self, validator, placement):
@@ -157,9 +163,10 @@ class TestPlacementCases:
             pytest.param({"rail": False}, id="rail-must-be-const-true"),
             pytest.param({"rail": True, "zone": "b"}, id="rail-and-zone-matches-neither"),
             pytest.param({"rail": True, "group": "g1"}, id="rail-and-group-matches-neither"),
-            pytest.param({"zone": "c"}, id="zone-outside-the-enum"),
+            pytest.param({"zone": "d"}, id="zone-outside-the-enum"),
             pytest.param({"zone": "A"}, id="zone-is-case-sensitive"),
-            pytest.param({"span": 3}, id="span-outside-the-preset"),
+            pytest.param({"span": 4}, id="span-outside-the-preset"),
+            pytest.param({"span": 0}, id="span-below-the-preset"),
             pytest.param({"span": 1.5}, id="span-must-be-an-integer"),
             pytest.param({"group": ""}, id="group-must-be-non-empty"),
             pytest.param({"zone": "b", "unknown": 1}, id="unknown-property-is-refused"),

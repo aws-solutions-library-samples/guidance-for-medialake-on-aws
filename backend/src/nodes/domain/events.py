@@ -1,6 +1,7 @@
 """Nodes domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 #: Tenant id carried by events about content that ships with the codebase — the
 #: deploy-time catalog seed of nodes and their system presets. There is no
@@ -26,6 +27,11 @@ class NodeCreated:
     version_written: bool = True
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodeCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "node",
+        "resource_id": "node_id",
+    }
 
 
 @dataclass
@@ -42,17 +48,11 @@ class NodeUpdated:
     version_written: bool = True
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodeUpdated", init=False)
-
-
-@dataclass
-class NodeDeprecated:
-    """Published when a node is marked as deprecated."""
-
-    node_id: str = ""
-    deprecation_message: str = ""
-    tenant_id: str = ""
-    source: str = field(default="media-lake.nodes", init=False)
-    detail_type: str = field(default="NodeDeprecated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "node",
+        "resource_id": "node_id",
+    }
 
 
 @dataclass
@@ -66,6 +66,12 @@ class NodePresetCreated:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodePresetCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "node_preset",
+        "resource_id": "preset_id",
+        "resource_label": "name",
+    }
 
 
 @dataclass
@@ -79,6 +85,11 @@ class NodePresetUpdated:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodePresetUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "node_preset",
+        "resource_id": "preset_id",
+    }
 
 
 @dataclass
@@ -92,6 +103,11 @@ class NodePresetVersionPublished:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodePresetVersionPublished", init=False)
+    activity: ClassVar[dict] = {
+        "action": "published",
+        "resource_type": "node_preset",
+        "resource_id": "preset_id",
+    }
 
 
 @dataclass
@@ -104,6 +120,11 @@ class NodePresetDeprecated:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodePresetDeprecated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deprecated",
+        "resource_type": "node_preset",
+        "resource_id": "preset_id",
+    }
 
 
 @dataclass
@@ -116,6 +137,11 @@ class NodePresetDeleted:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodePresetDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "node_preset",
+        "resource_id": "preset_id",
+    }
 
 
 @dataclass
@@ -133,6 +159,12 @@ class NodeDeleted:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodeDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "node",
+        "resource_id": "node_id",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -146,6 +178,12 @@ class BlockCreated:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="BlockCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "block",
+        "resource_id": "block_id",
+        "resource_label": "name",
+    }
 
 
 @dataclass
@@ -156,3 +194,8 @@ class BlockDeleted:
     tenant_id: str = ""
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="BlockDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "block",
+        "resource_id": "block_id",
+    }

@@ -68,6 +68,17 @@ describe('CommentsSection', () => {
     expect(screen.getByText('hello world')).toBeInTheDocument();
   });
 
+  it('shows authorLabel instead of the author name when it is set', () => {
+    useCommentsMock.mockReturnValue({
+      data: [comment({ authorLabel: 'Pipeline: Proxy' })],
+      isLoading: false,
+      error: null,
+    });
+    render(<CommentsSection subjectType="asset" subjectId="a1" />);
+    expect(screen.getAllByText('Pipeline: Proxy').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Jane Doe')).not.toBeInTheDocument();
+  });
+
   it('renders comment body as escaped text (no HTML injection)', () => {
     const evil = '<img src=x onerror=alert(1)>';
     useCommentsMock.mockReturnValue({

@@ -21,6 +21,7 @@ __all__ = [
     "EndpointStatus",
     "EndpointTarget",
     "PlatformWebhookLimits",
+    "ProfileContext",
     "TenantWebhookSettings",
 ]
 
@@ -73,6 +74,24 @@ class EndpointTarget(_Model):
     #: connectors service's create route (validated there); the ingress sends to it and
     #: to nothing a request names.
     queue_url: str | None = Field(default=None, max_length=512)
+
+
+class ProfileContext(_Model):
+    """Per-endpoint values a connector profile builds its policy from.
+
+    Written only by the connectors service's create and update routes. Holds no secret:
+    the audience is the endpoint's own address and the sender is a service account name.
+    A profile names the fields it needs (``ConnectorProfile.context_fields``).
+    """
+
+    #: The ``aud`` a sender's signed token must carry (the endpoint address).
+    audience: str | None = Field(default=None, min_length=1, max_length=512)
+    #: The identity that must have signed the token (a service account email).
+    sender: str | None = Field(default=None, min_length=1, max_length=320)
+
+    def present(self) -> dict[str, str]:
+        """The fields that are set, by name."""
+        return {k: v for k, v in (("audience", self.audience), ("sender", self.sender)) if v}
 
 
 class EndpointSecret(_Model):
@@ -164,6 +183,9 @@ class Endpoint(_Model):
     #: the policy, the mapping and the message. A record written before profiles existed
     #: has none stored and reads as :data:`LEGACY_CONNECTOR_PROFILE`.
     connector_profile: str = Field(default=LEGACY_CONNECTOR_PROFILE, min_length=1, max_length=32)
+    #: Connector endpoints: the values the profile's policy is built from
+    #: (:class:`ProfileContext`). Empty for a profile that needs none.
+    profile_context: ProfileContext = Field(default_factory=ProfileContext)
 
     def secret(self, ref: str) -> EndpointSecret | None:
         return next((s for s in self.secrets if s.ref == ref), None)

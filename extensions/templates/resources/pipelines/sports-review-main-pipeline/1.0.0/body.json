@@ -42,11 +42,10 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.review.system}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
-        "slots": {},
-        "imageSlot": "image_url"
+        "variables": {}
       },
       "retryPolicy": null,
       "version": "1.0.0"
@@ -65,7 +64,7 @@
       "configuration": {
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "grain": "asset",
-        "namespace": "{{ref:schema.review.output}}",
+        "namespace": "analysis.sports-review",
         "sourcePath": "analysis",
         "metadata": {},
         "fail_on_invalid": true

@@ -53,16 +53,22 @@ class TestEmitBusinessMetric:
     def test_adds_tenant_dimension(self, mock_get_ctx, mock_metrics):
         mock_get_ctx.return_value = _mock_request_context(tenant_id="t-1", environment="dev")
         emit_business_metric(mock_metrics, "M")
-        dim_calls = mock_metrics.add_dimension.call_args_list
-        dim_names = [c.kwargs.get("name") for c in dim_calls]
-        assert "TenantId" in dim_names
+        dims = {
+            c.kwargs["name"]: c.kwargs["value"] for c in mock_metrics.add_dimension.call_args_list
+        }
+        assert dims == {"TenantId": "t-1", "Environment": "dev"}
+
+    @patch("shared_utilities.request_context.get_request_context")
+    def test_adds_no_dimension_for_an_empty_context(self, mock_get_ctx, mock_metrics):
+        mock_get_ctx.return_value = _mock_request_context()
+        emit_business_metric(mock_metrics, "M")
+        mock_metrics.add_dimension.assert_not_called()
 
     @patch("shared_utilities.request_context.get_request_context")
     def test_adds_custom_dimensions(self, mock_get_ctx, mock_metrics):
         mock_get_ctx.return_value = _mock_request_context()
         emit_business_metric(mock_metrics, "M", dimensions={"Region": "us-east-1"})
-        dim_calls = mock_metrics.add_dimension.call_args_list
-        assert any("Region" in str(c) for c in dim_calls)
+        mock_metrics.add_dimension.assert_called_once_with(name="Region", value="us-east-1")
 
 
 class TestEmitCount:
@@ -72,7 +78,9 @@ class TestEmitCount:
     def test_emits_count(self, mock_get_ctx, mock_metrics):
         mock_get_ctx.return_value = _mock_request_context()
         emit_count(mock_metrics, "ItemCreated", value=3)
-        mock_metrics.add_metric.assert_called_once()
+        mock_metrics.add_metric.assert_called_once_with(
+            name="ItemCreated", unit=MetricUnit.Count, value=3
+        )
 
 
 class TestEmitLatency:
@@ -83,7 +91,11 @@ class TestEmitLatency:
         mock_get_ctx.return_value = _mock_request_context()
         start = time.perf_counter() - 0.1  # 100ms ago
         elapsed = emit_latency(mock_metrics, "QueryTime", start)
-        assert elapsed > 0
+        assert elapsed >= 100
+        kwargs = mock_metrics.add_metric.call_args.kwargs
+        assert kwargs["name"] == "QueryTime"
+        assert kwargs["unit"] == MetricUnit.Milliseconds
+        assert kwargs["value"] == elapsed
 
 
 class TestTimed:
@@ -95,6 +107,17 @@ class TestTimed:
         with timed(mock_metrics, "OpDuration"):
             time.sleep(0.01)
         mock_metrics.add_metric.assert_called_once()
+        kwargs = mock_metrics.add_metric.call_args.kwargs
+        assert kwargs["name"] == "OpDuration"
+        assert kwargs["unit"] == MetricUnit.Milliseconds
+        assert kwargs["value"] >= 10
+
+    @patch("shared_utilities.request_context.get_request_context")
+    def test_emits_duration_when_the_body_raises(self, mock_get_ctx, mock_metrics):
+        mock_get_ctx.return_value = _mock_request_context()
+        with pytest.raises(RuntimeError), timed(mock_metrics, "OpDuration"):
+            raise RuntimeError("boom")
+        assert mock_metrics.add_metric.call_args.kwargs["name"] == "OpDuration"
 
 
 class TestTraceHelpers:

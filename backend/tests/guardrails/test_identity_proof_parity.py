@@ -28,6 +28,7 @@ REQUIRED_COPIES = (
     # Both AgentCore runtimes post a run's C2 context and events as
     # agents-run-contract: the interface agent and the LangGraph specialist.
     "extensions/agents/interface-agent/1.0.0/src/identity_proof.py",
+    "extensions/agents/interface-agent/1.1.0/src/identity_proof.py",
     "extensions/agents/langgraph-specialist/1.0.0/src/identity_proof.py",
     # The S3 connector: satellite Workers run without the platform layers.
     "extensions/connectors/s3/1.0.0/src/identity_proof.py",

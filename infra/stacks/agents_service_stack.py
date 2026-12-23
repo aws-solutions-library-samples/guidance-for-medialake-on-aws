@@ -25,6 +25,7 @@ from constants import OpenSearch as OsConst
 from constructs._cdk import Construct
 from constructs.compute.api_lambda import ApiLambdaConstruct
 from constructs.compute.python_lambda import PythonLambdaConstruct
+from constructs.core.private_access import gateway_private_endpoint, private_deployment
 from constructs.core.role_import import import_same_account_role
 from constructs.core.vpc_import import core_vpc_subnet_attributes
 from constructs.data.cold_tier_provisioner import ColdTierProvisioner
@@ -69,6 +70,10 @@ class AgentsServiceStackProps:
     #: Whether McpAccessStack deploys (mcp_access.enabled): the Gateway then admits the
     #: MCP client families and the interceptor learns their names.
     mcp_access_enabled: bool = True
+    #: ``network.private_deployment.domain_name`` when the private UI is on: the browser then
+    #: opens runtime streams on that site, whose load balancer forwards ``/runtimes/*``
+    #: to the ``bedrock-agentcore`` interface endpoint. Unset = the public data plane.
+    private_site_domain: str | None = None
     removal_policy: RemovalPolicy = RemovalPolicy.DESTROY
 
 
@@ -343,10 +348,29 @@ class AgentsServiceStack(Stack):
                 ),
                 bedrock_geography=props.bedrock_geography,
                 default_claude_model=props.default_claude_model,
-                # lambda_vpc, NOT vpc: this attaches the API Lambda to the VPC so
-                # it can resolve the VPC-only OpenSearch endpoint, and leaves the
-                # AgentCore runtimes on public networking where they already work.
+                # lambda_vpc attaches the API Lambda to the VPC so it can resolve the
+                # VPC-only OpenSearch endpoint. The AgentCore runtimes stay on public
+                # networking, except with network.private_deployment: the runtimes call the
+                # agents API themselves (fabric_run.py), and a private API answers
+                # only through the execute-api endpoint in the VPC.
                 lambda_vpc=agents_vpc,
+                vpc=(
+                    agents_vpc
+                    if private_deployment(
+                        resource_prefix=props.resource_prefix, environment=props.environment
+                    )
+                    else None
+                ),
+                # ...and the gateway's OpenAPI targets reach that API through it too.
+                gateway_private_endpoint=gateway_private_endpoint(
+                    self,
+                    resource_prefix=props.resource_prefix,
+                    environment=props.environment,
+                    vpc=agents_vpc,
+                ),
+                runtime_stream_origin=(
+                    f"https://{props.private_site_domain}" if props.private_site_domain else None
+                ),
                 lambda_sg=agents_lambda_sg,
                 removal_policy=props.removal_policy,
             ),

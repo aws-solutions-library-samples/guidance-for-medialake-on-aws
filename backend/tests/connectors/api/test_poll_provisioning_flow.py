@@ -294,34 +294,19 @@ def test_a_worker_running_its_own_sync_may_report_it_on_its_own_route(
         )
 
 
-def test_a_copying_connector_gets_its_target_bucket_and_own_path(flow) -> None:
-    """The bucket is the target connector's; the path is the one the copier keeps."""
+def test_a_record_that_still_names_a_copy_target_gets_no_copy_input(flow) -> None:
+    """The copy target is gone: whatever a record carries, the role inputs name no target
+    bucket or path (a landing connector's bucket is its own and comes from its landing
+    grants)."""
     declaration = MagicMock()
     declaration.functions = ()
     declaration.integration_references.return_value = []
     declaration.supports.return_value = False
-    item = _item(copy_target_connector_id="s3-1", copy_target_prefix="in/box/abcd1234/")
-    target = {"connector_id": "s3-1", "config": {"bucketName": "media", "prefix": "in/"}}
-    with patch.object(flow, "provisioner"), patch.object(flow, "repository") as repo:
-        repo.get_connector.return_value = target
-        repo.storage_root.side_effect = lambda record: ("media", "in/")
-        inputs = flow.poll_role_inputs(item, declaration)
-    repo.get_connector.assert_called_once_with("s3-1", "t-1")
-    assert inputs["copy_bucket"] == "media"
-    assert inputs["copy_prefix"] == "in/box/abcd1234/"
-
-
-def test_a_connector_that_copies_nothing_gets_no_bucket(flow) -> None:
-    declaration = MagicMock()
-    declaration.functions = ()
-    declaration.integration_references.return_value = []
-    declaration.supports.return_value = False
-    declaration.copy_target = None
     with patch.object(flow, "provisioner"):
         inputs = flow.poll_role_inputs(
             _item(copy_target_connector_id="s3-1", copy_target_prefix="p/"), declaration
         )
-    assert "copy_bucket" not in inputs
+    assert "copy_bucket" not in inputs and "copy_prefix" not in inputs
 
 
 @pytest.mark.parametrize(
@@ -332,7 +317,6 @@ def test_a_type_that_declares_cleanup_owns_its_state_rows(flow, capabilities, ow
     declaration.functions = ()
     declaration.integration_references.return_value = []
     declaration.supports.side_effect = lambda capability: capability in capabilities
-    declaration.copy_target = None
     with patch.object(flow, "provisioner"):
         inputs = flow.poll_role_inputs(_item(), declaration)
     assert inputs["owns_state"] is owns

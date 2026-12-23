@@ -265,28 +265,6 @@ def get_env_bool(name: str, default: bool = False) -> bool:
     return value.lower() in ("true", "1", "yes", "on")
 
 
-def get_feature_flag(flag_name: str, default: bool = False) -> bool:
-    """Check a simple feature flag from environment or SSM.
-
-    First checks env var FEATURE_{FLAG_NAME} (uppercase), then falls
-    back to SSM parameter if configured.
-
-    Args:
-        flag_name: Feature flag name (e.g., "new_search").
-        default: Default value if flag is not set.
-
-    Returns:
-        Boolean flag value.
-    """
-    # Check environment variable first (fastest)
-    env_name = f"FEATURE_{flag_name.upper()}"
-    env_value = os.environ.get(env_name)
-    if env_value is not None:
-        return env_value.lower() in ("true", "1", "yes", "on")
-
-    return default
-
-
 def clear_caches() -> None:
     """Clear all in-memory caches. Useful for testing."""
     _secret_cache.clear()

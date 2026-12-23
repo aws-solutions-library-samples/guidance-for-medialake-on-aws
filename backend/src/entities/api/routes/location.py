@@ -27,19 +27,14 @@ version just as atomically. What it cannot do is apply the location RULES:
 ## Enforcement — the same four steps, not a fifth path
 
 After building the patch this route delegates to
-``domain/metadata_service.py::apply_metadata_patch`` — validate → editability →
-grants → gate — exactly as the generic route does, then emits the same
+``domain/metadata_service.py::apply_metadata_patch`` — grants → namespace rule → validate →
+editability → gate — exactly as the generic route does, then emits the same
 ``EntityMetadataUpdated``. One enforcement implementation.
 
-One correction on the way in: ``POST /entities`` never pins the type's schema
-into the row's ``schemas`` bindings, and the compiled-schema validator only
-validates PINNED namespaces (``_artifacts_for`` skips the rest as
-"unvalidated"). For an API-created entity that meant the type's own fields —
-including the geoPoint — were never validated and had no editability floor.
-This route pins the type's schema (major 1) on the row before writing when it
-is absent: an entity of type X *is* bound to X's schema, so the pin records a
-fact rather than changing one. The same gap exists for the generic route on
-every other field; it is noted there, not fixed here.
+The type's block is checked at the TYPE's newest live major (``resolvable_major`` on the type
+row), the major the namespace config resolves for the write itself. Nothing is pinned on the
+entity row, and the merged value is checked, so a required field this route does not send does
+not fail the write when the entity already holds it.
 
 ## Body
 
@@ -70,7 +65,6 @@ from typing import Any, Literal
 from aws_lambda_powertools import Logger
 from aws_lambda_powertools.event_handler import Response, content_types
 from aws_lambda_powertools.event_handler.exceptions import NotFoundError
-from domain.activity import ActivityContext
 from domain.events import patch_written_events
 from domain.geo import (
     FIELD_COORDINATES,
@@ -155,12 +149,19 @@ def _error(status: int, code: str, message: str, **extra: Any) -> Response:
     )
 
 
-def _type_namespace(tenant_id: str, entity_type_id: str) -> str | None:
+def _type_row(tenant_id: str, entity_type_id: str) -> tuple[str, int] | None:
+    """The type's block id and the major new writes are checked against, or ``None``.
+
+    ``source_schema_id`` is the block id; ``resolvable_major`` is projected onto the type row
+    from the block's version events (1 for a row projected before any publish recorded one).
+    """
     row = _repository.get_entity_type_by_slug(tenant_id, entity_type_id)
     if not row:
         return None
     namespace = row.get("source_schema_id")
-    return str(namespace) if namespace else None
+    if not namespace:
+        return None
+    return str(namespace), int(row.get("resolvable_major") or 1)
 
 
 def _geo_field(capabilities: dict[str, dict]) -> str | None:
@@ -171,40 +172,6 @@ def _geo_field(capabilities: dict[str, dict]) -> str | None:
         if isinstance(caps, dict) and caps.get("fieldType") == GEO_POINT_TYPE:
             return name
     return None
-
-
-def _ensure_pinned(
-    entity: dict, namespace: str, *, tenant_id: str, write_ctx: ActivityContext
-) -> list[dict]:
-    """Pin the type's schema on the row if absent (see module doc). Returns the
-    bindings the validator should read.
-
-    Called ONLY once every rejection has been ruled out (type resolved, fields
-    declared, coordinate well-formed, grant held) and a write is about to happen:
-    a 403 or 422 must leave the row byte-identical, which the first cut of this
-    route got wrong by pinning before the grant check.
-    """
-    bindings = _bindings_of(entity)
-    if any(b.get("schema_id") == namespace for b in bindings):
-        return bindings
-    pinned = [*bindings, {"schema_id": namespace, "major": 1}]
-    _repository.update(tenant_id, entity["entity_id"], {"schemas": pinned}, ctx=write_ctx)
-    entity["schemas"] = pinned
-    return pinned
-
-
-def _bindings_of(entity: dict) -> list[dict]:
-    return [b for b in (entity.get("schemas") or []) if isinstance(b, dict)]
-
-
-def _pinned_major(entity: dict, namespace: str) -> int:
-    """The major the row pins for this namespace, else 1 (the publish default and
-    what :func:`_ensure_pinned` will write)."""
-    for binding in _bindings_of(entity):
-        if binding.get("schema_id") == namespace:
-            major = binding.get("major")
-            return int(major) if major is not None else 1
-    return 1
 
 
 def _resolve_type_contract(
@@ -221,11 +188,8 @@ def _resolve_type_contract(
     this map, so it is indexed by name once, here. Comparing the raw ids refused
     every field of a block-backed type as undeclared.
 
-    Resolved by id rather than through ``capabilities_for(bindings, …)`` because
-    that accessor returns ``{}`` for BOTH "unpinned/unresolvable" and "declares
-    nothing", and the route has to tell them apart: an unresolvable schema is a
-    dependency failure to report as such (503), not a verdict that the type is
-    not location-bearing (422).
+    Resolved by id because the route has to tell "unresolvable" (a dependency failure to
+    report as 503) from "declares nothing" (422, not location-bearing).
 
     The required names are the compiled schema's top-level ``required``; see
     :func:`_carry_required` for why the route needs them.
@@ -304,8 +268,8 @@ def write_location(entity_id: str):
     if entity is None:
         raise NotFoundError(f"Entity '{entity_id}' not found")
 
-    namespace = _type_namespace(ctx.tenant_id, str(entity.get("entity_type_id") or ""))
-    if namespace is None:
+    type_block = _type_row(ctx.tenant_id, str(entity.get("entity_type_id") or ""))
+    if type_block is None:
         raise NotFoundError(
             f"Entity type '{entity.get('entity_type_id')}' has no source schema; "
             "it cannot carry a location"
@@ -320,8 +284,9 @@ def write_location(entity_id: str):
     # Falling back keeps this route no less strict than its sibling (editability,
     # grants and the declared-field check all still run) instead of refusing
     # every location save on such a platform. See infra/capabilities_gateway.py.
+    namespace, major = type_block
     type_token = str(entity.get("entity_type_id") or "")
-    contract = _resolve_type_contract(ctx.tenant_id, namespace, _pinned_major(entity, namespace))
+    contract = _resolve_type_contract(ctx.tenant_id, namespace, major)
     capabilities, required = contract if contract is not None else (None, ())
     if capabilities is None:
         capabilities = type_capabilities_from_document(ctx.tenant_id, type_token)
@@ -466,15 +431,11 @@ def write_location(entity_id: str):
         except MetadataGrantDenied as exc:
             return _error(403, "FORBIDDEN", str(exc))
 
-    # Every rejection is ruled out; a write is about to happen. Pin the type's
-    # schema so the governed write VALIDATES this namespace (see module doc).
+    # The namespace rule, ahead of the write: a namespace with no block / no usable major (422),
+    # or a schema service that cannot answer (503), leaves the row byte-identical.
+    _write_mode_resolver.resolve([], namespace)
+
     write_ctx = activity_context(ctx)
-    _ensure_pinned(
-        entity,
-        namespace,
-        tenant_id=ctx.tenant_id,
-        write_ctx=write_ctx.child(1),
-    )
 
     try:
         result = apply_metadata_patch(
@@ -489,10 +450,9 @@ def write_location(entity_id: str):
             grants=grants,
             resource_tenant_id=ctx.tenant_id,
             grant_tenant_id=ctx.tenant_id,
-            capabilities_by_namespace={namespace: capabilities},
             scope="entity",
             pipeline_authority=pipeline_authority,
-            ctx=write_ctx.child(2),
+            ctx=write_ctx.child(1),
             # Same event contract as the generic route, committed with the write.
             events_for=patch_written_events(ctx.tenant_id, entity_id, ctx.user_id),
         )

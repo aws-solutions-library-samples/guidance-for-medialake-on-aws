@@ -1652,15 +1652,9 @@ def lane_rows(scenes: list[dict[str, Any]], *, source_fps: float) -> list[dict[s
     on a different timebase from the shot lane it was built from, so a scene would no
     longer line up with its own first shot in the timeline.
 
-    ``mood`` is deliberately NOT written even though `scene-segment-schema` declares it.
-    The platform catalog defines `mood` as an ``enum`` with no allowed values, which
-    compiles to ``{"type": "string", "enum": []}`` — a constraint NO value satisfies, so
-    writing it would fail the whole batch wherever the namespace is pinned. Verified by
-    compiling the field. The free-text equivalent travels as `summary`.
-
     Fields the schema does not declare (`sceneIndex`, `setting`, `sentiment`,
-    `personIds`, …) are written anyway: the compiled segment schema is open, so they
-    persist. What they do NOT get is indexing — unbound fields are not searchable,
+    `personIds`, …) are written anyway: `scene-segment-schema` declares its block open, so
+    they persist as loose keys. What they do NOT get is indexing — unbound fields are not searchable,
     filterable or facetable. Making them so needs catalog field ids and a new schema
     version, which is a platform change rather than a node one.
 

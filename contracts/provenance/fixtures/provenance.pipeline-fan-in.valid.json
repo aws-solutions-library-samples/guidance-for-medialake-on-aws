@@ -36,7 +36,7 @@
       "prompt": {
         "kind": "prompt",
         "id": "01M3PPVAXFVHQ7FSFF63G1QP4R",
-        "version": 1,
+        "version": "1.0.0",
         "coordinate": "dialogue-interview-extraction",
         "nameAtWrite": "Dialogue Interview Extraction"
       },
@@ -57,7 +57,7 @@
       "prompt": {
         "kind": "prompt",
         "id": "01M3PPVAHXZKHSG8T28C3P53RG",
-        "version": 1,
+        "version": "1.0.0",
         "coordinate": "lower-third-extraction",
         "nameAtWrite": "Lower Third Extraction"
       },

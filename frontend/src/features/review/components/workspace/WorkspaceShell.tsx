@@ -49,14 +49,7 @@ import {
   type WorkspacePanel,
 } from '../../stores/workspaceStore';
 import { isSegmented, isTerminalStatus, type ChecklistItemState } from '../../utils/decision-logic';
-import {
-  isIdentityReview,
-  mergePayload,
-  namingPayload,
-  proposalPayload,
-} from '../../utils/identity-logic';
-import { IdentityProposalCard } from '../identity/IdentityProposalCard';
-import { IdentityProposalDecision } from '../identity/IdentityProposalDecision';
+import { isIdentityReview, mergePayload, namingPayload } from '../../utils/identity-logic';
 import { resolveViewer } from '../viewers/registry';
 import type { AssetViewerHandle } from '../viewers/types';
 import type { CreateAnnotationInput, RankedMatch } from '../../types/review';
@@ -176,9 +169,9 @@ export function WorkspaceShell({ review }: WorkspaceShellProps) {
   // Identity surfaces, keyed off the review's own purpose. Every
   // value here is null/false on a generic review, so the workspace renders exactly as it did
   // before — a review created without a purpose must not notice this feature exists.
-  // An identity.proposal item has its own card and decision form.
-  const proposal = proposalPayload(review);
-  const identity = isIdentityReview(review) || proposal !== null;
+  // An identity.proposal item never reaches this workspace: it has a screen of its own
+  // (`ReviewDetailRoute` sends it there).
+  const identity = isIdentityReview(review);
   const naming = namingPayload(review);
   const merge = mergePayload(review);
   const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(null);
@@ -531,11 +524,7 @@ export function WorkspaceShell({ review }: WorkspaceShellProps) {
               </TabPanel>
               {identity ? (
                 <TabPanel id="identity">
-                  {proposal ? (
-                    <div className="p-3">
-                      <IdentityProposalCard review={review} showDecision={false} />
-                    </div>
-                  ) : naming ? (
+                  {naming ? (
                     <IdentityCandidatePanel
                       payload={naming}
                       viewer={viewer}
@@ -582,15 +571,7 @@ export function WorkspaceShell({ review }: WorkspaceShellProps) {
                 Keeping both would let a reviewer approve an identity review without saying
                 who the person is — which is the only thing the review was asking.
               */}
-              {proposal ? (
-                <div className="p-3">
-                  <IdentityProposalDecision
-                    reviewId={review.reviewId}
-                    payload={proposal}
-                    onDecided={goNext}
-                  />
-                </div>
-              ) : identity ? (
+              {identity ? (
                 <IdentityDecisionPanel
                   review={review}
                   prefilledEntityId={prefilledEntityId}

@@ -1187,6 +1187,32 @@ def _resolve_cross_node_refs(
     )
 
 
+def _pin_prompt_references(
+    ctx: NodeContext, ctx_dict: dict[str, Any], config: dict[str, Any]
+) -> dict[str, Any]:
+    """Pin the node's prompt references to the execution's versions.
+
+    The first step that needs a binding resolves it once and records it under the
+    execution prefix; every later step, Map iteration, retry and collect reads that
+    record, so one execution never mixes prompt versions. A config with no prompt
+    reference costs nothing here.
+    """
+    from medialake_node_core.prompt_pins import pin_prompt_references, references_in
+
+    if not references_in(config):
+        return config
+    return pin_prompt_references(
+        config,
+        s3=ctx.s3,
+        http=ctx.http,
+        tenant_id=ctx.tenant_id,
+        execution_prefix=ctx.execution_prefix,
+        data_bucket=str(ctx_dict.get("data_bucket") or ""),
+        node_run_id=ctx.node_run_id,
+        log=ctx.logger,
+    )
+
+
 def _build_node_context(
     ctx_dict: dict[str, Any],
     *,
@@ -1249,6 +1275,7 @@ def _build_node_context(
     http_client_instance = HttpClient(
         correlation_id=correlation_id,
         tenant_id=tenant_id,
+        execution_id=execution_id,
     )
     credentials = CredentialStore(secrets_client=secrets_client)
     external_http = ExternalHttp(credentials=credentials, deadline=deadline)
@@ -1299,6 +1326,10 @@ def _build_node_context(
         node_id=str(ctx_dict["node_id"]),
         instance_id=str(ctx_dict["instance_id"]),
         version=str(ctx_dict["version"]),
+        # From the start input via the ASL context block. Absent only on a
+        # direct/manual invocation with no ASL, like ``step_name``.
+        pipeline_name=str(ctx_dict.get("pipeline_name") or ""),
+        triggered_by=str(ctx_dict.get("triggered_by") or ""),
         # SFN state name + redrive epoch (baked into the ASL context block by
         # SfnDefinitionGenerator._build_node_context). ``step_name`` is what the
         # step-I/O ingest consumer keys the step row on; ``redrive_epoch`` is the
@@ -1310,8 +1341,10 @@ def _build_node_context(
         execution_arn=str(ctx_dict.get("execution_arn") or ""),
         redrive_epoch=int(ctx_dict.get("redrive_epoch") or 0),
         retry_attempt=int(ctx_dict.get("retry_attempt") or 0),
-        parent_pipeline_id=ctx_dict.get("parent_pipeline_id"),
-        parent_execution_id=ctx_dict.get("parent_execution_id"),
+        # "" (a top-level run: every start path writes the keys) reads as None.
+        parent_pipeline_id=ctx_dict.get("parent_pipeline_id") or None,
+        parent_execution_id=ctx_dict.get("parent_execution_id") or None,
+        root_execution_id=ctx_dict.get("root_execution_id") or None,
         # The run's subject, threaded from the StartExecution input by the ASL
         # compiler (``subject_assets``). Every node sees the same referent, so a
         # node never has to reconstruct one from an upstream payload.
@@ -1337,6 +1370,9 @@ def _build_node_context(
                 "pipeline_id": ctx_dict.get("pipeline_id") or "",
                 "node_id": ctx_dict.get("node_id") or "",
                 "execution_id": ctx_dict.get("execution_id") or "",
+                # The run at the top of the chain; empty for a top-level run. The
+                # Models Service counts generation spend against it.
+                "root_execution_id": ctx_dict.get("root_execution_id") or "",
                 # The step within the run (E-3): lets the Pipelines model-cost
                 # ledger join an invocation to the node run that made it, not just
                 # to the execution.
@@ -1676,6 +1712,7 @@ def _prepare_inputs(ctx: NodeContext, ctx_dict: dict[str, Any]) -> NodeInput:
             or None,
         )
         resolved_config = _resolve_cross_node_refs(ctx, ctx_dict, resolved_config)
+        resolved_config = _pin_prompt_references(ctx, ctx_dict, resolved_config)
         # NodeContext is a plain (non-frozen) dataclass — mutate config field.
         ctx.config = resolved_config
     except Exception as exc:

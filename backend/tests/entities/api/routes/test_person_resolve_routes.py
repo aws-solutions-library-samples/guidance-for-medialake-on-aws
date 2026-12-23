@@ -115,6 +115,15 @@ def _obs(handle="SPEAKER_01", name="John Smith", **kw) -> dict[str, Any]:
     return {"handle": handle, "name": name, **kw}
 
 
+def test_resolving_into_an_ungoverned_type_mints_nothing(world, monkeypatch):
+    from shared_utilities.namespace_governance import NamespaceNotGoverned
+    from tests.entities.domain import metadata_fakes
+
+    monkeypatch.setattr("routes.create_entity._write_mode_resolver", metadata_fakes.no_block())
+    with pytest.raises(NamespaceNotGoverned):
+        _resolve("a1", _obs())
+
+
 class TestDecisions:
     def test_a_new_person_is_created_and_a_rerun_returns_them(self, world):
         (first,) = _resolve("a1", _obs(affiliation="Acme"))
@@ -640,3 +649,11 @@ def test_a_failed_link_move_leaves_the_observations_in_place(world, links, monke
     with pytest.raises(RuntimeError):
         _move(person, [("a2", "a2:SPEAKER_01")], {"name": "John Smith"})
     assert PersonResolutionRepository().membership(TENANT, person, "a2", "a2:SPEAKER_01")
+
+
+@pytest.fixture(autouse=True)
+def _governed_entity_types(monkeypatch):
+    """Every entity type these tests mint is governed by a block with a usable major."""
+    from tests.entities.domain.metadata_fakes import BindingResolver
+
+    monkeypatch.setattr("routes.create_entity._write_mode_resolver", BindingResolver())

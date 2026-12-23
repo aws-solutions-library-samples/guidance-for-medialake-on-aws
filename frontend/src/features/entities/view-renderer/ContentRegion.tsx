@@ -50,21 +50,24 @@ import { useRelationshipTypes, type ContextSummary } from '../api';
 import type { Entity } from '../types';
 import { groupAnchorId, PAGE_CONTAINER_CLASS } from './anchors';
 import { GroupBand } from './GroupBand';
-import { bandChipCounts, needsRelationshipCatalog } from './groupCounts';
+import { BandCountContext } from './bandCounts';
+import { bandChipCounts, bandEchoedCounts, needsRelationshipCatalog } from './groupCounts';
 import { JumpBar } from './JumpBar';
 import {
   contentSectionOrder,
   isContentRegionEmpty,
+  resolveRegionColumns,
   shouldRenderJumpBar,
   zoneRows,
   type LayoutPartition,
   type SectionBand,
 } from './layout';
 import { EAGER_SECTION_COUNT, LazySection } from './LazySection';
+import { useHiddenSectionIds } from './SectionVisibilityContext';
 import type { ViewTelemetryContext } from './telemetry';
 import { scrollBehaviorFor, usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { scrollSpyRootMargin, useScrollSpy } from './useScrollSpy';
-import type { ViewArrangement, ViewSectionDefinition } from './types';
+import type { ViewArrangement, ViewColumns, ViewSectionDefinition, ViewZone } from './types';
 
 /**
  * The content region has nothing to render: no sections, or every one of them is
@@ -87,6 +90,40 @@ export function EmptyContentRegion() {
   );
 }
 
+/**
+ * A grid's template for the columns that have something visible. Literal class strings only:
+ * Tailwind has no safelist in this repo, so a template built from a variable would not exist.
+ * Below the page's one breakpoint every preset is one column; fewer than two live columns
+ * is the zone collapse and is one column at every width.
+ */
+function gridClass(columns: ViewColumns, live: number): string {
+  if (live < 2) return 'grid-cols-1';
+  if (columns === 'three') {
+    return live === 3
+      ? 'grid-cols-1 @min-[1024px]:grid-cols-3'
+      : 'grid-cols-1 @min-[1024px]:grid-cols-2';
+  }
+  if (columns === 'wide-left') {
+    return 'grid-cols-1 @min-[1024px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]';
+  }
+  if (columns === 'wide-right') {
+    return 'grid-cols-1 @min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]';
+  }
+  return 'grid-cols-1 @min-[1024px]:grid-cols-2';
+}
+
+/** Where a two-column-wide section starts in a three-column row (`start` 1 or 2). */
+const SPAN_PLACEMENT_CLASS: Record<1 | 2, string> = {
+  1: '@min-[1024px]:col-span-2 @min-[1024px]:col-start-1',
+  2: '@min-[1024px]:col-span-2 @min-[1024px]:col-start-2',
+};
+
+/** Where the one free column of that row sits. */
+const FREE_PLACEMENT_CLASS: Record<'a' | 'c', string> = {
+  a: '@min-[1024px]:col-start-1',
+  c: '@min-[1024px]:col-start-3',
+};
+
 interface ContentRegionProps {
   partition: LayoutPartition;
   arrangement: ViewArrangement;
@@ -102,6 +139,8 @@ interface ContentRegionProps {
    * reader's app chrome; the view builder's preview passes 0. See `scrollSpyRootMargin`.
    */
   topChromePx?: number;
+  /** The page-level zone grid's column preset (`body.columns`). */
+  columns?: ViewColumns;
 }
 
 export function ContentRegion({
@@ -114,6 +153,7 @@ export function ContentRegion({
   contentRegionRef,
   className,
   topChromePx,
+  columns,
 }: ContentRegionProps) {
   const { bands, leading, ungrouped } = partition;
   const isStacked = arrangement === 'stacked';
@@ -145,7 +185,29 @@ export function ContentRegion({
     () => bandChipCounts(bands, summary, relationshipTypes),
     [bands, summary, relationshipTypes]
   );
-  const anchorIds = useMemo(() => bands.map((band) => groupAnchorId(band.group.id)), [bands]);
+  const hiddenIds = useHiddenSectionIds();
+  // A band whose every section has taken itself off the page leaves no chip, no anchor and no
+  // scrollspy target. Its sections stay mounted (see `SectionVisibilityContext`).
+  const isBandHidden = useCallback(
+    (band: SectionBand) =>
+      band.sections.length > 0 && band.sections.every((section) => hiddenIds.has(section.id)),
+    [hiddenIds]
+  );
+  const liveBands = useMemo(
+    () => bands.filter((band) => !isBandHidden(band)),
+    [bands, isBandHidden]
+  );
+  const showBar = shouldRenderJumpBar(liveBands);
+  // Sections whose own count line would only repeat their band's number, in the band's
+  // heading or in its jump bar chip (`bandCounts.ts`).
+  const echoedCounts = useMemo(
+    () => bandEchoedCounts(bands, summary, relationshipTypes, (id) => hiddenIds.has(id), showBar),
+    [bands, summary, relationshipTypes, hiddenIds, showBar]
+  );
+  const anchorIds = useMemo(
+    () => liveBands.map((band) => groupAnchorId(band.group.id)),
+    [liveBands]
+  );
 
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 
@@ -178,9 +240,9 @@ export function ContentRegion({
     rootMargin: scrollSpyRootMargin(topChromePx),
   });
   const activeGroupId = useMemo(() => {
-    const band = bands.find((entry) => groupAnchorId(entry.group.id) === activeAnchorId);
+    const band = liveBands.find((entry) => groupAnchorId(entry.group.id) === activeAnchorId);
     return band?.group.id ?? null;
-  }, [activeAnchorId, bands]);
+  }, [activeAnchorId, liveBands]);
 
   const prefersReducedMotion = usePrefersReducedMotion();
 
@@ -274,10 +336,45 @@ export function ContentRegion({
 
   const sectionGap = isStacked ? 'mb-4 last:mb-0' : 'mb-7 last:mb-0';
 
-  /** A stacked flow as zone-grid rows, honouring `span` and collapsing dead zones. */
+  const grouped = bands.length > 0;
+  /**
+   * The preset a region is laid out with, or `null` when it keeps the plain single-column
+   * list it always had: a `rail` region that states no preset, zone or span (see
+   * `resolveRegionColumns`). A `stacked` region always has a grid.
+   */
+  const zoneColumnsFor = useCallback(
+    (sections: readonly ViewSectionDefinition[], preset: ViewColumns | undefined) => {
+      const resolved = resolveRegionColumns(sections, preset, arrangement);
+      return isStacked || resolved !== 'one' ? resolved : null;
+    },
+    [arrangement, isStacked]
+  );
+
+  /**
+   * A region's flow as zone-grid rows under `columns`, honouring zones and spans and
+   * collapsing dead columns.
+   *
+   * A `rail` view's region measures its OWN width for the grid's breakpoint (the page root
+   * is wider than the region by the rail), so the rows sit in a container of their own there.
+   */
   const renderZoneRows = useCallback(
-    (sections: readonly ViewSectionDefinition[]): ReactNode =>
-      zoneRows(sections).map((row, index) => {
+    (sections: readonly ViewSectionDefinition[], columns: ViewColumns): ReactNode => {
+      const isVisible = (section: ViewSectionDefinition) => !hiddenIds.has(section.id);
+      const cell = (key: string, testId: string, content: ViewSectionDefinition[], extra = '') => {
+        const shown = content.filter(isVisible).length;
+        return content.length > 0 ? (
+          <div
+            key={key}
+            hidden={shown === 0}
+            data-testid={testId}
+            className={clsx(PAGE_CONTAINER_CLASS, extra)}
+          >
+            {content.map((section) => renderSection(section, { className: 'mb-4 last:mb-0' }))}
+          </div>
+        ) : null;
+      };
+
+      const rows = zoneRows(sections, columns).map((row, index) => {
         if (row.kind === 'full') {
           return (
             <div key={`full-${index}`} className="mb-4 last:mb-0" data-testid="view-zone-full">
@@ -287,18 +384,66 @@ export function ContentRegion({
             </div>
           );
         }
+
+        if (row.kind === 'span') {
+          // A section spanning two of three columns, with the one free column beside it.
+          // A free column with nothing visible collapses and the section takes the row, the
+          // same collapse a zone grid applies to a dead zone.
+          const sectionShown = isVisible(row.section);
+          const restShown = row.rest.some(isVisible);
+          const together = sectionShown && restShown;
+          const spanning = (
+            <div
+              key="span"
+              hidden={!sectionShown}
+              data-testid="view-zone-span-section"
+              className={clsx(PAGE_CONTAINER_CLASS, together && SPAN_PLACEMENT_CLASS[row.start])}
+            >
+              {renderSection(row.section, { className: 'mb-4 last:mb-0' })}
+            </div>
+          );
+          const rest = cell(
+            'rest',
+            `view-zone-${row.freeZone}`,
+            row.rest,
+            together ? FREE_PLACEMENT_CLASS[row.freeZone] : undefined
+          );
+          return (
+            <div
+              key={`span-${index}`}
+              hidden={!sectionShown && !restShown}
+              data-testid="view-zone-grid"
+              data-zone-collapsed={together ? 'false' : 'true'}
+              className={clsx(
+                'mb-4 grid items-start gap-4 last:mb-0',
+                together ? 'grid-cols-1 @min-[1024px]:grid-cols-3' : 'grid-cols-1'
+              )}
+            >
+              {/* DOM order is reading order: a free column on the LEFT comes first. */}
+              {row.freeZone === 'a' ? rest : null}
+              {spanning}
+              {row.freeZone === 'c' ? rest : null}
+            </div>
+          );
+        }
+
         // Zone collapse: zones carry no chrome of their own, so reflowing to
-        // a single column IS "collapses entirely and renders no chrome".
-        const collapsed = row.a.length === 0 || row.b.length === 0;
+        // fewer columns IS "collapses entirely and renders no chrome".
+        const stacks: [ViewZone, ViewSectionDefinition[]][] = [
+          ['a', row.a],
+          ['b', row.b],
+          ...(row.c ? ([['c', row.c]] as [ViewZone, ViewSectionDefinition[]][]) : []),
+        ];
+        const live = stacks.filter(([, content]) => content.some(isVisible)).length;
+        const collapsed = live < 2;
         return (
           <div
             key={`zones-${index}`}
+            hidden={live === 0}
             data-testid="view-zone-grid"
             data-zone-collapsed={collapsed ? 'true' : 'false'}
-            className={clsx(
-              'mb-4 grid items-start gap-4 last:mb-0',
-              collapsed ? 'grid-cols-1' : 'grid-cols-1 @min-[1024px]:grid-cols-2'
-            )}
+            data-columns={columns}
+            className={clsx('mb-4 grid items-start gap-4 last:mb-0', gridClass(columns, live))}
           >
             {/*
               Each zone is its OWN container query context (`PAGE_CONTAINER_CLASS`), which is
@@ -309,20 +454,20 @@ export function ContentRegion({
               section's 276px, on one page, from one ladder. The zone grid's own
               `@min-[1024px]` stays outside these elements, so it still measures the region.
             */}
-            {row.a.length > 0 ? (
-              <div data-testid="view-zone-a" className={PAGE_CONTAINER_CLASS}>
-                {row.a.map((section) => renderSection(section, { className: 'mb-4 last:mb-0' }))}
-              </div>
-            ) : null}
-            {row.b.length > 0 ? (
-              <div data-testid="view-zone-b" className={PAGE_CONTAINER_CLASS}>
-                {row.b.map((section) => renderSection(section, { className: 'mb-4 last:mb-0' }))}
-              </div>
-            ) : null}
+            {stacks.map(([zone, content]) => cell(zone, `view-zone-${zone}`, content))}
           </div>
         );
-      }),
-    [renderSection]
+      });
+
+      return arrangement === 'rail' ? (
+        <div className={PAGE_CONTAINER_CLASS} data-testid="view-zone-region">
+          {rows}
+        </div>
+      ) : (
+        rows
+      );
+    },
+    [arrangement, hiddenIds, renderSection]
   );
 
   const renderBand = useCallback(
@@ -340,59 +485,65 @@ export function ContentRegion({
           className: 'mb-7 last:mb-0',
         });
       }
+      const bandColumns = zoneColumnsFor(band.sections, band.group.columns);
       return (
         <GroupBand
           key={band.group.id}
           group={band.group}
           anchorId={anchorId}
           count={chipCounts.get(band.group.id) ?? null}
+          hidden={isBandHidden(band)}
+          collapsed={band.sections.filter((section) => !hiddenIds.has(section.id)).length === 1}
         >
-          {isStacked
-            ? renderZoneRows(band.sections)
+          {bandColumns !== null
+            ? renderZoneRows(band.sections, bandColumns)
             : band.sections.map((section) => renderSection(section, { className: sectionGap }))}
         </GroupBand>
       );
     },
-    [chipCounts, isStacked, renderSection, renderZoneRows, sectionGap]
+    [chipCounts, hiddenIds, isBandHidden, renderSection, renderZoneRows, sectionGap, zoneColumnsFor]
   );
 
+  // The page-level grid exists only for a groupless view; a grouped view's stray sections
+  // (a dangling group id) stay a plain list.
+  const pageColumns = grouped ? null : zoneColumnsFor(ungrouped, columns);
   const isEmpty = isContentRegionEmpty(partition);
-  const showBar = shouldRenderJumpBar(bands);
-  const grouped = bands.length > 0;
 
   return (
-    <div className={clsx('flex min-w-0 flex-col', className)}>
-      {showBar ? (
-        <JumpBar
-          bands={bands}
-          counts={chipCounts}
-          activeGroupId={activeGroupId}
-          onActivate={onActivate}
-        />
-      ) : null}
-      <div
-        ref={contentRegionRef}
-        data-testid="entity-view-content-region"
-        data-arrangement={arrangement}
-        className={clsx('min-w-0', isStacked ? undefined : 'px-[2px] pb-[24px] pt-[14px]')}
-      >
-        {isEmpty ? (
-          <EmptyContentRegion />
-        ) : (
-          <>
-            {/* Inert rail placements in a stacked view: leading, never dropped. */}
-            {leading.map((section) => renderSection(section, { className: sectionGap }))}
-            {bands.map((band) => renderBand(band))}
-            {/* Trailing flow: placement-less and dangling-group sections. A
+    <BandCountContext.Provider value={echoedCounts}>
+      <div className={clsx('flex min-w-0 flex-col', className)}>
+        {showBar ? (
+          <JumpBar
+            bands={liveBands}
+            counts={chipCounts}
+            activeGroupId={activeGroupId}
+            onActivate={onActivate}
+          />
+        ) : null}
+        <div
+          ref={contentRegionRef}
+          data-testid="entity-view-content-region"
+          data-arrangement={arrangement}
+          className={clsx('min-w-0', isStacked ? undefined : 'px-[2px] pb-[24px] pt-[14px]')}
+        >
+          {isEmpty ? (
+            <EmptyContentRegion />
+          ) : (
+            <>
+              {/* Inert rail placements in a stacked view: leading, never dropped. */}
+              {leading.map((section) => renderSection(section, { className: sectionGap }))}
+              {bands.map((band) => renderBand(band))}
+              {/* Trailing flow: placement-less and dangling-group sections. A
                 groupless stacked view puts them in ONE page-level zone grid. */}
-            {ungrouped.length > 0
-              ? isStacked && !grouped
-                ? renderZoneRows(ungrouped)
-                : ungrouped.map((section) => renderSection(section, { className: sectionGap }))
-              : null}
-          </>
-        )}
+              {ungrouped.length > 0
+                ? pageColumns !== null
+                  ? renderZoneRows(ungrouped, pageColumns)
+                  : ungrouped.map((section) => renderSection(section, { className: sectionGap }))
+                : null}
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </BandCountContext.Provider>
   );
 }

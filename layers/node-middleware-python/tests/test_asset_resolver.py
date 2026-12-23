@@ -16,6 +16,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from medialake_node_core.service_errors import ServiceRefusedError
 from node_middleware.assets import (
     AssetAccessor,
     ResolvedSubject,
@@ -141,8 +142,9 @@ def test_list_representations_returns_the_tree_rows_verbatim() -> None:
 def test_list_representations_surfaces_a_lookup_failure() -> None:
     fake_http = MagicMock()
     fake_http.get.return_value = _make_response(404, {"data": None})
-    with pytest.raises(RuntimeError, match="status 404"):
+    with pytest.raises(ServiceRefusedError) as excinfo:
         _accessor(fake_http).list_representations("asset-001")
+    assert excinfo.value.status_code == 404
 
 
 def test_identity_fields_are_read_when_the_resolver_reports_them() -> None:

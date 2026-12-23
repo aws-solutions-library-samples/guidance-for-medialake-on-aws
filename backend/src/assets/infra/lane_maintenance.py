@@ -2,8 +2,10 @@
 
 Two messages ride one SQS queue (``LANE_MAINTENANCE_QUEUE_URL``), both delayed:
 
-* ``finish_split_commit`` — sent by the write path the moment a split commit is
-  staged, 60 s out. By the time it arrives the request has normally applied every
+* ``finish_split_commit`` — sent by the write path just before a split commit is
+  staged, 60 s out. A version still ``applying`` that the finisher cannot finish is
+  looked at again (the message is re-sent, delayed) until it is older than
+  ``lane_applying_stale_seconds``; then it is rolled back and ends ``failed``. By the time it arrives the request has normally applied every
   batch and the worker finds the version at ``production`` and does nothing. After
   a crash it finds ``applying`` and resumes from ``applied`` (
   commits").
@@ -60,9 +62,10 @@ def _send(body: dict[str, Any], *, tenant_id: str, delay_seconds: int) -> bool:
     return True
 
 
-def enqueue_split_finish(ref: SplitCommitRef) -> bool:
-    """Schedule the finisher for a staged split commit. The ``LaneRepository``'s
-    ``finisher`` callback."""
+def enqueue_split_finish(ref: SplitCommitRef, *, delay_seconds: int | None = None) -> bool:
+    """Schedule the finisher for a split commit. The ``LaneRepository``'s ``finisher``
+    callback; the worker calls it again, with a delay, to look again at a version that is not
+    done yet (the delay is capped at SQS's maximum)."""
     return _send(
         {
             "type": FINISH_SPLIT_COMMIT,
@@ -72,7 +75,11 @@ def enqueue_split_finish(ref: SplitCommitRef) -> bool:
             "version": ref.version,
         },
         tenant_id=ref.tenant_id,
-        delay_seconds=FINISH_DELAY_SECONDS,
+        delay_seconds=(
+            FINISH_DELAY_SECONDS
+            if delay_seconds is None
+            else max(1, min(delay_seconds, SWEEP_DELAY_SECONDS))
+        ),
     )
 
 

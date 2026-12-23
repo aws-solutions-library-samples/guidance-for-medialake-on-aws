@@ -6,7 +6,7 @@ for tenant CRUD, member management, and tenant lifecycle operations.
 
 import re
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from shared_utilities.models import BaseRequest, BaseResponse
 
@@ -24,25 +24,28 @@ class TenantLimits(BaseModel):
     maxCollections: int = Field(default=1000, ge=1, le=100000)
 
 
-class TenantFeatureFlags(BaseModel):
-    """Feature flags for a tenant.
+class TenantSettingsValues(BaseModel):
+    """The settings of a tenant, as the API shows and accepts them.
 
-    Only real, platform-level tenant capabilities belong here. ``aiTagging`` and
+    Only real, platform-level tenant settings belong here. ``aiTagging`` and
     ``videoTranscription`` were removed — those are *workflows*, not tenant
-    features. The toggleable tenant features are ``apiKeys`` and
-    ``workflowCanvas``; ``semanticSearch`` is a real search capability and
-    ``onboardingEnabled`` is a system setup flag.
+    settings. ``semanticSearch``, ``workflowCanvas`` and ``onboardingEnabled`` were
+    removed too: nothing read them, and onboarding has its own record in the config
+    service. ``apiKeysEnabled`` turns API keys on or off for the tenant.
     ``collectionsTenantWideGrantsEnabled`` is the tenant setting
     ``collections.tenant_wide_grants_enabled`` (default on): whether collections may be
     shared with the whole tenant.
     """
 
-    semanticSearch: bool = True
-    workflowCanvas: bool = True
-    apiKeys: bool = True
-    onboardingEnabled: bool = True
+    apiKeysEnabled: bool = True
     collectionsTenantWideGrantsEnabled: bool = True
     collectionsMaxPerTenant: int = 100_000
+    pipelineMaxItemsPerStateChange: int = 100
+    pipelineMaxNotificationRecipients: int = 50
+    pipelineShareLinksEnabled: bool = False
+    pipelineMaxShareLinkHours: int = 168
+    pipelineMaxGenerationsPerRun: int = 5
+    pipelineMaxVisionItemsPerStep: int = 100
 
 
 class TenantBranding(BaseModel):
@@ -73,7 +76,7 @@ class TenantResponse(BaseResponse):
     is_default: bool = False
     status: str = "active"
     limits: TenantLimits = Field(default_factory=TenantLimits)
-    feature_flags: TenantFeatureFlags = Field(default_factory=TenantFeatureFlags)
+    settings: TenantSettingsValues = Field(default_factory=TenantSettingsValues)
     branding: TenantBranding = Field(default_factory=TenantBranding)
     created_at: str | None = None
     updated_at: str | None = None
@@ -83,7 +86,7 @@ class TenantResponse(BaseResponse):
     def from_domain(cls, tenant) -> "TenantResponse":
         """Convert a Tenant domain model to a full response.
 
-        Maps domain TenantLimits/TenantFeatures/TenantBranding dataclasses
+        Maps domain TenantLimits/TenantSettings/TenantBranding dataclasses
         to their Pydantic equivalents.
         """
         limits = (
@@ -97,19 +100,24 @@ class TenantResponse(BaseResponse):
             else TenantLimits()
         )
 
-        features = (
-            TenantFeatureFlags(
-                semanticSearch=tenant.features.semantic_search,
-                workflowCanvas=tenant.features.workflow_canvas,
-                apiKeys=tenant.features.api_keys,
-                onboardingEnabled=tenant.features.onboarding_enabled,
+        settings = (
+            TenantSettingsValues(
+                apiKeysEnabled=tenant.settings.api_keys_enabled,
                 collectionsTenantWideGrantsEnabled=(
-                    tenant.features.collections_tenant_wide_grants_enabled
+                    tenant.settings.collections_tenant_wide_grants_enabled
                 ),
-                collectionsMaxPerTenant=tenant.features.collections_max_per_tenant,
+                collectionsMaxPerTenant=tenant.settings.collections_max_per_tenant,
+                pipelineMaxItemsPerStateChange=tenant.settings.pipeline_max_items_per_state_change,
+                pipelineMaxNotificationRecipients=(
+                    tenant.settings.pipeline_max_notification_recipients
+                ),
+                pipelineShareLinksEnabled=tenant.settings.pipeline_share_links_enabled,
+                pipelineMaxShareLinkHours=tenant.settings.pipeline_max_share_link_hours,
+                pipelineMaxGenerationsPerRun=tenant.settings.pipeline_max_generations_per_run,
+                pipelineMaxVisionItemsPerStep=tenant.settings.pipeline_max_vision_items_per_step,
             )
-            if tenant.features
-            else TenantFeatureFlags()
+            if tenant.settings
+            else TenantSettingsValues()
         )
 
         branding = (
@@ -128,7 +136,7 @@ class TenantResponse(BaseResponse):
             is_default=tenant.is_default,
             status=str(tenant.status),
             limits=limits,
-            feature_flags=features,
+            settings=settings,
             branding=branding,
             created_at=tenant.created_at,
             updated_at=tenant.updated_at,
@@ -225,7 +233,7 @@ class CreateTenantRequest(BaseRequest):
     name: str = Field(..., min_length=2, max_length=100)
     firstAdmin: FirstAdminRequest
     limits: TenantLimits = Field(default_factory=TenantLimits)
-    featureFlags: TenantFeatureFlags = Field(default_factory=TenantFeatureFlags)
+    settings: TenantSettingsValues = Field(default_factory=TenantSettingsValues)
     branding: TenantBranding = Field(default_factory=TenantBranding)
 
 
@@ -244,21 +252,23 @@ class UpdateTenantLimitsRequest(BaseRequest):
     maxCollections: int | None = Field(default=None, ge=1, le=100000)
 
 
-class UpdateTenantFeaturesRequest(BaseRequest):
-    """Request model for updating tenant feature flags. Partial update.
+class UpdateTenantSettingsRequest(BaseRequest):
+    """Request model for updating tenant settings. Partial update.
 
-    Only real, platform-level tenant capabilities are accepted. ``aiTagging`` and
-    ``videoTranscription`` were removed — they are *workflows*, not tenant
-    features, and the domain ``TenantFeatures`` model carries no such fields, so
-    they were silently dropped on write.
+    Only real, platform-level tenant settings are accepted. A name that is not a setting
+    (``apiKeys``, ``aiTagging``, ...) is a 400, not a silent drop.
     """
 
-    semanticSearch: bool | None = None
-    workflowCanvas: bool | None = None
-    apiKeys: bool | None = None
-    onboardingEnabled: bool | None = None
+    apiKeysEnabled: bool | None = None
     collectionsTenantWideGrantsEnabled: bool | None = None
     collectionsMaxPerTenant: int | None = Field(default=None, ge=1, le=10_000_000)
+    pipelineMaxItemsPerStateChange: int | None = Field(default=None, ge=1, le=500)
+    pipelineMaxNotificationRecipients: int | None = Field(default=None, ge=1, le=200)
+    # Strict: "yes" or 1 must not switch share links on.
+    pipelineShareLinksEnabled: StrictBool | None = None
+    pipelineMaxShareLinkHours: int | None = Field(default=None, ge=1, le=8760)
+    pipelineMaxGenerationsPerRun: int | None = Field(default=None, ge=1, le=50)
+    pipelineMaxVisionItemsPerStep: int | None = Field(default=None, ge=1, le=1000)
 
 
 class UpdateTenantBrandingRequest(BaseRequest):

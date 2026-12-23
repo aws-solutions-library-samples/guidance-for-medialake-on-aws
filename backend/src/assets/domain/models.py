@@ -208,6 +208,10 @@ class AssetCore(InternalModel):
     effective_storage_class: str | None = None
     effective_storage_status: str | None = None
 
+    # The file whose tags are the asset's global metadata (technical and embedded values):
+    # set at registration, and moved with the identity rendition of a live-source asset.
+    source_representation_id: str | None = None
+
     # Provenance / source
     connector_id: str | None = None
     origin: dict | None = None
@@ -854,7 +858,11 @@ class CreateShareLinkRequest(BaseRequest):
     route so a malformed ref is a 400 naming the problem.
     """
 
-    expires_in_hours: int | None = None
+    expires_in_hours: int | None = Field(default=None, ge=1)
     allow_download: bool = True
     password: str | None = None
     subject: dict[str, Any] | None = None
+    #: Retry key: the same key on the same asset returns the first link (200).
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+    #: The pipeline that made the link. Service callers only; a user sending it is 400.
+    pipeline_id: str | None = Field(default=None, min_length=1, max_length=128)

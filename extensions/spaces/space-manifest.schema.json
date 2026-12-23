@@ -1,0 +1,123 @@
+{
+  "$defs": {
+    "SpaceHandle": {
+      "additionalProperties": false,
+      "description": "A resource kind the Space can open, and the Space route that shows it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "asset",
+            "collection",
+            "entity"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "route": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^/[A-Za-z0-9/_$.-]*$",
+          "title": "Route",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "route"
+      ],
+      "title": "SpaceHandle",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "maxLength": 32,
+      "minLength": 2,
+      "pattern": "^(?!shell$)[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "icon": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Icon",
+      "type": "string"
+    },
+    "description": {
+      "maxLength": 200,
+      "title": "Description",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "title": "Version",
+      "type": "string"
+    },
+    "entry": {
+      "pattern": "^src/index\\.tsx$",
+      "title": "Entry",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "maxLength": 120,
+        "pattern": "^[a-z*][a-z0-9.*-]*:[a-z_*]+$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Scopes",
+      "type": "array"
+    },
+    "handles": {
+      "items": {
+        "$ref": "#/$defs/SpaceHandle"
+      },
+      "maxItems": 16,
+      "title": "Handles",
+      "type": "array"
+    },
+    "example": {
+      "default": false,
+      "title": "Example",
+      "type": "boolean"
+    },
+    "accent": {
+      "enum": [
+        "teal",
+        "amber",
+        "violet",
+        "rose",
+        "coral",
+        "blue",
+        "green",
+        "slate"
+      ],
+      "title": "Accent",
+      "type": "string"
+    },
+    "tagline": {
+      "maxLength": 40,
+      "title": "Tagline",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "icon",
+    "description",
+    "version",
+    "entry",
+    "accent",
+    "tagline"
+  ],
+  "title": "SpaceManifest",
+  "type": "object"
+}

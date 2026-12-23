@@ -34,7 +34,7 @@
 * [Audit API](audit/api.md) - Every HTTP route of the Audit service, with its inputs, response and a request example, generated from the route handlers.
 * [Audit architecture](audit/architecture.md) - The components of the Audit service, what triggers each worker, the stores it uses, and code-derived structural facts.
 * [Audit events](audit/events.md) - The events the Audit service publishes, the events it records or consumes, and how each is delivered.
-* [Audit](audit/overview.md) - The Audit service records every platform event, serves the searchable trail to administrators, applies retention, and verifies tenant erasure.
+* [Audit](audit/overview.md) - The Audit service records every platform event with its emitter-declared semantics, serves the activity stream and its exports to administrators, applies retention, and verifies tenant erasure.
 * [Auth API keys](auth/api-keys.md) - How the Auth service issues, lists, rotates and revokes tenant API keys, and how the authorizer validates one.
 * [Auth API](auth/api.md) - Every HTTP route of the Auth API-key function, with its inputs, response and a request example, generated from the route handlers.
 * [Auth architecture](auth/architecture.md) - The components of the Auth service, what triggers each function, the stores it uses, and code-derived structural facts.
@@ -68,9 +68,11 @@
 * [Config search profiles](config/search-profiles.md) - How tenants author search profiles in Config, the profile model, its lifecycle and routes, the field catalog, and the binding projection that the publish gate reads.
 * [Connectors API](connectors/api.md) - Every HTTP route of the Connectors service, with its inputs, response and a request example, generated from the route handlers.
 * [Connectors architecture](connectors/architecture.md) - The components of the Connectors service, what triggers each function, the stores and queues it uses, and code-derived structural facts.
-* [Box connector](connectors/box.md) - How a Box connector copies the files of chosen Box folders (or the whole account) into an S3 connector's bucket, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
+* [Azure Blob Storage connector](connectors/azure-blob.md) - How an Azure Blob Storage connector copies the blobs of one container into a landing bucket of its own, keeps the copy in step with Azure from Event Grid notices that are only hints, signs in with an AWS web identity token and no stored secret, skips the blobs it cannot copy with a named reason, and what the platform checks while the customer sets up their side.
+* [Box connector](connectors/box.md) - How a Box connector copies the files of chosen Box folders (or the whole account) into a landing bucket of its own, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
 * [Connectors events](connectors/events.md) - The events the Connectors service and its Workers publish, the events and triggers it consumes, and how each is delivered.
 * [Connector Explorer and Debug Console](connectors/explorer.md) - How operators browse a connected bucket, see whether an object registered, edit a connector's prefix lists, and trace one object's ingestion or the Worker's recent invocations.
+* [Google Cloud Storage connector](connectors/gcs.md) - How a Google Cloud Storage connector copies the objects of one bucket into a landing bucket of its own, keeps the copy in step with Google from signed notices that are only hints, reports what only Google knows to the asset, and what the platform checks while the customer sets up their side.
 * [Connector health and monitoring](connectors/health.md) - How the Connectors service scores connector health, samples queue depths, verifies delivery configuration on a schedule, and turns alarms into connector status.
 * [Connector ingest](connectors/ingest.md) - How the S3 connector Worker turns a storage event into an asset registration, how it handles refusals and failures, and how first-part intake registers an upload before it completes.
 * [Connector lifecycle](connectors/lifecycle.md) - How a connector record is created, changed, paused, resumed and deleted, how its storage identity is protected, and how each change reaches other services as an event.
@@ -126,7 +128,7 @@
 * [Me architecture](me/architecture.md) - The components of the Me service, what triggers each function, the stores it uses, its IAM boundary, and code-derived structural facts.
 * [Me events](me/events.md) - The events the Me service publishes and consumes, how they are delivered, and how the erasure worker handles deletion events.
 * [Me lists](me/lists.md) - How the Me service stores and serves favorites, recent assets, search history and saved searches, including pagination, caps, expiry and validation.
-* [Me](me/overview.md) - The Me service stores what a person chooses about how they use the product, which is their settings, favorites, recent assets, search history and saved searches.
+* [Me](me/overview.md) - The Me service stores what a person chooses about how they use the product, which is their settings, favorites, recent assets, search history, saved searches, per-Space preferences and the last-used Space.
 * [Me settings](me/settings.md) - How the Me service stores, validates, defaults and concurrently updates the appearance, localization and onboarding settings of a person.
 * [Media API](media/api.md) - Every HTTP route of the Media service, with its inputs, response and a request example, generated from the route handlers.
 * [Media architecture](media/architecture.md) - The components of the Media service, how a signature is produced and how the signing key is provisioned, with code-derived structural facts.
@@ -181,7 +183,7 @@
 * [Pipelines](pipelines/overview.md) - The Pipelines service stores pipeline definitions, deploys each one as a Step Functions state machine, starts and records executions, and groups manual launches into run groups that settle once.
 * [Execution playback](pipelines/playback.md) - The journal-first record of canonical execution events, the current-state document, the coverage check, the two read routes and the recovery tools.
 * [Run groups and batch settlement](pipelines/run-groups.md) - How one manual launch on many subjects becomes a run group, the order of the creation checks, how the group settles into BatchSettled once, and how a batch-settled trigger reacts.
-* [Step failures, the step DLQ and auto-redrive](pipelines/step-failures.md) - How the compiled state machine retries and catches failures by error class, how a failed step becomes a dead-letter record, and how the redrive worker resumes or escalates it.
+* [Step failures, the step DLQ and auto-redrive](pipelines/step-failures.md) - How the compiled state machine retries failures by error class and ends the run at the failed node, how a failed step becomes a dead-letter record, and how the redrive worker resumes or escalates it.
 * [Pipeline triggers and execution starts](pipelines/triggers.md) - How events, manual requests, Re-runs and run groups become executions, how compound triggers decide a start, and how the trigger worker limits concurrency and chains.
 * [Pipeline validation](pipelines/validation.md) - The checks that run on a pipeline definition at save, at validate and at deploy, and the error codes they return.
 * [Platform Ops API](platform_ops/api.md) - Every HTTP route of the Platform Ops service, with its inputs, response and a request example, generated from the route handlers.
@@ -195,14 +197,14 @@
 * [Platform Ops service consoles](platform_ops/service-console.md) - How the OpenSearch, Neptune and S3 Vectors consoles run presets and queries, which commands the guard refuses, and how each command is audited.
 * [Prompts API](prompts/api.md) - Every HTTP route of the Prompts service, with its inputs, response and a request example, generated from the route handlers.
 * [Prompts architecture](prompts/architecture.md) - The components of the Prompts service, what triggers each worker, the stores it uses, how it is deployed, and code-derived structural facts.
-* [Prompt authoring](prompts/authoring.md) - The content model of a prompt, the template language, the draft and its optimistic lock, validation, and derived capability requirements.
+* [Prompt authoring](prompts/authoring.md) - The content model of a prompt (one body with typed variables, or a segmentation definition set), the template language, the draft and its optimistic lock, and validation.
 * [Prompt catalog](prompts/catalog.md) - How prompts are created, named, referenced, listed, renamed, archived, restored and duplicated, and how name history is recorded.
 * [Prompt compile and binding validation](prompts/compile.md) - How a published prompt version or a draft is rendered into the provider-neutral intermediate representation, and how a consumer's slot names are checked against a prompt.
 * [Prompts events](prompts/events.md) - The events the Prompts service publishes and consumes, how they are delivered, and which contracts describe them.
 * [Prompt output contracts](prompts/output-contracts.md) - How a prompt declares the shape of the answer, including segment definitions, schema bindings, transcript timelines, schema resolution and the cost gate.
-* [Prompts](prompts/overview.md) - The Prompts service stores versioned prompt templates, compiles a published version into a provider-neutral request, and records how each prompt is used.
+* [Prompts](prompts/overview.md) - The Prompts service stores versioned prompt templates with typed variables, compiles a published version into a provider-neutral request, and records how each prompt is used.
 * [Prompt usage and executions](prompts/usage.md) - How executions that other services report become raw records and daily rollups, and how the usage and execution routes read them.
-* [Prompt versions and aliases](prompts/versions.md) - How a draft is published as an immutable version, how versions are deprecated, how aliases point at versions, and how a consumer learns that a newer version exists.
+* [Prompt versions and labels](prompts/versions.md) - Semantic versions computed from the prompt signature, publish, reference resolution, labels and update availability.
 * [Reviews access rules](reviews/access.md) - Which permissions and object-level rules decide who may see and act on a review, and how the viewer capabilities report them.
 * [Reviews annotations and comments](reviews/annotations.md) - How reviewers attach annotations to a review, how threaded comments and mentions work, and which writes the review's status and cycle allow.
 * [Reviews API](reviews/api.md) - Every HTTP route of the Reviews service, with its inputs, response and a request example, generated from the route handlers.
@@ -216,17 +218,16 @@
 * [Reviews queues, filters and types](reviews/queues.md) - How queues, members, claims, Next, reassignment, saved filters, review types and the people directory work.
 * [Schema API](schema/api.md) - Every HTTP route of the Schema service, with its inputs, response and a request example, generated from the route handlers.
 * [Schema architecture](schema/architecture.md) - The components of the Schema service, what triggers each worker, the stores it uses, and code-derived structural facts.
-* [Schema blocks](schema/blocks.md) - How blocks are created, edited, copied and governed: namespace, plane and scope, presentation, display-name history, status and instance-metadata configuration.
+* [Schema blocks](schema/blocks.md) - How blocks are created, edited, copied, deleted and governed: namespace, plane and scope, appliesTo and extension blocks, presentation, display-name history, status and instance-metadata configuration.
 * [Schema platform catalog and crop lanes](schema/catalog.md) - How the seeded platform catalog is declared, written and changed, how tenants read it, and how reframe crop lanes are created.
-* [Schema compilation, mappings and capabilities](schema/compilation.md) - How the service compiles block majors and profile sets into artifacts, derives content-index mappings, and builds the capabilities document.
+* [Schema compilation, mappings and capabilities](schema/compilation.md) - How the service compiles a block major into an artifact, derives content-index mappings, and builds the capabilities document.
 * [Schema data model](schema/data-model.md) - The records of the Schema service, how the schema table keys them, and how the platform catalog and the outbox are stored.
 * [Schema design rules and retired concepts](schema/design-rules.md) - The schema rules that no other page states, the concepts that earlier schema documents described and the code no longer has, and the decision to leave probed facts unversioned.
 * [Schema events](schema/events.md) - The events the Schema service publishes and consumes, how it delivers them, and which services react to them.
 * [Schema fields](schema/fields.md) - The field registry: the value types, how a field is created and edited, its capability floor, and how a field becomes a search mapping.
-* [Schema block majors and publishing](schema/lifecycle.md) - How a block major is drafted, published, deprecated and archived, and the checks and events that each step runs.
+* [Schema block versions and publishing](schema/lifecycle.md) - How a block version is drafted, published as a major, minor or patch, superseded, deprecated and archived, and the checks and events that each step runs.
 * [Schema seeded narrative types and field summaries](schema/narrative-types.md) - The system entity types and relationship contracts the Schema service seeds for story places, characters and production locations, the endpoint pair and geo role model, the field summary on publish events and the OMC catalog fields.
-* [Schema](schema/overview.md) - The Schema service defines the shape of metadata: fields, blocks and their versions, profiles and mounts, and the contracts that other services validate, index and search against.
-* [Schema profiles, mounts and composition](schema/profiles.md) - How axes, profiles and mounts are authored, which conflicts the service refuses, and how a set of profiles compiles to one artifact.
+* [Schema](schema/overview.md) - The Schema service defines the shape of metadata: fields, blocks and their versions, and the contracts that other services validate, index and search against.
 * [Search API](search/api.md) - Every HTTP route of the Search service, with its inputs, response and a request example, generated from the route handlers.
 * [Search architecture](search/architecture.md) - The components of the Search service, what triggers each worker, the stores it uses, and code-derived structural facts.
 * [Search events](search/events.md) - The events the Search service publishes and consumes, how they are delivered and which handler reacts to each.

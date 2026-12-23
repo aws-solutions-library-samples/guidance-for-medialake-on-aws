@@ -36,11 +36,18 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "size", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "keyArt", "show": "card", "job": "thumbnail" },
+      { "name": "externalIds", "show": "card" }
+    ],
     "icon": "scissors",
     "color": "amber",
     "pluralDisplayName": "Costumes",
-    "titleField": "name",
-    "thumbnailField": "keyArt",
     "listColumns": [
       "name",
       "size",

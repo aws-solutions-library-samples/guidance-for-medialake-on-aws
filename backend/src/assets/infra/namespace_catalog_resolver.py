@@ -69,7 +69,6 @@ _RECORD_FIELDS = (
     "color",
     "colorToken",
     "levels",
-    "colorBy",
 )
 
 #: The display fields that arrive nested under a block's ``presentation`` and are FLATTENED into
@@ -84,13 +83,11 @@ _PRESENTATION_FIELDS = (
     "color",
     "colorToken",
     "levels",
-    "colorBy",
 )
 
 #: The snake_case spelling of the two multi-word presentation fields, as the blocks list
 #: returns them inside ``presentation``.
 _SNAKE_PRESENTATION = {
-    "colorBy": "color_by",
     "groupOrder": "group_order",
     "colorToken": "color_token",
 }
@@ -198,14 +195,44 @@ def _index_records(payload: Any) -> dict[str, dict[str, Any]]:
         if isinstance(presentation, dict):
             for field in _PRESENTATION_FIELDS:
                 # The blocks list serialises `presentation` with the domain model's
-                # snake_case names (`color_by`, `group_order`), so a camelCase-only
-                # read dropped both and no lane was ever coloured by entity.
+                # snake_case names (`group_order`, `color_token`), so a camelCase-only
+                # read dropped them.
                 key = field if field in presentation else _SNAKE_PRESENTATION.get(field)
                 if key in presentation and field not in record:
                     record[field] = presentation[key]
 
+        jobs = _held_jobs(presentation)
+        if jobs:
+            record["jobs"] = jobs
+        # The field naming the ENTITY a row is about: the one that holds the `color_key` job.
+        # Marker bars read it as the record's `colorBy`.
+        if "color_key" in jobs:
+            record["colorBy"] = jobs["color_key"]
+
         records[namespace] = record
     return records
+
+
+def _held_jobs(presentation: Any) -> dict[str, str]:
+    """Job -> the field that holds it, read off the block's ``field_display`` entries.
+
+    A job is on the display entry and nowhere else (``{name, show, job}``), so a lane's title,
+    confidence and colour key are read from the one list. Malformed entries are skipped; the
+    first holder of a job wins, though the Schema Service refuses a job held twice.
+    """
+    if not isinstance(presentation, dict):
+        return {}
+    entries = presentation.get("field_display")
+    if entries is None:
+        entries = presentation.get("fieldDisplay")
+    jobs: dict[str, str] = {}
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        name, job = entry.get("name"), entry.get("job")
+        if isinstance(name, str) and name and isinstance(job, str) and job:
+            jobs.setdefault(job, name)
+    return jobs
 
 
 class _SigV4NamespaceCatalogClient:

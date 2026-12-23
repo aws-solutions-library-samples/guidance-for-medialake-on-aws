@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-14
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Lists a collection's assets, segments and entities in order, as items, references and asset ids.

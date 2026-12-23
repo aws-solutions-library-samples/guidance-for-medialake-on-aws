@@ -90,6 +90,25 @@ describe("resolveNodeVariables", () => {
         assert.equal(resolved.label, "asset a-1 seen 7x");
     });
 
+    it("leaves an inline prompt's content alone and still resolves its variables", async () => {
+        const { helpers, seed } = makeHelpers();
+        seedNodeOutput(seed, "n_up", { a: "x", b: "y" });
+
+        const resolved = await resolveNodeVariables(
+            {
+                prompt: {
+                    inline: { body: "Say {{greeting}} about {{nodes.up.output.a}}" },
+                    label: "{{nodes.up.output.a}}",
+                },
+                variables: { greeting: "{{nodes.up.output.b}}" },
+            },
+            { aliases: { up: "n_up" }, s3: helpers },
+        );
+        assert.equal(resolved.prompt.inline.body, "Say {{greeting}} about {{nodes.up.output.a}}");
+        assert.equal(resolved.prompt.label, "x");
+        assert.deepEqual(resolved.variables, { greeting: "y" });
+    });
+
     it("walks nested objects and arrays", async () => {
         const { helpers, seed } = makeHelpers();
         seedNodeOutput(seed, "n_up", { uri: "s3://b/k" });

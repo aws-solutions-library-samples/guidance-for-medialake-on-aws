@@ -40,3 +40,13 @@ nulls and empty lists for `none`), and every participant a required `side` (`hos
 `guest`). `reconcile-live-partition` 1.5.0 checks each claim against the story's key
 entities and a time gap before it accepts it; the guest start comes from the first `guest`
 cue.
+
+## Rendered shape
+
+<!-- ir-shape:begin -->
+Version 1.0.0, driven through `domain.renderer.render` by `tools/gen_shipped_prompt_ir.py` with placeholder values:
+
+2 message(s), 3 text part(s), 0 media part(s), 1 cache boundary; ~7819 estimated tokens with placeholder values; inline output schema.
+- message 1 `system`: 1 text part(s), 16805 chars
+- message 2 `user`: 2 text part(s), 14464 chars; 1 cache boundary
+<!-- ir-shape:end -->

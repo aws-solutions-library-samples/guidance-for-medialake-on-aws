@@ -432,8 +432,8 @@ class DataPlaneStackProps:
     search_telemetry_hot_days: int = OsConst.SEARCH_TELEMETRY_DEFAULT_HOT_DAYS
     search_telemetry_total_days: int = OsConst.SEARCH_TELEMETRY_DEFAULT_TOTAL_DAYS
     #: Searchable audit retention, from ``audit`` in deploy-config.yaml.
-    audit_index_hot_days: int = OsConst.AUDIT_LOGS_DEFAULT_HOT_DAYS
-    audit_index_retention_days: int = OsConst.AUDIT_LOGS_DEFAULT_TOTAL_DAYS
+    audit_index_hot_days: int = OsConst.ACTIVITY_EVENTS_DEFAULT_HOT_DAYS
+    audit_index_retention_days: int = OsConst.ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS
     #: Ensure the account-level ``s3tablescatalog`` Glue catalog exists (see
     #: ``ColdTierBucketProps``). ON by default: the resource behind it is now an
     #: idempotent custom resource that adopts an existing catalog, so a second
@@ -576,6 +576,7 @@ class DataPlaneStack(Stack):
                 removal_policy=props.removal_policy,
                 expiration_days=props.working_artifact_expiration_days,
                 webhook_retention_days=props.webhook_retention_days,
+                prompt_payload_retention_days=props.invocations_warm_total_days,
             ),
         )
 
@@ -853,6 +854,46 @@ class DataPlaneStack(Stack):
             treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
         )
         self._publish_failed_alarm.add_alarm_action(
+            cloudwatch_actions.SnsAction(props.core.alarm_topic)
+        )
+
+        # The same kind of blind spot, for release flags. A service that cannot read
+        # the flag list answers each flag's catalog default and tells its caller
+        # nothing, so a broken reader looks exactly like "every flag is at its
+        # default". ``shared_utilities.release_flags`` counts each failed read on
+        # ``MediaLake/ReleaseFlags ReadFailed``; this is the one alarm on it, here
+        # because it is the platform's view of every service's reader. A lone failure
+        # does not alarm (the reader keeps its last good values); a reader that keeps
+        # failing does.
+        self._release_flag_read_failed_alarm = cloudwatch.Alarm(
+            self,
+            "ReleaseFlagReadFailedAlarm",
+            alarm_name=f"{props.resource_prefix}-{props.environment}-release-flag-read-failed",
+            alarm_description=(
+                "A service keeps failing to read release flags, so it answers every "
+                "flag's catalog default whatever a platform admin has set. Find the "
+                f"service on the {PlatformObservability.RELEASE_FLAG_READ_FAILED_NAMESPACE} "
+                f"{PlatformObservability.RELEASE_FLAG_READ_FAILED_METRIC} metric by "
+                "Service, then its 'Release flag fetch' log line. Usual causes: a worker "
+                "passes no tenant, the Config service is down, or the function is one the "
+                "deploy does not wire for flags (no PLATFORM_API_BASE_URL, or a role not "
+                "bound to release-flags-reader: 401). The runbook lists those."
+            ),
+            metric=cloudwatch.Metric(
+                namespace=PlatformObservability.RELEASE_FLAG_READ_FAILED_NAMESPACE,
+                metric_name=PlatformObservability.RELEASE_FLAG_READ_FAILED_METRIC,
+                statistic="Sum",
+                period=Duration.minutes(
+                    PlatformObservability.RELEASE_FLAG_READ_FAILED_PERIOD_MINUTES
+                ),
+            ),
+            threshold=PlatformObservability.RELEASE_FLAG_READ_FAILED_THRESHOLD,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+            evaluation_periods=PlatformObservability.RELEASE_FLAG_READ_FAILED_EVALUATION_PERIODS,
+            datapoints_to_alarm=PlatformObservability.RELEASE_FLAG_READ_FAILED_EVALUATION_PERIODS,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        self._release_flag_read_failed_alarm.add_alarm_action(
             cloudwatch_actions.SnsAction(props.core.alarm_topic)
         )
 

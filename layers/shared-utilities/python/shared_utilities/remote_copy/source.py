@@ -11,6 +11,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
+from ..checksum import Checksum
+
 
 @dataclass(frozen=True)
 class SourceObject:
@@ -18,7 +20,7 @@ class SourceObject:
     version_id: str  # the source's version id (Box: file_version.id)
     size: int  # bytes
     name: str  # file name at the source
-    sha1: str | None = None  # lowercase hex, when the source supplies one
+    checksum: Checksum | None = None  # sha1 | crc32c | md5, when the source supplies one
 
 
 class SourceChanged(Exception):  # noqa: N818 - name fixed by the shared interface
@@ -31,3 +33,6 @@ class ByteSource(Protocol):
     def read_range(self, obj: SourceObject, start: int, end: int) -> Iterator[bytes]:
         """Bytes [start, end) of exactly obj's version. Raises SourceChanged if the
         source now serves another version."""
+
+
+__all__ = ["ByteSource", "Checksum", "SourceChanged", "SourceObject"]

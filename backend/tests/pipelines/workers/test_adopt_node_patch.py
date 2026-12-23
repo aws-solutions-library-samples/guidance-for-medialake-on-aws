@@ -339,7 +339,7 @@ def test_only_node_events_are_parsed():
                 "messageId": "b",
                 "body": json.dumps(
                     {
-                        "detail-type": "NodeDeprecated",
+                        "detail-type": "NodePresetCreated",
                         "detail": {"node_id": "x", "version": "1.0.1"},
                     }
                 ),

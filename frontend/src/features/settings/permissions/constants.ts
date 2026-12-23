@@ -36,6 +36,9 @@ export const ACTION_CATEGORIES: ActionCategory[] = [
     labelKey: 'ACTION_CATEGORIES.EXECUTION',
     actions: [
       { action: 'execute', labelKey: 'ACTIONS.EXECUTE' },
+      // Models: run a model, and turn its safety checker off.
+      { action: 'invoke', labelKey: 'ACTIONS.INVOKE' },
+      { action: 'disable_safety', labelKey: 'ACTIONS.DISABLE_SAFETY' },
       { action: 'pause', labelKey: 'ACTIONS.PAUSE' },
       { action: 'resume', labelKey: 'ACTIONS.RESUME' },
       { action: 'clone', labelKey: 'ACTIONS.CLONE' },
@@ -81,12 +84,14 @@ export const ACTION_CATEGORIES: ActionCategory[] = [
     ],
   },
   {
+    id: 'space',
+    labelKey: 'ACTION_CATEGORIES.SPACE',
+    actions: [{ action: 'open', labelKey: 'ACTIONS.OPEN' }],
+  },
+  {
     id: 'audit',
     labelKey: 'ACTION_CATEGORIES.AUDIT',
-    actions: [
-      { action: 'export', labelKey: 'ACTIONS.EXPORT' },
-      { action: 'view_audit', labelKey: 'ACTIONS.VIEW_AUDIT' },
-    ],
+    actions: [{ action: 'export', labelKey: 'ACTIONS.EXPORT' }],
   },
 ];
 
@@ -374,10 +379,18 @@ export const RESOURCE_GROUPS: ResourceGroup[] = [
         applicableActions: ['read', 'list', 'update', 'delete', 'configure'],
       },
       {
+        // Entry permissions of Spaces (`spaces.<id>:open`). The editor offers the
+        // catalogued resource; a per-Space entry is created by the Assign screen.
+        resource: 'spaces',
+        labelKey: 'RESOURCES.SPACES',
+        isSubResource: false,
+        applicableActions: ['open'],
+      },
+      {
         resource: 'activity',
         labelKey: 'RESOURCES.ACTIVITY',
         isSubResource: false,
-        applicableActions: ['read', 'list', 'export', 'view_audit'],
+        applicableActions: ['read', 'list', 'export'],
       },
     ],
   },
@@ -395,7 +408,31 @@ export const RESOURCE_GROUPS: ResourceGroup[] = [
         resource: 'prompts',
         labelKey: 'RESOURCES.PROMPTS',
         isSubResource: false,
-        applicableActions: ['create', 'read', 'list', 'update', 'delete', 'manage'],
+        // `publish` and `execute` are what the route table enforces.
+        applicableActions: [
+          'create',
+          'read',
+          'list',
+          'update',
+          'delete',
+          'publish',
+          'execute',
+          'manage',
+        ],
+      },
+      {
+        resource: 'models',
+        labelKey: 'RESOURCES.MODELS',
+        isSubResource: false,
+        applicableActions: [
+          'read',
+          'create',
+          'update',
+          'delete',
+          'invoke',
+          'disable_safety',
+          'manage',
+        ],
       },
       {
         resource: 'search',

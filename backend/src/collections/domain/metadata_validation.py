@@ -1,7 +1,7 @@
 """Validation of collection metadata against a type's Schema block — pure Python.
 
 Schema owns the block and compiles it (design: Types). This module asks a
-:class:`~domain.ports.BlockSchemaSource` for the compiled JSON Schema of the block major and
+:class:`~domain.ports.BlockSchemaSource` for the compiled JSON Schema of the newest live block major and
 checks ``metadata`` locally with a Draft 2020-12 validator. A type without a block takes no
 metadata at all (R-T5: no free-form keys outside the block).
 
@@ -31,7 +31,7 @@ MAX_REPORTED_ERRORS = 20
 
 
 class MetadataValidator:
-    """Checks metadata against the block major a collection was written with."""
+    """Checks metadata against the newest live major of the type's block."""
 
     def __init__(
         self,
@@ -46,20 +46,21 @@ class MetadataValidator:
         # content hash -> (expires_at, validator)
         self._validators: OrderedDict[str, tuple[float, Draft202012Validator]] = OrderedDict()
 
-    def check_block(self, tenant_id: str, namespace: str, major: int) -> None:
-        """Raise ``TYPE_BLOCK_INVALID`` unless ``namespace@major`` is a collection block that resolves."""
-        self._source.block_schema(tenant_id, namespace, major)
+    def check_block(self, tenant_id: str, namespace: str) -> None:
+        """Raise ``TYPE_BLOCK_INVALID`` unless ``namespace`` is a collection block that resolves."""
+        self._source.block_schema(tenant_id, namespace)
 
-    def block_schema(self, tenant_id: str, namespace: str, major: int) -> BlockSchema:
-        """The compiled schema of ``namespace@major``, for a client that renders a form from it."""
-        return self._source.block_schema(tenant_id, namespace, major)
+    def block_schema(self, tenant_id: str, namespace: str) -> BlockSchema:
+        """The compiled schema of ``namespace``, for a client that renders a form from it."""
+        return self._source.block_schema(tenant_id, namespace)
 
-    def _validator(self, tenant_id: str, namespace: str, major: int) -> Draft202012Validator:
-        schema = self._source.block_schema(tenant_id, namespace, major)
+    def _validator(self, tenant_id: str, namespace: str) -> tuple[Draft202012Validator, int, str]:
+        schema = self._source.block_schema(tenant_id, namespace)
+        major = schema.major
         now = self._clock()
         cached = self._validators.get(schema.content_hash) if schema.content_hash else None
         if cached is not None and cached[0] > now:
-            return cached[1]
+            return cached[1], major, schema.version
         try:
             Draft202012Validator.check_schema(schema.schema)
         except Exception as error:  # noqa: BLE001 - a bad compiled schema is Schema's fault, not the caller's
@@ -74,18 +75,19 @@ class MetadataValidator:
             self._validators.move_to_end(schema.content_hash)
             while len(self._validators) > MAX_CACHED_VALIDATORS:
                 self._validators.popitem(last=False)
-        return validator
+        return validator, major, schema.version
 
     def validate(
         self,
         tenant_id: str,
         collection_type: CollectionType,
-        block_major: int | None,
         metadata: dict[str, Any],
-    ) -> None:
+    ) -> str | None:
         """Raise ``METADATA_VALIDATION_FAILED`` (400) when ``metadata`` does not satisfy the block.
 
-        ``block_major`` is the major the collection holds (``None`` for a type with no block).
+        Checked against the newest live major of the type's block, whichever that is now.
+        Returns the full ``MAJOR.MINOR.PATCH`` of the artifact it was checked against (stored as
+        ``block_version``), or ``None`` for a type with no block.
         """
         block = collection_type.block
         if block is None:
@@ -95,12 +97,11 @@ class MetadataValidator:
                     error_code="METADATA_VALIDATION_FAILED",
                     field="metadata",
                 )
-            return
-        major = block_major if block_major is not None else block.major
-        validator = self._validator(tenant_id, block.namespace, major)
+            return None
+        validator, major, version = self._validator(tenant_id, block.namespace)
         errors = sorted(validator.iter_errors(metadata), key=lambda e: list(map(str, e.path)))
         if not errors:
-            return
+            return version or None
         reported = [
             {"path": "/".join(str(part) for part in error.absolute_path), "message": error.message}
             for error in errors[:MAX_REPORTED_ERRORS]

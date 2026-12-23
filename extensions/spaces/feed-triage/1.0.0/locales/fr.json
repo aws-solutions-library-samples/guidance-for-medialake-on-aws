@@ -1,0 +1,31 @@
+{
+  "TITLE": "Tri du fil",
+  "INTRO": "Répondez oui ou non à chaque message. Les messages sont des données d'exemple.",
+  "EXAMPLE": "Exemple",
+  "FEED": {
+    "TITLE": "Messages",
+    "EMPTY": "Aucun message."
+  },
+  "DECISION": {
+    "YES": "Oui",
+    "NO": "Non",
+    "YES_FOR": "Oui à ce message de {{author}}",
+    "NO_FOR": "Non à ce message de {{author}}",
+    "ACCEPTED": "Oui",
+    "REJECTED": "Non",
+    "OPEN": "Pas décidé"
+  },
+  "SUMMARY": {
+    "LABEL": "Décisions",
+    "YES": "Oui",
+    "NO": "Non",
+    "OPEN": "Pas décidé"
+  },
+  "PICKS": {
+    "SAVE_FAILED": "Vos choix n'ont pas pu être enregistrés ou lus. Ils restent affichés ici jusqu'à votre départ."
+  },
+  "IMPORT": {
+    "BUTTON": "Importer un fil (non connecté)",
+    "NOTICE": "Non connecté. Cet exemple n'a pas encore de source de fil, donc rien n'a été importé."
+  }
+}

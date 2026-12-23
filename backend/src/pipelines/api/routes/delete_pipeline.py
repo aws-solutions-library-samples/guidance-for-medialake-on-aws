@@ -36,6 +36,7 @@ from shared_utilities import (
     json_response,
     no_content_response,
 )
+from shared_utilities.activity import user_label
 from shared_utilities.events import publish_event
 from shared_utilities.exceptions import NotFoundError
 
@@ -102,6 +103,8 @@ def _async_invoke_undeploy(
         "version_token": version_token,
         "final_status": "deleted",
         "user_id": user_id or "",
+        # Who asked, by name: the worker has no request context to label its events.
+        "user_label": user_label(get_current_context()),
     }
     client = _get_lambda_client()
     client.invoke(
@@ -146,6 +149,22 @@ def register_delete_pipeline_route(app: APIGatewayRestResolver) -> None:
             return _lock_conflict_response(pipelineId, pipeline.status.value)
 
         has_deployed_resources = bool(pipeline.state_machine_arn) or bool(pipeline.lambda_arns)
+
+        # The delete is accepted from here on: drop the prompt binding rows now, so a
+        # template uninstall that deletes the pipeline and then archives its prompt is
+        # never refused. Best effort; the event reconciles.
+        try:
+            from routes._prompt_bindings import remove_bindings as _remove_bindings
+        except ImportError:  # pragma: no cover — direct-module test path
+            from ._prompt_bindings import remove_bindings as _remove_bindings
+
+        _remove_bindings(
+            ctx.tenant_id,
+            pipelineId,
+            pipeline.configuration.nodes if pipeline.configuration else [],
+            None,
+            user_id=ctx.user_id,
+        )
 
         # Synchronous delete path — draft-only pipelines with no side-effects.
         if not has_deployed_resources:

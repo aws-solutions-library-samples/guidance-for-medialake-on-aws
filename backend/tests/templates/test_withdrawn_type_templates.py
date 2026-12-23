@@ -399,8 +399,9 @@ class TestTheTranscriptionSuitePairsThePipelineWithItsSchema:
         )
 
     def test_the_schema_is_ordered_before_the_pipeline(self):
-        """The pipeline rebinds the schema's MINTED id, so the schema has to exist
-        first. Order in the resource list plus the declared dependency both say so."""
+        """The pipeline writes the namespace the schema's block claims, so the schema
+        has to exist first. Order in the resource list plus the declared dependency
+        both say so."""
         order = [r["logical_id"] for r in self._package()["spec"]["resources"]]
         assert order.index("schema.transcript.summary") < order.index(
             "pipeline.transcription.default"
@@ -414,11 +415,19 @@ class TestTheTranscriptionSuitePairsThePipelineWithItsSchema:
             pipeline["dependencies"]
         )
 
-    def test_the_pipeline_addresses_the_schema_by_reference_not_by_literal_id(self):
+    def test_the_pipeline_writes_the_namespace_the_schema_block_claims(self):
+        """By name, never through ``{{ref:...}}``: a ref resolves to the block id, and no
+        block claims a block id as a namespace, so the write would be refused."""
         from templates.domain.resource_refs import resource_ref_names
 
         body = _body("default-transcription-pipeline")
-        assert "schema.transcript.summary" in resource_ref_names(body)
+        assert "schema.transcript.summary" not in resource_ref_names(body)
+        written = {
+            (n.get("configuration") or {}).get("namespace")
+            for n in body["nodes"]
+            if n.get("nodeType") == "update-asset-metadata"
+        } - {None}
+        assert written == {_body("transcript-summary-schema")["namespace"]}
 
     def test_the_package_is_not_auto_hydrated(self):
         """It cannot be: the transcribe step needs a transcription provider

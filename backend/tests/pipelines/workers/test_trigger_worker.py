@@ -2001,7 +2001,18 @@ class _ExplicitEnv(_CompoundEnv):
         from shared_utilities import service_urls
 
         super().__init__(sfn_arn)
+        #: ``(execution id, user id)`` of every start a person asked for, in order. This
+        #: environment has no executions table, and the worker refuses to start such a
+        #: run without recording its starter first, so the write is captured here.
+        self.starters: list[tuple[str, str]] = []
         self._patches += [
+            patch.object(
+                self._h,
+                "_record_run_starter",
+                side_effect=lambda _t, execution_id, _p, user_id: self.starters.append(
+                    (execution_id, user_id)
+                ),
+            ),
             patch.object(self._h, "RUN_GROUPS_TABLE", RUN_GROUPS_TABLE),
             patch.object(self._h, "_signed_get_json", side_effect=api),
             patch.dict("os.environ", {"PLATFORM_API_BASE_URL": "https://api.example/v1"}),
@@ -2208,13 +2219,16 @@ class TestCompoundTriggerExplicitStarts:
         # A Re-run must not re-decide the facts: the asset reads would fail it.
         api = _AssetApi(fail=AssertionError("a Re-run with a snapshot reads no asset state"))
 
+        env = _ExplicitEnv(sfn_arn, api)
         with (
-            _ExplicitEnv(sfn_arn, api) as h,
+            env as h,
             patch.object(trigger_enqueue, "_s3_client", None),
         ):
             h._process_record(_make_sqs_record(_proxy_registered_event(version_id="ver-3")))
             h._process_record(_make_sqs_record(_diarization_written_event(version=7)))
             original = _running(sfn, sfn_arn)[0]["name"]
+            # Asset events started that run: nobody is named as its starter.
+            assert env.starters == []
             started_row = _state_row()
 
             # Exactly what POST .../retry enqueues: the original event replayed from
@@ -2252,6 +2266,9 @@ class TestCompoundTriggerExplicitStarts:
         assert api.calls == before_rerun
         # The row still records the original start, unchanged.
         assert _state_row() == started_row
+        # The person who asked for the Re-run is its starter, though the replayed event
+        # is an assets event: its collections nodes act as them.
+        assert env.starters == [("rerun-0001", "user-1")]
 
     @mock_aws
     def test_rerun_of_a_run_with_no_snapshot_is_decided_on_current_state(self):

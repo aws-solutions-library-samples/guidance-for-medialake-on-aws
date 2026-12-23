@@ -34,6 +34,8 @@ from botocore.exceptions import ClientError
 from models import (
     PERSONAL_NAMESPACES,
     SETTINGS_DEFAULTS,
+    SPACE_PREF_MAX_BYTES,
+    SPACE_PREF_MAX_ITEMS,
     FavoriteMetadata,
     FavoriteResponse,
     RecentAssetResponse,
@@ -42,7 +44,11 @@ from models import (
     _deep_merge,
     get_settings_with_defaults,
 )
-from shared_utilities.exceptions import ConflictError, ValidationError
+from shared_utilities.exceptions import (
+    ConflictError,
+    PayloadTooLargeError,
+    ValidationError,
+)
 from shared_utilities.tenant_keys import user_pk
 
 logger = Logger(child=True)
@@ -969,6 +975,136 @@ class MeRepository:
         try:
             self._table.delete_item(
                 Key={"PK": user_pk(tenant_id, user_id), "SK": f"SAVEDSEARCH#{saved_search_id}"},
+                ConditionExpression="attribute_exists(SK)",
+            )
+        except ClientError as exc:
+            if _is_conditional_failure(exc):
+                return False
+            raise
+        return True
+
+    # =========================================================================
+    # Space preferences
+    # =========================================================================
+    #
+    # PK=TENANT#{t}#USER#{u}  SK=SPACEPREF#{spaceId}#{key}. The Space id is NOT in the
+    # partition key: the erase worker deletes one partition per person, so every
+    # preference goes with it. Neither the Space id nor the key holds a ``#``, so the
+    # prefix ``SPACEPREF#{spaceId}#`` names one Space exactly. Every read is a get or a
+    # query on one partition; nothing scans. The value is stored as a JSON string, so
+    # numbers, key order and nulls come back as written.
+
+    @staticmethod
+    def _space_pref_sk(space_id: str, key: str) -> str:
+        return f"SPACEPREF#{space_id}#{key}"
+
+    @staticmethod
+    def _space_pref_view(space_id: str, item: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "spaceId": space_id,
+            "key": item["SK"].split("#", 2)[2],
+            "value": json.loads(item["value_json"]),
+            "updatedAt": item.get("updated_at"),
+        }
+
+    def _space_pref_count(self, pk: str, space_id: str) -> int:
+        """How many items the person holds in one Space: a counted prefix query."""
+        params: dict[str, Any] = {
+            "KeyConditionExpression": Key("PK").eq(pk)
+            & Key("SK").begins_with(self._space_pref_sk(space_id, "")),
+            "Select": "COUNT",
+            "ConsistentRead": True,
+        }
+        total = 0
+        while True:
+            response = self._table.query(**params)
+            total += response["Count"]
+            if not response.get("LastEvaluatedKey"):
+                return total
+            params["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+
+    def put_space_preference(
+        self, tenant_id: str, user_id: str, space_id: str, key: str, value: Any
+    ) -> dict[str, Any]:
+        """Write one item. 413 over 16 KB; 409 when it would be the 201st in the Space.
+
+        An overwrite is not counted. shortcut: the count and the write are two calls, so
+        two concurrent first writes can end one over the cap; a counter item would close it.
+        """
+        try:
+            encoded = json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError):
+            raise ValidationError("The value must be JSON", field="value") from None
+        if len(encoded.encode("utf-8")) > SPACE_PREF_MAX_BYTES:
+            raise PayloadTooLargeError(
+                f"A preference holds at most {SPACE_PREF_MAX_BYTES} bytes of JSON"
+            )
+        pk = user_pk(tenant_id, user_id)
+        sk = self._space_pref_sk(space_id, key)
+        exists = "Item" in self._table.get_item(Key={"PK": pk, "SK": sk}, ConsistentRead=True)
+        if not exists and self._space_pref_count(pk, space_id) >= SPACE_PREF_MAX_ITEMS:
+            raise ConflictError(
+                f"A Space holds at most {SPACE_PREF_MAX_ITEMS} preferences per person"
+            )
+        item = {
+            "PK": pk,
+            "SK": sk,
+            "entity_type": "USER_SPACE_PREFERENCE",
+            "user_id": user_id,
+            "value_json": encoded,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        self._table.put_item(Item=item)
+        return self._space_pref_view(space_id, item)
+
+    def get_space_preference(
+        self, tenant_id: str, user_id: str, space_id: str, key: str
+    ) -> dict[str, Any] | None:
+        """One item by key, or None."""
+        response = self._table.get_item(
+            Key={"PK": user_pk(tenant_id, user_id), "SK": self._space_pref_sk(space_id, key)},
+            ConsistentRead=True,
+        )
+        item = response.get("Item")
+        return self._space_pref_view(space_id, item) if item else None
+
+    def list_space_preferences(
+        self,
+        tenant_id: str,
+        user_id: str,
+        space_id: str,
+        prefix: str = "",
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None]:
+        """A Space's items whose key starts with ``prefix``, in key order, one page."""
+        pk = user_pk(tenant_id, user_id)
+        sk_prefix = self._space_pref_sk(space_id, prefix)
+        params: dict[str, Any] = {
+            "KeyConditionExpression": Key("PK").eq(pk) & Key("SK").begins_with(sk_prefix),
+            "Limit": limit + 1,
+            "ConsistentRead": True,
+        }
+        if cursor:
+            start = self._decode_cursor(cursor, pk)
+            # A cursor issued for another Space or prefix must not steer this query.
+            if not start["SK"].startswith(sk_prefix):
+                raise ValidationError("Invalid pagination cursor", field="cursor")
+            params["ExclusiveStartKey"] = start
+        items = self._table.query(**params).get("Items", [])
+        page = items[:limit]
+        next_cursor = (
+            self._encode_cursor({"PK": pk, "SK": page[-1]["SK"]}) if len(items) > limit else None
+        )
+        return [self._space_pref_view(space_id, i) for i in page], next_cursor
+
+    def delete_space_preference(
+        self, tenant_id: str, user_id: str, space_id: str, key: str
+    ) -> bool:
+        """Delete one item. False when it did not exist."""
+        try:
+            self._table.delete_item(
+                Key={"PK": user_pk(tenant_id, user_id), "SK": self._space_pref_sk(space_id, key)},
                 ConditionExpression="attribute_exists(SK)",
             )
         except ClientError as exc:

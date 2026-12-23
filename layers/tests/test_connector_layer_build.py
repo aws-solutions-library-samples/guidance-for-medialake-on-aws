@@ -35,6 +35,7 @@ while [ $# -gt 0 ]; do
     *) shift ;;
   esac
 done
+[ -n "${STUB_CURL_LOG:-}" ] && echo "$out" >> "$STUB_CURL_LOG"
 case "$url" in
   *johnvansickle*)
     [ -n "${STUB_PRIMARY_ARCHIVE:-}" ] && cp "$STUB_PRIMARY_ARCHIVE" "$out" && exit 0
@@ -165,3 +166,67 @@ def test_a_large_primary_archive_is_read_without_a_broken_pipe(build_env):
         shutil.rmtree(Path("/tmp") / top, ignore_errors=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Extracting ffprobe binary" in result.stdout
+
+
+def test_an_unreadable_directory_in_tmp_does_not_fail_the_build(build_env):
+    """The ffprobe search must not walk /tmp: find exits 1 on a directory it cannot read.
+
+    Hosts running systemd keep root-only ``/tmp/systemd-private-*`` directories. A
+    search over all of /tmp then ended the script under ``set -e -o pipefail``.
+    """
+    if shutil.which("xz") is None:
+        pytest.skip("needs xz")
+    if os.geteuid() == 0:
+        pytest.skip("root can read any directory, so none is unreadable")
+    tmp_path, env, _, _ = build_env
+    top = f"ffmpeg-7.0.2-arm64-static-{uuid.uuid4().hex}"
+    src = tmp_path / "src" / top
+    src.mkdir(parents=True)
+    (src / "ffprobe").write_text('#!/bin/sh\necho "ffprobe version 7.0.2-static"\n')
+    (src / "ffprobe").chmod(0o755)
+    archive = tmp_path / "primary.tar.xz"
+    with tarfile.open(archive, "w:xz") as tar:
+        tar.add(src, arcname=top)
+    locked = Path("/tmp") / f"unreadable-{uuid.uuid4().hex}"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        result = _run({**env, "STUB_PRIMARY_ARCHIVE": str(archive)})
+    finally:
+        locked.chmod(0o700)
+        locked.rmdir()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ffprobe obtained via: primary" in result.stdout
+
+
+def test_downloads_go_to_a_private_directory_not_a_shared_tmp_name(build_env):
+    """Two builds at once must not share a download path.
+
+    The script used to download to the fixed names ``/tmp/ffmpeg-static.tar.xz`` and
+    ``/tmp/ffprobe.gz``. Two runs at the same time (these tests under pytest-xdist)
+    then read and deleted each other's files: one run's ``gunzip`` found no file.
+    """
+    tmp_path, env, _, _ = build_env
+    log = tmp_path / "curl-outputs.log"
+    result = _run({**env, "STUB_CURL_LOG": str(log)})
+    assert result.returncode == 0, result.stdout + result.stderr
+    outputs = [Path(line) for line in log.read_text().splitlines() if line]
+    assert len(outputs) == 2, outputs  # the primary try, then the fallback
+    for out in outputs:
+        assert out.parent != Path("/tmp"), f"{out} is a shared name in /tmp"
+    assert len({out.parent for out in outputs}) == 1, "one private directory per run"
+    assert not outputs[0].parent.exists(), "the private directory is removed at the end"
+
+
+def test_builds_running_at_the_same_time_do_not_disturb_each_other(build_env):
+    """Eight builds at once, each with its own output directory, all succeed."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    tmp_path, env, _, _ = build_env
+    envs = [{**env, "OUTPUT_DIR": str(tmp_path / f"out-{i}")} for i in range(8)]
+    with ThreadPoolExecutor(max_workers=len(envs)) as pool:
+        results = list(pool.map(_run, envs))
+    failed = [r.stdout + r.stderr for r in results if r.returncode != 0]
+    assert not failed, f"{len(failed)} of {len(results)} failed; first:\n{failed[0]}"
+    for r in results:
+        assert "ffprobe obtained via: fallback" in r.stdout

@@ -9,15 +9,15 @@ from __future__ import annotations
 import boto3
 import pytest
 from domain.errors import StalePreconditionError
-from domain.events import BlockDeprecated, PathRemovalRequested
-from domain.identifiers import BLOCK_PREFIX, MOUNT_PREFIX, PROFILE_PREFIX, mint_id
-from domain.records import Block, Mount, SchemaProfile
-from domain.vocabulary import Cardinality, MountKind, Origin, Plane, Scope
+from domain.events import BlockDeprecated
+from domain.identifiers import BLOCK_PREFIX, mint_id
+from domain.records import Block
+from domain.vocabulary import Origin, Plane, Scope
 from infra.events import record
 from infra.record_repository import RecordRepository
 from moto import mock_aws
 
-from tests.schema.infra.test_conditional_profile_writes import TABLE_NAME, _create_table
+from tests.schema.infra.test_conditional_writes import TABLE_NAME, _create_table
 
 OUTBOX = "test-schema-outbox"
 TENANT = "t-123"
@@ -47,79 +47,6 @@ def repo(monkeypatch):
 def _rows() -> list[dict]:
     table = boto3.resource("dynamodb", region_name="us-east-1").Table(OUTBOX)
     return table.scan(ConsistentRead=True)["Items"]
-
-
-def _profile() -> SchemaProfile:
-    return SchemaProfile(
-        profile_id=mint_id(PROFILE_PREFIX),
-        display_name="Video",
-        origin=Origin.TENANT,
-        owner_tenant_id=TENANT,
-        revision=1,
-    )
-
-
-def _mount(block_id: str) -> Mount:
-    return Mount(
-        mount_id=mint_id(MOUNT_PREFIX),
-        block_id=block_id,
-        major=1,
-        kind=MountKind.PATH,
-        path="technical.video",
-        cardinality=Cardinality.ONE,
-    )
-
-
-def _removal(profile: SchemaProfile, mount: Mount) -> PathRemovalRequested:
-    return PathRemovalRequested(
-        tenant_id=TENANT,
-        profile_id=profile.profile_id,
-        mount_id=mount.mount_id,
-        block_id=mount.block_id,
-        major=1,
-        profile_revision=profile.revision + 1,
-        removed_paths=[{"path": "technical.video", "disposition": "removed"}],
-    )
-
-
-def _bumped(profile: SchemaProfile, by: int = 1) -> SchemaProfile:
-    return profile.model_copy(update={"revision": profile.revision + by})
-
-
-class TestMountDelete:
-    def test_the_removal_and_its_announcement_commit_together(self, repo):
-        profile = _profile()
-        repo.put_profile(TENANT, profile)
-        mount = _mount(mint_id(BLOCK_PREFIX))
-        repo.commit_profile_change(
-            TENANT, _bumped(profile), expected_revision=1, create_mounts=[mount]
-        )
-
-        at_two = _bumped(profile)
-        entry = record(_removal(at_two, mount))
-        repo.commit_profile_change(
-            TENANT, _bumped(at_two), expected_revision=2, delete_mounts=[mount], outbox=[entry]
-        )
-        assert repo.list_mounts(TENANT, profile.profile_id) == []
-        rows = _rows()
-        assert [r["event_id"] for r in rows] == [entry.event.event_id]
-        assert rows[0]["detail_type"] == "PathRemovalRequested"
-
-    def test_a_stale_delete_records_nothing(self, repo):
-        profile = _profile()
-        repo.put_profile(TENANT, profile)
-        mount = _mount(mint_id(BLOCK_PREFIX))
-        repo.commit_profile_change(
-            TENANT, _bumped(profile), expected_revision=1, create_mounts=[mount]
-        )
-
-        entry = record(_removal(profile, mount))
-        with pytest.raises(StalePreconditionError):
-            repo.commit_profile_change(
-                TENANT, _bumped(profile), expected_revision=1, delete_mounts=[mount], outbox=[entry]
-            )
-        assert len(repo.list_mounts(TENANT, profile.profile_id)) == 1
-        assert _rows() == []
 
 
 class TestBlockWrites:
@@ -169,3 +96,86 @@ def test_without_an_outbox_table_the_write_is_the_plain_single_write(repo, monke
     repo.put_block(TENANT, block, outbox=[entry])
     assert repo.get_block(TENANT, block.block_id) is not None
     assert _rows() == []
+
+
+class TestSettingsWrite:
+    """A settings change that affects an index raises ``publish_seq`` with the config write."""
+
+    def _block(self, repo) -> Block:
+        return repo.put_block(
+            TENANT,
+            Block(
+                block_id=mint_id(BLOCK_PREFIX),
+                namespace="acme.editorial",
+                scope=Scope.ASSET,
+                plane=Plane.ASSET,
+                origin=Origin.TENANT,
+                owner_tenant_id=TENANT,
+                publish_seq=4,
+            ),
+        )
+
+    def _event(self, block: Block, seq: int):
+        from domain.events import BlockSettingsUpdated
+
+        return record(
+            BlockSettingsUpdated(
+                block_id=block.block_id,
+                tenant_id=TENANT,
+                namespace=block.namespace,
+                scope="asset",
+                publish_seq=seq,
+                changed=["applies_to"],
+            )
+        )
+
+    def test_the_config_the_counter_and_the_event_commit_together(self, repo):
+        from domain.records import BlockConfig
+
+        block = self._block(repo)
+        entry = self._event(block, 5)
+        stored, seq = repo.put_block_config_and_bump_publish_seq(
+            TENANT,
+            block,
+            BlockConfig(applies_to=["video"]),
+            expected_revision=0,
+            outbox=[entry],
+        )
+        assert seq == 5 and stored.revision == 1
+        assert repo.get_block(TENANT, block.block_id).publish_seq == 5
+        assert repo.get_block_config(TENANT, block.block_id).applies_to == ["video"]
+        assert [r["event_id"] for r in _rows()] == [entry.event.event_id]
+
+    def test_a_concurrent_publish_cancels_the_whole_write(self, repo):
+        from domain.records import BlockConfig
+
+        block = self._block(repo)
+        # A publish lands between the read and the write.
+        repo.put_block(TENANT, block.model_copy(update={"publish_seq": 5}))
+        with pytest.raises(StalePreconditionError):
+            repo.put_block_config_and_bump_publish_seq(
+                TENANT,
+                block,
+                BlockConfig(applies_to=["video"]),
+                expected_revision=0,
+                outbox=[self._event(block, 5)],
+            )
+        assert repo.get_block(TENANT, block.block_id).publish_seq == 5
+        assert repo.get_block_config(TENANT, block.block_id) is None
+        assert _rows() == []
+
+    def test_a_stale_config_revision_cancels_the_counter_too(self, repo):
+        from domain.records import BlockConfig
+
+        block = self._block(repo)
+        repo.put_block_config(TENANT, block.block_id, BlockConfig(), expected_revision=0)
+        with pytest.raises(StalePreconditionError):
+            repo.put_block_config_and_bump_publish_seq(
+                TENANT,
+                block,
+                BlockConfig(applies_to=["video"]),
+                expected_revision=0,
+                outbox=[self._event(block, 5)],
+            )
+        assert repo.get_block(TENANT, block.block_id).publish_seq == 4
+        assert _rows() == []

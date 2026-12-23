@@ -82,6 +82,10 @@ import {
   setSectionBinding,
   setSectionGroup,
   setSectionHelpText,
+  setGroupColumns,
+  setPageColumns,
+  setSectionDefault,
+  setSectionEmptyFlag,
   setSectionInlineEditing,
   setSectionLabel,
   setSectionLinking,
@@ -406,7 +410,7 @@ function Builder({
     if (!over) return;
     const slot = parseDropSlot(String(over.id));
     if (slot === null) return;
-    const { index, groupId } = resolveDropSlot(body, slot);
+    const { index, groupId, zone } = resolveDropSlot(body, slot);
 
     const item = libraryItemFromDragId(String(dragged.id));
     if (item) {
@@ -414,7 +418,8 @@ function Builder({
       const result = addSection(body, item.component, index);
       // The lane comes from the SLOT, not from the neighbouring index: at a band boundary
       // the two disagree, and the author pointed at one of them.
-      commit(setSectionGroup(result.body, result.section.id, groupId));
+      const placed = setSectionGroup(result.body, result.section.id, groupId);
+      commit(zone === null ? placed : setSectionZone(placed, result.section.id, zone));
       actions.select({ kind: 'section', sectionId: result.section.id });
       return;
     }
@@ -423,7 +428,10 @@ function Builder({
     if (sectionId === null || sectionId === '') return;
     // `moveSectionBefore`, not `moveSection`: the slot is an insertion point, and the
     // destination index a raw move takes is one lower for every downward move.
-    commit(setSectionGroup(moveSectionBefore(body, sectionId, index), sectionId, groupId));
+    const moved = setSectionGroup(moveSectionBefore(body, sectionId, index), sectionId, groupId);
+    // A drop that points at a column also puts the section in it. Only the ZONE moves: the
+    // span and every other placement key travel with the section untouched.
+    commit(zone === null ? moved : setSectionZone(moved, sectionId, zone));
   };
 
   const onAddFromLibrary = (component: Parameters<typeof addSection>[1]) => {
@@ -630,6 +638,14 @@ function Builder({
             onSetInlineEditing={(sectionId, enabled) =>
               commit(setSectionInlineEditing(body, sectionId, enabled))
             }
+            onSetEmptyFlag={(sectionId, flag, value) =>
+              commit(setSectionEmptyFlag(body, sectionId, flag, value))
+            }
+            onSetSectionDefault={(flag, value) => commit(setSectionDefault(body, flag, value))}
+            onSetGroupColumns={(groupId, columns) =>
+              commit(setGroupColumns(body, groupId, columns))
+            }
+            onSetPageColumns={(columns) => commit(setPageColumns(body, columns))}
             onSetLinking={(sectionId, enabled) =>
               commit(setSectionLinking(body, sectionId, enabled))
             }

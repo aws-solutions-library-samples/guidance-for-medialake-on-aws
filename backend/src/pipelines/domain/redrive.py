@@ -6,7 +6,9 @@ execute the AWS transitions; this module decides what is allowed.
 
 - **Resume** — continue the SAME execution from its failed step (native SFN
   RedriveExecution), eligible only within the AWS 14-day redrive window and for
-  a redrive-eligible terminal status; no new execution.
+  a redrive-eligible terminal status; no new execution. A redrive restarts at the
+  state that failed LAST, so it is refused (:func:`resume_blocker`) when the run
+  ended in a ``Fail`` state: it would fail there again at once.
 - **Re-run** — start a NEW execution linked via ``re_driven_from``, replaying the
   persisted (secret-free) trigger input, with a choice of as-ran snapshot vs
   current definition.
@@ -96,6 +98,36 @@ def validate_redrive(
             raise RedriveError(f"{status.value} cannot be resumed")
         if not within_redrive_window(age_seconds):
             raise RedriveError("outside the 14-day Step Functions redrive window")
+
+
+# History events that open a redrive epoch: a read newest-first stops at the first one.
+_EPOCH_START_EVENTS = frozenset({"ExecutionStarted", "ExecutionRedriven"})
+
+
+def resume_blocker(events_newest_first: list[dict]) -> str | None:
+    """Why a Resume would fail again at once, or ``None`` when it restarts real work.
+
+    A redrive restarts at the state that failed last. A node's own task is such a
+    state, and the machine now ends a plain node's failure there. A run that ended
+    in a ``Fail`` state (a wired failure output ran first, ``fail-execution`` stopped
+    it, or the machine predates the fix and caught the node into a handler) would
+    restart at that ``Fail`` state and fail again with the same error.
+
+    ``events_newest_first`` are Step Functions history events, newest first. Only the
+    current epoch (back to the newest ``ExecutionStarted`` / ``ExecutionRedriven``)
+    counts: a ``Fail`` state of an earlier attempt is not where this run stopped.
+    """
+    for event in events_newest_first:
+        kind = event.get("type")
+        if kind in _EPOCH_START_EVENTS:
+            return None
+        if kind == "FailStateEntered":
+            name = (event.get("stateEnteredEventDetails") or {}).get("name") or "a Fail state"
+            return (
+                f"The run ended in the Fail state '{name}', which a resume would restart "
+                "and fail again at once. Use Re-run instead."
+            )
+    return None
 
 
 def succeeded_rerun_warning(status: ExecutionStatus) -> str | None:

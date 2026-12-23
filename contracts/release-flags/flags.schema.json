@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medialake.aws/contracts/release-flags/flags.schema.json",
+  "title": "Release flag catalog",
+  "description": "Every release flag of the deployment. A release flag turns a whole feature on or off for every tenant, lives for weeks, and is deleted once the feature is released. This file is the one list: the Python mirror (shared_utilities.release_flags) and the TypeScript mirror (frontend/src/features/release-flags/catalog.ts) are checked against it by tests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["flags"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "flags": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/flag" }
+    }
+  },
+  "$defs": {
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "default", "owner", "removeBy", "description"],
+      "properties": {
+        "key": {
+          "description": "Kebab-case name, the same on every side.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+          "maxLength": 64
+        },
+        "default": {
+          "description": "The value when no platform admin has set one. A new flag ships false; it becomes true when the feature is released, shortly before the flag is deleted.",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "Who removes the flag.",
+          "type": "string",
+          "minLength": 1
+        },
+        "removeBy": {
+          "description": "The date by which the flag and the old code path are deleted. A test fails once today is past it.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "description": {
+          "description": "One sentence a platform admin reads on the Release flags screen.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -1,17 +1,14 @@
 ---
 type: Domain Topic
 title: Box connector
-description: How a Box connector copies the files of chosen Box folders (or the whole account) into an S3 connector's bucket, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
+description: How a Box connector copies the files of chosen Box folders (or the whole account) into a landing bucket of its own, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
 status: draft
 owners:
 - media-platform
 sources:
 - id: box-template
-  title: extensions/connectors/box/1.0.0/template.yaml
-  resource: ../../../extensions/connectors/box/1.0.0/template.yaml
-- id: web-copy-target
-  title: frontend/src/features/connectors/model/copyTarget.ts
-  resource: ../../../frontend/src/features/connectors/model/copyTarget.ts
+  title: extensions/connectors/box/2.0.0/template.yaml
+  resource: ../../../extensions/connectors/box/2.0.0/template.yaml
 - id: web-source-tree
   title: frontend/src/features/connectors/components/sources/AvailableSourceTree.tsx
   resource: ../../../frontend/src/features/connectors/components/sources/AvailableSourceTree.tsx
@@ -19,32 +16,32 @@ sources:
   title: frontend/src/shared/components/integrations/IntegrationSignInState.tsx
   resource: ../../../frontend/src/shared/components/integrations/IntegrationSignInState.tsx
 - id: box-handler
-  title: extensions/connectors/box/1.0.0/src/handler.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/handler.py
+  title: extensions/connectors/box/2.0.0/src/handler.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/handler.py
 - id: box-files
-  title: extensions/connectors/box/1.0.0/src/files.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/files.py
+  title: extensions/connectors/box/2.0.0/src/files.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/files.py
 - id: box-walker
-  title: extensions/connectors/box/1.0.0/src/walker.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/walker.py
+  title: extensions/connectors/box/2.0.0/src/walker.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/walker.py
 - id: box-changes
-  title: extensions/connectors/box/1.0.0/src/changes.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/changes.py
+  title: extensions/connectors/box/2.0.0/src/changes.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/changes.py
 - id: box-facts
-  title: extensions/connectors/box/1.0.0/src/facts.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/facts.py
+  title: extensions/connectors/box/2.0.0/src/facts.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/facts.py
 - id: box-report-handler
-  title: extensions/connectors/box/1.0.0/src/report_handler.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/report_handler.py
+  title: extensions/connectors/box/2.0.0/src/report_handler.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/report_handler.py
 - id: box-copy-handler
-  title: extensions/connectors/box/1.0.0/src/copy_handler.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/copy_handler.py
+  title: extensions/connectors/box/2.0.0/src/copy_handler.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/copy_handler.py
 - id: box-hooks
-  title: extensions/connectors/box/1.0.0/src/hooks.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/hooks.py
+  title: extensions/connectors/box/2.0.0/src/hooks.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/hooks.py
 - id: box-webhooks
-  title: extensions/connectors/box/1.0.0/src/box_webhooks.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/box_webhooks.py
+  title: extensions/connectors/box/2.0.0/src/box_webhooks.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/box_webhooks.py
 - id: webhook-flow
   title: backend/src/connectors/api/webhook_flow.py
   resource: ../../../backend/src/connectors/api/webhook_flow.py
@@ -52,17 +49,17 @@ sources:
   title: backend/src/webhooks/domain/box_notification.py
   resource: ../../../backend/src/webhooks/domain/box_notification.py
 - id: box-catalog
-  title: extensions/connectors/box/1.0.0/src/catalog.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/catalog.py
+  title: extensions/connectors/box/2.0.0/src/catalog.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/catalog.py
 - id: box-cleanup
-  title: extensions/connectors/box/1.0.0/src/cleanup.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/cleanup.py
+  title: extensions/connectors/box/2.0.0/src/cleanup.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/cleanup.py
 - id: delete-cleanup
   title: backend/src/connectors/infra/delete_cleanup.py
   resource: ../../../backend/src/connectors/infra/delete_cleanup.py
 - id: box-stats
-  title: extensions/connectors/box/1.0.0/src/stats.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/stats.py
+  title: extensions/connectors/box/2.0.0/src/stats.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/stats.py
 - id: manage-stats
   title: backend/src/connectors/api/routes/manage_stats.py
   resource: ../../../backend/src/connectors/api/routes/manage_stats.py
@@ -73,8 +70,8 @@ sources:
   title: frontend/src/features/connectors/components/box/BoxOverview.tsx
   resource: ../../../frontend/src/features/connectors/components/box/BoxOverview.tsx
 - id: box-state
-  title: extensions/connectors/box/1.0.0/src/state.py
-  resource: ../../../extensions/connectors/box/1.0.0/src/state.py
+  title: extensions/connectors/box/2.0.0/src/state.py
+  resource: ../../../extensions/connectors/box/2.0.0/src/state.py
 - id: box-watch
   title: backend/src/connectors/domain/box_watch.py
   resource: ../../../backend/src/connectors/domain/box_watch.py
@@ -84,9 +81,6 @@ sources:
 - id: manage-sources
   title: backend/src/connectors/api/routes/manage_sources.py
   resource: ../../../backend/src/connectors/api/routes/manage_sources.py
-- id: copy-target
-  title: backend/src/connectors/domain/copy_target.py
-  resource: ../../../backend/src/connectors/domain/copy_target.py
 ---
 
 # Box connector
@@ -94,11 +88,14 @@ sources:
 ## Overview
 
 A Box connector copies the files of chosen Box folders, or of the whole Box account, into a
-bucket that an S3 connector already watches, and keeps the copy in step with Box: new files, new versions, renames, moves and deletes.
-The S3 connector registers each copy as an asset, as it does for any object. The Box connector
-never writes to Box.
+bucket Media Lake makes for that connector (its landing bucket), and keeps the copy in step with Box: new files, new versions, renames, moves and deletes.
+The published S3 package, run as the connector's **ingest function**, registers each copy as an
+asset of the Box connector itself (assets carry the Box connector's id, so filters and the delete
+choices work on them). The Box connector never writes to Box. Version 2.0.0 is the landing shape;
+1.0.0, which copied into another connector's bucket, is gone (a 1.0.0 connector is deleted and
+created again).
 
-Three functions run for each connector. The **control worker** decides what to copy and what to
+Four functions run for each connector: the ingest function, and three of the connector's own. The **control worker** decides what to copy and what to
 report: it runs the scheduled tick, walks folders, reads Box's change list, answers the sync and the
 folder picker, and reports facts to assets. The **copy function** moves the bytes: one file per
 queue message, through the shared copy engine with a Box byte source. The **report function** looks
@@ -116,11 +113,10 @@ refresher keeps it current.
 | Setting | Values | Fixed after create |
 |---|---|---|
 | `integrationId` | A Box integration | Yes |
-| `destinationConnectorId`, `destinationPrefix` | The S3 connector that receives the copies and the path in its bucket | Yes |
 | `ingestMode` | `poll` (default), or `webhook` (needs a webhook signing key on the Box account: see [Webhook mode](#webhook-mode)) | No |
 | `pollIntervalMinutes` | Change list check in `poll` mode, default 1 | No |
 | `reconcileIntervalMinutes` | Change list check in `webhook` mode (the safety check), default 5 | No |
-| `include`, `exclude` | Patterns over the file's Box path, the S3 connector's rules | No |
+| `include`, `exclude` | Patterns over the file's Box path, in the S3 connector's pattern rules | No |
 | `onSourceDelete` | `keep` (default) or `trash` | No |
 | `onSourceRename` | `follow` (default) or `keep` | No |
 | `fullSyncSchedule` | `off` (default), `daily`, `weekly` | No |
@@ -155,16 +151,18 @@ Marketing/Spring/clip.mov. Exclusion wins.
 
 ### Where a copy lives
 
-The key is `{destinationPrefix}{boxFileId}/{name at first copy}`, in the Standard class. A name
+The copy goes to the connector's own landing bucket (the worker's `LANDING_BUCKET`) under the key
+`{boxFileId}/{name at first copy}`, with no prefix, in the Standard class. A name
 with a slash, backslash or control character has them replaced, and a name over 200 bytes is
 shortened with its extension kept. The key is recorded on the file's row and never changes: a
 rename or move in Box moves no bytes. Each copy carries the source copy tags
-(`contracts/source-copy-tags`: system `box`, connector id, file id, version id, SHA-1). The S3
-connector forwards them when it registers the asset, and the Assets service accepts facts from this
-connector only for an asset those tags name it as the source of.
+(`contracts/source-copy-tags`: system `box`, this connector's own id, file id, version id, and `medialake-copy-checksum` = `sha1:<hex>`). The
+ingest function forwards them when it registers the asset, and the Assets service counts them only
+because the connector they name is the connector the registering worker belongs to, so the Assets
+service accepts facts from this connector only for an asset its own ingest function registered.
 
-The target bucket must be versioned. A new Box version is copied to the same key and the S3
-connector registers it as a new version of the same asset.
+The landing bucket is versioned (the platform makes it so). A new Box version is copied to the same
+key and the ingest function registers it as a new version of the same asset.
 
 ### State rows
 
@@ -274,8 +272,12 @@ Each try uses its own ledger row, because a failed ledger row is final.
 
 The Assets service records a file's name, folder path, owner, dates, description and Box version
 as the asset's source facts (`PUT /assets/{id}/source-facts`), with the Box `sequence_id` as the
-ordering counter, and applies a removal itself. The asset is registered by the S3 connector after the copy
-lands, so each tick works up to 50 `FACTS#` markers: it looks the asset up by the copy's key and
+ordering counter, and applies a removal itself. Every report also carries
+`location: {key: "files/{fileId}", versionId: <Box file version id>, state}`, from which the Assets
+service writes the asset's Original location (`box://files/{fileId}`, never read for bytes); `state` is
+`available`, or `deleted` when Box removed the file. The asset is registered by the ingest function after the copy
+lands, so each tick works up to 50 `FACTS#` markers: it looks the asset up by the copy's key under
+this connector's own root (its id) and
 reports, or waits (30 s, 1 min, 2 min, 5 min, 10 min between tries) and drops the marker after two days.
 When it drops a marker it writes `asset_update_error` (`ASSET_NOT_FOUND`, or `ASSET_UPDATE_FAILED` when
 the reports kept failing) on the `FILE#` row; `stats` counts these as `files.assetUpdateFailed` and
@@ -361,7 +363,8 @@ the rows themselves:
    page.
 2. Every `COPY#` row is read. A running copy is marked failed (so no run can claim another part
    or finish it); its upload is aborted and listed to prove it gone, and only then is its row
-   removed. A key outside `destinationPrefix` is never touched. An upload that cannot be proven
+   removed. A key that is not of the form `{fileId}/{name}` with the ledger row's own file id is
+   never touched (the landing bucket is the connector's own, so no prefix is needed). An upload that cannot be proven
    gone keeps its row and the answer is not `done`. A denied or failed abort is a `500` and the
    delete can be sent again.
 3. When no walk has saved its place for 90 seconds, `FILE#`, `FACTS#`, `FOLDER#`, `WALK#`,
@@ -385,9 +388,6 @@ and `DeleteItem` in its own partition because the type declares `cleanup` (never
 |---|---|
 | `ingestMode: webhook` on create, or switching to it, and the Box account holds no webhook signing key, or its sign-in may not manage webhooks | 400 `WEBHOOK_INTEGRATION_INVALID`, `details[].field` `integrationId`, `reason` `WEBHOOK_KEY_MISSING` or `SCOPE_MISSING` |
 | `ingestMode: webhook` and the deployment has no hooks API | 503 `WEBHOOKS_UNAVAILABLE`, field `ingestMode` |
-| The target bucket is not versioned | 400 `TARGET_BUCKET_NOT_VERSIONED` |
-| The target bucket's versioning cannot be read | 503 `TARGET_BUCKET_UNREADABLE` |
-| The target is missing, not an S3 connector, outside its scope, or another Box connector's path | The copy target rules ([lifecycle](lifecycle.md)) |
 
 The signing keys are on the integration, and the Connectors API never reads an integration's secret.
 It asks the integrations service's connection test with the purpose `webhook_signing`
@@ -398,8 +398,11 @@ and with `SCOPE_MISSING` when the sign-in does not request `manage_webhook`. The
 connector is created in webhook mode and when it is switched to it, never on an edit that leaves
 the mode alone. The probe never returns a key.
 
-The poll worker's environment gains `COPY_TARGET_BUCKET` and `COPY_TARGET_PREFIX` for a copying
-type, the bucket and path its role may write to.
+Box has no `setup` block, so its endpoint follows `ingestMode` (design E20): none in `poll` mode;
+turning `webhook` mode on makes the hooks queue, key and endpoint and a hooks mapping on the control
+function, turning it off removes them. Pause, resume and delete move the ingest trigger, the tick and
+the endpoint together (see [provisioning](provisioning.md)). The worker's environment has
+`LANDING_BUCKET`, the connector's own landing bucket.
 
 ### Stats
 
@@ -422,7 +425,7 @@ being deleted too):
 | `webhooks`: `mode` (`webhook` or `poll`), `expected`, `active`, `rootWatched`, `state`, `lastNotificationAt`, `lastCheckedAt`, `fallback`, `problems` | The `WEBHOOK#` row and the folders' state rows. `mode` is what the worker runs now: a connector set to webhook mode reads `poll` until its subscription is committed. `expected` counts the folders that should have a webhook (the watched ones, or a root watch's top-level folders; never the root itself), `active` those whose row names one and carries no webhook error, `problems` the folders without one (at most 10, with the code) |
 | `lastFullWalkAt` | The latest `last_walk_at` of any folder, or the last scheduled full sync |
 | `watchedFolders` | `SOURCE#` rows being watched |
-| `destination`: `connectorId`, `bucket`, `prefix` | The setting, `COPY_TARGET_BUCKET`, `COPY_TARGET_PREFIX` |
+| `copies` (first): `copied`, `waiting`, `failed`, `bytesCopied`, `lastEventAt`, `lastFullCheckAt` | The `copies` block of design A.7 that every landing worker answers: the file rows by state (`copied`, `waiting` = `queued`, `failed`), the bytes copied, the last webhook delivery and the last walk. The two times are absent until something has happened. There is no `destination` block any more |
 
 Counts are a bounded read, not running counters. The worker reads the file rows with a projection
 of `status` and `size` (eventually consistent), at most 20,000 rows, and keeps the answer in the
@@ -443,15 +446,15 @@ in the web app names Box.
 - **Box page.** The overview keeps the health band and issues, then shows: cards for files tracked,
   copied, waiting or copying (with the open copies), failed, removed in Box, data copied, watched
   folders and files not copied; the change check (interval, last check, age of the position, last
-  full scan, last error); the destination (the target connector by name, linking to it, its bucket
-  and path); the Box account the integration signs in as, with the Reconnect action when the
+  full scan, last error); the connector's landing bucket and the `copies` overview that every
+  landing type shows; the Box account the integration signs in as, with the Reconnect action when the
   sign-in is lost; the sync (status, Sync Now with its confirmation, and a shortcut to the folders
   for a per-folder sync); and the copy failures of the latest sync that had some, with the existing
   retry. When the stats cannot be read the cards give way to an alert with Retry and the other
   panels stay. The Sources tab is "Watched folders": each folder's files are copied into the
-  destination path, and the live-source columns (state, latest media, lag, derived and analysed)
+  connector's landing bucket, and the live-source columns (state, latest media, lag, derived and analysed)
   are not shown. The detail page's quick stat reads "Folders watched / failing", and the settings
-  dialogs of a folder say how its files are copied into the destination (both through the same
+  dialogs of a folder say how its files are copied into the landing bucket (both through the same
   registry: `quickStat`, `settingsDesc` and `settingsBeforeWatchDesc` of the Sources wording).
   S3 and TAMS keep the live-source sentences.
 
@@ -480,17 +483,9 @@ in the web app names Box.
   the wizard keeps its values; Check sign-in reads the state again. A connector whose record carries
   `authorization.state: lost` shows a banner on its page with Reconnect (in the same tab), and the
   health issue `integration_authorization_lost` is shown in the reader's language.
-- **Target and path.** The catalog serves `copyTarget: {connector, prefix, targetTypes}` for a type
-  that declares `copy_target`. The wizard turns the target setting into a pick from the tenant's
-  connectors of those types that are on this account without an access role, offers the managed
-  intake connector first (labelled as the Media Lake intake), and starts the path at
-  `shared/{tenantId}/{type}/{8 random hex}/` in a managed bucket or
-  `{watched prefix}{type}/{8 random hex}/` otherwise. The random part is made once per wizard, so
-  two connectors of one type on one target never get the same default path. Choosing
-  another target moves a path the person has not changed. The service checks every rule again.
-- **Refusals.** A create refused with a `COPY_TARGET_*` code, `TARGET_BUCKET_NOT_VERSIONED`,
-  `TARGET_BUCKET_UNREADABLE` is shown in the reader's language beside
-  the setting the refusal names.
+- **No target.** The catalog serves no `copyTarget` and no `targetTypes`: the wizard has no
+  destination picker, because the connector copies into a bucket of its own. It serves
+  `landingBucket` and `sourceStorage: {provider: "box"}` for the type.
 - **Folder tree.** The add-source dialog is a tree when the worker's entries carry `parent` (or one
   is flagged `root`): the top level first, and a folder's children only when it is opened
   (`?parent=<folder id>`). An entry flagged `root` (Box's "All Files") is shown first with its own
@@ -502,9 +497,9 @@ in the web app names Box.
   (`frontend/src/features/connectors/model/watchRefusal.ts`); any other refusal keeps the server's message.
 - **Sync.** Sync Now and each watched folder's Sync button start the worker engine; the sync's
   view shows the reported progress, message and failed files, and none of the S3 Batch panels.
-- **Delete.** An S3 connector that a Box connector copies into answers delete with 409
-  `CONNECTOR_TARGETED`; the dialog lists the copying connectors by name, each linking to its page.
-  A connector of a type declaring `cleanup` may answer 409 `CLEANUP_IN_PROGRESS` while its worker
+- **Delete.** The landing bucket and its copies are kept (listed as a kept resource); the
+  three delete choices work on the assets because they carry the Box connector's own id; nothing
+  in Box is touched. A connector of a type declaring `cleanup` may answer 409 `CLEANUP_IN_PROGRESS` while its worker
   sweeps its state: the dialog shows "Cleaning up…" and sends the same delete every 5 seconds until
   it succeeds or answers something else, and stops after 10 minutes with a message saying the
   cleanup carries on. Closing the dialog stops the resends.
@@ -714,6 +709,6 @@ connector health reads it.
 ## Related
 
 - [Connector sync](sync.md): the worker engine and its report route, including a retry that ends after the sync did.
-- [Connector lifecycle](lifecycle.md): copy targets and the targeted-connector delete guard.
-- [Connector provisioning](provisioning.md): the declared copy function and the copy grant.
-- [Connector ingest](ingest.md): how the S3 connector registers a copy.
+- [Connector lifecycle](lifecycle.md): pause, resume and delete.
+- [Connector provisioning](provisioning.md): the landing shape, the declared copy function and the endpoint rule.
+- [Connector ingest](ingest.md): how the ingest function registers a copy.

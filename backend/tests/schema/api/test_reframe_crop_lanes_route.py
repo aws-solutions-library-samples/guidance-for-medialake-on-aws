@@ -93,8 +93,12 @@ def repo():
         patch(f"{_MOD}._repository.get_field", side_effect=lambda t, fid: _field(_name(fid))),
         patch(f"{_MOD}._repository.claim_namespace") as claim,
         patch(f"{_MOD}._repository.create_block", side_effect=lambda t, b: b) as create,
-        patch(f"{_MOD}._repository.put_block_version", side_effect=lambda t, v, **k: v) as put,
-        patch(f"{_MOD}._repository.advance_latest_major") as advance,
+        patch(f"{_MOD}._repository.put_draft", side_effect=lambda t, v, **k: v) as draft,
+        patch(f"{_MOD}._repository.list_block_versions", return_value=[]),
+        patch(f"{_MOD}._repository.list_blocks", return_value=[]),
+        patch(f"{_MOD}._repository.get_block_config", return_value=None),
+        patch(f"{_MOD}._repository.list_block_configs", return_value={}),
+        patch(f"{_MOD}._repository.publish_version", side_effect=lambda t, b, v, **k: v) as put,
         patch(f"{_MOD}.record_event") as announce,
         patch(f"{_MOD}.publish_recorded"),
     ):
@@ -104,7 +108,7 @@ def repo():
             claim=claim,
             create=create,
             put=put,
-            advance=advance,
+            draft=draft,
             announce=announce,
         )
 
@@ -189,13 +193,16 @@ class TestRoute:
         assert block.namespace == "reframe.crop.5x7"
         assert block.display_name == "Reframe crop 5:7"
         repo.claim.assert_called_once_with("t-acme", "reframe.crop.5x7", block.block_id)
-        version = repo.put.call_args.args[1]
+        version = repo.put.call_args.args[2]
         assert version.status is VersionStatus.ACTIVE and version.major == 1
+        assert (version.minor, version.patch) == (0, 0)
+        # Through the same draft and publish code as any author's block.
+        repo.draft.assert_called_once()
+        assert repo.put.call_args.kwargs["publish_seq"] == 1
         assert [r.name for r in version.fields] == list(REFRAME_CROP_FIELD_NAMES)
         assert len(version.field_snapshot) == len(REFRAME_CROP_FIELD_NAMES)
         assert version.granularity_policy.enabled is False
         assert version.content_hash
-        repo.advance.assert_called_once_with("t-acme", block.block_id, 1)
         repo.announce.assert_called_once()
         # The announcement is recorded with the major, in the same write.
         event = repo.announce.call_args.args[0]

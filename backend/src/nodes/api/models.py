@@ -92,6 +92,8 @@ class NodeVersionResponse(BaseResponse):
     #: The canvas reads it to offer ``{{subject.*}}`` references — only on a node
     #: that declares a subject, because nowhere else does the middleware resolve one.
     consumes: dict = {}
+    #: Prompt variables the node fills itself ([{name, type, purpose}]).
+    supplied_variables: list[dict] = []
     #: Pipeline-state declaration (manifest ``state``): scopes, slots and access.
     #: Pipeline validation reads it (PIPE_038, PIPE_040, PIPE_050, PIPE_051) and the canvas lists slots.
     state: dict = {}

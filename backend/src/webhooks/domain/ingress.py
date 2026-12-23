@@ -4,7 +4,9 @@ Pure orchestration over ports; the Lambda handler wires AWS adapters in. The ord
 checks is deliberate:
 
 1. endpoint id shape, then lookup        → 404 unknown / revoked / expired
-2. platform + tenant enabled, status     → 503 (Retry-After when paused or inactive)
+2. platform + tenant enabled, status     → 503 (Retry-After when paused or inactive; a
+                                           paused connector endpoint still answers its
+                                           sender's verified subscription check)
 3. body size                             → 413
 4. rate limits                           → 429 (before any secret is read)
 5. policy permitted, then verified       → 401
@@ -44,7 +46,7 @@ from shared_utilities.webhooks.verifiers import (
 
 from . import ids
 from .connector_notification import NotificationInvalid
-from .connector_profiles import profile_for
+from .connector_profiles import ConnectorProfile, profile_for
 from .events import build_webhook_received
 from .mapping import MappingError, apply_mapping
 from .models import (
@@ -145,8 +147,10 @@ class RateLimiter(Protocol):
 
 
 class QueueSender(Protocol):
-    def send(self, *, queue_url: str, body: str, group_id: str, deduplication_id: str) -> None:
-        """``SendMessage`` to a FIFO queue. Raises on any failure."""
+    def send(
+        self, *, queue_url: str, body: str, group_id: str, deduplication_id: str, tenant_id: str
+    ) -> None:
+        """``SendMessage`` to a FIFO queue, stamped with the tenant. Raises on any failure."""
 
 
 # ---------------------------------------------------------------------------
@@ -272,6 +276,14 @@ class IngressService:
         if not self._platform.enabled or (tenant is not None and not tenant.enabled):
             return _error(503, "webhooks_disabled", **ctx)
         if endpoint.status in (EndpointStatus.INACTIVE, EndpointStatus.PAUSED):
+            if connector:
+                # A connector that waits for its setup has a paused endpoint, and the
+                # sender's subscription check arrives while the customer deploys their
+                # side: unanswered, that deployment fails and the setup can never pass.
+                # A verified check is answered; nothing else is, and nothing is queued.
+                answer = self._paused_handshake(endpoint, headers, body, source_ip, now, ctx)
+                if answer is not None:
+                    return answer
             return _error(
                 503,
                 f"endpoint_{endpoint.status.value}",
@@ -286,13 +298,7 @@ class IngressService:
             return self._reject(413, "body_too_large", endpoint, now)
 
         if tenant is None:
-            buckets = (
-                (f"TC#{endpoint.tenant_id}", self._platform.connector_rate_per_tenant_rps),
-                (
-                    f"E#{endpoint.endpoint_id}",
-                    endpoint.rate_per_second or self._platform.connector_rate_per_endpoint_rps,
-                ),
-            )
+            buckets = self._connector_buckets(endpoint)
         else:
             buckets = (
                 (
@@ -337,6 +343,13 @@ class IngressService:
             except Exception as exc:
                 secret_errors.append(exc)
                 raise
+
+        if connector:
+            profile = profile_for(endpoint.connector_profile)
+            if profile is not None and not _context_complete(profile, endpoint):
+                # The policy was built from values the record does not have: no delivery
+                # can be proved, so none is looked at.
+                return self._reject(401, "profile_context_missing", endpoint, now)
 
         verdict = self._verify(endpoint.auth, request, resolve)
         if connector and secret_errors:
@@ -479,6 +492,74 @@ class IngressService:
         )
         return min(endpoint.max_body_bytes or default, self._platform.max_body_bytes)
 
+    def _connector_buckets(self, endpoint: Endpoint) -> tuple[tuple[str, int], ...]:
+        """A connector endpoint's rate buckets: its tenant's connector bucket and its own."""
+        return (
+            (f"TC#{endpoint.tenant_id}", self._platform.connector_rate_per_tenant_rps),
+            (
+                f"E#{endpoint.endpoint_id}",
+                endpoint.rate_per_second or self._platform.connector_rate_per_endpoint_rps,
+            ),
+        )
+
+    def _paused_handshake(
+        self,
+        endpoint: Endpoint,
+        headers: dict[str, str],
+        body: bytes,
+        source_ip: str,
+        now: int,
+        ctx: dict[str, Any],
+    ) -> IngressResponse | None:
+        """A paused connector endpoint's answer to its sender's subscription check.
+
+        ``None`` for anything else, and the caller answers 503 as for every request to a
+        paused endpoint. The same gates as a live delivery run first, in the same order:
+        the body cap, the rate buckets, the policy and the profile's own proof. A refusal
+        here is never recorded on the endpoint and never answered with its own status, so
+        a paused endpoint tells a caller without the key nothing it did not tell before.
+        """
+        profile = profile_for(endpoint.connector_profile)
+        if profile is None or profile.handshake is None:
+            return None
+        if len(body) > self._body_cap(endpoint):
+            return None
+        if not _context_complete(profile, endpoint):
+            return None
+        if any(endpoint.secret(secret.ref) is None for secret in profile.secrets):
+            return None
+        for key, limit in self._connector_buckets(endpoint):
+            if not self._rate.allow(key=key, limit_per_second=limit, now=now):
+                return None
+        request = InboundRequest(
+            headers=headers,
+            body=body,
+            source_ip=source_ip,
+            now=now,
+            endpoint_id=endpoint.endpoint_id,
+        )
+
+        def resolve(ref: str) -> SecretMaterial:
+            secret = endpoint.secret(ref)
+            if secret is None:
+                raise KeyError(ref)
+            return self._secrets.material(secret, now)
+
+        verdict = self._verify(endpoint.auth, request, resolve)
+        results = getattr(verdict, "results", ()) or ()
+        if not verdict.ok or not any(
+            r.ok and r.verifier == profile.proof_verifier for r in results
+        ):
+            return None
+        try:
+            answer = profile.handshake(request)
+        except NotificationInvalid:
+            return None
+        if answer is None:
+            return None
+        status, answer_body = answer
+        return IngressResponse(status=status, body=answer_body, code="handshake", **ctx)
+
     def _connector(
         self,
         endpoint: Endpoint,
@@ -501,8 +582,20 @@ class IngressService:
             return self._reject(401, "key_not_verified", endpoint, now)
         if any(endpoint.secret(secret.ref) is None for secret in profile.secrets):
             return self._reject(401, "key_not_verified", endpoint, now)
+        if not _context_complete(profile, endpoint):
+            return self._reject(401, "profile_context_missing", endpoint, now)
 
         content_type = request.header("content-type") or ""
+        if profile.handshake is not None:
+            # Only here: the policy and the profile's proof have passed, so a wrong key
+            # gets 401 even for a validation event. Nothing is queued for a handshake.
+            try:
+                answer = profile.handshake(request)
+            except NotificationInvalid as exc:
+                return self._reject(422, exc.code, endpoint, now)
+            if answer is not None:
+                status, answer_body = answer
+                return IngressResponse(status=status, body=answer_body, code="handshake", **ctx)
         try:
             hint = profile.build_hint(request.body, content_type)
         except NotificationInvalid as exc:
@@ -520,11 +613,19 @@ class IngressService:
         message = profile.build_message(
             endpoint=endpoint, delivery_id=delivery_id, received=received, hint=hint
         )
+        # One group per connector; a profile may spread one connector over a few groups
+        # (``{connectorId}:{key}``) when only the order per object matters.
+        group_id = (
+            target.connector_id
+            if profile.group_key is None
+            else f"{target.connector_id}:{profile.group_key(hint)}"
+        )
         try:
             self._queue.send(
                 queue_url=target.queue_url,
                 body=json.dumps(message, separators=(",", ":")),
-                group_id=target.connector_id,
+                group_id=group_id,
+                tenant_id=endpoint.tenant_id,
                 deduplication_id=profile.deduplication_id(
                     endpoint_id=endpoint.endpoint_id,
                     hint=hint,
@@ -567,6 +668,12 @@ class IngressService:
         if entry.execution_id:
             body["executionId"] = entry.execution_id
         return IngressResponse(status=202, body=body, code=code, **ctx)
+
+
+def _context_complete(profile: ConnectorProfile, endpoint: Endpoint) -> bool:
+    """Every context field the profile's policy is built from is set on the record."""
+    present = endpoint.profile_context.present()
+    return all(name in present for name in profile.context_fields)
 
 
 def _is_hooks_queue_of(queue_url: str, connector_id: str) -> bool:

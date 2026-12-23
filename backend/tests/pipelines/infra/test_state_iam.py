@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from domain import state_keys as k
+from infra.policy_size import PIPELINE_INLINE_POLICY_BUDGET_CHARS, check_policy_size
 from infra.provisioner import PipelineProvisioner, StateGrant
 
 TENANT, PIPELINE = "tenant-a", "8f0c2d1e-5b7a-4c3e-9d2f-1a2b3c4d5e6f"
@@ -137,7 +138,8 @@ def test_policy_with_every_capability_fits_the_inline_budget():
     )
     compact = json.dumps(policy, separators=(",", ":"))
     assert "rekognition:" in compact  # the heavy capability really is in
-    assert len(compact) <= 9_000, len(compact)
+    size = check_policy_size(policy)
+    print(f"PipelineExecutionPolicy worst case: {size} of {PIPELINE_INLINE_POLICY_BUDGET_CHARS}")
 
 
 def test_trigger_role_is_confined_to_its_tenants_trigger_partitions():

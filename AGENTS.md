@@ -94,7 +94,7 @@ OKF concept instead (validators: `tools/knowledge/validate_okf.py`, `check_sourc
       the calling service needs the capability in its ceiling (`ApiStack._seed_service_registry`).
     - Never invoke another domain's Lambda directly, read or write its tables, buckets or
       bucket prefixes, or reference its stack. Where domains share a bucket (the runtime-data
-      bucket: `executions/` and the other pipeline prefixes, `agent-runs/`, `models/`,
+      bucket: `executions/` and the other pipeline prefixes, `agent-runs/`, `models/`, `prompts/`,
       `webhooks/`), the boundary is the prefix: a domain's role holds a grant on its own
       prefix and never on `bucket/*`.
 11. **DynamoDB tenant partitioning is mandatory.** Use tenant key helpers, never hand-concatenate keys.

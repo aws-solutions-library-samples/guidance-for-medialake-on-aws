@@ -4,7 +4,14 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { drainInFlightWork, hasInFlightWork, registerInFlightWork } from '../inFlightWork';
+import {
+  drainInFlightWork,
+  hasInFlightWork,
+  beginTenantChange,
+  noteSessionTenant,
+  registerInFlightWork,
+  tenantChangeState,
+} from '../inFlightWork';
 
 describe('inFlightWork', () => {
   it('resolves immediately when nothing is registered', async () => {
@@ -83,5 +90,45 @@ describe('inFlightWork', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a tenant change runs from begin to end; only a new tenant in the session counts', () => {
+    const start = tenantChangeState().completed;
+    expect(tenantChangeState().running).toBe(false);
+    const failed = beginTenantChange('A');
+    expect(tenantChangeState().running).toBe(true);
+    noteSessionTenant('A'); // a refresh that kept the tenant
+    noteSessionTenant(undefined); // signed out
+    failed();
+    expect(tenantChangeState()).toEqual({ completed: start, running: false });
+    const ok = beginTenantChange('A');
+    noteSessionTenant('B');
+    // Counted at once, before the switch ends: a view mounted now reads the new count.
+    expect(tenantChangeState()).toEqual({ completed: start + 1, running: true });
+    noteSessionTenant('B');
+    ok();
+    ok();
+    expect(tenantChangeState()).toEqual({ completed: start + 1, running: false });
+    noteSessionTenant('C'); // no switch runs: not this mechanism's change
+    expect(tenantChangeState().completed).toBe(start + 1);
+  });
+
+  it('overlapping changes each end their own mark, and one new tenant counts once', () => {
+    const start = tenantChangeState().completed;
+    const first = beginTenantChange('B');
+    const second = beginTenantChange('B');
+    noteSessionTenant('C');
+    noteSessionTenant('C');
+    first();
+    expect(tenantChangeState()).toEqual({ completed: start + 1, running: true });
+    noteSessionTenant('D');
+    second();
+    expect(tenantChangeState()).toEqual({ completed: start + 2, running: false });
+  });
+
+  it('a drain alone is not a tenant change', async () => {
+    const before = tenantChangeState();
+    await drainInFlightWork();
+    expect(tenantChangeState()).toEqual(before);
   });
 });

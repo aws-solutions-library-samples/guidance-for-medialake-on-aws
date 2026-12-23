@@ -169,3 +169,52 @@ def test_the_budget_caps_one_run():
 
 def test_a_connector_without_a_route_is_skipped():
     assert route_location(_connector(event_bridge_subscriber_arns=""), main_account="111") == "none"
+
+
+# A connector with its own landing bucket (found live, 2026-12-20: the reconcile rebuilt a
+# landing connector's filter with an empty bucket name and its copies never became assets).
+
+LANDING = "ml2-dev-connector-bd9f6f43-xc899bc3"
+
+
+def _landing_connector(**over):
+    """A landing connector's record: its settings name a bucket in another cloud."""
+    return _connector(
+        config={"projectId": "p", "sourceBucket": "customer-bucket"},
+        landing_bucket_name=LANDING,
+        **over,
+    )
+
+
+def test_a_landing_connectors_route_is_on_its_landing_bucket():
+    from domain.route_refilter import route_bucket_name
+
+    assert route_bucket_name(_landing_connector()) == LANDING
+    assert route_bucket_name(_connector()) == "b"
+    assert route_bucket_name({"bucket_name": "legacy"}) == "legacy"
+    assert route_bucket_name({"config": {}}) == ""
+
+
+def test_a_stale_landing_route_is_refiltered_on_the_landing_bucket():
+    refilter, _ = plan_route_reconcile(
+        [_landing_connector()], main_account="111", main_region="us-east-1"
+    )
+
+    (entry,) = refilter
+    assert json.loads(entry["pattern"])["detail"] == {"bucket": {"name": [LANDING]}}
+
+
+def test_a_route_whose_bucket_is_unknown_is_never_rebuilt():
+    """A filter with no bucket matches nothing: leaving the route alone is the safe answer."""
+    nameless = _connector(config={"sourceBucket": "customer-bucket"})
+
+    refilter, stale = plan_route_reconcile([nameless], main_account="111", main_region="r")
+
+    assert (refilter, stale) == ([], [])
+
+
+def test_a_pattern_is_never_built_without_a_bucket():
+    import pytest
+
+    with pytest.raises(ValueError, match="bucket"):
+        build_s3_event_pattern("")

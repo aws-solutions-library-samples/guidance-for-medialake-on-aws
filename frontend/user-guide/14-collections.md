@@ -27,7 +27,7 @@ Pipelines, agents and templates can create collections too, not only people.
 
 ## Where it is
 
-Click **Collections** in the left rail, or go to [all collections](app:/collections/all).
+Click **Collections** in the left rail, or go to [all collections](app:/collections).
 The page is titled **Collections**: *Organize your assets into collections*. If
 **Collections** is missing from the rail, you do not have permission to view collections;
 see [Users, teams and permissions](21-users-teams-permissions.md).
@@ -39,7 +39,7 @@ the width. It is not shown on narrow screens.
 ## Finding a collection
 
 - **Search collections**: type part of a name. The count beside the box says how many match. A count ending in + means more load as you scroll.
-- **Filters**: narrow by **Collection type** or by **Nesting** (**All collections** or **Top level only**). The button shows how many filters are active, and **Reset** clears them.
+- **Filters**: narrow by **Collection type** or by **Nesting** (**All collections** or **Top level only**), and tick **Show deleted** to add the deleted collections you may recover to the tree, marked **Deleted** (the cards still show only live collections). The button shows how many filters are active, and **Reset** clears them.
 - **Sort**: **Name**, **Date Created** or **Date Modified**, ascending or descending.
 - **Fields** and **Appearance**: which details each card shows, and grid, list or table view. These preferences are shared with the [Assets](12-assets.md) page.
 
@@ -53,7 +53,6 @@ that one first.
 
 - **New sub-collection** adds a row in place. Type its name.
 - **Drag a row onto another** to move it. Nothing moves yet: a confirmation lists the people, teams and, if it applies, everyone in the organisation who would **Gain access** or **Lose access** by the move, and only **Move** carries it out. A collection cannot be moved into itself or into one of its own sub-collections.
-- **Show deleted** adds deleted collections to the tree, marked **Deleted**.
 - A collection with no owner shows the marker *No owner: an administrator needs to reassign it* (see [Orphaned collections](#orphaned-collections-for-administrators)).
 
 ## Creating a collection
@@ -199,7 +198,7 @@ is recoverable for 30 days, then it and everything beneath it is removed for goo
 items it held are never deleted. (The dialog's first line says the action cannot be undone;
 recovery still works.)
 
-To recover, open the deleted collection (use **Show deleted** in the tree) and click
+To recover, open the deleted collection (tick **Show deleted** in **Filters**) and click
 **Recover**.
 
 ## Types and actions
@@ -207,7 +206,9 @@ To recover, open the deleted collection (use **Show deleted** in the tree) and c
 A **collection type** is a template for collections: a name, an icon and colour, the item
 kinds and media types it accepts, an optional **Metadata schema** (a Schema block and its
 version), and **Actions**. People who may list types see the types page at
-`/collections/types`. It has no entry in the left rail yet.
+`/collections/types`: click **Collections** in the left rail, then **Types** under
+**Manage** in the lane that opens beside it. The lane only appears when you can see more
+than the collections list.
 
 - **New type** creates one. System types are read-only. A type that collections still use cannot be deleted.
 - **Metadata schema** binds a Schema block of scope *collection* (see [Entities and schema](15-entities-and-schema.md)). The **Type metadata** form of a collection follows it. When the type moves to a newer version, **Edit** offers **Upgrade to version N**, which checks the collection's metadata against it.
@@ -219,7 +220,8 @@ types page defines them.
 ## Orphaned collections (for administrators)
 
 When the owner or owning team of a collection is deleted, nobody owns it and only a tenant
-administrator can manage it. Administrators see **Orphaned** in the left rail. Each row has
+administrator can manage it. Administrators see **Orphaned** under **Manage** in the
+Collections lane. Each row has
 **Reassign**: choose a user or team to become the owner.
 
 ## Tips

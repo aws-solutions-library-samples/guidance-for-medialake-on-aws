@@ -27,7 +27,13 @@ import { useDraggable } from '@dnd-kit/core';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { Button } from '@/shared/components/ui/primitives';
-import { ViewSection, type ViewSectionDefinition } from '@/features/entities/view-renderer';
+import {
+  ViewSection,
+  columnCount,
+  effectiveSpan,
+  type ViewColumns,
+  type ViewSectionDefinition,
+} from '@/features/entities/view-renderer';
 import type { AnchoredFinding } from '../model/findings';
 import { isVisible } from '../model/composition';
 import { sectionDragId } from '../model/dropTargets';
@@ -41,6 +47,8 @@ export interface CanvasSectionProps {
   /** Index in the definition — what a server finding's `field` path names. */
   index: number;
   selected: boolean;
+  /** The column preset of the lane this section sits in: what its span is drawn against. */
+  columns: ViewColumns;
   /** Findings anchored to this section, blocking first. */
   findings: AnchoredFinding[];
   /** Whether this section's delete confirm is armed. */
@@ -70,6 +78,7 @@ export function CanvasSection({
   section,
   index,
   selected,
+  columns,
   findings,
   confirmingDelete,
   canMoveUp,
@@ -84,6 +93,7 @@ export function CanvasSection({
 }: CanvasSectionProps) {
   const { t } = useI18n('entities');
   const hidden = !isVisible(section);
+  const width = widthOf(section, columns);
   const blocking = findings.filter((finding) => finding.severity === 'blocking');
   const label = section.label || t(componentLabelKey(section.component));
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
@@ -145,6 +155,21 @@ export function CanvasSection({
         >
           {label}
         </Button>
+        {/*
+          The card's width in the lane it sits in. The canvas draws a card at its column's
+          width, not at its span, so without this a designer cannot tell a two-column card
+          from a one-column one until the preview. The visible text is short; the sentence is
+          for assistive technology and the tooltip.
+        */}
+        <span
+          className="rounded border border-[var(--surface-border)] bg-[var(--surface-bg)] px-1.5 py-0.5 text-micro-2 font-extrabold uppercase text-ev-micro-muted"
+          title={widthLabel(t, width, true)}
+          data-testid={`canvas-section-width-${section.id}`}
+          data-span={width.span}
+        >
+          <span aria-hidden="true">{widthLabel(t, width, false)}</span>
+          <span className="sr-only">{widthLabel(t, width, true)}</span>
+        </span>
         {hidden ? (
           <span
             className="rounded border border-[var(--surface-border)] bg-[var(--surface-bg)] px-1.5 py-0.5 text-micro-2 font-extrabold uppercase text-ev-micro-muted"
@@ -280,6 +305,33 @@ export function CanvasSection({
       </div>
     </div>
   );
+}
+
+interface SectionWidth {
+  /** The span the section is drawn at: its stated span, clamped to the lane's columns. */
+  span: number;
+  /** It takes every column of its lane (including a one-column lane). */
+  full: boolean;
+}
+
+/** How wide a section is in its lane, as the page will draw it. */
+function widthOf(section: ViewSectionDefinition, columns: ViewColumns): SectionWidth {
+  const span = effectiveSpan(section, columns);
+  return { span, full: span >= columnCount(columns) };
+}
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** The badge text; `spoken` is the sentence a screen reader gets. Literal keys, for the i18n check. */
+function widthLabel(t: Translate, width: SectionWidth, spoken: boolean): string {
+  if (width.full) {
+    return spoken
+      ? t('VIEW_BUILDER.SECTION.WIDTH_FULL_SPOKEN')
+      : t('VIEW_BUILDER.SECTION.WIDTH_FULL');
+  }
+  return spoken
+    ? t('VIEW_BUILDER.SECTION.WIDTH_COLUMNS_SPOKEN', { count: width.span })
+    : t('VIEW_BUILDER.SECTION.WIDTH_COLUMNS', { count: width.span });
 }
 
 interface ControlButtonProps {

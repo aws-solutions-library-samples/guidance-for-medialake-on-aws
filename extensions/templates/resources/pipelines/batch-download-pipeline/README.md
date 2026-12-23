@@ -16,5 +16,9 @@ It is part of every deployment. The trigger selects batches whose runs **produce
 `proxy/reframe` representation**, whatever pipeline made them — so a face or transcription
 Bin action never starts it, and the Bin asks `assets:download` only of a user starting a
 pipeline that can produce one. Narrow `source_pipelines` to one pipeline, or change
-`produced_purposes` and the download step's `purposes` together, to deliver other kinds of
-output. A batch whose runs all failed produced nothing and does not start it.
+`produced_purposes` to deliver other kinds of output. The download step sets no `purposes`: each
+produced entry downloads its own file at its produced version, so the zip holds every entry the
+batch produced, whatever its purpose (a thumbnail or a minted asset too, if the member pipeline
+registers one). To zip less, narrow the batch at the trigger: `source_pipelines` and
+`produced_purposes`. A `purposes` set there would
+beat the entries and zip every matching file of the asset instead. A batch whose runs all failed produced nothing and does not start it.

@@ -150,6 +150,34 @@ def test_erases_the_tenants_rows_and_own_files_and_nothing_else(aws, acks) -> No
     assert (ack.source, ack.detail_type) == ("media-lake.assets", "TenantDataErased")
 
 
+def test_a_lane_chunk_and_its_continuation_items_are_erased(aws, acks) -> None:
+    """A dense chunk is stored as a base item plus continuation parts, and its history
+    image the same way; all of them sit in the lane's own partition under the tenant."""
+    from infra import keys
+    from workers.tenant_erasure.handler import handler
+
+    ddb, s3 = aws
+    _seed(ddb, s3)
+    assets = ddb.Table(ASSETS)
+    for tenant in ("t-1", "t-10"):
+        pk = keys.lane_pk(tenant, "a0", "appearances.people")
+        for sk in (
+            keys.sk_lane_state(),
+            keys.sk_chunk(7),
+            keys.sk_chunk_part(7, 1),
+            keys.sk_chunk_part(7, 2),
+            keys.sk_history(7, 2),
+            keys.sk_history_part(7, 2, 1),
+        ):
+            assets.put_item(Item={"PK": pk, "SK": sk})
+
+    assert handler(_event("t-1"), _context()) == {"batchItemFailures": []}
+    left = {(i["PK"], i["SK"]) for i in assets.scan()["Items"]}
+    assert not any(_is_t1(pk) for pk, _ in left)
+    neighbour = keys.lane_pk("t-10", "a0", "appearances.people")
+    assert (neighbour, keys.sk_chunk_part(7, 2)) in left
+
+
 def test_redelivery_is_harmless(aws, acks) -> None:
     from workers.tenant_erasure.handler import handler
 

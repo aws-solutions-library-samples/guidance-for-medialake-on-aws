@@ -106,15 +106,13 @@ export function getKeySuggestions(
   const needle = query.trim().toLowerCase();
 
   return Object.entries(keys)
-    .map(
-      ([key, cap]: [string, CapabilityKey]): KeySuggestion => ({
-        key,
-        match: cap.match,
-        type: cap.type,
-        searchable: cap.searchable === true,
-        isDefault: defaults.has(key),
-      })
-    )
+    .map(([key, cap]: [string, CapabilityKey]): KeySuggestion => ({
+      key,
+      match: cap.match,
+      type: cap.type,
+      searchable: cap.searchable === true,
+      isDefault: defaults.has(key),
+    }))
     .filter((k) => (needle ? k.key.toLowerCase().includes(needle) : true));
 }
 

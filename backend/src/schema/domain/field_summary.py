@@ -16,13 +16,27 @@ refuses a reserved tenant, and a tenant-scoped call cannot see a seeded block. S
 publish carries the summary, exactly as it carries the endpoint contract, and the consumer
 never has to read Schema back.
 
+Two producers announce a published major, the publish route and the catalog seeder, and both
+take the summary from :func:`summarise_major`. The seeder's Lambda package excludes the API
+routes, so the one derivation lives here; a second copy is how the seeded types once went out
+with no summary at all.
+
 Snake_case, like every other event-detail key.
 """
 
 from __future__ import annotations
 
 import json
-from typing import Any
+import logging
+from typing import TYPE_CHECKING, Any
+
+from domain.block_compiler import resolve_block_major
+from domain.errors import ZeroResolvedFieldsError
+
+if TYPE_CHECKING:
+    from domain.records import Block, BlockVersion
+
+logger = logging.getLogger(__name__)
 
 #: The scopes whose publish feeds a type catalog. Other scopes' consumers (search mappings,
 #: lane eligibility) read their own blocks and gain nothing from a summary.
@@ -62,6 +76,8 @@ def summary_of_resolved(field: Any) -> dict[str, Any]:
         "name": field.name,
         "display_name": field.display_name or field.name,
         "type": field.field_type,
+        "unit": getattr(field, "unit", None),
+        "value_names": dict(getattr(field, "value_names", None) or {}),
         "allowed_values": allowed_values(field.constraints),
         "required": bool(field.required),
         "editable": bool(getattr(capability, "editable", True)),
@@ -82,3 +98,37 @@ def summarise_resolved(scope: str, fields: list[Any]) -> list[dict[str, Any]] | 
     if scope not in SUMMARISED_SCOPES:
         return None
     return within_budget([summary_of_resolved(field) for field in fields])
+
+
+def summarise_major(block: Block, version: BlockVersion) -> list[dict[str, Any]] | None:
+    """The type-catalog field summary a ``BlockVersionPublished`` for this major carries.
+
+    Resolved from the SAME snapshot the content hash covers, through the resolver the
+    artifact route uses, so the summary describes exactly the fields a validator of this
+    major would see, tightened vocabularies and ``required`` included. ``None`` for a scope no
+    type catalog projects, and for a summary past its byte budget (logged): consumers read
+    ``None`` as unknown. A major that resolves to no fields cannot have been published
+    (SCHEMA-015), so that failure is logged rather than raised: emission must never fail a
+    publish that has already committed.
+    """
+    scope = str(block.scope)
+    if scope not in SUMMARISED_SCOPES:
+        return None
+    try:
+        resolved = resolve_block_major(block, version)
+    except ZeroResolvedFieldsError:
+        logger.exception(
+            "Cannot summarise the fields of %s@%s for the type catalog",
+            block.block_id,
+            version.major,
+        )
+        return None
+    summary = summarise_resolved(scope, resolved)
+    if summary is None:
+        logger.warning(
+            "Field summary of %s@%s exceeds its event budget; the type catalog will treat "
+            "the type's fields as unknown",
+            block.block_id,
+            version.major,
+        )
+    return summary

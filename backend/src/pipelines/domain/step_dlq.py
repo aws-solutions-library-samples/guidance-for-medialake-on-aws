@@ -81,35 +81,22 @@ def is_synthetic_failure_row(
 ) -> bool:
     """True for a compiler-emitted state that only re-states another step's failure.
 
-    The ASL compiler ends a node's failure path in a ``Fail`` state it names
-    after the node: ``Handle_{instance_id}_Error`` for the per-node handler,
-    ``{state}__failed`` for a routed failure output, ``{state}__timed_out`` for
-    a timeout route. The terminal history fill writes a ``failed`` step row for
-    those states too, so dead-lettering every failed row produced TWO records
-    per failure (and a second redrive attempt that could only fail): one for the
-    node that failed and one for the handler that merely reported it.
+    The ASL compiler ends a wired failure output in a ``Fail`` state named
+    ``{state}__failed``, after the handler steps ran. The terminal history fill
+    writes a ``failed`` step row for that state too, so dead-lettering every
+    failed row produced TWO records per failure (and a second redrive attempt
+    that could only fail): one for the node that failed and one for the state
+    that merely reported it.
 
     ``failed_steps`` are ``(step_name, node_instance_id)`` pairs of the run's
-    failed rows. A handler is synthetic only when the step it reports on is
-    among them — by instance id for ``Handle_…`` (the compiler names handlers
-    by instance id, states by alias), by state name for the suffix forms. A
-    handler whose owner did not fail is kept: nothing else records that failure.
-    Authored aliases are ``^[a-z0-9_]{1,32}$`` and compiler-uniqued, so they
-    never start with ``Handle_`` nor end in ``__failed`` / ``__timed_out``.
+    failed rows. The state is synthetic only when the step it reports on is
+    among them, by state name. One whose owner did not fail is kept: nothing
+    else records that failure. Authored aliases are ``^[a-z0-9_]{1,32}$`` and
+    compiler-uniqued, so they never end in ``__failed``.
     """
-    names: set[str] = set()
-    instance_ids: set[str] = set()
-    for name, instance_id in failed_steps:
-        if name:
-            names.add(name)
-        if instance_id:
-            instance_ids.add(instance_id)
-    if step_name.startswith("Handle_") and step_name.endswith("_Error"):
-        owner = step_name[len("Handle_") : -len("_Error")]
-        return bool(owner) and (owner in instance_ids or owner in names)
-    for suffix in ("__failed", "__timed_out"):
-        if step_name.endswith(suffix):
-            return step_name[: -len(suffix)] in names
+    names = {name for name, _instance_id in failed_steps if name}
+    if step_name.endswith("__failed"):
+        return step_name[: -len("__failed")] in names
     return False
 
 

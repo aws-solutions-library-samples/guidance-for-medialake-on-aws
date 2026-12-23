@@ -50,6 +50,7 @@ from infra.repositories import PipelineRepository
 from pydantic import Field, field_validator
 
 from shared_utilities import get_current_context, json_response, new_id, parse_request_body
+from shared_utilities.activity import user_label
 from shared_utilities.events import publish_event
 from shared_utilities.models import BaseRequest
 from shared_utilities.time_utils import utc_iso
@@ -354,6 +355,8 @@ def _async_invoke_deploy_lambda(
         "tenant_id": tenant_id,
         "version_token": version_token,
         "user_id": user_id or "",
+        # Who asked, by name: the worker has no request context to label its events.
+        "user_label": user_label(get_current_context()),
         "creator_principal_type": creator_principal_type,
         "pipeline_name": pipeline_name,
     }
@@ -452,7 +455,7 @@ def register_create_pipeline_route(app: APIGatewayRestResolver) -> None:
             from ._prompt_bindings import validate_bindings as _validate_bindings
 
         validation.errors.extend(
-            _validate_bindings(ctx.tenant_id, domain_nodes, definitions).errors
+            _validate_bindings(ctx.tenant_id, domain_nodes, definitions, ctx=ctx).errors
         )
         # Node settings against each node's catalog schema (PIPE_035) and links from
         # ports that cannot fire in the saved configuration (PIPE_039). Every node and
@@ -537,6 +540,22 @@ def register_create_pipeline_route(app: APIGatewayRestResolver) -> None:
             pipeline_id=pipeline_id,
             version=1,
             snapshot={"configuration": configuration.model_dump(mode="json")},
+        )
+
+        # The id exists now: write the prompt binding rows and announce them.
+        try:
+            from routes._prompt_bindings import record_bindings as _record_bindings
+        except ImportError:  # pragma: no cover — direct-module test path
+            from ._prompt_bindings import record_bindings as _record_bindings
+
+        _record_bindings(
+            ctx.tenant_id,
+            pipeline_id,
+            body.name,
+            domain_nodes,
+            definitions,
+            ctx=ctx,
+            user_id=ctx.user_id,
         )
 
         logger.info(

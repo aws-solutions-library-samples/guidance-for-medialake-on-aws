@@ -6,7 +6,7 @@ row, lists every deployment through the deployment index, reads each one's
 recent run starts, and writes the deployments whose health changed,
 each with an AgentDeploymentChanged ``health-changed`` event in the same
 transaction. It publishes ``UnhealthyDeployments`` every cycle for the
-Agent Fabric dashboard and the ``unhealthy-deployments`` alarm.
+``unhealthy-deployments`` alarm.
 """
 
 from __future__ import annotations

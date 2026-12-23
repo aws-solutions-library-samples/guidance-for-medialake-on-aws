@@ -3,6 +3,7 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import type { EntityFilters, EntitySort, EntityViewMode, EntityTypeId } from '../types';
 import { defaultEntityFilters, defaultEntitySort } from '../types';
 import { isFieldSort } from '../model/entitySort';
+import { readCollapsedGroups, writeCollapsedGroups } from './collapsedGroupsStorage';
 
 interface EntitiesState {
   // Filter state
@@ -25,7 +26,8 @@ interface EntitiesState {
   selectedEntityId: string | null;
   /**
    * Entity-type groups the user collapsed on the list page. Lives in the store
-   * (not component state) so it survives opening an entity and coming back.
+   * (not component state) so it survives opening an entity and coming back. It is also
+   * remembered across a reload (`collapsedGroupsStorage`); nothing else here is.
    */
   collapsedGroups: Set<string>;
 
@@ -103,7 +105,7 @@ function withTypeScope(
 
 // Internal store - not exported directly
 const useEntitiesStoreInternal = create<EntitiesState>()(
-  subscribeWithSelector((set) => ({
+  subscribeWithSelector((set, get) => ({
     // Initial state
     filters: defaultEntityFilters,
     sort: defaultEntitySort,
@@ -114,7 +116,7 @@ const useEntitiesStoreInternal = create<EntitiesState>()(
     expandedSections: new Set<string>(),
     seededSections: new Set<string>(),
     selectedEntityId: null,
-    collapsedGroups: new Set<string>(),
+    collapsedGroups: readCollapsedGroups(),
 
     // Actions
     actions: {
@@ -203,13 +205,14 @@ const useEntitiesStoreInternal = create<EntitiesState>()(
       // Selection actions
       selectEntity: (entityId) => set({ selectedEntityId: entityId }),
 
-      toggleGroupCollapsed: (slug) =>
-        set((state) => {
-          const next = new Set(state.collapsedGroups);
-          if (next.has(slug)) next.delete(slug);
-          else next.add(slug);
-          return { collapsedGroups: next };
-        }),
+      toggleGroupCollapsed: (slug) => {
+        const next = new Set(get().collapsedGroups);
+        if (next.has(slug)) next.delete(slug);
+        else next.add(slug);
+        set({ collapsedGroups: next });
+        // Outside the updater: a state function should stay free of side effects.
+        writeCollapsedGroups(next);
+      },
     },
   }))
 );

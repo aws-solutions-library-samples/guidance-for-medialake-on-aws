@@ -38,7 +38,7 @@ hand. The permission each route requires is defined in
 | GET | `/notifications/preferences` | Get user notification preferences. | none | 200; standard envelope |
 | PATCH | `/notifications/preferences` | Update user notification preferences. | body: `UpdatePreferencesRequest` | 200; standard envelope |
 | PATCH | `/notifications/read-all` | Mark all notifications as read. | none | 200; standard envelope |
-| POST | `/notifications/send` | Send a notification to an active member of the caller's tenant. | body: `SendNotificationRequest` | 200; standard envelope |
+| POST | `/notifications/send` | Send a notification to active members of the caller's tenant: people and teams. | body: `SendNotificationRequest` | 200; standard envelope |
 | GET | `/notifications/subscriptions` | Return every subscription belonging to the caller. | none | 200; standard envelope |
 | POST | `/notifications/subscriptions` | Subscribe the caller to a topic. Idempotent. | body: `CreateSubscriptionRequest` | 201; standard envelope |
 | DELETE | `/notifications/subscriptions/<topic>` | Unsubscribe the caller from a topic. | path: `topic` | 200; standard envelope |
@@ -253,17 +253,17 @@ POST /notifications/send HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"recipientUserId":"recipient_user-123","notificationType":"<notification_type>","idempotencyKey":"<idempotency_key>","title":"<title>","body":"<body>"}
+{"notificationType":"<notification_type>","idempotencyKey":"<idempotency_key>","title":"<title>","body":"<body>"}
 ```
 
 Body model: `SendNotificationRequest` from `backend/src/notifications/api/models.py`. Required fields are shown above.
-Optional fields: `occurredAt`, `priority`, `actionUrl`, `metadata`, `groupKey`.
+Optional fields: `recipientUserIds`, `recipientTeamIds`, `maxRecipients`, `occurredAt`, `priority`, `actionUrl`, `metadata`, `groupKey`.
 
 **Response — 200 (standard envelope)**
 
 ```json
 {
-  "data": "<result of {'delivered': False, 'reason': 'disabled_by_user'} or {'notification_id': notification_id, 'delivered': True, 'duplicate': outcome is DeliveryOutcome.DUP\u2026>",
+  "data": "<result of {'results': results}>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -271,7 +271,7 @@ Optional fields: `occurredAt`, `priority`, `actionUrl`, `metadata`, `groupKey`.
 }
 ```
 
-Implementation result: `{'delivered': False, 'reason': 'disabled_by_user'} or {'notification_id': notification_id, 'delivered': True, 'duplicate': outcome is DeliveryOutcome.DUP…`.
+Implementation result: `{'results': results}`.
 
 </details>
 

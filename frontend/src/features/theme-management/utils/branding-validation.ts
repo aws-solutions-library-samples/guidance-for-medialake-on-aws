@@ -23,11 +23,7 @@ export interface BrandingConstraints {
 }
 
 export type BrandingValidationErrorCode =
-  | 'INVALID_TYPE'
-  | 'FILE_TOO_LARGE'
-  | 'DIMENSIONS_EXCEEDED'
-  | 'DIMENSIONS_TOO_SMALL'
-  | 'NOT_SQUARE';
+  'INVALID_TYPE' | 'FILE_TOO_LARGE' | 'DIMENSIONS_EXCEEDED' | 'DIMENSIONS_TOO_SMALL' | 'NOT_SQUARE';
 
 export interface BrandingValidationError {
   readonly code: BrandingValidationErrorCode;

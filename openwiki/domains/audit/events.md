@@ -32,14 +32,17 @@ sources:
 
 The Audit service publishes three events, all with source `media-lake.audit`, and records every
 event that any service publishes with a source that starts with `media-lake.`. It consumes two
-further events to run tenant erasure. None of the three events it publishes has a schema in
-`contracts/events/`; their classes in `backend/src/audit/domain/events.py` define them.
+further events to run tenant erasure. All three published events have schemas in
+`contracts/events/` (`fgac-denial`, `tenant-data-erased`, `tenant-erasure-verified`); their
+classes in `backend/src/audit/domain/events.py` define them. Like every user-visible event on the
+platform, each class declares its `activity` block (actor, action, resource, severity), which the
+ingest worker flattens into the `activity-events` index.
 
 ## Emitted events
 
 | Event | Published when | Detail fields | Event group |
 |---|---|---|---|
-| `FgacDenial` | OpenSearch refuses an audit search, an index write or a retry index write with an authorization error. | `tenant_id`, `domain` (`audit`), `action` (`search` or `index`), `resource_scope` (`audit-events`, `audit-event` or `activity-event`), `outcome` (`DENY`), `reason` (`FGAC_DENY`) | None; each event is its own group. |
+| `FgacDenial` | OpenSearch refuses an activity search, an index write or a retry index write with an authorization error. | `tenant_id`, `domain` (`audit`), `action` (`search` or `index`), `resource_scope` (`activity-events` or `activity-event`), `outcome` (`DENY`), `reason` (`FGAC_DENY`) | None; each event is its own group. |
 | `TenantDataErased` | The erasure worker has applied the erasure mode to a deleted tenant's audit data. | `tenant_id`, `domain` (`audit`), `action` (`erased` or `retained`), `records_deleted`, `erasure_contract_version` | The tenant |
 | `TenantErasureVerified` | An erasure acknowledgement arrives and every expected domain has acknowledged the tenant. | `tenant_id`, `verified` (`true`), `acked_domains`, `missing_domains`, `erasure_contract_version` | The tenant |
 

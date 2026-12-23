@@ -18,7 +18,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
-import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
+import { LambdaClient, InvokeCommand, type InvokeCommandOutput } from '@aws-sdk/client-lambda';
 import {
     assertEmbedResponse,
     invokeInternalEmbed,
@@ -38,8 +38,16 @@ const lambdaMock = mockClient(LambdaClient);
 const MODEL = 'dinov2-vits14-reg-cls';
 const ARN = aliasArnFor(MODEL);
 
-function encode(payload: unknown): Uint8Array {
-    return new TextEncoder().encode(JSON.stringify(payload));
+// The SDK types `Payload` as a byte array with stream helpers; the code under test only
+// reads the bytes, so a plain encoded array is enough.
+type LambdaPayload = NonNullable<InvokeCommandOutput['Payload']>;
+
+function encodeRaw(text: string): LambdaPayload {
+    return new TextEncoder().encode(text) as LambdaPayload;
+}
+
+function encode(payload: unknown): LambdaPayload {
+    return encodeRaw(JSON.stringify(payload));
 }
 
 let restore: () => void = () => {};
@@ -199,7 +207,7 @@ describe('invokeInternalEmbed', () => {
     });
 
     it('reports a non-JSON payload rather than crashing on the parse', async () => {
-        lambdaMock.on(InvokeCommand).resolves({ Payload: new TextEncoder().encode('<html>502') });
+        lambdaMock.on(InvokeCommand).resolves({ Payload: encodeRaw('<html>502') });
         await expect(invokeInternalEmbed(MODEL, request)).rejects.toThrow(/non-JSON/);
     });
 
@@ -306,7 +314,7 @@ describe('a signing-time rejection is retried on a fresh client', () => {
      * only as "External job ... failed with status: failed", which is why they were mis-attributed
      * for several runs.
      */
-    const request = { references: [{ bucket: 'b', key: 'k' }] };
+    const request = { references: ['s3://b/k'], geometry: 'letterbox' };
     const SKEW =
         'Signature not yet current: 20260913T165933Z is still later than ' +
         '20260913T165830Z (20260913T165330Z + 5 min.)';

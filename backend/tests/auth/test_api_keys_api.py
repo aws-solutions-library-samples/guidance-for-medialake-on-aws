@@ -551,6 +551,65 @@ class TestRotate:
 
 
 class TestAuthorizerIntegration:
+    @pytest.fixture(autouse=True)
+    def config_table(self, env, monkeypatch):
+        """The tenants/config table the authorizer reads ``api_keys_enabled`` from.
+
+        No rows: every tenant setting reads as its default (on). The reader is built over
+        moto's DynamoDB, so the strategy exercises the real read path.
+        """
+        import tenant_setting_gates
+        from tenant_settings import TenantSettingsReader
+
+        dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
+        table = dynamodb.create_table(
+            TableName="config",
+            KeySchema=[
+                {"AttributeName": "PK", "KeyType": "HASH"},
+                {"AttributeName": "SK", "KeyType": "RANGE"},
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "PK", "AttributeType": "S"},
+                {"AttributeName": "SK", "AttributeType": "S"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+        monkeypatch.setattr(
+            tenant_setting_gates, "_reader", TenantSettingsReader(dynamodb, "config")
+        )
+        return table
+
+    def test_a_created_key_stops_authenticating_when_the_tenant_turns_api_keys_off(
+        self, env, monkeypatch, config_table
+    ):
+        """End to end: management creates a key, the authorizer reads the tenant row."""
+        from strategies.api_key_strategy import APIKeyStrategy
+
+        from models import InvalidAPIKeyError
+
+        svc = _service()
+        record, plaintext = svc.create_key(
+            tenant_id=TENANT,
+            name="key-a",
+            expires_at=FUTURE,
+            allowed_actions=["assets:read"],
+            user_id=USER,
+        )
+        monkeypatch.setenv("API_KEYS_TABLE_NAME", TABLE)
+        strategy = APIKeyStrategy()
+        strategy.dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
+        config_table.put_item(
+            Item={
+                "PK": f"TENANT#{TENANT}",
+                "SK": "CONFIG",
+                "settings": {"api_keys_enabled": False},
+            }
+        )
+
+        with pytest.raises(InvalidAPIKeyError, match="turned off"):
+            asyncio.run(strategy.authenticate(_api_key_headers(plaintext)))
+        assert record.key_id  # the key itself is untouched: only the tenant setting refuses it
+
     def test_created_key_authenticates_then_denied_after_revoke(self, env, monkeypatch):
         """A management-created key is resolvable by the authorizer via HashIndex;
         after revoke it is rejected on the next authenticated request (AC #2/#3)."""

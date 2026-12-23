@@ -1,9 +1,11 @@
-"""Shipped pipeline bodies may bind a shipped prompt only at an alias an import creates.
+"""Shipped pipeline bodies may bind a shipped prompt only at a reference an import satisfies.
 
-A node binds a prompt as ``{"promptId": <slug>, "alias": <name>}``. When the slug is one of
-the prompts the catalog itself ships (``extensions/templates/resources/prompts/*``), the
-prompt in a fresh tenant is whatever template import made of it — and import publishes
-version 1 and moves only the service's RESERVED, auto-managed aliases. Any other alias
+A node binds a prompt as ``{"promptId": <slug>, range | label | version}`` (Prompt Service
+v3). When the slug is one of the prompts the catalog itself ships
+(``extensions/templates/resources/prompts/*``), the prompt in a fresh tenant is whatever
+template import made of it: import publishes the TEMPLATE'S version and moves only the
+service's RESERVED, auto-managed label. So a binding is satisfiable only as a major range
+the shipped version falls in, that exact version, or the reserved label. Any other label
 (``production``, ``prod_eu``…) is author-chosen and never exists until somebody sets it.
 
 Binding one anyway does not fail quietly. ``create_pipeline`` validates prompt bindings
@@ -14,7 +16,7 @@ exactly what ``agent-topic-extraction`` 1.1.0 did: adopting ``analyze-image`` 1.
 the node's own default alias (``production``) over the ``latest`` the body had bound since
 1.0.1, and nothing caught it before a real deployment did.
 
-The allowed set is read from the Prompts Service's own ``_RESERVED_ALIASES`` rather than
+The reserved label is read from the Prompts Service's own ``LATEST_LABEL`` rather than
 restated here, so the two cannot disagree. It is parsed from source instead of imported:
 backend domains share flat top-level module names, and importing another domain's
 ``domain.validation`` into this suite's process is the collision the per-domain runner
@@ -50,15 +52,63 @@ def _version_key(value: str) -> list[int]:
     return [int(part) for part in re.findall(r"\d+", str(value))] or [0]
 
 
+_PROMPT_MODELS = _REPO / "backend" / "src" / "prompts" / "domain" / "models.py"
+
+
 def _reserved_aliases() -> frozenset[str]:
-    """``_RESERVED_ALIASES`` from the Prompts Service, read without importing it."""
-    tree = ast.parse(_PROMPT_VALIDATION.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "_RESERVED_ALIASES" for t in node.targets
-        ):
-            return frozenset(ast.literal_eval(node.value))
-    raise AssertionError(f"_RESERVED_ALIASES not found in {_PROMPT_VALIDATION}")
+    """``{LATEST_LABEL}`` from the Prompts Service, read without importing it."""
+    for path in (_PROMPT_VALIDATION, _PROMPT_MODELS):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "LATEST_LABEL" for t in node.targets
+            ):
+                return frozenset({ast.literal_eval(node.value)})
+    raise AssertionError(f"LATEST_LABEL not found in {_PROMPT_VALIDATION} or {_PROMPT_MODELS}")
+
+
+def _shipped_prompt_versions() -> dict[str, str]:
+    """``{resource_id: newest shipped version}`` — what a fresh import publishes."""
+    out: dict[str, list[str]] = defaultdict(list)
+    for manifest in _PROMPTS.glob("*/*/manifest.yaml"):
+        data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+        resource_id = (data.get("metadata") or {}).get("standalone_resource_id")
+        if resource_id:
+            out[str(resource_id)].append(manifest.parent.name)
+    return {rid: max(vs, key=_version_key) for rid, vs in out.items()}
+
+
+def _unmaintained_pipelines() -> frozenset[str]:
+    path = _REPO / "extensions" / "templates" / "unmaintained.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {} if path.is_file() else {}
+    return frozenset(
+        str(n) for n, kind in (data.get("resources") or {}).items() if kind == "pipeline"
+    )
+
+
+def _range_admits(range_: str, version: str) -> bool:
+    m = re.fullmatch(r"\^(\d+)(?:\.(\d+))?(?:\.(\d+))?", range_.strip())
+    if not m:
+        return False
+    floor = tuple(int(x or 0) for x in m.groups())
+    v = tuple(_version_key(version)[:3])
+    return v[0] == floor[0] and v >= floor
+
+
+def _binding_is_satisfiable(
+    prompt: dict[str, Any], shipped_version: str | None
+) -> tuple[bool, str]:
+    """Whether import leaves something this binding resolves to, and what it binds."""
+    if prompt.get("alias"):
+        return False, f"alias {prompt['alias']!r} (v2 shape; v3 binds a range, label or version)"
+    if prompt.get("version"):
+        return str(prompt["version"]) == shipped_version, f"version {prompt['version']!r}"
+    if prompt.get("label"):
+        return str(prompt["label"]) in RESERVED, f"label {prompt['label']!r}"
+    if prompt.get("range"):
+        ok = shipped_version is not None and _range_admits(str(prompt["range"]), shipped_version)
+        return ok, f"range {prompt['range']!r}"
+    return True, "the current major (no explicit binding)"
 
 
 def _shipped_prompt_ids() -> frozenset[str]:
@@ -73,7 +123,10 @@ def _shipped_prompt_ids() -> frozenset[str]:
 
 def _latest_bodies() -> dict[str, Path]:
     by_name: dict[str, list[tuple[list[int], Path]]] = defaultdict(list)
+    unmaintained = _unmaintained_pipelines()
     for body in _PIPELINES.glob("*/*/body.json"):
+        if body.parent.parent.name in unmaintained:
+            continue
         by_name[body.parent.parent.name].append((_version_key(body.parent.name), body))
     return {name: sorted(entries)[-1][1] for name, entries in by_name.items()}
 
@@ -90,6 +143,7 @@ def _prompt_bindings(body: Path) -> list[tuple[str, dict[str, Any]]]:
 
 RESERVED = _reserved_aliases()
 SHIPPED_PROMPTS = _shipped_prompt_ids()
+SHIPPED_VERSIONS = _shipped_prompt_versions()
 
 CASES = [
     pytest.param(name, body, instance, prompt, id=f"{name}@{body.parent.name}:{instance}")
@@ -113,14 +167,15 @@ def test_there_is_something_to_check():
 
 
 @pytest.mark.parametrize(("name", "body", "instance", "prompt"), CASES)
-def test_a_shipped_prompt_is_bound_at_an_alias_import_creates(name, body, instance, prompt):
-    alias = prompt.get("alias") or "latest"
-    assert alias in RESERVED, (
+def test_a_shipped_prompt_is_bound_at_a_reference_import_satisfies(name, body, instance, prompt):
+    shipped = SHIPPED_VERSIONS.get(str(prompt["promptId"]))
+    ok, what = _binding_is_satisfiable(prompt, shipped)
+    assert ok, (
         f"{name}@{body.parent.name} node {instance} binds shipped prompt "
-        f"{prompt['promptId']!r} at alias {alias!r}, which template import never creates "
-        f"(it moves only {sorted(RESERVED)}). The pipeline will be refused with PIPE_018 on "
-        f"import, and an auto-hydrated one rolls back PipelineHydrationStack on every fresh "
-        f"deployment. Bind {sorted(RESERVED)[0]!r}, or ship the alias with the prompt."
+        f"{prompt['promptId']!r} at {what}, which template import never satisfies (it "
+        f"publishes {shipped} and moves only the {sorted(RESERVED)} label). The pipeline "
+        f"will be refused with PIPE_018 on import, and an auto-hydrated one rolls back "
+        f"PipelineHydrationStack on every fresh deployment. Bind the shipped major's range."
     )
 
 
@@ -187,19 +242,39 @@ def test_there_is_a_sibling_ref_case_to_check():
     assert REF_CASES, "no shipped pipeline references a prompt from its own package"
 
 
-@pytest.mark.parametrize(("name", "body", "instance", "prompt"), REF_CASES)
-def test_a_sibling_prompt_ref_is_bound_at_an_alias_import_creates(name, body, instance, prompt):
-    """A `{{ref:}}` to a prompt in the SAME package is bound at a reserved alias.
+def _ref_target_versions() -> dict[str, str]:
+    """``{logical_id: newest shipped version of the prompt it names}`` across packages."""
+    out: dict[str, str] = {}
+    for manifest in _PACKAGES.glob("*/*/manifest.yaml"):
+        data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+        for r in ((data.get("spec") or {}).get("resources")) or []:
+            if str(r.get("kind")) == "prompt" and r.get("logical_id") and r.get("resource_ref"):
+                version = SHIPPED_VERSIONS.get(str(r["resource_ref"]))
+                if version:
+                    out[str(r["logical_id"])] = version
+    return out
 
-    The import creates that prompt itself, so it carries only the reserved, auto-managed
-    aliases — author-chosen ones do not exist until somebody promotes them, and alias
-    resolution is a plain ``meta.aliases.get(alias)`` with no fallback.
+
+_REF_VERSIONS = _ref_target_versions()
+
+
+@pytest.mark.parametrize(("name", "body", "instance", "prompt"), REF_CASES)
+def test_a_sibling_prompt_ref_is_bound_at_a_reference_import_satisfies(
+    name, body, instance, prompt
+):
+    """A `{{ref:}}` to a prompt in the SAME package is bound at a range the shipped
+    version falls in, or at the reserved label.
+
+    The import creates that prompt itself at the template's version, so it carries only
+    the reserved, auto-managed label — author-chosen ones do not exist until somebody
+    sets them, and label resolution is a plain lookup with no fallback.
     """
-    alias = prompt.get("alias") or "latest"
-    assert alias in RESERVED, (
+    logical = _REF_RE.match(str(prompt["promptId"])).group(1)
+    ok, what = _binding_is_satisfiable(prompt, _REF_VERSIONS.get(logical))
+    assert ok, (
         f"{name}@{body.parent.name} node {instance} binds {prompt['promptId']}, a prompt "
-        f"shipped in its OWN package, at alias {alias!r}. The import that creates that "
-        f"prompt moves only {sorted(RESERVED)}, so the alias does not exist and the "
-        f"pipeline is refused at creation with PROMPTS-003. Bind "
-        f"{sorted(RESERVED)[0]!r}, or promote the alias as part of the package."
+        f"shipped in its OWN package, at {what}. The import that creates that prompt "
+        f"publishes {_REF_VERSIONS.get(logical)} and moves only {sorted(RESERVED)}, so the "
+        f"binding does not resolve and the pipeline is refused at creation. Bind the "
+        f"shipped major's range."
     )

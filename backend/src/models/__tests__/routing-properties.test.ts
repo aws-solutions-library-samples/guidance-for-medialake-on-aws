@@ -13,8 +13,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import fc from 'fast-check';
 import type {
-    LogicalModel,
-    LogicalRouter,
     RequestContext,
     RouteConditions,
     ModelPolicy,
@@ -74,74 +72,6 @@ const requestContextArb: fc.Arbitrary<RequestContext> = fc.record({
     requiredLatencyTier: fc.option(latencyTierArb, { nil: undefined }),
 });
 
-/** Generate a LogicalModel with given id and status */
-function makeModel(id: string, status: LogicalModel['status'] = 'active'): LogicalModel {
-    return {
-        modelId: id,
-        type: 'model',
-        tenantId: 'tenant-1',
-        providerId: 'bedrock',
-        providerModelId: `anthropic.${id}`,
-        region: 'us-east-1',
-        displayName: `Model ${id}`,
-        description: '',
-        capabilities: ['chat'],
-        supportsStreaming: false,
-        supportsAsyncJobs: false,
-        status,
-        tags: [],
-        metadata: {},
-        deprecation: null,
-        createdBy: 'user-1',
-        createdAt: '2025-01-01T00:00:00Z',
-        updatedAt: '2025-01-01T00:00:00Z',
-        version: 1,
-    };
-}
-
-/** Generate a router with N routes, each with unique priority */
-function routerWithRoutesArb(
-    minRoutes = 2,
-    maxRoutes = 6,
-): fc.Arbitrary<{ router: LogicalRouter; priorities: number[] }> {
-    return fc
-        .integer({ min: minRoutes, max: maxRoutes })
-        .chain((n) => {
-            // Generate N unique priorities
-            return fc
-                .uniqueArray(fc.integer({ min: 1, max: 1000 }), { minLength: n, maxLength: n })
-                .chain((priorities) => {
-                    // Generate route conditions for each priority
-                    const conditionsArbs = priorities.map((p) => routeConditionsArb(p));
-                    return fc.tuple(...conditionsArbs).map((conditionsArr) => {
-                        const routes = conditionsArr.map((cond, i) => ({
-                            modelId: `model-${i}`,
-                            conditions: cond,
-                        }));
-                        const router: LogicalRouter = {
-                            id: 'prop-router',
-                            type: 'router',
-                            tenantId: 'tenant-1',
-                            displayName: 'Property Router',
-                            description: '',
-                            capabilities: ['chat'],
-                            status: 'active',
-                            routingStrategy: 'rule_based',
-                            routes,
-                            retryConfig: { maxRetries: 3, backoffMultiplier: 2, initialDelayMs: 1000 },
-                            teamId: null,
-                            tags: [],
-                            createdBy: 'user-1',
-                            createdAt: '2025-01-01T00:00:00Z',
-                            updatedAt: '2025-01-01T00:00:00Z',
-                            version: 1,
-                        };
-                        return { router, priorities };
-                    });
-                });
-        });
-}
-
 /** Generate a ResolvedModel */
 function resolvedModelArb(): fc.Arbitrary<ResolvedModel> {
     return fc.record({
@@ -153,7 +83,9 @@ function resolvedModelArb(): fc.Arbitrary<ResolvedModel> {
         region: fc.constant('us-east-1'),
         displayName: fc.constant('Test'),
         description: fc.constant(''),
-        capabilities: fc.constant(['chat'] as LogicalModel['capabilities']),
+        capabilities: fc.constant(['chat'] as ResolvedModel['capabilities']),
+        inputModalities: fc.constant(['TEXT']),
+        outputModalities: fc.constant(['TEXT']),
         supportsStreaming: fc.constant(false),
         supportsAsyncJobs: fc.constant(false),
         status: fc.constant('active' as const),
@@ -182,6 +114,8 @@ function policyArb(): fc.Arbitrary<ModelPolicy> {
                 allowedModels: mode === 'allowlist' ? patterns : fc.constant([]),
                 blockedModels: mode === 'blocklist' ? patterns : fc.constant([]),
                 allowCustomModels: fc.constant(true),
+                allowTrainingEligibleModels: fc.constant(false),
+                allowGlobalCrossRegionInference: fc.constant(false),
                 updatedBy: fc.constant('admin'),
                 updatedAt: fc.constant('2025-01-01T00:00:00Z'),
             });
@@ -249,6 +183,8 @@ describe('Property 3: Policy Enforcement Consistency', () => {
                     allowedModels: [],
                     blockedModels: [],
                     allowCustomModels: true,
+                    allowTrainingEligibleModels: false,
+                    allowGlobalCrossRegionInference: false,
                     updatedBy: 'admin',
                     updatedAt: '2025-01-01T00:00:00Z',
                 };

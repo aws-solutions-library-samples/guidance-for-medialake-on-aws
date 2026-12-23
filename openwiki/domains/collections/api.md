@@ -39,7 +39,7 @@ the [overview](overview.md#interfaces). How the routes behave is described by to
 | GET | `/collection-types/<type_id>` | Collection type routes. | path: `type_id` | 200; standard envelope |
 | PATCH | `/collection-types/<type_id>` | Collection type routes. | path: `type_id`<br>body: `UpdateTypeRequest` | 200; standard envelope |
 | DELETE | `/collection-types/<type_id>` | Collection type routes. | path: `type_id` | 200; standard envelope |
-| GET | `/collection-types/<type_id>/schema` | The compiled JSON Schema of the type's block, for a form (``?major=`` for an older major). | path: `type_id` | 200; standard envelope |
+| GET | `/collection-types/<type_id>/schema` | The compiled JSON Schema of the newest live major of the type's block, for a form. | path: `type_id` | 200; standard envelope |
 
 <details>
 <summary><code>GET /collection-types</code> — request/response example</summary>
@@ -259,7 +259,6 @@ Implementation result: `view`.
 | DELETE | `/collections/<collection_id>/rules/<rule_id>` | Delete a rule. ``items=keep`` (default) makes its items manual; ``remove`` drops them. | path: `collection_id`, `rule_id` | defined by return path; delegated/direct |
 | POST | `/collections/<collection_id>/rules/<rule_id>/backfill` | Run a new backfill of the rule ("Sync now"); also retries a failed rule. | path: `collection_id`, `rule_id` | defined by return path; delegated/direct |
 | POST | `/collections/<collection_id>/rules/preview` | How many documents a rule document matches now. Stores nothing. | path: `collection_id`<br>body: `PreviewRequest` | 200; standard envelope |
-| POST | `/collections/<collection_id>/upgrade-type` | Collection CRUD and hierarchy routes. | path: `collection_id`<br>body: `UpgradeTypeRequest` | defined by return path; delegated/direct |
 | GET | `/collections/by-item` | List the readable collections that hold an asset or an entity (at most 100). | query: `kind`, `id` | 200; standard envelope |
 | GET | `/collections/favorites` | Favorite routes. | none | defined by return path; delegated/direct |
 | GET | `/collections/orphaned` | List the tenant-owned collections, a page at a time (``cursor`` resumes). | none | defined by return path; delegated/direct |
@@ -1267,34 +1266,6 @@ Body model: `PreviewRequest` from `backend/src/collections/api/routes/rules.py`.
 ```
 
 Implementation result: `{'target': result.target, 'count': result.count}`.
-
-</details>
-
-<details>
-<summary><code>POST /collections/&lt;collection_id&gt;/upgrade-type</code> — request/response example</summary>
-
-Source: `backend/src/collections/api/routes/crud.py`
-
-**Request**
-
-```http
-POST /collections/collection-id-123/upgrade-type HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"major":1}
-```
-
-Body model: `UpgradeTypeRequest` from `backend/src/collections/api/routes/crud.py`. Required fields are shown above.
-Optional fields: `expectedVersion`.
-
-**Response — defined by return path (delegated/direct)**
-
-```text
-<response returned by _one(resolved, service)>
-```
-
-Implementation result: `_one(resolved, service)`.
 
 </details>
 

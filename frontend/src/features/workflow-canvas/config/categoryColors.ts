@@ -6,7 +6,7 @@
  * minimap all derive the same category identity color.
  */
 
-/** Accent color per backend node category (10 categories). */
+/** Accent color per backend node category (11 categories). */
 export const categoryColors: Record<string, string> = {
   trigger: '#f97316', // Orange
   media_processing: '#ef4444', // Red
@@ -16,6 +16,7 @@ export const categoryColors: Record<string, string> = {
   review: '#22c55e', // Green
   entities: '#10b981', // Emerald
   asset_operations: '#06b6d4', // Cyan
+  collections: '#84cc16', // Lime
   third_party_integration: '#6366f1', // Indigo
   flow: '#64748b', // Slate
 };

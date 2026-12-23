@@ -151,7 +151,9 @@
       "REQUIRED_CAPABILITIES": "Capacités de la plateforme",
       "REQUIRED_INTEGRATIONS": "Intégrations requises",
       "TENANT_TARGETING": "Disponibilité"
-    }
+    },
+    "HELD_BODY": "Un élément affiché ci-dessous la bloque. Corrigez-le, puis importez.",
+    "HELD_TITLE": "Éligible, mais cette importation ne peut pas encore s'exécuter"
   },
   "ERROR_CODES": {
     "CODE": {
@@ -190,7 +192,8 @@
       "TEMPLATE_033": "Cette installation ne peut pas s'exécuter en l'état : une ressource qu'elle partage avec ce que vous avez déjà ne peut pas satisfaire les versions acceptées par chaque entrée, ou une ressource non gérée par un modèle porte déjà son nom. L'aperçu indique chaque blocage et la version qui le lève.",
       "TEMPLATE_034": "Une ressource partagée que cette installation doit créer ou mettre à niveau est en cours de modification par une autre importation. Réessayez quand celle-ci sera terminée.",
       "TEMPLATE_035": "Cette version rompt le contrat public de la précédente sans nouvelle version majeure. Publiez-la en version majeure, rétablissez ce qui a été retiré, ou dérogez à un changement qui n'est manifestement pas public.",
-      "TEMPLATE_036": "Une ressource partagée est déjà installée avec des valeurs de variables différentes de celles fournies par cette installation."
+      "TEMPLATE_036": "Cette importation nécessite un modèle auto-hébergé qu'elle ne peut pas installer : seul un administrateur de la plateforme peut l'installer, aucune version livrée n'est dans la plage, son installation doit être réparée, ou deux ressources le demandent dans des versions incompatibles. Rien n'a été créé.",
+      "TEMPLATE_037": "Cette ressource a été créée mais laissée inactive, car un modèle auto-hébergé dont elle dépend n'est pas devenu prêt. Corrigez le modèle, puis relancez l'importation pour l'activer."
     },
     "DOMAIN": {
       "ENTITY_VIEWS": "Le service Vues d'entité a refusé cette opération.",
@@ -212,7 +215,7 @@
       "REPLACE_RANGE_REQUIRED": "Cette piste s'écrit par plage de temps. L'écriture doit nommer la plage qu'elle remplace.",
       "ROLLBACK_FAILED": "L'annulation n'est pas allée jusqu'au bout. Une partie de ce qui a été créé peut subsister et doit être vérifiée manuellement.",
       "SEGMENT_CHUNK_CONFLICT": "Une partie de cette plage a changé pendant votre travail. Rechargez la plage et réappliquez la modification.",
-      "SEGMENT_CHUNK_TOO_LARGE": "Trop de segments tombent dans un seul bloc de cette piste. Utilisez un découpage plus court pour cet espace de noms.",
+      "SEGMENT_CHUNK_TOO_LARGE": "Un segment est trop volumineux pour être stocké, ou la modification couvre une trop grande partie de cette piste à la fois. Réduisez le segment ou écrivez une plage de temps plus courte par requête.",
       "SEGMENT_FIELD_NOT_EDITABLE": "Le schéma actif n'autorise pas la modification d'un ou plusieurs champs du segment. Consultez les erreurs de champ et réessayez.",
       "SEGMENT_GRAIN_MISMATCH": "Cet espace de noms n'est pas configuré pour les segments de chronologie ; aucune donnée de segment ne peut y être écrite.",
       "SEGMENT_ID_CONFLICT": "L'identifiant du segment n'est pas unique dans cette version de la piste. La piste doit être réparée avant l'enregistrement.",
@@ -270,12 +273,20 @@
     "TITLE": "Importer {{name}}",
     "VARIABLES": "Variables",
     "WARNINGS_TITLE": "{{amount}} problème(s) dans les déclarations du modèle lui-même",
-    "MODELS_TITLE": "Modèles auto-hébergés nécessaires à ce paquet",
-    "MODELS_NOTE": "L'importation n'installe pas de modèle. Le contenu qui dépend d'un modèle absent échoue tant qu'un opérateur n'a pas installé une version compatible.",
+    "MODELS_TITLE": "Modèles auto-hébergés nécessaires à cette importation",
+    "MODELS_NOTE": "Les modèles absents sont installés avec l'importation. Un pipeline qui en dépend s'active quand le modèle est prêt.",
+    "MODELS_BLOCKED": "Cette importation ne peut pas s'exécuter : un modèle ci-dessous ne peut pas être installé par cette importation.",
     "MODEL_MET": "installé en version {{version}}",
-    "MODEL_NOT_INSTALLED": "non installé",
-    "MODEL_OUT_OF_RANGE": "installé en version {{version}}, hors de la plage requise",
-    "MODEL_UNKNOWN": "vérification impossible : vos autorisations ne permettent pas de lire les modèles installés",
+    "MODEL_INSTALL": "non installé, la version {{version}} est donc installée avec cette importation",
+    "MODEL_UPGRADE": "mis à niveau en version {{version}} avec cette importation",
+    "MODEL_PENDING": "installation déjà en cours",
+    "MODEL_ADMIN_REQUIRED": "seul un administrateur de la plateforme peut installer ce modèle",
+    "MODEL_UNAVAILABLE": "aucune version livrée n'est dans la plage requise",
+    "MODEL_WAITING": "son installation doit être réparée par un opérateur",
+    "MODEL_REFUSED": "le service des modèles a refusé de le placer",
+    "MODEL_UNKNOWN": "vérification impossible : le service des modèles n'a pas répondu",
+    "MODEL_CONFLICT": "requis dans des plages qu'aucune version ne satisfait, l'importation ne peut donc pas s'exécuter",
+    "MODEL_REQUIRED_BY": "requis par {{resources}}",
     "WILL_PARK": "Une soumission maintenant se mettra en pause à « awaiting_bindings » jusqu'à ce que les valeurs ou liaisons manquantes soient fournies."
   },
   "IMPORTS_VIEW": {
@@ -312,6 +323,20 @@
     "TABLE_CAPTION": "L'historique des importations de votre locataire, du plus récent au plus ancien"
   },
   "JOB": {
+    "MODELS_TITLE": "Modèles auto-hébergés",
+    "MODEL_STATE_WAITING": "en cours d'installation, les pipelines qui en dépendent s'activent quand il est prêt",
+    "MODEL_STATE_READY": "prêt",
+    "MODEL_STATE_FAILED": "n'est pas devenu prêt",
+    "MODEL_STATE_STOPPED": "toujours en cours d'installation, mais cette importation a cessé d'attendre",
+    "MODEL_REASON_ADMIN_REQUIRED": "seul un administrateur de la plateforme peut l'installer ou le mettre à niveau",
+    "MODEL_REASON_UNAVAILABLE": "aucune version livrée n'est dans la plage requise",
+    "MODEL_REASON_NEEDS_REPAIR": "son installation doit être réparée par un opérateur",
+    "MODEL_REASON_REFUSED": "le service des modèles a refusé de le placer",
+    "MODEL_REASON_REMOVED": "son installation a été supprimée pendant l'attente",
+    "MODEL_REASON_OUT_OF_RANGE": "la version installée est sortie de la plage requise",
+    "MODEL_REASON_TIMED_OUT": "il n'était pas prêt au bout d'une heure",
+    "MODEL_REASON_UNREACHABLE": "le service des modèles était injoignable",
+    "WAITING_FOR_MODELS": "Inactif jusqu'à ce que {{models}} soit prêt",
     "ACTION": {
       "CANCEL": "Annuler l'importation",
       "REACTIVATE": "Activer les ressources inactives",

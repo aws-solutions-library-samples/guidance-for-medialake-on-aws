@@ -207,7 +207,7 @@ function looksEnumerated(field: string, rows: readonly RelationshipSectionRow[])
   for (const row of rows) {
     const raw = row.metadata?.[field];
     if (raw === null || raw === undefined) continue;
-    const cell = classifyEdgeValue(field, raw);
+    const cell = classifyEdgeValue(raw);
     if (cell.kind === 'absent') continue;
     // A date, a range or a sentence is not a category; nor is a number or a boolean.
     if (cell.kind !== 'tag' || typeof raw !== 'string') return false;

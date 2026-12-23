@@ -277,6 +277,33 @@ class TestTheAttemptCounterIsOurOwn:
         sqs.send_message.assert_called_once()
         assert not sqs.change_message_visibility.called
 
+    @patch("pipelines.workers.trigger.handler._get_sqs_client")
+    def test_the_requeued_copy_keeps_its_body_counter_and_tenant(self, get_sqs) -> None:
+        sqs = MagicMock()
+        get_sqs.return_value = sqs
+        record = _record(attempt=3)
+        record["body"] = json.dumps({"detail": {"tenant_id": "t-5"}})
+
+        assert _requeue_with_backoff(record, 3) is True
+
+        kwargs = sqs.send_message.call_args.kwargs
+        assert kwargs["MessageBody"] == record["body"]
+        assert kwargs["MessageAttributes"][RETRY_ATTEMPT_ATTRIBUTE]["StringValue"] == "4"
+        assert kwargs["MessageAttributes"]["tenant_id"]["StringValue"] == "t-5"
+        assert 1 <= kwargs["DelaySeconds"] <= 900
+
+    @patch("pipelines.workers.trigger.handler._get_sqs_client")
+    def test_a_tenant_already_on_the_record_wins(self, get_sqs) -> None:
+        sqs = MagicMock()
+        get_sqs.return_value = sqs
+        record = _record(attempt=3)
+        record["messageAttributes"]["tenant_id"] = {"stringValue": "t-9", "dataType": "String"}
+
+        assert _requeue_with_backoff(record, 3) is True
+
+        stamped = sqs.send_message.call_args.kwargs["MessageAttributes"]["tenant_id"]
+        assert stamped["StringValue"] == "t-9"
+
 
 class TestQueueUrlDerivation:
     """Derived from the ARN because the role lacks ``sqs:GetQueueUrl``."""

@@ -3,7 +3,7 @@
 Creates the Schema API Lambda, IAM permissions for Schema DynamoDB table access.
 
 Resources:
-- Schema API Lambda (V2 blocks, fields, profiles, mounts + the capabilities contract)
+- Schema API Lambda (blocks, fields + the capabilities contract)
 - Schema event outbox (``schema-outbox`` table + sweep relay)
 - IAM policies for Schema table access
 - Domain layer (domain-schema) for shared domain/infra code
@@ -12,24 +12,21 @@ Resources:
 
 from dataclasses import dataclass
 
-from aws_cdk import Duration, RemovalPolicy, Stack
+from aws_cdk import RemovalPolicy, Stack
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_events as events
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
-from aws_cdk import aws_lambda_event_sources as lambda_events
 
 from constants import EnvVars, PlatformObservability
-from constants import SchemaService as SchemaSvcConst
 from constructs.core.domain_tags import DomainTagAspect
-from constructs.data.app_bus import AppBusTarget, app_bus_rule
 from constructs.data.event_outbox import OUTBOX_TABLE_ENV, EventOutbox, EventOutboxProps
 
 from .._cdk import Construct
 from ..compute import LambdaFactory, LambdaFactoryProps
 from ..compute.api_lambda import ApiLambdaConstruct
 from ..compute.python_lambda import PythonLambdaConstruct
-from ..core import ManagedQueue, ManagedQueueProps, import_observability
+from ..core import import_observability
 from .name_history_relay import NameHistoryRelay, NameHistoryRelayProps
 
 #: ``Metrics(service=...)`` of ``backend/src/schema/workers/outbox_sweep``; the dimension
@@ -132,11 +129,6 @@ class SchemaService(Construct):
         self._api_fn = self._create_api_lambda(self._factory)
         self._outbox.grant_writer(self._api_fn.function)
 
-        # Records each mount removal's path-removal plan (PathRemovalRequested). A recorder
-        # only: withdrawing index paths is the content-index reconciler's job.
-        self._path_removal_fn = self._create_path_removal_recorder(self._factory)
-        self._wire_path_removal_events()
-
         # schema DynamoDB stream → name-history relay (block display names, tombstones)
         NameHistoryRelay(
             self,
@@ -183,7 +175,7 @@ class SchemaService(Construct):
             resource_path="schemas",
             rest_api=self._props.rest_api,
             authorizer_id=self._props.authorizer_id,
-            description="Schema Service API — V2 blocks, fields, profiles and mounts",
+            description="Schema Service API — blocks, fields and the capabilities contract",
             domain_layer=self._props.schema_domain_layer,
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
             environment_variables={
@@ -193,12 +185,11 @@ class SchemaService(Construct):
         )
 
     def _create_catalog_seeder(self, factory: LambdaFactory) -> PythonLambdaConstruct:
-        """Seeds the V2 catalog — fields, blocks, majors, the mediaType axis and its profiles.
+        """Seeds the catalog — fields, blocks, majors and block settings.
 
-        `domain/catalog.py` declares 59 fields, 14 blocks and 9 profiles and nothing wrote any
-        of it: a deployed environment answered `items: 0` on every V2 list route and refused
-        `POST /compositions/resolve` with SCHEMA-001. Everything a tenant authored worked;
-        everything the platform ships was absent.
+        `domain/catalog.py` declares the platform's fields and blocks and nothing wrote any
+        of it: a deployed environment answered `items: 0` on every list route. Everything a
+        tenant authored worked; everything the platform ships was absent.
 
         Records go to the ``SYSTEM`` sentinel partition ONCE (one declaration of
         `duration`, not one per tenant) and the repository merges them into every tenant's
@@ -216,7 +207,7 @@ class SchemaService(Construct):
             handler="handler.handler",
             function_name="schema-catalog-seeder",
             description=(
-                "Seeds the V2 catalog (fields, blocks, majors, mediaType axis, profiles) "
+                "Seeds the catalog (fields, blocks, majors and block settings) "
                 "into the SYSTEM partition — additive and idempotent"
             ),
             domain_layer=self._props.schema_domain_layer,
@@ -253,10 +244,10 @@ class SchemaService(Construct):
                 actions=[
                     "dynamodb:GetItem",
                     "dynamodb:PutItem",
-                    # Retirement only (catalog.RETIRED_PROFILES): the profile row and its
-                    # mounts. Fenced by the same LeadingKeys condition as every write here,
-                    # so it can delete nothing outside the SYSTEM partition.
-                    "dynamodb:DeleteItem",
+                    # Raising a system block to a new catalog major is one conditional
+                    # update of the block row (`advance_seeded_major`). Without it the
+                    # first deploy of a bumped major is refused and the stack rolls back.
+                    "dynamodb:UpdateItem",
                     "dynamodb:Query",
                     "dynamodb:BatchGetItem",
                     "dynamodb:BatchWriteItem",
@@ -276,63 +267,6 @@ class SchemaService(Construct):
         )
         return seeder
 
-    def _create_path_removal_recorder(self, factory: LambdaFactory) -> PythonLambdaConstruct:
-        """Writes one ``PATHREMOVAL#`` row per announced mount removal.
-
-        Not in the VPC and on no OpenSearch role: it only writes DynamoDB rows in its own
-        table, and giving a recorder index access would let it change an index.
-        """
-        return factory.worker_function(
-            "SchemaPathRemovalFn",
-            entry="backend/src/schema/workers/path_removal",
-            handler="handler.handler",
-            function_name="schema-path-removal",
-            description=(
-                "Records the path-removal plan of each schema profile mount removal "
-                "(PathRemovalRequested), idempotently"
-            ),
-            domain_layer=self._props.schema_domain_layer,
-            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "api/**"],
-            environment_variables={
-                EnvVars.SCHEMA_TABLE_NAME: self._props.schema_table_name,
-            },
-        )
-
-    def _wire_path_removal_events(self) -> None:
-        """Route the schema service's own `PathRemovalRequested` -> SQS -> the recorder."""
-        observability = self._observability
-        queue = ManagedQueue(
-            self,
-            "SchemaPathRemoval",
-            ManagedQueueProps(
-                name="schema-path-removal",
-                environment=self._props.environment,
-                resource_prefix=self._props.resource_prefix,
-                domain="schema",
-                alarm_topic=observability.alarm_topic,
-                escalator_function_arn=observability.escalator_function_arn,
-                visibility_timeout=Duration.seconds(360),
-                removal_policy=self._props.removal_policy,
-            ),
-        ).queue
-        self._path_removal_fn.function.add_event_source(
-            lambda_events.SqsEventSource(queue, batch_size=10, report_batch_item_failures=True)
-        )
-
-        app_bus_rule(
-            self,
-            "SchemaPathRemovalRule",
-            event_bus=events.EventBus.from_event_bus_name(
-                self, "SchemaPathRemovalBus", self._props.event_bus_name
-            ),
-            description="Routes schema mount removals to the path-removal recorder",
-            event_pattern=events.EventPattern(
-                source=[SchemaSvcConst.EVENT_SOURCE],
-                detail_type=[SchemaSvcConst.EventTypes.PATH_REMOVAL_REQUESTED],
-            ),
-            targets=[AppBusTarget.queue(queue)],
-        )
-
     def _grant_permissions(self) -> None:
         """Grant IAM permissions for DynamoDB + EventBridge publishing.
 
@@ -343,9 +277,6 @@ class SchemaService(Construct):
 
         # Schema table read-write
         self._props.schema_table.grant_read_write_data(self._api_fn.function)
-
-        # The path-removal recorder only puts its own PATHREMOVAL# rows (conditional put).
-        self._props.schema_table.grant_write_data(self._path_removal_fn.function)
 
         # GSI access on schema table
         self._api_fn.lambda_construct.add_to_role_policy(

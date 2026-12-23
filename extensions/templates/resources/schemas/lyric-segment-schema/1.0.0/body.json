@@ -1,7 +1,19 @@
 {
   "namespace": "audio.lyrics",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "speaker", "show": "card" },
+      { "name": "language", "show": "card" },
+      { "name": "translated", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "open": true,
+  "appliesTo": ["audio"],
   "displayName": "Lyrics",
   "description": "What is sung, and when — one row per sung line, on the asset's own timeline.",
   "fields": [

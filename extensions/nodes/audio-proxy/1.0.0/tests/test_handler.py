@@ -10,16 +10,15 @@ local disk fails loudly here.
 from __future__ import annotations
 
 import logging
-from types import SimpleNamespace
 import re
 import subprocess
 import urllib.error
 import urllib.request
-
-import pytest
-from node_middleware import NodeContext, NodeInput
+from types import SimpleNamespace
 
 import handler as h
+import pytest
+from node_middleware import NodeContext, NodeInput
 
 _PRESIGNED = (
     "https://src.s3.us-east-1.amazonaws.com/orig.wav"

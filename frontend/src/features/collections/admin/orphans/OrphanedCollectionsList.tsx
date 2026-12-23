@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { Button, Skeleton } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
 import { formatRelativeTime } from '@/shared/utils/format';

@@ -38,29 +38,54 @@ ungoverned, and anything else fails closed to ``candidate``.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from app import app
 from aws_lambda_powertools import Logger
 from aws_lambda_powertools.event_handler import Response, content_types
+from domain.applies_to import (
+    EXTENSION_NAMESPACE_PATTERN,
+    is_extension,
+    validate_applies_to,
+)
 from domain.errors import (
     BlockAttributeImmutableError,
+    LooseBlobOnClosedBlockError,
+    NotDeletableError,
     OntologyNamespaceFormatError,
     SchemaNotFoundError,
     SchemaValidationError,
 )
-from domain.events import BlockArchived, BlockDeprecated, BlockPresentationUpdated
+from domain.events import (
+    BlockArchived,
+    BlockDeprecated,
+    BlockPresentationUpdated,
+    BlockSettingsUpdated,
+)
 from domain.identifiers import BLOCK_PREFIX, resolve_supplied_id
+from domain.indexing import INDEX_FLAGS, merge_indexing
 from domain.lifecycle import LIFECYCLE_BLOCK, assert_transition_legal
+from domain.live_version import live_major, live_row_of_major, live_version
 from domain.namespace import assert_versioning_writemode_consistent
 from domain.origin_fence import assert_tenant_may_mutate, owning_tenant_for
 from domain.presentation import (
+    assert_display_fields_exist,
+    assert_field_jobs_allowed,
+    assert_field_jobs_resolve,
     assert_presentation_within_budget,
-    assert_type_presentation_pointers,
     assert_type_presentation_scope,
     type_presentation_fields_present,
 )
-from domain.records import Block, BlockConfig, Presentation, PromotionPolicy, VariantOf
+from domain.records import (
+    Block,
+    BlockConfig,
+    IndexFlags,
+    Presentation,
+    PromotionPolicy,
+    VariantOf,
+)
 from domain.vocabulary import (
     GOVERNED_PLANE_SCOPES,
     ONTOLOGY_NAMESPACE_PATTERN,
@@ -84,17 +109,18 @@ from paging import (
     sort_items,
     sort_param,
 )
-from preconditions import assert_if_match, compute_etag, read_if_match
+from preconditions import assert_if_match, compute_etag
 from pydantic import ConfigDict, ValidationError
 
 from models import BlockPresentationRequest, granularity_policy_wire
-from permissions import require_platform_schema_authority, require_tenant_schema_admin_authority
+from permissions import has_platform_schema_authority, require_tenant_schema_admin_authority
 from shared_utilities import get_current_context
 from shared_utilities.api_helpers import (
     json_response,
     paginated_response,
     parse_request_body,
 )
+from shared_utilities.exceptions import DependencyUnavailableError, MediaLakeError
 from shared_utilities.models import BaseRequest
 from shared_utilities.time_utils import utc_iso
 
@@ -110,12 +136,6 @@ _IMMUTABLE_ATTRIBUTES = frozenset(
     {"namespace", "plane", "blockId", "origin", "ownerTenantId", "isOutputContract"}
 )
 
-#: The default slot name for a stored block. ``None`` seals a block, and an output
-#: contract is sealed by construction because it stores nothing — there is nowhere for a
-#: slot's contents to land, and an accepted-but-inert slot reads as configured
-#: extensibility.
-_DEFAULT_EXTENSION_SLOT = "ext"
-
 _DEFAULT_PAGE_SIZE = 50
 _MAX_PAGE_SIZE = 200
 
@@ -123,15 +143,9 @@ _MAX_PAGE_SIZE = 200
 class CreateBlockRequest(BaseRequest):
     """``POST /v1/schemas/blocks`` body.
 
-    ``extension_slot`` is a **three-state** field and the states are not interchangeable:
-    **absent** means "use the default for this kind of block", explicit **null** means
-    "sealed", and a **string** names the slot. Pydantic cannot express that in the
-    annotation — ``= None`` collapses absent into sealed (silently sealing every block whose
-    author did not mention the field) and ``= ...`` makes the field *required*, which the
-    first draft of this module did and which failed every create that omitted it. So the
-    field is declared ordinarily here and **key presence is read from the raw body** in the
-    handler, which is the same technique the immutability check already uses and needs no
-    sentinel to be correct.
+    ``applies_to`` is the block's applies-to setting (see :mod:`domain.applies_to`). On an
+    entity block a non-empty list makes the block an **extension** of the named types: it
+    defines no type, and that is fixed at create.
     """
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -146,7 +160,7 @@ class CreateBlockRequest(BaseRequest):
     display_name: str = ""
     description: str = ""
     is_output_contract: bool = False
-    extension_slot: str | None = None
+    applies_to: list[str] | None = None
     presentation: dict[str, Any] | None = None
     #: ``{"blockId": ..., "method": ...}`` — declares this block a method-variant
     #: (producer lane) of a canonical block on the same plane and scope.
@@ -201,6 +215,12 @@ class UpdateBlockConfigRequest(BaseRequest):
     versioning_enabled: bool | None = None
     promotion_policy: dict[str, Any] | None = None
     alias_policy: str | None = None
+    applies_to: list[str] | None = None
+    #: ``{field name: {searchable|filterable|sortable: true}}``. Merged into the stored map;
+    #: turn-on only (``SCHEMA-077`` to ``SCHEMA-079``). Validated by :func:`domain.indexing`.
+    indexing: dict[str, dict[str, Any]] | None = None
+    #: Index every loose key of an open block as one word-search blob (``SCHEMA-080``).
+    loose_blob_index: bool | None = None
 
 
 def _parse_presentation(payload: dict[str, Any]) -> Presentation:
@@ -280,18 +300,42 @@ def _presentation_reference_names(tenant_id: str, block: Block) -> set[str] | No
     the pointers against the published snapshot, so the window cannot outlive the
     draft it came from.
     """
-    versions = _repository.list_block_versions(tenant_id, block.block_id)
-    if not versions:
+    pools = _presentation_reference_pools(tenant_id, block)
+    if pools is None:
         return None
-    pool = [v for v in versions if v.status in (VersionStatus.DRAFT, VersionStatus.ACTIVE)]
+    return {name for pool in pools for name in pool}
+
+
+def _presentation_reference_pools(
+    tenant_id: str, block: Block, *, with_types: bool = False
+) -> list[dict[str, str | None]] | None:
+    """The block's live major and its latest draft as ``{field name: declared type}`` maps.
+
+    ``None`` when the block has no versions at all (see :func:`_presentation_reference_names`).
+    The types are read only when ``with_types`` is set, which is when a submitted list holds a
+    job, so an edit that holds none costs no field read: a published major carries its types on
+    the ``field_snapshot`` already on the row, and a draft's references are resolved with one
+    read per field. A name whose field cannot be read has the type ``None`` and passes the type
+    check, which publish re-runs against the frozen snapshot.
+    """
+    versions = _repository.list_block_versions(tenant_id, block.block_id)
+    live = live_version(versions)
+    draft = _repository.get_draft(tenant_id, block.block_id)
+    pool = [row for row in (live, draft) if row is not None]
     if not pool:
         return None
-    latest_of: dict[Any, Any] = {}
+    pools: list[dict[str, str | None]] = []
     for version in pool:
-        held = latest_of.get(version.status)
-        if held is None or version.major > held.major:
-            latest_of[version.status] = version
-    return {reference.name for version in latest_of.values() for reference in version.fields}
+        known = {f.field_id: str(f.type) for f in version.field_snapshot} if with_types else {}
+        entry: dict[str, str | None] = {}
+        for reference in version.fields:
+            declared = known.get(reference.field_id)
+            if with_types and declared is None:
+                field = _repository.get_field(tenant_id, reference.field_id)
+                declared = str(field.type) if field is not None else None
+            entry[reference.name] = declared
+        pools.append(entry)
+    return pools
 
 
 def _serialize(block: Block) -> dict[str, Any]:
@@ -312,7 +356,6 @@ def _serialize(block: Block) -> dict[str, Any]:
         "ownerTenantId": block.owner_tenant_id,
         "status": str(block.status),
         "isOutputContract": block.is_output_contract,
-        "extensionSlot": block.extension_slot,
         "latestMajor": block.latest_major,
         # The whole presentation record, not just icon/color: `group`, `order` and
         # `levels` are consumed by the marker-bar and tree renderers, and a
@@ -342,7 +385,83 @@ def _serialize_config(config: BlockConfig) -> dict[str, Any]:
             "requireDistinctPromoter": config.promotion_policy.require_distinct_promoter,
         },
         "aliasPolicy": config.alias_policy,
+        "appliesTo": list(config.applies_to),
+        "indexing": {
+            name: {flag: bool(getattr(flags, flag)) for flag in INDEX_FLAGS}
+            for name, flags in sorted(config.indexing.items())
+        },
+        "looseBlobIndex": config.loose_blob_index,
     }
+
+
+def _next_index_settings(
+    block: Block,
+    current: BlockConfig,
+    body: UpdateBlockConfigRequest,
+    write_tenant: str,
+) -> tuple[dict[str, IndexFlags], bool]:
+    """The ``indexing`` map and ``loose_blob_index`` a config PATCH leaves in place.
+
+    Both are checked against the block's LIVE version: ``indexing`` may only name its fields and
+    only what their type allows, and never turns a flag off; the loose-blob switch is refused
+    (``SCHEMA-080``) on a block whose live version is not open. Turning the switch OFF is always
+    allowed: the ``_loose`` path stays in the mapping, so nothing is lost.
+    """
+    if body.indexing is None and body.loose_blob_index is None:
+        return dict(current.indexing), current.loose_blob_index
+    live = live_version(_repository.list_block_versions(write_tenant, block.block_id))
+    indexing = dict(current.indexing)
+    if body.indexing is not None:
+        indexing = merge_indexing(
+            current=current.indexing,
+            submitted=body.indexing,
+            references=live.fields if live else [],
+            snapshot=live.field_snapshot if live else [],
+        )
+    loose = current.loose_blob_index
+    if body.loose_blob_index is not None:
+        if body.loose_blob_index and not (live is not None and live.open):
+            raise LooseBlobOnClosedBlockError(
+                f"{block.namespace!r} is not an open block with a live version, so it holds no "
+                "loose keys to index. Open the block in a new version first (SCHEMA-080)."
+            )
+        loose = body.loose_blob_index
+    return indexing, loose
+
+
+def _index_affecting_changes(before: BlockConfig, after: BlockConfig) -> list[str]:
+    """Which settings that reach an index or a reader moved: ``applies_to``, ``indexing``,
+    ``loose_blob_index``. Governance (write mode, promotion policy, alias policy) and display
+    text are not among them, so changing only those announces nothing."""
+    changed = []
+    if after.indexing != before.indexing:
+        changed.append("indexing")
+    if after.loose_blob_index != before.loose_blob_index:
+        changed.append("loose_blob_index")
+    if after.applies_to != before.applies_to:
+        changed.append("applies_to")
+    return changed
+
+
+def _next_applies_to(block: Block, current: BlockConfig, submitted: list[str] | None) -> list[str]:
+    """The ``applies_to`` a config PATCH leaves in place, validated by the block's scope.
+
+    Changed in place and never blocking a write. The one refusal beyond validation: whether an
+    entity block **defines a type or extends one** is fixed at create, so its list may not move
+    between empty and non-empty (SCHEMA-044). Moving it would turn a type into an extension (its
+    type row would have no owner) or an extension into a type (its fields would leave every
+    type they extended).
+    """
+    if submitted is None:
+        return list(current.applies_to)
+    cleaned = validate_applies_to(block.scope, submitted)
+    if str(block.scope) == str(Scope.ENTITY) and bool(cleaned) != bool(current.applies_to):
+        raise BlockAttributeImmutableError(
+            "Whether an entity block defines a type or extends one is fixed when it is created: "
+            "appliesTo cannot move between empty and non-empty. Create a new block instead "
+            "(SCHEMA-044)."
+        )
+    return cleaned
 
 
 def _page_size() -> int:
@@ -364,16 +483,12 @@ _BLOCK_SORT_KEYS = {
 
 
 def _resolvable_major(majors: list[tuple[int, str]]) -> int | None:
-    """The highest ``active`` major, else the highest ``deprecated`` one, else ``None``.
+    """The newest live major: the highest ``active`` one, else the highest ``deprecated`` one.
 
-    The same rule as :func:`_contract_majors_for_block`'s second value, over ``(major,
-    status)`` pairs a list read already holds.
+    One rule for every reader, kept in :func:`domain.live_version.live_major`; this is the
+    list route's name for it over ``(major, status)`` pairs a list read already holds.
     """
-    actives = [m for m, status in majors if status == str(VersionStatus.ACTIVE)]
-    if actives:
-        return max(actives)
-    deprecated = [m for m, status in majors if status == str(VersionStatus.DEPRECATED)]
-    return max(deprecated) if deprecated else None
+    return live_major(majors)
 
 
 def _block_etag(block: Block) -> str:
@@ -416,25 +531,31 @@ def _assert_ontology_namespace(scope: str, namespace: str) -> None:
         )
 
 
+def _assert_namespace_for_kind(scope: str, namespace: str, *, extension: bool) -> None:
+    """The namespace rule for a block that defines a type, or the one for an extension.
+
+    The ontology rule (SCHEMA-069) applies only to an entity or relationship block that
+    **defines a type**: the Entity Service derives the type id from the namespace. An
+    extension defines no type, so it takes a free-form two-part name instead, which may not
+    start with an ontology qualifier.
+    """
+    if extension:
+        if not EXTENSION_NAMESPACE_PATTERN.fullmatch(namespace):
+            raise SchemaValidationError(
+                f"an extension block's namespace must be two lower-case names joined by a dot, "
+                f"such as 'acme.credits' (got '{namespace}'), and may not start with 'entity.' "
+                "or 'relationship.'.",
+                field="namespace",
+            )
+        return
+    _assert_ontology_namespace(scope, namespace)
+
+
 def _load_block(tenant_id: str, block_id: str) -> Block:
     block = _repository.get_block(tenant_id, block_id)
     if block is None:
         raise SchemaNotFoundError(f"No block {block_id!r} in this tenant.")
     return block
-
-
-def _has_platform_authority(context: Any) -> bool:
-    """Whether this caller may act on the platform's behalf.
-
-    ``require_platform_schema_authority`` signals by raising; the origin fence needs a boolean.
-    Catching broadly is deliberate — any failure to establish authority means the caller does
-    not have it, and a fence that let an unexpected exception through would fail OPEN.
-    """
-    try:
-        require_platform_schema_authority(context)
-    except Exception:
-        return False
-    return True
 
 
 def _load_block_for_mutation(context: Any, block_id: str) -> Block:
@@ -451,7 +572,7 @@ def _load_block_for_mutation(context: Any, block_id: str) -> Block:
         block,
         record_kind="block",
         record_id=block_id,
-        has_platform_authority=_has_platform_authority(context),
+        has_platform_authority=has_platform_schema_authority(context),
     )
     return block
 
@@ -532,11 +653,10 @@ def create_block():
     Auth: ``schemas:create``; a supplied id in the system partition additionally needs
     platform authority.
 
-    **The namespace claim is taken before the block is written**, and the order is not
-    interchangeable. The claim row's primary key *is* the uniqueness constraint — DynamoDB
-    has no unique secondary key — so writing the block first and claiming after would leave
-    an orphan block whenever the claim lost the race, and a caller could not tell that from
-    a successful create.
+    **The namespace claim, the block and an extension's first config row are one transaction.**
+    The claim row's primary key *is* the uniqueness constraint — DynamoDB has no unique
+    secondary key — so a claim that loses the race cancels the whole write and leaves no
+    orphan block, and a failure on the config leaves no claim and no block.
     """
     context = get_current_context()
     body = parse_request_body(app, CreateBlockRequest)
@@ -546,7 +666,7 @@ def create_block():
     except ValueError:
         raise SchemaValidationError(
             f"plane {body.plane!r} is not one of {[str(p) for p in Plane]}. `whole` and "
-            "`representation` are Mount POSITIONS on the asset plane, not planes.",
+            "`representation` are not planes.",
             field="plane",
         ) from None
 
@@ -593,18 +713,15 @@ def create_block():
     #
     # The name after the qualifier is one kebab-case token (`relationship.part-of`), so the
     # derived id is a single token too (SCHEMA-069, `_assert_ontology_namespace`).
-    _assert_ontology_namespace(scope, namespace)
+    applies_to = validate_applies_to(scope, body.applies_to)
+    extension = is_extension(scope, applies_to)
+    _assert_namespace_for_kind(str(scope), namespace, extension=extension)
 
     origin = Origin.TENANT
     owner_tenant_id: str | None = context.tenant_id
-    if body.block_id:
-        try:
-            require_platform_schema_authority(context)
-            origin = Origin.SYSTEM
-            owner_tenant_id = None
-        except Exception:
-            origin = Origin.TENANT
-            owner_tenant_id = context.tenant_id
+    if body.block_id and has_platform_schema_authority(context):
+        origin = Origin.SYSTEM
+        owner_tenant_id = None
 
     block_id = resolve_supplied_id(
         body.block_id,
@@ -613,25 +730,18 @@ def create_block():
         has_platform_authority=origin is Origin.SYSTEM,
     )
 
-    # Three-state resolution, keyed on PRESENCE rather than on the parsed value: absent ->
-    # default for the kind, explicit null -> sealed, string -> that slot. An output contract
-    # is sealed whatever was asked for, and the record validator enforces that
-    # independently of this route.
-    raw_body = app.current_event.json_body or {}
-    if "extensionSlot" in raw_body:
-        extension_slot = body.extension_slot
-    else:
-        extension_slot = None if body.is_output_contract else _DEFAULT_EXTENSION_SLOT
-
     # Parsed through the closed request model (bounds + unknown-key refusal),
-    # then scope-gated: the type-default fields (pluralDisplayName/titleField/
-    # subtitleField/thumbnailField/listColumns/facetOrder) are entity/collection
-    # only (SCHEMA-026), while the block-rendering fields stay scope-universal.
-    # Pointer validation is NOT here: a block is created at `latestMajor: 0`
+    # then scope-gated: the type-default fields (pluralDisplayName/listColumns/
+    # facetOrder) are entity/collection only (SCHEMA-026), as is a job on a scope or
+    # plane that does not use it, while the block-rendering fields stay scope-universal.
+    # A job held twice is refused here too (SCHEMA-082): it needs no field to see.
+    # Name and type resolution is NOT here: a block is created at `latestMajor: 0`
     # with no fields, so there is nothing to resolve against yet — publish is
     # the authoritative check.
     presentation = _parse_presentation(body.presentation) if body.presentation else Presentation()
     assert_type_presentation_scope(presentation, str(scope))
+    assert_field_jobs_allowed(presentation, str(scope), str(plane))
+    assert_field_jobs_resolve(presentation, str(scope))
     assert_presentation_within_budget(presentation)
     variant_of = _resolve_variant_of(context.tenant_id, body.variant_of, plane=plane, scope=scope)
     now = utc_iso()
@@ -649,7 +759,6 @@ def create_block():
         description=body.description,
         scope=scope,
         is_output_contract=body.is_output_contract,
-        extension_slot=extension_slot,
         latest_major=0,
         presentation=presentation,
         variant_of=variant_of,
@@ -658,11 +767,21 @@ def create_block():
         updated_at=now,
     )
 
-    _repository.claim_namespace(context.tenant_id, namespace, block_id)
-    # create_block, not put_block: revision 1 of the display-name timeline lands in the
-    # same transaction as the block (shared_utilities.name_history).
-    stored = _repository.create_block(_write_tenant(block, context.tenant_id), block)
-    return json_response(_serialize(stored), status_code=201, convert_case=False, app=app)
+    # One transaction: the namespace claim, the block with revision 1 of its display-name
+    # timeline (shared_utilities.name_history) and, for an extension, its first config row. A
+    # failure leaves none of them, so an extension block never exists without its applies_to.
+    stored = _repository.create_block_with_claim(
+        context.tenant_id,
+        _write_tenant(block, context.tenant_id),
+        block,
+        applies_to=applies_to,
+    )
+    return json_response(
+        {**_serialize(stored), "appliesTo": applies_to},
+        status_code=201,
+        convert_case=False,
+        app=app,
+    )
 
 
 def _resolve_variant_of(
@@ -721,11 +840,31 @@ def _load_block_by_namespace(tenant_id: str, namespace: str) -> Block:
     return block
 
 
+@contextmanager
+def _store_read() -> Iterator[None]:
+    """Answer ``503`` when a repository read fails, instead of a value that looks like data.
+
+    The metadata write gate reads these routes to learn what a namespace allows. A failed
+    read that came back as "no contract" or "no granularity" would let a writer treat the
+    outage as a block that has none, so the failure surfaces as a typed, retryable error. Typed
+    errors that already carry a status (a 404 from a missing block) pass through unchanged.
+    """
+    try:
+        yield
+    except MediaLakeError:
+        raise
+    except Exception as exc:
+        logger.warning("Schema store read failed", extra={"error": str(exc)})
+        raise DependencyUnavailableError(
+            "schema-store", "The schema store could not be read; retry the request."
+        ) from exc
+
+
 def _contract_majors_for_block(tenant_id: str, block: Block) -> tuple[int | None, int | None]:
     """``(activeMajor, resolvableMajor)`` for this block, each ``None`` when there is none.
 
     ``activeMajor`` is the highest ACTIVE major. Not ``block.latest_major``: the latest
-    major may be a draft, and a draft is neither pinnable by a mount nor resolvable to
+    major may be a draft, and a draft is neither new-bindable nor resolvable to
     an artifact. A consumer asking "what should I validate this namespace's metadata
     against" must be told the newest major that is actually a contract, or nothing at
     all. It stays ACTIVE-only on purpose: the entity-type authority reads
@@ -734,25 +873,26 @@ def _contract_majors_for_block(tenant_id: str, block: Block) -> tuple[int | None
 
     ``resolvableMajor`` is the highest major a WRITER may still validate against:
     ``active`` and ``deprecated`` are both ``resolvable`` in the lifecycle contract
-    (contracts/schema/lifecycle.json) — deprecation withdraws new mounts, not the
-    contract existing writers validate under ("existing mounts keep resolving and their
-    consumers surface a SCHEMA-017 warning"). So a namespace whose only majors are
+    (contracts/schema/lifecycle.json) — deprecation withdraws new use, not the
+    contract existing writers validate under (existing writers keep resolving and their
+    consumers surface a SCHEMA-017 warning). So a namespace whose only majors are
     deprecated still has a shape, and this names it. ``archived`` and ``draft`` are not
     resolvable and are never returned. When an active major exists the two are equal.
 
-    Never raises, for the same reason :func:`_granularity_for_block` does not — see there.
+    A failed read raises (``503`` through :func:`_store_read`); ``None`` here always means
+    "this block has no such major".
     """
-    try:
-        versions = _repository.list_block_versions(tenant_id, block.block_id)
-    except Exception as exc:  # noqa: BLE001 — a policy read degrades, it never 500s
-        logger.warning(
-            "Active-major lookup failed for block",
-            extra={"namespace": block.namespace, "error": str(exc)},
-        )
-        return None, None
-    actives = [v.major for v in versions if v.status is VersionStatus.ACTIVE]
+    versions = _repository.list_block_versions(tenant_id, block.block_id)
+    newest: dict[int, Any] = {}
+    for row in versions:
+        held = newest.get(row.major)
+        if held is None or (row.minor, row.patch) > (held.minor, held.patch):
+            newest[row.major] = row
+    actives = [m for m, row in newest.items() if row.status is VersionStatus.ACTIVE]
     resolvable = [
-        v.major for v in versions if v.status in (VersionStatus.ACTIVE, VersionStatus.DEPRECATED)
+        m
+        for m, row in newest.items()
+        if row.status in (VersionStatus.ACTIVE, VersionStatus.DEPRECATED)
     ]
     return (max(actives) if actives else None), (max(resolvable) if resolvable else None)
 
@@ -760,30 +900,22 @@ def _contract_majors_for_block(tenant_id: str, block: Block) -> tuple[int | None
 def _granularity_for_block(
     tenant_id: str, block: Block, major: int | None
 ) -> dict[str, Any] | None:
-    """The granularity policy on ``major``, or ``None``.
+    """The granularity policy on ``major``, or ``None`` when the block has none.
 
     Rides an immutable ACTIVE major for the same reason the retired model's rode an immutable version:
     granularity decides *which documents exist*, so a change to it must be a version change
     rather than an edit that silently re-chunks already-committed data. Reading it off a draft
     would let an unpublished edit change how committed data is coalesced.
 
-    Never raises. Granularity is one field of a policy document that governs writes, and
-    failing the whole config read over an unresolvable major would fail closed on a namespace
-    whose remaining policy is intact — turning every write into a candidate.
+    A failed read raises (``503`` through :func:`_store_read`): ``None`` must mean "no policy",
+    never "could not read".
     """
     if major is None:
         return None
-    try:
-        version = _repository.get_block_version(tenant_id, block.block_id, major)
-        if version is None or version.granularity_policy is None:
-            return None
-        return granularity_policy_wire(version.granularity_policy)
-    except Exception as exc:  # noqa: BLE001 — a policy read degrades, it never 500s
-        logger.warning(
-            "Granularity lookup failed for block",
-            extra={"namespace": block.namespace, "error": str(exc)},
-        )
+    version = _repository.get_block_version(tenant_id, block.block_id, major)
+    if version is None or version.granularity_policy is None:
         return None
+    return granularity_policy_wire(version.granularity_policy)
 
 
 @app.get("/schemas/blocks/by-namespace/<namespace>")
@@ -809,7 +941,7 @@ def get_block_by_namespace_route(namespace: str):
 
 @app.get("/schemas/blocks/by-namespace/<namespace>/config")
 def get_block_config_by_namespace(namespace: str):
-    """Governance for the block at ``namespace``, with an ETag. ``200`` / ``404``.
+    """Governance for the block at ``namespace``, with an ETag. ``200`` / ``404`` / ``503``.
 
     Auth: ``schemas:read``.
 
@@ -835,10 +967,11 @@ def get_block_config_by_namespace(namespace: str):
     because the caller's resolver reads an authoritative 404 as ``writeMode: direct``.
     """
     context = get_current_context()
-    block = _load_block_by_namespace(context.tenant_id, namespace)
-
-    config = _repository.get_block_config(context.tenant_id, block.block_id) or BlockConfig()
-    active_major, resolvable_major = _contract_majors_for_block(context.tenant_id, block)
+    with _store_read():
+        block = _load_block_by_namespace(context.tenant_id, namespace)
+        config = _repository.get_block_config(context.tenant_id, block.block_id) or BlockConfig()
+        active_major, resolvable_major = _contract_majors_for_block(context.tenant_id, block)
+        granularity = _granularity_for_block(context.tenant_id, block, resolvable_major)
     payload = _serialize_config(config)
     payload["blockId"] = block.block_id
     payload["namespace"] = block.namespace
@@ -857,7 +990,7 @@ def get_block_config_by_namespace(namespace: str):
     # unvalidated — the lifecycle contract says those writes validate against the
     # deprecated major and carry a SCHEMA-017 warning.
     payload["resolvableMajor"] = resolvable_major
-    payload["granularity"] = _granularity_for_block(context.tenant_id, block, resolvable_major)
+    payload["granularity"] = granularity
 
     etag = compute_etag(payload)
     headers = app.current_event.headers or {}
@@ -878,9 +1011,7 @@ def get_block(block_id: str):
     """
     context = get_current_context()
     block = _load_block(context.tenant_id, block_id)
-    # Read directly rather than through `_contract_majors_for_block`, which degrades a
-    # failed read to `None` for the write gate. Here a failure must surface, not report
-    # "nothing resolvable".
+    # A failed read surfaces here rather than reporting "nothing resolvable".
     resolvable = _resolvable_major(
         [
             (v.major, str(v.status))
@@ -896,9 +1027,10 @@ def get_block(block_id: str):
 
 @app.patch("/schemas/blocks/<block_id>")
 def update_block(block_id: str):
-    """Update mutable attributes, and drive a status transition. ``200`` / ``404`` / ``422``.
+    """Update mutable attributes, and drive a status transition.
 
-    Auth: ``schemas:update``.
+    ``200`` / ``404`` / ``412`` / ``422`` / ``428``. Auth: ``schemas:update``. ``If-Match`` is
+    required.
 
     Two checks, deliberately separate:
 
@@ -913,13 +1045,11 @@ def update_block(block_id: str):
     context = get_current_context()
     block = _load_block_for_mutation(context, block_id)
 
-    # If-Match is OPTIONAL: the templates destination driver PATCHes without one and keeps
-    # last-writer-wins. When sent, it is compared here AND the write below is conditioned on
-    # the revision read, so a concurrent edit between the two is a 412, not an overwrite.
-    expected_revision: int | None = None
-    if read_if_match(app.current_event.headers) is not None:
-        assert_if_match(app.current_event.headers, _block_etag(block))
-        expected_revision = block.revision
+    # If-Match is REQUIRED (428 when absent, 412 when stale), as on the config
+    # routes. It is compared here AND the write below is conditioned on the revision read, so a
+    # concurrent edit between the two is a 412, not an overwrite.
+    assert_if_match(app.current_event.headers, _block_etag(block))
+    expected_revision = block.revision
 
     raw = app.current_event.json_body or {}
     submitted_immutable = sorted(_IMMUTABLE_ATTRIBUTES & set(raw))
@@ -943,21 +1073,48 @@ def update_block(block_id: str):
         updates["description"] = body.description
     if body.presentation is not None:
         # MERGED over the stored record rather than replacing it. A PATCH that sent only
-        # `icon` would otherwise clear `group`, `order`, `levels` — and now `titleField`,
+        # `icon` would otherwise clear `group`, `order`, `levels` — and now `fieldDisplay`,
         # `listColumns` and the rest of the type-default half — a partial update silently
         # destroying the fields it did not mention.
         merged = _merge_presentation(block.presentation, body.presentation)
         assert_type_presentation_scope(merged, str(block.scope))
+        assert_field_jobs_allowed(merged, str(block.scope), str(block.plane))
+        assert_field_jobs_resolve(merged, str(block.scope))
         # On the MERGED record, so a PATCH cannot walk past the budget one field at a time.
         assert_presentation_within_budget(merged)
-        if type_presentation_fields_present(merged):
-            # Opportunistic pointer check against the latest draft (else active)
-            # major's field names. Skipped when no version exists yet — the
-            # authoritative check runs at publish, which is the same lifecycle
-            # the granularity roles follow.
-            reference_names = _presentation_reference_names(context.tenant_id, block)
-            if reference_names is not None:
-                assert_type_presentation_pointers(merged, str(block.scope), reference_names)
+        wants_pointer_check = bool(type_presentation_fields_present(merged)) or any(
+            entry.job is not None for entry in merged.field_display
+        )
+        # Only a list this PATCH submits is checked, so an unrelated edit (an icon) is never
+        # refused over a name an earlier write left in the list.
+        submitted_display = "field_display" in body.presentation or "fieldDisplay" in (
+            body.presentation
+        )
+        wants_display_check = submitted_display and bool(merged.field_display)
+        if wants_pointer_check or wants_display_check:
+            # Opportunistic check against the latest draft's and live major's field names.
+            # Skipped when no version exists yet — the authoritative check runs at publish,
+            # which is the same lifecycle the granularity roles follow. The display list is
+            # checked here and pruned (not refused) at publish.
+            holds_job = any(entry.job is not None for entry in merged.field_display)
+            pools = _presentation_reference_pools(
+                context.tenant_id, block, with_types=submitted_display and holds_job
+            )
+            if pools is not None:
+                reference_names = {name for pool in pools for name in pool}
+                if wants_display_check:
+                    assert_display_fields_exist(merged, reference_names)
+                if wants_pointer_check:
+                    # Each major is checked on its own, so a name both carry must fit the job
+                    # in both: the one record serves the live reader and the draft being
+                    # authored, and publish re-checks against the frozen snapshot.
+                    for pool in pools:
+                        assert_field_jobs_resolve(
+                            merged,
+                            str(block.scope),
+                            reference_names,
+                            {name: t for name, t in pool.items() if t},
+                        )
         updates["presentation"] = merged
 
     if body.status is not None and body.status != str(block.status):
@@ -994,26 +1151,20 @@ def update_block(block_id: str):
     if renamed:
         # The rename and its NAMEREV# history row commit together, conditioned on the
         # revision we read; a concurrent rename surfaces as a 409 rather than a lost row.
-        rename_kwargs: dict[str, Any] = {"changed_by": context.user_id or None}
-        if expected_revision is not None:
-            rename_kwargs["expected_revision"] = expected_revision
         stored = _repository.rename_block(
             write_tenant,
             block.model_copy(update=updates),
             new_display_name,
             outbox=announcements,
-            **rename_kwargs,
+            changed_by=context.user_id or None,
+            expected_revision=expected_revision,
         )
-    elif expected_revision is not None:
+    else:
         stored = _repository.put_block(
             write_tenant,
             block.model_copy(update=updates),
             expected_revision=expected_revision,
             outbox=announcements,
-        )
-    else:
-        stored = _repository.put_block(
-            write_tenant, block.model_copy(update=updates), outbox=announcements
         )
     publish_recorded(announcements)
     response = json_response(_serialize(stored), convert_case=False, app=app)
@@ -1044,6 +1195,111 @@ def get_block_name_history(block_id: str):
     return json_response(data, convert_case=False, app=app)
 
 
+@app.delete("/schemas/blocks/<block_id>")
+def delete_block(block_id: str):
+    """Delete a block that was never published. ``200`` / ``403`` / ``404`` / ``409``.
+
+    Auth: ``schemas:delete`` (admins only). Removes the block, its draft, its config and its
+    namespace claim. A block with any published version (active, deprecated or archived) is
+    refused with ``SCHEMA-075``: stored values name it, so it is retired with deprecate and
+    archive instead. A system block is platform-owned (``SCHEMA-007`` for a tenant).
+    """
+    context = get_current_context()
+    block = _load_block_for_mutation(context, block_id)
+    with _store_read():
+        versions = _repository.list_block_versions(context.tenant_id, block_id)
+    # `list_block_versions` returns published rows only (the draft is its own row), and
+    # `publish_seq` counts every publish, so either one marks the block as published.
+    published = [v for v in versions if v.status is not VersionStatus.DRAFT]
+    if published or block.publish_seq:
+        raise NotDeletableError(
+            f"Block {block_id!r} has {max(len(published), 1)} published version(s) and cannot be "
+            "deleted. Deprecate and archive it instead (SCHEMA-075)."
+        )
+    _repository.delete_block(_write_tenant(block, context.tenant_id), block)
+    return json_response({"blockId": block_id, "deleted": True}, convert_case=False, app=app)
+
+
+@app.get("/schemas/blocks/<block_id>/impact")
+def get_block_impact(block_id: str):
+    """What depends on a block, from schema-owned data only. ``200`` / ``404``.
+
+    Auth: ``schemas:read``. For the block, and optionally one major of it (``?major=``):
+
+    * ``liveVersions``: the versions that still resolve (``active`` or ``deprecated``);
+    * ``extensions``: for an entity block, the extension blocks that name its type;
+    * ``variantLanes``: producer lanes that name this block as their canonical lane;
+    * ``nameHistory``: every display name the block has had.
+
+    The schema service reads no other service's table. A collection type or an entity view
+    binds a namespace in its own service, so the caller joins them (the collections list route
+    filters by ``namespace``). That is also why archive is guarded by a list plus a typed
+    confirmation rather than a lookup here: this service cannot see another service's
+    bindings.
+    """
+    context = get_current_context()
+    block = _load_block(context.tenant_id, block_id)
+    raw_major = app.current_event.get_query_string_value("major")
+    major: int | None = None
+    if raw_major not in (None, ""):
+        try:
+            major = int(raw_major)
+        except ValueError:
+            raise SchemaValidationError("major must be an integer.", field="major") from None
+        if major < 1:
+            raise SchemaValidationError("major must be at least 1.", field="major")
+
+    with _store_read():
+        versions = _repository.list_block_versions(context.tenant_id, block_id)
+        blocks = _repository.list_blocks(context.tenant_id)
+        configs = _repository.list_block_configs(context.tenant_id)
+        history = _repository.list_block_name_history(context.tenant_id, block_id)
+
+    # One entry per live major: its live row, named the 4b way (`version` is the full
+    # MAJOR.MINOR.PATCH). Superseded rows are history and are not listed.
+    live = []
+    for number in sorted({v.major for v in versions}):
+        if major is not None and number != major:
+            continue
+        row = live_row_of_major(versions, number)
+        if row is not None:
+            live.append(
+                {
+                    "major": row.major,
+                    "version": f"{row.major}.{row.minor}.{row.patch}",
+                    "status": str(row.status),
+                }
+            )
+    extensions: list[dict[str, str]] = []
+    if block.scope is Scope.ENTITY:
+        type_id = block.namespace.removeprefix("entity.")
+        for other in sorted(blocks, key=lambda b: b.block_id):
+            applies = configs[other.block_id].applies_to if other.block_id in configs else []
+            if (
+                other.scope is Scope.ENTITY
+                and other.block_id != block.block_id
+                and type_id in applies
+            ):
+                extensions.append({"blockId": other.block_id, "namespace": other.namespace})
+    lanes = [
+        {"blockId": b.block_id, "namespace": b.namespace, "method": b.variant_of.method}
+        for b in sorted(blocks, key=lambda b: b.block_id)
+        if b.variant_of is not None and b.variant_of.block_id == block_id
+    ]
+    return json_response(
+        {
+            "blockId": block.block_id,
+            "namespace": block.namespace,
+            "liveVersions": live,
+            "extensions": extensions,
+            "variantLanes": lanes,
+            "nameHistory": history,
+        },
+        convert_case=False,
+        app=app,
+    )
+
+
 @app.post("/schemas/blocks/<block_id>/copy")
 def copy_block(block_id: str):
     """Copy a block to a NEW namespace and mark the source superseded. ``201``.
@@ -1054,7 +1310,7 @@ def copy_block(block_id: str):
     storage key and the mapping path. This is the sanctioned path to "rename" one:
 
     1. a new block (new id) at ``namespace``, with the source's plane, scope, display name
-       (or the one supplied), description, presentation, extension slot and variant link;
+       (or the one supplied), description, presentation and variant link;
     2. the source's latest major copied as **draft major 1** of the new block — publish it
        with the normal route, which is where field snapshots and mapping fan-out happen;
     3. the source marked ``supersededBy`` the new block with a ``superseded`` revision on
@@ -1065,7 +1321,13 @@ def copy_block(block_id: str):
     here: the Schema Service does not own them. The response lists what to review.
     """
     context = get_current_context()
-    source = _load_block_for_mutation(context, block_id)
+    # A system block is READ, never loaded for mutation: copying it forks it into the caller's
+    # tenant and leaves the shared record untouched. A tenant block must be mutable by the
+    # caller, because the copy retires it.
+    source = _load_block(context.tenant_id, block_id)
+    forking_system_block = source.origin is Origin.SYSTEM
+    if not forking_system_block:
+        source = _load_block_for_mutation(context, block_id)
     body = parse_request_body(app, CopyBlockRequest)
     if body.copy_data:
         raise SchemaValidationError(
@@ -1080,7 +1342,11 @@ def copy_block(block_id: str):
             "namespace must differ from the source's; to change only the label, PATCH displayName.",
             field="namespace",
         )
-    _assert_ontology_namespace(source.scope, namespace)
+    source_config = _repository.get_block_config(context.tenant_id, block_id)
+    source_applies_to = list(source_config.applies_to) if source_config else []
+    _assert_namespace_for_kind(
+        str(source.scope), namespace, extension=is_extension(source.scope, source_applies_to)
+    )
     if source.superseded_by:
         raise SchemaValidationError(
             f"{block_id!r} was already copied to {source.superseded_by!r}; copy that one.",
@@ -1102,19 +1368,19 @@ def copy_block(block_id: str):
         description=source.description,
         scope=source.scope,
         is_output_contract=source.is_output_contract,
-        extension_slot=source.extension_slot,
         latest_major=0,
         presentation=source.presentation,
         variant_of=source.variant_of,
-        supersedes=source.block_id,
+        supersedes=None if forking_system_block else source.block_id,
         created_at=now,
         created_by=context.user_id or "",
         updated_at=now,
     )
-    _repository.claim_namespace(context.tenant_id, namespace, new_block_id)
-    stored = _repository.create_block(context.tenant_id, copy)
+    stored = _repository.create_block_with_claim(
+        context.tenant_id, context.tenant_id, copy, applies_to=source_applies_to
+    )
 
-    draft_major: int | None = None
+    has_draft = False
     latest = (
         _repository.get_block_version(context.tenant_id, source.block_id, source.latest_major)
         if source.latest_major
@@ -1124,17 +1390,44 @@ def copy_block(block_id: str):
         draft = latest.model_copy(
             update={
                 "block_id": new_block_id,
-                "major": 1,
+                "major": 0,
+                "minor": 0,
+                "patch": 0,
+                "base_version": None,
                 "status": VersionStatus.DRAFT,
                 "field_snapshot": [],
+                "content_hash": "",
+                "published_at": None,
+                "revision": 0,
                 "created_at": now,
                 "created_by": context.user_id or "",
             }
         )
-        _repository.put_block_version(context.tenant_id, draft)
-        _repository.put_block(context.tenant_id, stored.model_copy(update={"latest_major": 1}))
+        _repository.put_draft(context.tenant_id, draft, expect_new=True)
         stored = _load_block(context.tenant_id, new_block_id)
-        draft_major = 1
+        has_draft = True
+
+    if forking_system_block:
+        # The shared record is untouched: no `supersededBy`, no deprecation, no event. No
+        # data moves, and the copy's namespace (and so its type id) is its own.
+        return json_response(
+            {
+                "block": _serialize(stored),
+                "hasDraft": has_draft,
+                "superseded": None,
+                "review": {
+                    "pipelinesWritingTo": source.namespace,
+                    "grantsNaming": source.namespace,
+                    "note": (
+                        "The system block is unchanged and still serves every tenant. The copy "
+                        "is this tenant's own block; point pipelines and grants at it as needed."
+                    ),
+                },
+            },
+            status_code=201,
+            convert_case=False,
+            app=app,
+        )
 
     write_tenant = _write_tenant(source, context.tenant_id)
     retired = _repository.record_block_superseded(
@@ -1154,7 +1447,7 @@ def copy_block(block_id: str):
     return json_response(
         {
             "block": _serialize(stored),
-            "draftMajor": draft_major,
+            "hasDraft": has_draft,
             "superseded": _serialize(retired),
             "review": {
                 "pipelinesWritingTo": source.namespace,
@@ -1230,8 +1523,8 @@ def _presentation_updated_event(
         scope=str(block.scope),
         display_name=block.display_name,
         status=str(block.status),
-        presentation=block.presentation.model_dump(mode="json"),
-        previous_presentation=previous.model_dump(mode="json"),
+        presentation=block.presentation.event_dict(),
+        previous_presentation=previous.event_dict(),
         updated_at=block.updated_at,
         performed_by=str(context.user_id or ""),
     )
@@ -1239,7 +1532,7 @@ def _presentation_updated_event(
 
 @app.get("/schemas/blocks/<block_id>/config")
 def get_block_config(block_id: str):
-    """Instance-metadata governance for a block, with an ETag. ``200`` / ``404``.
+    """Instance-metadata governance for a block, with an ETag. ``200`` / ``404`` / ``503``.
 
     Auth: ``schemas:read``.
 
@@ -1250,9 +1543,9 @@ def get_block_config(block_id: str):
     and the fail-closed resolver would then read a missing *block* as ungoverned.
     """
     context = get_current_context()
-    _load_block(context.tenant_id, block_id)  # 404 for a block that does not exist
-
-    config = _repository.get_block_config(context.tenant_id, block_id) or BlockConfig()
+    with _store_read():
+        _load_block(context.tenant_id, block_id)  # 404 for a block that does not exist
+        config = _repository.get_block_config(context.tenant_id, block_id) or BlockConfig()
     payload = _serialize_config(config)
     etag = compute_etag(payload)
 
@@ -1312,6 +1605,9 @@ def update_block_config(block_id: str):
             ),
         )
 
+    indexing, loose_blob_index = _next_index_settings(
+        block, current, body, _write_tenant(block, context.tenant_id)
+    )
     updated = BlockConfig(
         versioning_enabled=(
             body.versioning_enabled
@@ -1320,6 +1616,9 @@ def update_block_config(block_id: str):
         ),
         promotion_policy=promotion,
         alias_policy=(body.alias_policy if body.alias_policy is not None else current.alias_policy),
+        applies_to=_next_applies_to(block, current, body.applies_to),
+        indexing=indexing,
+        loose_blob_index=loose_blob_index,
     )
 
     # *transitioning* versioningEnabled or writeMode is a tenant-admin action
@@ -1342,13 +1641,39 @@ def update_block_config(block_id: str):
         updated.versioning_enabled, updated.promotion_policy.write_mode
     )
 
-    stored = _repository.put_block_config(
-        _write_tenant(block, context.tenant_id),
-        block_id,
-        updated,
-        # 0 for "no row yet" and for a row that predates the attribute; both read as 0.
-        expected_revision=current.revision,
-    )
+    write_tenant = _write_tenant(block, context.tenant_id)
+    changed = _index_affecting_changes(current, updated)
+    if changed:
+        # An index-affecting change raises the block's publish_seq in the same conditional
+        # write and announces itself, so the index reconcile and the readers see it.
+        announcement = record_event(
+            BlockSettingsUpdated(
+                block_id=block.block_id,
+                tenant_id=write_tenant,
+                namespace=block.namespace,
+                scope=str(block.scope),
+                publish_seq=block.publish_seq + 1,
+                changed=changed,
+                loose_blob_index=updated.loose_blob_index,
+                performed_by=str(context.user_id or ""),
+            )
+        )
+        stored, _seq = _repository.put_block_config_and_bump_publish_seq(
+            write_tenant,
+            block,
+            updated,
+            expected_revision=current.revision,
+            outbox=[announcement],
+        )
+        publish_recorded([announcement])
+    else:
+        stored = _repository.put_block_config(
+            write_tenant,
+            block_id,
+            updated,
+            # 0 for "no row yet" and for a row that predates the attribute; both read as 0.
+            expected_revision=current.revision,
+        )
     payload = _serialize_config(stored)
     response = json_response(payload, convert_case=False, app=app)
     response.headers["ETag"] = compute_etag(payload)
@@ -1360,10 +1685,12 @@ __all__ = [
     "UpdateBlockConfigRequest",
     "UpdateBlockRequest",
     "create_block",
+    "delete_block",
     "get_block",
     "get_block_by_namespace_route",
     "get_block_config",
     "get_block_config_by_namespace",
+    "get_block_impact",
     "list_blocks",
     "update_block",
     "update_block_config",

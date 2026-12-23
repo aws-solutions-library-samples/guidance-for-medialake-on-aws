@@ -378,7 +378,7 @@ export function MapSection({ section, entityId, entity, summary }: ViewComponent
   /**
    * The Copy-GPS reset timer's handle, so unmounting can cancel it — a timer left
    * running fires into an unmounted tree when a reader copies and navigates inside two
-   * seconds (F-9). `asset-detail/components/panels/MetadataField.tsx` has the same
+   * seconds. `asset-detail/components/panels/MetadataField.tsx` has the same
    * omission and is recorded rather than edited from here.
    */
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

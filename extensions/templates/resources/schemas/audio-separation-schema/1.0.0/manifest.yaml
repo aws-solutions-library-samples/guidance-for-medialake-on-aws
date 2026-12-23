@@ -1,0 +1,21 @@
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: audio-separation-schema
+  name: Audio Separation
+  kind: schema
+  description: >-
+    Stem separation result of an audio asset: where the stems manifest is, the model that made them and how many regions were separated.
+  category: audio
+  tags: [audio, separation, stems, schema, governed]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/audio-separation-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

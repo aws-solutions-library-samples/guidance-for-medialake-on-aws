@@ -60,6 +60,10 @@ BASELINE: dict[str, int] = {
     # event is replaced by the next one.
     "constructs/domain/model_locations_home.py": 2,
     "constructs/domain/permissions_service.py": 2,
+    # +1 (1): the daily purge of archived prompts past their restore window, a
+    # SCHEDULE. A schedule loses nothing by being direct: the next tick purges whatever
+    # the missed one would have, and the rows wait in DynamoDB until then.
+    "constructs/domain/prompts_service.py": 1,
     "constructs/domain/satellite_support.py": 1,
     "constructs/domain/teams_service.py": 1,
     # 3: the download sweep, the storage-root reconciler (a daily SCHEDULE: the next tick
@@ -71,7 +75,9 @@ BASELINE: dict[str, int] = {
     # outbox (assets, connectors). A schedule loses nothing by being direct (the next
     # tick retries, and the outbox keeps every unpublished row).
     "constructs/data/event_outbox.py": 1,
-    "stacks/audit_service_stack.py": 2,
+    # audit: 1 — the erasure-cascade rule target. The daily purge schedule target was
+    # removed when the audit table moved to its native TTL (activity rebuild).
+    "stacks/audit_service_stack.py": 1,
     # collections_service_stack: 0 — every consumer is a BufferedSubscription or a queue
     # behind the Scheduler group (the rule evaluator and its schedule were removed).
     # +1 (7): the stored-voiceprint erasure route (EntityDeleted and
@@ -206,9 +212,11 @@ def test_the_scanner_sees_the_targets_it_guards():
     # 56: plus the runtime-model targets (models_service +1, model_locations_home 2,
     # model_runtime_stack 4) when main merged into feat/runtime-models-huggingface.
     # 61: main's 54 plus the 7 runtime-model targets.
-    # 62: plus the assets storage-tier sweep schedule (asset-storage-tiering, 2026-11-26).
+    # 62: plus the assets storage-tier sweep schedule .
     # 64: the update-index-mapping targets are gone (schema single-version refactor).
     # 67 on main: the content-index router target and sweep, and the token refresh schedule.
-    # 63 here: the Collections redesign removed the four collections targets (cleanup rule,
+    # 63: the Collections redesign removed the four collections targets (cleanup rule,
     # rule evaluator schedule and change rule, purge sweep schedule).
+    # 64: plus the prompts purge schedule.
+    # 63: the audit purge schedule target is gone (native DynamoDB TTL).
     assert sum(_direct_lambda_targets().values()) == sum(BASELINE.values()) == 63

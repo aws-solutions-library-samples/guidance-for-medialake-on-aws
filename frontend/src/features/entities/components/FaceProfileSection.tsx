@@ -27,9 +27,9 @@
  */
 
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ScanFace, ShieldCheck, UserCog } from 'lucide-react';
-import { usePermission } from '@/authorization';
+import { useEntityFacePermissions, usePermission } from '@/authorization';
 import { useSignedMediaKey } from '@/features/asset-detail/api/playback';
 import { useAsset } from '@/features/asset-detail/api/queries';
 import { useI18n } from '@/i18n';
@@ -230,6 +230,16 @@ export interface FaceProfileSectionProps {
  * error card on every person.
  */
 export function FaceProfileSection({ entityId }: FaceProfileSectionProps) {
+  // A reader without `entities.faces:read` (the built-in Viewer) gets no panel at all:
+  // the stored-faces read would be refused, and a panel built from the other two reads
+  // alone would be a faces control with the faces missing. The inner component is only
+  // mounted for a reader who may see them, so none of its requests are made otherwise.
+  const { canRead } = useEntityFacePermissions();
+  if (!canRead) return null;
+  return <FaceProfilePanel entityId={entityId} />;
+}
+
+function FaceProfilePanel({ entityId }: FaceProfileSectionProps) {
   const { t } = useI18n(['entities', 'common']);
   const { data, isLoading, isError } = useEntityFaces(entityId);
   // Separate read, and it may legitimately fail (faces disabled for the deployment) while

@@ -173,6 +173,33 @@ class TestBatch:
             ("u", "rejected", "DEPENDENCY_FAILED"),
         ]
 
+    @pytest.mark.parametrize(
+        ("make", "code"),
+        [
+            ("no_block", "METADATA_NAMESPACE_NOT_GOVERNED"),
+            ("no_usable_major", "METADATA_NAMESPACE_NO_USABLE_MAJOR"),
+            ("unavailable", "SCHEMA_UNAVAILABLE"),
+        ],
+    )
+    def test_a_create_of_an_ungoverned_type_is_rejected_and_writes_nothing(
+        self, tables, monkeypatch, make, code
+    ):
+        from tests.entities.domain import metadata_fakes
+
+        resolver = getattr(metadata_fakes, make)()
+        monkeypatch.setattr("routes.create_entity._write_mode_resolver", resolver)
+        op = _create("p")
+        op["payload"]["metadata"] = {"sortName": "P"}
+        _, data = _post({"operations": [op]})
+        assert _statuses(data) == [("p", "rejected", code)]
+        assert resolver.asked == ["entity.person"]
+
+    def test_a_create_with_flat_metadata_of_a_governed_type_is_written(self, tables):
+        op = _create("p")
+        op["payload"]["metadata"] = {"sortName": "P", "clusterId": "c1"}
+        _, data = _post({"operations": [op]})
+        assert _statuses(data) == [("p", "applied", None)]
+
     def test_a_version_conflict_fails_later_versioned_ops_on_that_entity(self, tables):
         _, made = _post({"operations": [_create("p")]})
         entity = made["results"][0]["result"]["entityId"]
@@ -364,6 +391,60 @@ class TestLinkAuthorityInBatch:
         message = data["results"][0]["error"]["message"]
         assert c in message and p not in message
         assert len(self._rel_rows(tables, p)) == 1 and len(self._rel_rows(tables, c)) == 1
+
+
+class TestUnknownLinkKeysInBatch:
+    """The batch's ``addRelationship`` is the same link path: an undeclared key is refused."""
+
+    @staticmethod
+    def _participant():
+        from domain.relationship_types import relationship_type_from_row
+
+        return relationship_type_from_row(
+            {
+                "relationship_type_id": "has-participant",
+                "source_types": ["person"],
+                "target_types": ["location"],
+                "fields": [
+                    {"name": "note", "type": "string"},
+                    {"name": "role", "type": "string"},
+                ],
+            }
+        )
+
+    def _link(self, tables, metadata):
+        _, made = _post({"operations": [_create("a"), _create("b", "location")]})
+        a, b = (r["result"]["entityId"] for r in made["results"])
+        with patch(
+            "routes.relationship_linker.relationship_type_catalog",
+            return_value=[self._participant()],
+        ):
+            _, data = _post(
+                {
+                    "operations": [
+                        {
+                            "ref": "l",
+                            "type": "addRelationship",
+                            "payload": {
+                                "entityId": a,
+                                "relationshipType": "has-participant",
+                                "targetEntityId": b,
+                                "metadata": metadata,
+                            },
+                        }
+                    ]
+                }
+            )
+        return data
+
+    def test_an_unknown_key_is_rejected_and_named(self, tables):
+        data = self._link(tables, {"rol": "Host"})
+        assert _statuses(data) == [("l", "rejected", "ENT_EDGE_METADATA_INVALID")]
+        assert "'rol'" in data["results"][0]["error"]["message"]
+
+    def test_declared_and_platform_keys_apply(self, tables):
+        data = self._link(tables, {"role": "Host", "startTime": "00:00:01.000"})
+        assert _statuses(data) == [("l", "applied", None)]
 
 
 class TestBatchMetrics:
@@ -577,14 +658,14 @@ class TestKeyedCreateConvergence:
     def test_a_merged_entity_resolves_to_its_survivor(self, tables):
         from infra.repositories import EntityRepository
 
-        from tests._support.activity import test_ctx
+        from tests._support.activity import make_test_ctx
 
         key = "identity:v1:person:name:jerold powers"
         _, made = _post({"batchId": "m1", "operations": [self._keyed("a", key)]})
         loser = made["results"][0]["result"]["entityId"]
         _, other = _post({"batchId": "m2", "operations": [_create("s", name="Gareth H. Pryce")]})
         survivor = other["results"][0]["result"]["entityId"]
-        EntityRepository().merge_into(T, loser, survivor, {}, ctx=test_ctx())
+        EntityRepository().merge_into(T, loser, survivor, {}, ctx=make_test_ctx())
 
         _, again = _post({"batchId": "m3", "operations": [self._keyed("b", key)]})
 
@@ -593,3 +674,11 @@ class TestKeyedCreateConvergence:
         assert result["entityId"] == survivor
         assert result["resolvedFrom"] == loser
         assert result["existed"] is True
+
+
+@pytest.fixture(autouse=True)
+def _governed_entity_types(monkeypatch):
+    """Every entity type these tests mint is governed by a block with a usable major."""
+    from tests.entities.domain.metadata_fakes import BindingResolver
+
+    monkeypatch.setattr("routes.create_entity._write_mode_resolver", BindingResolver())

@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from shared_utilities import entity_keys as ek
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.document_events import as_published
 from tests._support.entity_tables import partition
 from tests.entities.workers.conftest import T, make_entity
@@ -40,7 +40,7 @@ def saga(moto_repo, monkeypatch):
     monkeypatch.setattr(handler.clients, "projections_pending", lambda *_a: list(pending["sinks"]))
 
     make_entity(moto_repo, "e1")
-    moto_repo.soft_delete(T, "e1", ctx=test_ctx(), retention_days=1)
+    moto_repo.soft_delete(T, "e1", ctx=make_test_ctx(), retention_days=1)
     assert purge_jobs.claim(
         T, "e1", reason="permanent_delete", requested_by={"type": "user", "id": "u-1"}
     )

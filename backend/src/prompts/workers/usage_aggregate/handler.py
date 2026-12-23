@@ -57,7 +57,9 @@ def handler(event: dict[str, Any], _context: LambdaContext) -> dict[str, Any]:
             if delta is None:
                 continue
             tenant_id, prompt_id, day, deltas = delta
-            repo.apply_rollup(tenant_id, prompt_id, day, deltas)
+            repo.apply_rollup(
+                tenant_id, prompt_id, day, deltas, execution_id=str(item.get("execution_id") or "")
+            )
         except Exception:
             seq = record.get("dynamodb", {}).get("SequenceNumber", "")
             logger.exception("Failed to aggregate execution record", extra={"seq": seq})

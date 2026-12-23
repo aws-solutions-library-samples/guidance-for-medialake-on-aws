@@ -112,7 +112,10 @@ def test_seed_tenant_writes_config_and_does_not_seed_collection_types():
     assert "collection-types" not in written  # Collections owns types and seeds `default` itself
 
     cfg = table.get_item(Key={"PK": "TENANT#t-new", "SK": "CONFIG"}).get("Item")
-    assert cfg["feature_flags"]["semantic_search"] is True
+    assert cfg["settings"]["api_keys_enabled"] is True
+    # Removed from the catalog: never seeded onto a tenant.
+    for removed in ("semantic_search", "workflow_canvas", "onboarding_enabled"):
+        assert removed not in cfg["settings"]
     assert cfg["is_default"] is False
     # ``Tenant.name`` is a required model field — the seed must always write one.
     assert cfg.get("name"), "seeded CONFIG row is missing the required 'name' field"
@@ -165,13 +168,13 @@ def test_seed_is_create_only_and_idempotent():
     # A tenant edit that must NOT be clobbered by a re-seed.
     table.update_item(
         Key={"PK": "TENANT#t-new", "SK": "CONFIG"},
-        UpdateExpression="SET feature_flags.semantic_search = :v",
+        UpdateExpression="SET settings.api_keys_enabled = :v",
         ExpressionAttributeValues={":v": False},
     )
     seed_tenant(_ctx(table))  # redelivery
 
     cfg = table.get_item(Key={"PK": "TENANT#t-new", "SK": "CONFIG"}).get("Item")
-    assert cfg["feature_flags"]["semantic_search"] is False, "re-seed clobbered a tenant edit"
+    assert cfg["settings"]["api_keys_enabled"] is False, "re-seed clobbered a tenant edit"
 
 
 @mock_aws
@@ -270,7 +273,7 @@ def test_create_path_backfills_missing_default_members_on_existing_row():
     """
     table = _create_table(CONFIG_TABLE)
     # Simulate the tenants service having written the CONFIG row FIRST with a
-    # PARTIAL feature_flags map (only one flag, set to a non-default value).
+    # PARTIAL settings map (only one flag, set to a non-default value).
     table.put_item(
         Item={
             "PK": "TENANT#t-partial",
@@ -280,7 +283,7 @@ def test_create_path_backfills_missing_default_members_on_existing_row():
             "name": "Partial Co",
             "status": "active",
             "is_default": False,
-            "feature_flags": {"api_keys": False},
+            "settings": {"api_keys_enabled": False},
             "limits": {"max_users": 7},
             "branding": {},
         }
@@ -290,11 +293,17 @@ def test_create_path_backfills_missing_default_members_on_existing_row():
 
     row = table.get_item(Key={"PK": "TENANT#t-partial", "SK": "CONFIG"}).get("Item")
     # Missing defaults backfilled.
-    assert row["feature_flags"]["semantic_search"] is True
-    assert row["feature_flags"]["workflow_canvas"] is True
+    assert row["settings"]["collections_tenant_wide_grants_enabled"] is True
+    assert row["settings"]["collections_max_per_tenant"] == 100_000
+    assert row["settings"]["pipeline_max_items_per_state_change"] == 100
+    assert row["settings"]["pipeline_max_notification_recipients"] == 50
+    assert row["settings"]["pipeline_share_links_enabled"] is False
+    assert row["settings"]["pipeline_max_share_link_hours"] == 168
+    assert row["settings"]["pipeline_max_generations_per_run"] == 5
+    assert row["settings"]["pipeline_max_vision_items_per_step"] == 100
     assert row["limits"]["max_storage_gb"] == 100
     # Tenant-supplied values preserved (not clobbered back to defaults).
-    assert row["feature_flags"]["api_keys"] is False
+    assert row["settings"]["api_keys_enabled"] is False
     assert row["limits"]["max_users"] == 7
     # Authoritative name preserved.
     assert row["name"] == "Partial Co"
@@ -310,13 +319,13 @@ def test_reconcile_backfills_new_default_members_without_clobbering(monkeypatch)
     # Tenant turns OFF an existing default flag — this edit must survive reconcile.
     table.update_item(
         Key={"PK": "TENANT#t-recon", "SK": "CONFIG"},
-        UpdateExpression="SET feature_flags.semantic_search = :v",
+        UpdateExpression="SET settings.api_keys_enabled = :v",
         ExpressionAttributeValues={":v": False},
     )
 
     # Ship a NEW default flag and a NEW default limit, then force reconcile.
     monkeypatch.setattr(
-        scs, "DEFAULT_FEATURE_FLAGS", {**scs.DEFAULT_FEATURE_FLAGS, "new_capability": True}
+        scs, "DEFAULT_TENANT_SETTINGS", {**scs.DEFAULT_TENANT_SETTINGS, "new_capability": True}
     )
     monkeypatch.setattr(scs, "DEFAULT_LIMITS", {**scs.DEFAULT_LIMITS, "max_widgets": 5})
 
@@ -324,7 +333,7 @@ def test_reconcile_backfills_new_default_members_without_clobbering(monkeypatch)
 
     row = table.get_item(Key={"PK": "TENANT#t-recon", "SK": "CONFIG"}).get("Item")
     # New defaults backfilled.
-    assert row["feature_flags"]["new_capability"] is True
+    assert row["settings"]["new_capability"] is True
     assert row["limits"]["max_widgets"] == 5
     # Tenant edit preserved (not clobbered back to the default True).
-    assert row["feature_flags"]["semantic_search"] is False
+    assert row["settings"]["api_keys_enabled"] is False

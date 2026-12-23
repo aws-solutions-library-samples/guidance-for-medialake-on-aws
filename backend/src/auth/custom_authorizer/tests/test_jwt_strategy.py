@@ -151,6 +151,24 @@ class TestJWTStrategy:
     @pytest.mark.asyncio
     @patch("jwt.PyJWKClient")
     @patch("jwt.decode")
+    async def test_authenticate_carries_the_display_name(
+        self, mock_decode, mock_jwks_client, jwt_strategy, valid_jwt_claims
+    ):
+        """The pre-token trigger's ``name`` claim becomes the principal's display name."""
+        mock_decode.return_value = {**valid_jwt_claims, "name": "Ann Smith"}
+        mock_signing_key = Mock()
+        mock_signing_key.key = "mock-key"
+        mock_client_instance = Mock()
+        mock_client_instance.get_signing_key_from_jwt.return_value = mock_signing_key
+        mock_jwks_client.return_value = mock_client_instance
+
+        principal = await jwt_strategy.authenticate({"authorization": "Bearer valid.jwt.token"})
+
+        assert principal.display_name == "Ann Smith"
+
+    @pytest.mark.asyncio
+    @patch("jwt.PyJWKClient")
+    @patch("jwt.decode")
     async def test_authenticate_parses_custom_teams(
         self, mock_decode, mock_jwks_client, jwt_strategy, valid_jwt_claims
     ):

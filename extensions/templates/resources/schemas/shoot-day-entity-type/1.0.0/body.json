@@ -40,11 +40,19 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "shootDate", "show": "card", "job": "subtitle" },
+      { "name": "productionUnit", "show": "card" },
+      { "name": "callTime", "show": "card" },
+      { "name": "wrapTime", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "externalIds", "show": "card" }
+    ],
     "icon": "calendar-days",
     "color": "emerald",
     "pluralDisplayName": "Shoot days",
-    "titleField": "name",
-    "subtitleField": "shootDate",
     "listColumns": [
       "name",
       "shootDate",

@@ -9,17 +9,23 @@ presentation, item rules, one Schema block and action slots. Collections owns it
 * A type is deleted only when no collection that still exists uses it; the check is an
   aggregate on the collections index, never a scan, and a failed check refuses the delete.
 * A type's block is bound once: the namespace cannot change and the block cannot be added or
-  removed while any collection uses the type. The major may only rise, because collections hold
-  the major they were written with (``upgrade-type`` moves one forward).
+  removed while any collection uses the type. A type binds a namespace, never a major: every
+  write is checked against the newest live major of the type's block.
 * Permissions (``collection-types:*``) are enforced by the custom authorizer on the route.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
-from domain.defaults import DEFAULT_TYPE_ID, system_default_type
+from domain.defaults import (
+    DEFAULT_TYPE_ID,
+    LIBRARY_TYPE_IDS,
+    system_default_type,
+    system_library_type,
+)
 from domain.errors import (
     CollectionTypeImmutableError,
     CollectionTypeInUseError,
@@ -65,11 +71,37 @@ DEFAULT_PAGE_SIZE = 100
 
 
 class TypeCatalog:
-    """Reads types for one tenant, seeding ``default`` on first use. Implements ``TypeLookup``."""
+    """Reads types for one tenant, seeding ``default`` on first use. Implements ``TypeLookup``.
 
-    def __init__(self, store: TypeStore, tenant_id: str) -> None:
+    ``library_enabled`` (``type_id -> bool``, the tenant's reference-library flags) turns the
+    ``voice``, ``character`` and ``style`` system types on for this catalog: they are seeded with
+    the same conditional put as ``default``. Without it the catalog knows ``default`` only.
+    """
+
+    def __init__(
+        self,
+        store: TypeStore,
+        tenant_id: str,
+        *,
+        library_enabled: Callable[[str], bool] | None = None,
+    ) -> None:
         self._store = store
         self._tenant_id = tenant_id
+        self._library_enabled = library_enabled
+
+    def ensure_libraries(self) -> None:
+        """Seed the reference-library system types, once each (a conditional put)."""
+        if self._library_enabled is None:
+            return
+        for type_id in sorted(LIBRARY_TYPE_IDS):
+            if self._store.get(type_id) is None:
+                self._store.seed(system_library_type(self._tenant_id, type_id))
+
+    def library_type_enabled(self, type_id: str) -> bool:
+        """True for any type but a library one, which needs its tenant flag on."""
+        if self._library_enabled is None or type_id not in LIBRARY_TYPE_IDS:
+            return True
+        return bool(self._library_enabled(type_id))
 
     def ensure_default(self) -> CollectionType:
         found = self._store.get(DEFAULT_TYPE_ID)
@@ -88,6 +120,8 @@ class TypeCatalog:
             raise ValueError("type lookup for another tenant")
         if type_id == DEFAULT_TYPE_ID:
             return self.ensure_default()
+        if self._library_enabled is not None and type_id in LIBRARY_TYPE_IDS:
+            self.ensure_libraries()
         return self._store.get(type_id)
 
 
@@ -145,16 +179,14 @@ def _media_types(value: Any) -> list[str]:
 def _block(value: Any) -> TypeBlockRef | None:
     if value is None:
         return None
-    if not isinstance(value, dict) or set(value) - {"namespace", "major"}:
-        raise CollectionValidationError("block must be {namespace, major}", field="block")
-    namespace, major = value.get("namespace"), value.get("major")
+    if not isinstance(value, dict) or set(value) - {"namespace"}:
+        raise CollectionValidationError(
+            "block must be {namespace}: a type binds a namespace, not a major", field="block"
+        )
+    namespace = value.get("namespace")
     if not isinstance(namespace, str) or not namespace.strip() or len(namespace) > 128:
         raise CollectionValidationError("block.namespace is required", field="block.namespace")
-    if not isinstance(major, int) or isinstance(major, bool) or major < 1:
-        raise CollectionValidationError(
-            "block.major must be a positive integer", field="block.major"
-        )
-    return TypeBlockRef(namespace=namespace.strip(), major=major)
+    return TypeBlockRef(namespace=namespace.strip())
 
 
 def _normalize(changes: dict[str, Any]) -> dict[str, Any]:
@@ -201,12 +233,13 @@ class TypesService:
         tenant_id: str,
         usage: TypeUsage,
         validator: MetadataValidator,
+        library_enabled: Callable[[str], bool] | None = None,
     ) -> None:
         self._store = store
         self._tenant_id = tenant_id
         self._usage = usage
         self._validator = validator
-        self._catalog = TypeCatalog(store, tenant_id)
+        self._catalog = TypeCatalog(store, tenant_id, library_enabled=library_enabled)
 
     # --- reads ---
 
@@ -214,31 +247,27 @@ class TypesService:
         self, *, limit: int = DEFAULT_PAGE_SIZE, token: str | None = None
     ) -> Page[CollectionType]:
         self._catalog.ensure_default()
-        return self._store.list(limit=max(1, min(limit, 200)), token=token)
+        self._catalog.ensure_libraries()
+        page = self._store.list(limit=max(1, min(limit, 200)), token=token)
+        # A flagged-off library type is hidden, not reported.
+        visible = [t for t in page.items if self._catalog.library_type_enabled(t.type_id)]
+        return Page(items=visible, next_token=page.next_token)
 
     def get(self, type_id: str) -> CollectionType:
         found = self._catalog.get(self._tenant_id, type_id)
-        if found is None:
+        if found is None or not self._catalog.library_type_enabled(type_id):
             raise CollectionTypeNotFoundError()
         return found
 
-    def schema(
-        self, type_id: str, major: int | None = None
-    ) -> tuple[CollectionType, BlockSchema | None]:
-        """The type and the compiled schema of its block (``major`` defaults to the type's own).
+    def schema(self, type_id: str) -> tuple[CollectionType, BlockSchema | None]:
+        """The type and the compiled schema of the newest live major of its block.
 
         A type with no block answers ``None``: its collections take no metadata.
         """
         found = self.get(type_id)
         if found.block is None:
             return found, None
-        wanted = found.block.major if major is None else major
-        if wanted < 1 or wanted > found.block.major:
-            raise CollectionValidationError(
-                f"major must be between 1 and the type's block major ({found.block.major})",
-                field="major",
-            )
-        return found, self._validator.block_schema(self._tenant_id, found.block.namespace, wanted)
+        return found, self._validator.block_schema(self._tenant_id, found.block.namespace)
 
     # --- create ---
 
@@ -286,9 +315,7 @@ class TypesService:
             }
         )
         if fields["block"] is not None:
-            self._validator.check_block(
-                self._tenant_id, fields["block"]["namespace"], fields["block"]["major"]
-            )
+            self._validator.check_block(self._tenant_id, fields["block"]["namespace"])
         collection_type = CollectionType(
             tenant_id=self._tenant_id,
             type_id=type_id,
@@ -326,15 +353,8 @@ class TypesService:
         if new is None and old is None:
             return
         if new is not None:
-            self._validator.check_block(self._tenant_id, new["namespace"], new["major"])
-        same_namespace = old is not None and new is not None and old.namespace == new["namespace"]
-        if same_namespace and old is not None and new is not None:
-            if new["major"] < old.major:
-                raise CollectionValidationError(
-                    "block.major can only rise; collections move forward with upgrade-type",
-                    error_code="TYPE_BLOCK_MAJOR_LOWERED",
-                    field="block.major",
-                )
+            self._validator.check_block(self._tenant_id, new["namespace"])
+        if old is not None and new is not None and old.namespace == new["namespace"]:
             return
         # Binding, replacing or removing a block rewrites what every existing collection means.
         if self._usage.count(self._tenant_id, current.type_id) > 0:

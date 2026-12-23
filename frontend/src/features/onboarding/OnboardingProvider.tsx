@@ -1,6 +1,7 @@
 /**
  * OnboardingProvider — mounts the onboarding surfaces inside the authenticated
- * shell: the tour runner, the first-login/first-visit host, and the help panel.
+ * shell: the tour runner, the first-login/first-visit host, and the help panel. The "?" button
+ * is in the shell top bar (`ShellTopBar`), not here.
  *
  * Mount inside AppLayout so tours can target real UI and read auth/tenant
  * context. The surfaces sit behind an error boundary with an EMPTY fallback: a
@@ -13,7 +14,6 @@ import { FeatureErrorBoundary } from '@/shared/components/errors/FeatureErrorBou
 import { TourRunner } from './engine/TourRunner';
 import { OnboardingHost } from './components/OnboardingHost';
 import { HelpPanel } from './help/HelpPanel';
-import { HelpLauncher } from './help/HelpLauncher';
 import { ToursModal } from './help/ToursModal';
 
 export function OnboardingProvider({ children }: { children: ReactNode }) {
@@ -23,7 +23,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       <FeatureErrorBoundary feature="Onboarding" fallback={<span hidden />}>
         <TourRunner />
         <OnboardingHost />
-        <HelpLauncher />
         <HelpPanel />
         <ToursModal />
       </FeatureErrorBoundary>

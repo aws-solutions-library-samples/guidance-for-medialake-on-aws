@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-12
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Adds `results_refine` to the page tools the runtime accepts from the browser, so the
+  Agents Space can offer it. A request that names any other page tool still has it
+  dropped. The six existing page tools and everything else behave as in 1.0.0.

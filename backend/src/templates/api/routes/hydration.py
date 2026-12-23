@@ -148,12 +148,8 @@ _INSTALLER_PERMISSIONS: tuple[str, ...] = (
     "nodes:delete",
     "integrations:read",
     "integrations:list",
-    # A package's model requirements (runtime-models): the plan reads the installed
-    # models, and finalize installs any the package needs that are missing
-    # (`POST /models/runtime/requirements`). On a fresh deployment that is what makes the
-    # hydrated packages' voice and diarization steps run without a hand install.
-    "platform.models:read",
-    "platform.models:manage",
+    # No model permission: hydration refuses any plan that needs a self-hosted model
+    # (`_refuse_models`), because a model install takes longer than the deploy waits.
 )
 
 
@@ -314,6 +310,22 @@ def _blocked(planned: Any, respond: Any) -> Any:
     return respond("blocked", blockers=planned.blockers)
 
 
+def _refuse_models(plan: Any, body: HydrateRequest) -> None:
+    """Hydration installs nothing that needs a self-hosted model (``TEMPLATE-004``).
+
+    Publish refuses auto-hydrated content that declares one; this catches a model that
+    arrives through a pulled-in dependency, which publish of the entry cannot see.
+    Installing a model takes longer than the deploy waits for each entry.
+    """
+    models = sorted(m.model_id for m in plan.model_requirements)
+    if models:
+        raise InvalidManifestError(
+            f"{body.plane} {body.entry_id}@{body.version} needs self-hosted models "
+            + ", ".join(models)
+            + " — hydration cannot wait for a model install. Import it instead."
+        )
+
+
 def _submit_hydration_install(tenant_ctx: RequestContext, body: HydrateRequest) -> Any:
     """Install the entry as the deploy installer. Returns the job response, or a response."""
     loaded, eligibility = _resolve_importable(
@@ -330,6 +342,7 @@ def _submit_hydration_install(tenant_ctx: RequestContext, body: HydrateRequest) 
     )
     plan = planned.plan
     assert plan is not None
+    _refuse_models(plan, body)
     if plan.would_park:
         raise InvalidManifestError(
             f"{body.plane} {body.entry_id}@{body.version} would park awaiting "
@@ -376,6 +389,8 @@ def _submit_hydration_upgrade(
         supplied_variables=supplied,
         job_id=job_id,
     )
+    if planned.plan is not None:
+        _refuse_models(planned.plan, body)
     if not planned.executable:
         return _blocked(planned, respond)
     plan = planned.update_plan

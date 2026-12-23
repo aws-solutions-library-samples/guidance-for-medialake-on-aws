@@ -40,7 +40,7 @@ class _TypeFields(BaseRequest):
     allowed_media_types: list[Any] | None = None
     no_duplicate_assets: bool | None = None
     versioned: bool | None = None
-    #: ``{namespace, major}``; validated by the service.
+    #: ``{namespace}``; validated by the service.
     block: dict[str, Any] | None = None
     #: ``{toolbar, itemMenu, bulkBar}``; validated by the service.
     actions: dict[str, Any] | None = None
@@ -119,14 +119,9 @@ def get_type(type_id: str):
 
 @router.get("/collection-types/<type_id>/schema")
 def get_type_schema(type_id: str):
-    """The compiled JSON Schema of the type's block, for a form (``?major=`` for an older major)."""
-    raw = (router.current_event.query_string_parameters or {}).get("major")
-    if raw is not None and not (raw.isdigit() and int(raw) >= 1):
-        raise ValidationError("major must be a positive integer", field="major")
+    """The compiled JSON Schema of the newest live major of the type's block, for a form."""
     ctx = get_current_context()
-    found, block = container.types_service_factory(ctx.tenant_id).schema(
-        type_id, int(raw) if raw is not None else None
-    )
+    found, block = container.types_service_factory(ctx.tenant_id).schema(type_id)
     view: dict[str, Any] = {"type_id": found.type_id, "schema": None}
     if block is not None:
         view.update(

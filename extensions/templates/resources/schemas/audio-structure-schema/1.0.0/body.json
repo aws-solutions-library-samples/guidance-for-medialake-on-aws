@@ -1,0 +1,33 @@
+{
+  "namespace": "audio.structure",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Audio Structure",
+  "description": "Asset-whole summary of a song-structure analysis: model, ensemble, whether the separation stems were reused, and the per-region tempo and section counts.",
+  "fields": [
+    {
+      "fieldId": "fld-5f37949e-1ca5-4a7e-8724-3fd2d7a145a7",
+      "name": "model"
+    },
+    {
+      "fieldId": "fld-257f71d4-3575-47fc-9b2c-ead3b8e881a1",
+      "name": "modelVersion"
+    },
+    {
+      "fieldId": "fld-33441239-c294-40bf-b76b-93b9c2993a98",
+      "name": "ensemble"
+    },
+    {
+      "fieldId": "fld-1eda51d0-f180-45c2-b8e7-085aa7d64bc0",
+      "name": "regionCount"
+    },
+    {
+      "fieldId": "fld-472f40fc-869e-4db6-ba3a-51a4157c1f61",
+      "name": "regions"
+    },
+    {
+      "fieldId": "fld-dea4f35b-ee1b-41a1-92e4-cec7a5dedf3e",
+      "name": "stemsReused"
+    }
+  ]
+}

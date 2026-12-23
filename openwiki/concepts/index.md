@@ -14,6 +14,7 @@
 * [Existing VPC mode](network/existing-vpc.md) - What changes when Media Lake deploys into a customer VPC, the deploy-time network checks and the egress the customer network must allow.
 * [Internet egress](network/internet-egress.md) - What still needs internet access from the VPC when every VPC endpoint is turned on, and what removing that need would take.
 * [Network overview](network/overview.md) - How Media Lake is wired at the network level, with an index of the VPC, security group, port and traffic flow pages.
+* [Private deployment](network/private-access.md) - One switch, network.private_deployment, that takes the REST API and the web UI off the public internet together, what it builds, and what stays public.
 * [Network review notes](network/review-notes.md) - Network questions raised in a deployment review, each traced to its cause in code.
 * [Security groups and ports](network/security-groups-and-ports.md) - Every security group, its inbound and outbound rules, and every port in use.
 * [Network traffic flows](network/traffic-flows.md) - One diagram per network flow, with the protocol and port on every arrow.

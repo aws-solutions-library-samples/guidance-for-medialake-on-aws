@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { CopyCheck, Search, SkipForward } from 'lucide-react';
+import { Search, SkipForward, UsersRound } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import {
   Button,
@@ -51,6 +51,7 @@ import {
   useReviewTypeFilter,
 } from './stores/reviewListStore';
 import { modShortcutLabel } from '@/shared/utils/platform';
+import { IDENTITY_QUEUE_ID } from './utils/queues';
 
 /** Platform-aware Next Review shortcut label (⌘⇧N on macOS, Ctrl+Shift+N elsewhere). */
 function nextReviewShortcut(): string {
@@ -78,9 +79,10 @@ export function ReviewPage() {
   const { t } = useI18n(['review', 'common']);
   const navigate = useNavigate();
 
-  // Live pending-duplicate count for the header badge.
+  // Live pending-duplicate count for the Duplicates entry beside the queues; null (shown
+  // as a dash) until it is read.
   const { data: duplicateCandidates } = useDuplicateReviewList('pending');
-  const pendingDuplicates = duplicateCandidates?.length ?? 0;
+  const pendingDuplicates = duplicateCandidates ? duplicateCandidates.length : null;
 
   // View state lives in a store so returning from a review keeps the reviewer's
   // selection, filters and search (the page unmounts while the workspace is open).
@@ -220,20 +222,6 @@ export function ReviewPage() {
               {nextReviewShortcut()}
             </Kbd>
           </Button>
-          {/* Entry point to the connector Duplicate Review surface. */}
-          <Button
-            variant="outline"
-            size="md"
-            onPress={() => navigate({ to: '/assets/duplicate-review' })}
-          >
-            <CopyCheck size={16} />
-            {t('PAGE.DUPLICATE_REVIEW')}
-            {pendingDuplicates > 0 && (
-              <span className="ml-1 inline-flex items-center justify-center rounded-full bg-primary/20 text-primary text-xs px-1.5 min-w-5 h-5">
-                {pendingDuplicates}
-              </span>
-            )}
-          </Button>
         </div>
       </header>
 
@@ -247,6 +235,11 @@ export function ReviewPage() {
             selection={selection}
             onSelect={select}
             isLoading={queuesLoading || filtersLoading}
+            // Duplicate assets are listed with the queues and open their own page.
+            duplicates={{
+              count: pendingDuplicates,
+              onOpen: () => void navigate({ to: '/assets/duplicate-review' }),
+            }}
           />
         </aside>
 
@@ -260,20 +253,34 @@ export function ReviewPage() {
                 <p className="text-lg font-semibold text-text">{heading}</p>
                 {subheading && <p className="text-xs text-text-secondary">{subheading}</p>}
               </div>
-              {selection.kind === 'queue' && (
-                <ToggleButtonGroup aria-label={t('QUEUE_VIEW.LABEL')}>
-                  {(['all', 'waiting', 'assigned'] as QueueAssignedFilter[]).map((value) => (
-                    <ToggleButton
-                      key={value}
-                      size="sm"
-                      isSelected={queueAssigned === value}
-                      onChange={() => setQueueAssigned(value)}
-                    >
-                      {t(`QUEUE_VIEW.${value.toUpperCase()}`)}
-                    </ToggleButton>
-                  ))}
-                </ToggleButtonGroup>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* The Identity queue's questions have a screen of their own; a row here
+                    opens it on that question, and this opens it on the first. */}
+                {queueId === IDENTITY_QUEUE_ID && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => navigate({ to: '/review/identity' })}
+                  >
+                    <UsersRound size={16} aria-hidden="true" />
+                    {t('IDENTITY_SCREEN.OPEN_FROM_QUEUE')}
+                  </Button>
+                )}
+                {selection.kind === 'queue' && (
+                  <ToggleButtonGroup aria-label={t('QUEUE_VIEW.LABEL')}>
+                    {(['all', 'waiting', 'assigned'] as QueueAssignedFilter[]).map((value) => (
+                      <ToggleButton
+                        key={value}
+                        size="sm"
+                        isSelected={queueAssigned === value}
+                        onChange={() => setQueueAssigned(value)}
+                      >
+                        {t(`QUEUE_VIEW.${value.toUpperCase()}`)}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                )}
+              </div>
             </div>
 
             {selection.kind !== 'queue' && (

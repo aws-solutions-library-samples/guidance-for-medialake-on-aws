@@ -10,10 +10,13 @@
  */
 import type { AnchorHTMLAttributes, MouseEvent } from 'react';
 import { useRouter } from '@tanstack/react-router';
+import { mapHref, usePathMap } from './spaceLinks';
 
 export type InAppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
 
-export function InAppLink({ href, onClick, target, ...rest }: InAppLinkProps) {
+export function InAppLink({ href: given, onClick, target, ...rest }: InAppLinkProps) {
+  const map = usePathMap();
+  const href = (map && mapHref(map, given)) ?? given;
   const router = useRouter({ warn: false });
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);

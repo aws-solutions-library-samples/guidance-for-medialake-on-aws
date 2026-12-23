@@ -58,12 +58,9 @@ from node_middleware import NodeContext, NodeInput
 
 PREFIX = "s3://bucket/frames/asset-1"
 
-#: The planner this node is ported from, and the real shot lane it was settled against.
-#: Both live in `scenepipeline/`, which is a working copy of the microservices rather than
-#: a dependency — so the parity test skips rather than fails when it is absent.
-#: tests/ -> 1.0.0 -> shot-window-plan -> nodes -> extensions -> repo root.
-_SME = Path(__file__).resolve().parents[5] / "scenepipeline" / "shot-metadata-enrichment-on-aws"
-_FIXTURE = _SME / "test" / "fixtures" / "meridian_shots.json"
+#: The parity tests against the source planner and its Meridian shot lane were removed:
+#: both live in `scenepipeline/`, a working copy that is not in this repository, so those
+#: tests skipped on every run.
 
 
 def make_shot(shot_id: int, start: float, end: float) -> dict[str, Any]:
@@ -352,13 +349,12 @@ class TestParityWithTheProducer:
         path = (
             Path(__file__).resolve().parents[3]
             / "frame-extract-plan"
-            / "1.1.0"
+            / "1.0.0"
             / "src"
             / "handler.py"
         )
-        if not path.is_file():
-            pytest.skip(f"frame-extract-plan 1.1.0 not present at {path}")
-        spec = importlib.util.spec_from_file_location("_fep_1_1_0", path)
+        assert path.is_file(), f"frame-extract-plan 1.0.0 not present at {path}"
+        spec = importlib.util.spec_from_file_location("_fep_1_0_0", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
@@ -484,61 +480,6 @@ class TestWindowPacking:
         windows = plan_windows(even_shots(1), shot_target=16, image_budget=36)
         assert len(windows) == 1
         assert windows[0]["context_shot_id"] is None
-
-
-@pytest.mark.skipif(
-    not _FIXTURE.is_file(),
-    reason="the source planner and its Meridian fixture are not in this checkout",
-)
-class TestParityWithTheSourcePlanner:
-    """The port must segment identically to the planner it came from.
-
-    A drifted port is worse than none: it looks right and draws different windows, so
-    every boundary downstream moves for a reason nobody can see.
-    """
-
-    @staticmethod
-    def _source_windows(shots: list[dict[str, Any]], **kwargs: Any) -> list[dict[str, Any]]:
-        import sys
-
-        sys.path.insert(0, str(_SME / "lib"))
-        import sme_common  # noqa: PLC0415
-        import windowing  # noqa: PLC0415
-
-        return windowing.plan_windows(shots, tier=sme_common.FRAME_TIER, **kwargs)
-
-    @staticmethod
-    def _meridian() -> list[dict[str, Any]]:
-        with open(_FIXTURE, encoding="utf-8") as handle:
-            return sorted(json.load(handle)["shots"], key=lambda s: s["shot_id"])
-
-    @pytest.mark.parametrize(
-        ("shot_target", "image_budget"),
-        [(10, 20), (16, 36), (8, 24), (16, 40)],
-    )
-    def test_the_windows_match_shot_for_shot(self, shot_target: int, image_budget: int) -> None:
-        shots = self._meridian()
-        mine = plan_windows(shots, shot_target=shot_target, image_budget=image_budget)
-        theirs = self._source_windows(shots, shot_target=shot_target, image_budget=image_budget)
-        assert [w["shot_ids"] for w in mine] == [w["shot_ids"] for w in theirs]
-        assert [w["context_shot_id"] for w in mine] == [w["context_shot_id"] for w in theirs]
-
-    def test_the_frame_counts_match_per_shot(self) -> None:
-        shots = self._meridian()
-        mine = plan_windows(shots, shot_target=16, image_budget=36)
-        theirs = self._source_windows(shots, shot_target=16, image_budget=36)
-        # strict: a different WINDOW COUNT is itself a parity failure, and a lenient zip
-        # would compare the common prefix and pass.
-        for mine_window, their_window in zip(mine, theirs, strict=True):
-            assert mine_window["frames"] == their_window["frames"]
-
-    def test_the_tier_matches_the_source(self) -> None:
-        import sys
-
-        sys.path.insert(0, str(_SME / "lib"))
-        import sme_common  # noqa: PLC0415
-
-        assert tuple(tuple(pair) for pair in sme_common.FRAME_TIER) == FRAME_TIER
 
 
 class TestReadingTheShotLaneArtifact:

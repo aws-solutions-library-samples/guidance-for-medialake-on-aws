@@ -69,6 +69,15 @@ export interface ImportRoutePageProps {
 
 const PREVIEW_DEBOUNCE_MS = 400;
 
+/** Model answers waiting cannot change: the server refuses the submit (`TEMPLATE-036`). */
+const BLOCKING_MODEL_STATUSES: ReadonlySet<string> = new Set([
+  'admin_required',
+  'unavailable',
+  'waiting',
+  'refused',
+  'conflict',
+]);
+
 export function ImportRoutePage({ plane, entryId, version, jobId }: ImportRoutePageProps) {
   const { t } = useI18n(['templates', 'common']);
   const navigate = useNavigate();
@@ -164,7 +173,14 @@ export function ImportRoutePage({ plane, entryId, version, jobId }: ImportRouteP
 
       {envelope && (
         <>
-          {envelope.eligibility && <EligibilityBanner eligibility={envelope.eligibility} />}
+          {envelope.eligibility && (
+            <EligibilityBanner
+              eligibility={envelope.eligibility}
+              held={
+                envelope.installation?.executable === false || (plan.modelBlockers?.length ?? 0) > 0
+              }
+            />
+          )}
 
           {variables.length > 0 && (
             <section className={surfaceClasses('card')}>
@@ -253,17 +269,38 @@ export function ImportRoutePage({ plane, entryId, version, jobId }: ImportRouteP
               <p className="text-text-secondary mt-1 text-xs">
                 {t('templates:IMPORT_PAGE.MODELS_NOTE')}
               </p>
+              {(plan.modelBlockers?.length ?? 0) > 0 && (
+                <p
+                  className="mt-1 text-xs font-medium"
+                  style={{ color: 'var(--tier-warning-ink)' }}
+                  data-testid="import-plan-models-blocked"
+                >
+                  {t('templates:IMPORT_PAGE.MODELS_BLOCKED')}
+                </p>
+              )}
               <ul className="mt-2 space-y-1">
                 {(plan.modelRequirements ?? []).map((req) => (
                   <li
                     key={req.modelId}
                     className="text-xs"
-                    style={req.status === 'met' ? undefined : { color: 'var(--tier-warning-ink)' }}
+                    style={
+                      BLOCKING_MODEL_STATUSES.has(req.status)
+                        ? { color: 'var(--tier-warning-ink)' }
+                        : undefined
+                    }
                   >
                     <span className="font-mono">{req.modelId}</span> {req.versionRange}:{' '}
                     {t(`templates:IMPORT_PAGE.MODEL_${req.status.toUpperCase()}`, {
                       version: req.installedVersion ?? '',
                     })}
+                    {(req.requiredBy?.length ?? 0) > 0 && (
+                      <span className="text-text-secondary">
+                        {' · '}
+                        {t('templates:IMPORT_PAGE.MODEL_REQUIRED_BY', {
+                          resources: (req.requiredBy ?? []).join(', '),
+                        })}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

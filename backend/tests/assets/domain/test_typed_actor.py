@@ -19,6 +19,8 @@ from domain.metadata_service import (
     record_system_namespace_write,
 )
 
+from tests.assets.domain.metadata_fakes import AcceptingValidator
+
 
 class _FakeRepo:
     """Minimal repo capturing the version row the core writes."""
@@ -108,6 +110,7 @@ class TestVersionRowCarriesTypedActor:
             created_by_type=created_by_type,
             run_id=run_id,
             write_mode_resolver=_DirectResolver(),
+            validator=AcceptingValidator(),
         )
         assert len(repo.versions) == 1
         return repo.versions[0]

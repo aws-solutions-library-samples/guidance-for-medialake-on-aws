@@ -7,6 +7,7 @@
   },
   "category": "asset_operations",
   "title": "Retrieve Offline Media",
+  "summary": "Brings one offline file back and waits until it reads.",
   "description": "Makes an offline representation (Glacier, Deep Archive, Intelligent-Tiering archive) readable before the next step: passes through when readable, else retrieves and pauses the run.",
   "icon": "cloud-download",
   "execution_pattern": "task_token",
@@ -97,14 +98,72 @@
   },
   "parameters": [
     {
-      "name": "representation_id",
-      "type": "text",
-      "label": "Representation",
-      "description": "The representation to make readable. Leave empty to use the upstream payload's representation, else the asset's source representation.",
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "Assets or representations to act on. Empty reads the previous step's output.",
+      "help": "Assets or representations to act on. Empty reads the previous step's output.",
       "required": false,
       "face": true,
+      "input_mode": "either",
       "allow_expression": true,
-      "max_length": 128
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, asset id strings, or an object holding one under produced/representations."
+      }
+    },
+    {
+      "name": "scope",
+      "type": "select",
+      "label": "Act On",
+      "description": "Act on whole assets or on picked representations.",
+      "help": "Act on whole assets or on picked representations.",
+      "required": false,
+      "default": "representations",
+      "face": true,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Whole asset"
+        },
+        {
+          "value": "representations",
+          "label": "Picked representations"
+        }
+      ]
+    },
+    {
+      "name": "purposes",
+      "type": "representation_type",
+      "label": "Purposes",
+      "description": "Keep representations with one of these purposes.",
+      "help": "Keep representations with one of these purposes.",
+      "required": false,
+      "face": false,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "representation_ids",
+      "type": "array",
+      "label": "Representation IDs",
+      "description": "Exact representation ids. Wins over purposes.",
+      "help": "Exact representation ids. Wins over purposes.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      }
     },
     {
       "name": "retrieval_tier",
@@ -147,6 +206,14 @@
       "face": false,
       "min": 5,
       "max": 4320
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when no items are given (the default). Off: the step succeeds with an empty items list, zero counts and nothing changed.",
+      "default": true,
+      "face": false
     }
   ],
   "tags": [

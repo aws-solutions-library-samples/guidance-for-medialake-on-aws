@@ -19,19 +19,14 @@
  * mounts on the resolution sentinel — but it is no longer
  * selected here.
  *
- * `?panel=origin|activity&activity={id}` is the Provenance & activity panel's state
+ * `?panel=origin|activity|identity&activity={id}` is the Provenance & activity panel's state
  * in the URL so Copy link reproduces what the reader sees.
  */
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { z } from 'zod';
 import { RequirePermission } from '@/authorization';
 import { EntityViewRoute } from '@/features/entities';
-
-const entitySearchSchema = z.object({
-  panel: z.enum(['origin', 'activity']).optional().catch(undefined),
-  activity: z.string().max(300).optional().catch(undefined),
-});
+import { entitySearchSchema } from '@/features/entities/pages/entitiesSearchSchema';
 
 export const Route = createFileRoute('/_layout/metadata/entities/$entityId')({
   validateSearch: entitySearchSchema,

@@ -128,6 +128,19 @@ def _direct_resolver(monkeypatch):
     # here the envelope namespace is unpinned so it validates as unvalidated.
 
 
+class _RefusingValidator:
+    """A compiled-schema validator whose block refuses every value."""
+
+    def validate(self, bindings_by_namespace, values, *, sent_keys=None):  # noqa: ARG002
+        from domain.models import ComplianceStatus
+
+        return (
+            ComplianceStatus.NON_COMPLIANT,
+            [{"field": "labels", "rule": "type", "message": "labels must be text"}],
+            {},
+        )
+
+
 _ENVELOPE = {
     "namespace": "ai-labels",
     "value": {"labels": ["boat"]},
@@ -409,4 +422,101 @@ def test_persistent_version_conflict_is_409_not_404(
     assert resp["statusCode"] == 409, resp["body"]
     body = json.loads(resp["body"])
     assert body["error"]["code"] == "CONFLICT"
+    mock_publish.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# The namespace rule on both forms of the route: 422 / 503, nothing stored
+# ---------------------------------------------------------------------------
+
+
+def _refusals():
+    from tests.assets.domain.metadata_fakes import no_block, no_usable_major, unavailable
+
+    return [
+        pytest.param(no_block, 422, "METADATA_NAMESPACE_NOT_GOVERNED", id="no-block"),
+        pytest.param(no_usable_major, 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR", id="no-major"),
+        pytest.param(unavailable, 503, "SCHEMA_UNAVAILABLE", id="unavailable"),
+    ]
+
+
+@pytest.mark.parametrize(("make", "status", "code"), _refusals())
+@pytest.mark.parametrize("form", ["envelope", "user-patch"])
+@patch("routes.manage_metadata.publish_event")
+@patch("routes.manage_metadata._execution_verifier")
+@patch("routes.manage_metadata._repository", new_callable=_FakeRepo)
+@patch("routes.manage_metadata.get_current_context")
+def test_a_namespace_refusal_stores_and_announces_nothing(
+    mock_ctx,
+    repo,
+    mock_verifier,
+    mock_publish,
+    lambda_context,
+    monkeypatch,
+    form,
+    make,
+    status,
+    code,
+):
+    from api.handler import handler
+
+    mock_ctx.return_value = _ctx()
+    mock_verifier.verify.return_value = _verification()
+    monkeypatch.setattr("routes.manage_metadata._write_mode_resolver", make())
+    body = _ENVELOPE if form == "envelope" else {"ai-labels": {"labels": ["boat"]}}
+
+    resp = handler(_patch_event(body), lambda_context)
+
+    assert resp["statusCode"] == status
+    error = json.loads(resp["body"])["error"]
+    assert error["code"] == code
+    if status == 422:
+        assert error["details"][0]["field"] == "ai-labels"
+    assert repo.versions == {}
+    assert repo.aliases == {}
+    assert repo.core_updates is None
+    mock_publish.assert_not_called()
+
+
+@patch("routes.manage_metadata.publish_event")
+@patch("routes.manage_metadata._repository", new_callable=_FakeRepo)
+@patch("routes.manage_metadata.get_current_context")
+def test_a_refused_namespace_leaves_the_other_namespaces_of_a_patch_unwritten(
+    mock_ctx, repo, mock_publish, lambda_context, monkeypatch
+):
+    from api.handler import handler
+
+    from tests.assets.domain.metadata_fakes import no_block
+
+    mock_ctx.return_value = _ctx()
+    monkeypatch.setattr("routes.manage_metadata._write_mode_resolver", no_block(only={"second"}))
+
+    resp = handler(_patch_event({"first": {"a": 1}, "second": {"b": 2}}), lambda_context)
+
+    assert resp["statusCode"] == 422
+    assert repo.versions == {} and repo.aliases == {} and repo.core_updates is None
+    mock_publish.assert_not_called()
+
+
+@patch("routes.manage_metadata.publish_event")
+@patch("routes.manage_metadata._execution_verifier")
+@patch("routes.manage_metadata._repository", new_callable=_FakeRepo)
+@patch("routes.manage_metadata.get_current_context")
+def test_an_envelope_value_that_breaks_the_block_is_422_and_stores_nothing(
+    mock_ctx, repo, mock_verifier, mock_publish, lambda_context, monkeypatch
+):
+    from api.handler import handler
+
+    monkeypatch.setattr("routes.manage_metadata._validator", _RefusingValidator())
+    mock_ctx.return_value = _ctx()
+    mock_verifier.verify.return_value = _verification()
+
+    resp = handler(_patch_event(_ENVELOPE), lambda_context)
+
+    assert resp["statusCode"] == 422
+    error = json.loads(resp["body"])["error"]
+    assert error["code"] == "ASSET_VALIDATION_FAILED"
+    assert error["validationErrors"][0]["field"] == "labels"
+    assert repo.versions == {}
+    assert repo.core["metadata"] == {}
     mock_publish.assert_not_called()

@@ -61,6 +61,12 @@ describe('NotificationPreferencesCard', () => {
     expect(mutate).toHaveBeenCalledWith({ disabledTypes: ['comment_mention'] });
   });
 
+  it('lets a person turn pipeline messages off', () => {
+    renderWithProviders(<NotificationPreferencesCard />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable Messages sent by a pipeline' }));
+    expect(mutate).toHaveBeenCalledWith({ disabledTypes: ['pipeline_message'] });
+  });
+
   it('muting a type toast PATCHes toastDisabledTypes with that type', () => {
     renderWithProviders(<NotificationPreferencesCard />);
     // comment_mention toasts by default and is enabled → its toast toggle is on.

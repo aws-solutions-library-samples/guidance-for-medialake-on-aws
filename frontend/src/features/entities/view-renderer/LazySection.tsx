@@ -68,6 +68,7 @@ import { anchorScrollStyle, sectionAnchorId } from './anchors';
 import { sectionSkeletonHeight } from './sectionSkeletons';
 import type { ViewTelemetryContext } from './telemetry';
 import { useInView } from './useInView';
+import { useHiddenSectionIds, useSectionFlags } from './SectionVisibilityContext';
 import { ViewSection } from './ViewSection';
 import type { ViewSectionDefinition } from './types';
 
@@ -184,7 +185,12 @@ export function LazySection({
   onSettled,
   className,
 }: LazySectionProps) {
-  const decided = eager || revealed;
+  // A section that may hide itself when empty is mounted at once: it can only learn it is
+  // empty by reading, and a deferred one would sit as a skeleton until scrolled to.
+  const { hideWhenEmpty } = useSectionFlags(section);
+  const hidden = useHiddenSectionIds().has(section.id);
+  const early = eager || hideWhenEmpty;
+  const decided = early || revealed;
   const { ref, inView } = useInView<HTMLDivElement>({ enabled: !decided });
   const mounted = decided || inView;
 
@@ -198,13 +204,13 @@ export function LazySection({
     // tear down and rebuild (re-delivering initial entries) for nothing. Every
     // other deferred section is excluded for the same reason: its own anchor is
     // its own heading, which no chip points at.
-    if (!mounted || eager || anchorId === undefined) return;
+    if (!mounted || early || anchorId === undefined) return;
     onSettled?.(section.id);
-  }, [anchorId, eager, mounted, onSettled, section.id]);
+  }, [anchorId, early, mounted, onSettled, section.id]);
 
   if (mounted) {
     return (
-      <div className={className}>
+      <div className={className} hidden={hidden}>
         <ViewSection
           section={section}
           entityId={entityId}

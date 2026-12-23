@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/block-version-archived.schema.json",
   "title": "BlockVersionArchived",
-  "description": "A major moved `deprecated -> archived`, which is terminal. Only reachable when NO mount pins the major, so a consumer receiving this can drop its resolution cache for it. Records are retained forever. Open-content.",
+  "description": "A major moved `deprecated -> archived`, which is terminal. A consumer receiving this can drop its resolution cache for it. Records are retained forever. Open-content.",
   "type": "object",
   "required": [
     "detail-type",
@@ -22,6 +22,7 @@
         "tenant_id",
         "block_id",
         "namespace",
+        "version",
         "major"
       ],
       "properties": {
@@ -47,6 +48,10 @@
         },
         "namespace": {
           "$ref": "common.defs.schema.json#/$defs/blockNamespace"
+        },
+        "version": {
+          "$ref": "common.defs.schema.json#/$defs/blockVersion",
+          "description": "The live row of the major this transition acted on."
         },
         "major": {
           "$ref": "common.defs.schema.json#/$defs/blockMajor"

@@ -166,7 +166,6 @@ class AgentsFabricWorkers(Construct):
             )
         self.resume_worker = self._create_resume_worker()
         self.deployment_health = self._create_deployment_health()
-        self.prompt_projection = self._create_prompt_projection()
         self.delegation_worker = self._create_delegation_worker()
 
         # The API queues a granted delegation's child start.
@@ -626,33 +625,6 @@ class AgentsFabricWorkers(Construct):
                 ],
             )
         )
-        return fn
-
-    def _create_prompt_projection(self) -> PythonLambdaConstruct:
-        """The four prompts events feed the PromptTemplateRef projection."""
-        fn = self._worker(
-            "PromptProjectionFn",
-            "prompt_projection",
-            "agents-prompt-projection",
-            "Folds the prompts events into the agents prompt projection",
-        )
-        # A missed PromptArchived would leave agents on an archived prompt: buffered
-        # ; the handler answers a partial batch response.
-        self._buffered(
-            "PromptEvents",
-            name="agents-prompt-events",
-            function=fn.function,
-            event_pattern=events.EventPattern(
-                source=["media-lake.prompts"],
-                detail_type=[
-                    "PromptVersionPublished",
-                    "PromptVersionDeprecated",
-                    "PromptArchived",
-                    "PromptRestored",
-                ],
-            ),
-        )
-        self._props.agents_table.grant_read_write_data(fn.function)
         return fn
 
     def _create_delegation_worker(self) -> PythonLambdaConstruct:

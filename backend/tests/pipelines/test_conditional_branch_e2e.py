@@ -381,10 +381,10 @@ class TestConditionalBranchE2ECompile:
         for state_name in ("process_video", "process_audio", "process_document", "process_unknown"):
             assert state_name in asl["States"], f"Missing state '{state_name}'"
 
-    def test_error_handler_generated_for_router(self, asl: dict) -> None:
-        """Handle_n_router_Error Fail state must be emitted for the condition node."""
-        assert "Handle_n_router_Error" in asl["States"]
-        assert asl["States"]["Handle_n_router_Error"]["Type"] == "Fail"
+    def test_no_error_handler_for_router(self, asl: dict) -> None:
+        """No Handle_n_router_Error Fail state: a redrive would restart at it."""
+        assert "Handle_n_router_Error" not in asl["States"]
+        assert not any("Catch" in state for state in asl["States"].values())
 
     def test_asl_is_valid_json_serialisable(self, asl: dict) -> None:
         """The generated ASL must round-trip through JSON without error."""

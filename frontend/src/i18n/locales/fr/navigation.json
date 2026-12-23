@@ -3,13 +3,10 @@
   "ASSETS": "Ressources",
   "VIDEO_EDITOR": "Éditeur vidéo",
   "COLLECTIONS": "Collections",
-  "COLLECTIONS_ORPHANED": "Orphelines",
-  "COLLECTIONS_TYPES": "Types de collection",
   "ENTITIES": "Entités",
   "SCHEMA": "Schéma",
   "WORKFLOWS": "Flux de travail",
   "REVIEW": "Révision",
-  "REVIEW_IDENTITY": "Identité des personnes",
   "SEARCH": "Recherche",
   "SETTINGS": "Paramètres",
   "PLATFORM_CONFIG": "Config plateforme",
@@ -23,7 +20,10 @@
     "IDENTITY": "Identité",
     "HEALTH": "Santé",
     "ENV": "Env",
-    "AUTHOR": "Créer"
+    "AUTHOR": "Créer",
+    "BROWSE": "Liste",
+    "MANAGE": "Gérer",
+    "SCHEMA": "Schéma"
   },
   "PLATFORM_HEALTH_MENU": "État de {{name}}",
   "PROFILE": "Profil",
@@ -55,11 +55,11 @@
     "INTEGRATIONS": "Intégrations",
     "COLLECTIONS": "Toutes",
     "TYPES": "Types",
+    "ORPHANED": "Orphelines",
     "ENTITIES": "Entités",
     "SCHEMA": "Schéma",
     "FIELDS": "Champs",
-    "BLOCKS": "Blocs",
-    "PROFILES": "Profils"
+    "BLOCKS": "Blocs"
   },
   "SECONDARY_GROUPS": {
     "PIPELINES": "Pipelines",

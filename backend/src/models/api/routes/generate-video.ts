@@ -13,7 +13,14 @@
 import type { RouteHandler } from '../router.js';
 import { jsonResponse, errorResponse } from '@medialake/utilities';
 import { enqueueJob } from '../../application/enqueue-job.js';
-import { readCallerAttribution } from './invoke.js';
+import { principalFrom } from '../../application/run-generation-cap.js';
+import { executionSourceFrom, onBehalfOfFrom, readCallerAttribution } from './invoke.js';
+import {
+    assetIdsOf,
+    compileGenerationPrompt,
+    mediaForPurpose,
+} from '../../application/generation-prompt.js';
+
 import { deriveIdempotencyKey, readIdempotencyKey } from '../../application/idempotency.js';
 import { VideoGenerateRequestSchema } from '../models.js';
 import { getJob } from '../../infra/invocation-repository.js';
@@ -44,18 +51,53 @@ export const generateVideo: RouteHandler = async (event, ctx, _params) => {
 
     const caller = readCallerAttribution(event.headers, body);
 
+    // A prompt reference is compiled NOW and flattened into the worker's
+    // plain `input` — the text as `input.prompt`, the `first_frame` (or `source`)
+    // media part as the first frame, every asset it named as provenance.
+    let input = request.input as unknown as Record<string, unknown>;
+    let promptAttribution: Record<string, unknown> = {};
+    if (request.prompt) {
+        const compiled = await compileGenerationPrompt({
+            prompt: request.prompt,
+            media: request.media,
+            ctx: {
+                tenantId: ctx.tenantId,
+                onBehalfOf: onBehalfOfFrom(ctx),
+                executionSource: executionSourceFrom(caller, request.metadata),
+            },
+        });
+        const firstFrame =
+            request.input.image ??
+            (request.input.imageUrl ? undefined : mediaForPurpose(compiled.media, 'first_frame', 'source'));
+        const sourceAssetIds = [...new Set([...(request.input.sourceAssetIds ?? []), ...assetIdsOf(compiled.media)])];
+        input = {
+            ...input,
+            prompt: compiled.text,
+            ...(firstFrame ? { image: firstFrame } : {}),
+            ...(sourceAssetIds.length ? { sourceAssetIds } : {}),
+        };
+        promptAttribution = {
+            promptAttribution: compiled.attribution,
+            ...(Object.keys(compiled.settings).length ? { promptSettings: compiled.settings } : {}),
+            // The parts the route did not place; the worker maps them per provider.
+            ...(compiled.media.length ? { promptMedia: compiled.media } : {}),
+        };
+    }
 
     const result = await enqueueJob({
         ctx: {
             tenantId: ctx.tenantId,
             userId: ctx.userId,
             correlationId: ctx.correlationId,
+            onBehalfOf: onBehalfOfFrom(ctx),
         },
         userId: ctx.userId,
         invocationType: 'video_generation',
         ...caller,
+        // The signed caller: a pipeline-node call is held to the per-run generation cap.
+        principal: principalFrom(ctx.rawClaims),
         model: request.model,
-        requestPayload: request.input as unknown as Record<string, unknown>,
+        requestPayload: { ...input, ...promptAttribution },
         idempotencyKey:
             readIdempotencyKey(event.headers) ??
             deriveIdempotencyKey({

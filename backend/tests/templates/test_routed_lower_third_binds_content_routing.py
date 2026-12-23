@@ -1,23 +1,24 @@
-"""The routed lower-third consumer binds to the Content Routing schema at import.
+"""The routed lower-third consumer waits for the namespace Content Routing writes.
 
 ``news-interview-lower-third-routed-pipeline`` starts only once Content Routing has written
 its namespace on the asset. The trigger compares ``detail.namespace`` exactly
-(``pipelines/domain/trigger_conditions.py``), and the Content Routing Pipeline writes the
-namespace as ``{{ref:schema.content.routing}}``, the schema's runtime id (its block id). A
-consumer that waited for a placeholder variable nothing wrote installed dormant, so it waits
-for the same ref, and News Persona Package carries the schema so the ref resolves within its
-own import (adopted when Content Routing Suite already installed it, created otherwise). The
-package also carries the Content Routing Pipeline, so it works without the suite. The checks
-are about the published OUTCOME:
+(``pipelines/domain/trigger_conditions.py``). A namespace is the name its schema block
+claims (``analysis.content-routing``), and a write is refused unless a block claims the
+name it is written under. So the producer and the consumer both name the namespace
+literally. Neither names it through ``{{ref:schema.content.routing}}``: a ref resolves to
+the schema's runtime id (its block id), no block claims a block id as a namespace, and on
+a deployed stack every routing write was refused that way. News Persona Package carries
+the schema and the Content Routing Pipeline, so it works without the suite. The checks are
+about the published OUTCOME:
 
 * the package resolves the routed consumer and the Content Routing schema;
 * the import asks for no routing namespace and does not park;
-* the schema is planned below the consumer, so its runtime id exists when the consumer is
-  created;
-* rendered with the schema's block id, the consumer's routing condition names that block
-  id, which is exactly what the rendered producer writes, from the suite or from the
-  package alone;
-* on its own the template cannot resolve the ref (TEMPLATE-004).
+* the schema is planned below the consumer and the producer, so its block exists before
+  either runs;
+* rendered, the consumer's routing condition names the namespace the schema's block
+  claims, which is exactly what the rendered producer writes, from the suite or from the
+  package alone, and never the schema's block id;
+* the routed body's refs are its prompts only.
 """
 
 from __future__ import annotations
@@ -67,7 +68,11 @@ ROUTED_REF = "news-interview-lower-third-routed-pipeline"
 PRODUCER_LOGICAL = "pipeline.content.routing"
 PRODUCER_REF = "content-routing-pipeline"
 SCHEMA_LOGICAL = "schema.content.routing"
-SCHEMA_TOKEN = "{{ref:schema.content.routing}}"
+SCHEMA_REF = "content-routing-schema"
+#: The namespace the Content Routing schema's block claims, read from the schema itself.
+ROUTING_NAMESPACE = json.loads(
+    (_EXT / "resources" / "schemas" / SCHEMA_REF / "1.0.0" / "body.json").read_text()
+)["namespace"]
 #: The prompts the routed body binds: the two extraction prompts, and the live chain's
 #: summary prompt its summary step sends each interview to.
 PROMPT_REFS = {
@@ -78,13 +83,13 @@ PROMPT_REFS = {
 #: The routed consumer the package resolves. It starts only on the editorial domains in
 #: ``lower_third_routed_editorial_domains`` (default ``["news"]``) and checks names with web
 #: search.
-ROUTED_NEWEST = "1.0.0"
+ROUTED_NEWEST = "1.1.0"
 #: The web classification prompt the web search binds.
 WEB_REFS = {"prompt.entity.web_classification"}
 DOMAINS_VARIABLE = "lower_third_routed_editorial_domains"
 
-#: The Content Routing schema's block id on a test deployment, where setting the routed consumer's
-#: namespace to it by hand made the pipeline run end to end.
+#: A block id the import could mint for the Content Routing schema. It is the schema's
+#: runtime id and must never reach a namespace: no block claims a block id.
 BLOCK_ID = "blk-11a67036-c752-48e8-8051-0c797a187d40"
 
 
@@ -282,20 +287,26 @@ def test_the_routing_schema_is_planned_before_the_routed_consumer(published) -> 
     plan = _plan(repo, PACKAGE, version)
     level = {r.resource_logical_id: r.level for r in plan.resources}
     assert level[SCHEMA_LOGICAL] < level[ROUTED_LOGICAL], level
+    assert level[SCHEMA_LOGICAL] < level[PRODUCER_LOGICAL], level
 
     body = _body(ROUTED_REF, _resolved(release)[ROUTED_LOGICAL])
     refs = resource_ref_names(body)
-    assert refs == PROMPT_REFS | {SCHEMA_LOGICAL} | WEB_REFS
+    assert refs == PROMPT_REFS | WEB_REFS
     assert refs <= _created_first(plan, ROUTED_LOGICAL)
 
 
-def test_the_routing_condition_binds_to_the_schema_block_id(published) -> None:
+def test_the_routing_namespace_is_the_one_the_schema_block_claims() -> None:
+    assert ROUTING_NAMESPACE == "analysis.content-routing"
+
+
+def test_the_routing_condition_names_the_namespace_not_the_block_id(published) -> None:
     repo, releases = published
     release, version = releases[PACKAGE]
     payload = _render(_plan(repo, PACKAGE, version), release, ROUTED_LOGICAL, ROUTED_REF)
 
     routing = _routing_condition(payload["configuration"]["nodes"])
-    assert routing["namespace"] == BLOCK_ID
+    assert routing["namespace"] == ROUTING_NAMESPACE
+    assert BLOCK_ID not in json.dumps(payload)
     # Whole-value substitution keeps the list: the trigger starts only on news.
     assert routing["where"] == [{"field": "editorialDomain", "op": "in", "values": ["news"]}]
     text = json.dumps(payload)
@@ -311,7 +322,7 @@ def test_the_producer_writes_the_namespace_the_consumer_waits_for(published) -> 
     writers = [
         n["instanceId"]
         for n in raw["nodes"]
-        if (n.get("configuration") or {}).get("namespace") == SCHEMA_TOKEN
+        if (n.get("configuration") or {}).get("namespace") == ROUTING_NAMESPACE
     ]
     assert writers, "the Content Routing Pipeline no longer writes the schema's namespace"
 
@@ -323,7 +334,8 @@ def test_the_producer_writes_the_namespace_the_consumer_waits_for(published) -> 
         for n in producer["configuration"]["nodes"]
         if n["instanceId"] in writers
     }
-    assert written == dict.fromkeys(writers, BLOCK_ID)
+    assert written == dict.fromkeys(writers, ROUTING_NAMESPACE)
+    assert BLOCK_ID not in json.dumps(producer)
 
     release, version = releases[PACKAGE]
     consumer = _render(_plan(repo, PACKAGE, version), release, ROUTED_LOGICAL, ROUTED_REF)
@@ -332,8 +344,8 @@ def test_the_producer_writes_the_namespace_the_consumer_waits_for(published) -> 
 
 
 def test_the_package_alone_carries_the_producer_its_consumer_waits_for(published) -> None:
-    """Without Content Routing Suite: the package's own routing pipeline writes the block id
-    its consumer waits for, both rendered from the package's one import."""
+    """Without Content Routing Suite: the package's own routing pipeline writes the
+    namespace its consumer waits for, both rendered from the package's one import."""
     repo, releases = published
     release, version = releases[PACKAGE]
     plan = _plan(repo, PACKAGE, version)
@@ -346,8 +358,9 @@ def test_the_package_alone_carries_the_producer_its_consumer_waits_for(published
     writers = {
         n["instanceId"]
         for n in raw["nodes"]
-        if (n.get("configuration") or {}).get("namespace") == SCHEMA_TOKEN
+        if (n.get("configuration") or {}).get("namespace") == ROUTING_NAMESPACE
     }
+    assert writers
     written = {
         n["configuration"]["namespace"]
         for n in producer["configuration"]["nodes"]
@@ -355,18 +368,18 @@ def test_the_package_alone_carries_the_producer_its_consumer_waits_for(published
     }
     consumer = _render(plan, release, ROUTED_LOGICAL, ROUTED_REF)
     awaited = _routing_condition(consumer["configuration"]["nodes"])["namespace"]
-    assert written == {awaited} == {BLOCK_ID}
+    assert written == {awaited} == {ROUTING_NAMESPACE}
 
 
-def test_on_its_own_the_routed_template_cannot_resolve_its_ref(published) -> None:
-    """A standalone import has created nothing else in its job (TEMPLATE-004)."""
+def test_the_routed_template_refs_are_its_prompts_only(published) -> None:
+    """With nothing created, the unresolved refs are the prompts: the schema is not a ref."""
     _repo, releases = published
     release, _ = releases[PACKAGE]
     with pytest.raises(UnresolvedResourceReferenceError) as exc:
         resolve_resource_refs(_body(ROUTED_REF, _resolved(release)[ROUTED_LOGICAL]), {})
     missing = set(exc.value.missing)
-    assert SCHEMA_LOGICAL in missing
-    assert missing == PROMPT_REFS | {SCHEMA_LOGICAL} | WEB_REFS
+    assert SCHEMA_LOGICAL not in missing
+    assert missing == PROMPT_REFS | WEB_REFS
 
 
 def test_only_the_routed_consumer_filters_an_asset_conditions_trigger() -> None:

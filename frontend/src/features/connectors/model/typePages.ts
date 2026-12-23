@@ -7,40 +7,57 @@
  * (S3, TAMS and every type to come) keeps the generic page unchanged.
  */
 
+import type { Connector } from '../types';
+
 /** The overview a type shows under its health band. `default` is the generic one. */
 export type OverviewKind = 'default' | 'box';
 
 /** The wording set of the Sources tab. `default` is the live-source wording. */
 export type SourcesWording = 'default' | 'box';
 
-/**
- * What the delete dialog says about the source system. `default` is the S3 and TAMS text
- * (source objects in the bucket are never touched); `copies` is for a type that copies
- * files out of another system into a bucket.
- */
-export type DeleteSourceNote = 'default' | 'copies';
-
 export interface ConnectorTypePage {
   overview: OverviewKind;
   sources: SourcesWording;
-  deleteSourceNote: DeleteSourceNote;
 }
 
 const GENERIC: ConnectorTypePage = {
   overview: 'default',
   sources: 'default',
-  deleteSourceNote: 'default',
 };
 
 const TYPE_PAGES: Readonly<Record<string, ConnectorTypePage>> = {
-  box: { overview: 'box', sources: 'box', deleteSourceNote: 'copies' },
+  box: { overview: 'box', sources: 'box' },
 };
 
-/** The message key (`settings`) of the delete dialog's note about the source system. */
-export function deleteSourceNoteKey(connectorType: string | null | undefined): string {
-  return connectorTypePage(connectorType).deleteSourceNote === 'copies'
-    ? 'CONNECTORS.BOX.DELETE_DIALOG.SOURCE_SAFE'
-    : 'CONNECTORS.DELETE_DIALOG.SOURCE_SAFE';
+/** What the delete dialog reads to choose its note about the source system. */
+export type DeleteNoteSubject = Pick<
+  Partial<Connector>,
+  'sourceStorage' | 'landingBucket' | 'declaration'
+>;
+
+/**
+ * Whether the connector copies out of a source storage into a landing bucket. Read from
+ * what the API serves for the connector (its `sourceStorage`, and its `landingBucket` or a
+ * declared `setup`), never from its type name.
+ */
+export function copiesIntoLandingBucket(subject: DeleteNoteSubject): boolean {
+  return !!subject.sourceStorage && (!!subject.landingBucket || !!subject.declaration?.setup);
+}
+
+/**
+ * The message key (`settings`) of the delete dialog's note about the source system.
+ * A connector with a source storage and a landing bucket (or a setup) says that the files
+ * in the source system are never changed and that the copies and the landing bucket stay.
+ * When its declaration is not known, or declares a setup, it adds that the deployment in
+ * the customer's own cloud is removed there by the customer. A connector without a source
+ * storage and a landing bucket keeps the S3 note.
+ */
+export function deleteSourceNoteKey(subject: DeleteNoteSubject): string {
+  if (!copiesIntoLandingBucket(subject)) return 'CONNECTORS.DELETE_DIALOG.SOURCE_SAFE';
+  const hasNoDeployment = !!subject.declaration && !subject.declaration.setup;
+  return hasNoDeployment
+    ? 'CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING_KEPT'
+    : 'CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING';
 }
 
 /** The page of a connector type; the generic page for a type with none. */
@@ -127,16 +144,30 @@ const BOX_SOURCES: SourcesKeys = {
 export interface WebhookWords {
   /** The message key (`settings`) of the panel's title. */
   title: string;
-  /** Whether the connector has a key of its own to rotate. A Box webhook is signed with the keys of its integration, which are rotated there. */
+  /**
+   * Whether the panel offers "Rotate key". A Box webhook is signed with the keys of its
+   * integration, which are rotated there. A connector whose version declares a `setup` has
+   * no key the store webhook can rotate: its sender is proven by a signed token, or its key
+   * is made on the setup panel ("Make a new key").
+   */
   rotatable: boolean;
 }
 
 const GENERIC_WEBHOOK: WebhookWords = { title: 'CONNECTORS.WEBHOOK.TITLE', rotatable: true };
+const SETUP_WEBHOOK: WebhookWords = { title: 'CONNECTORS.WEBHOOK.TITLE', rotatable: false };
 const BOX_WEBHOOK: WebhookWords = { title: 'CONNECTORS.BOX.WEBHOOK.TITLE', rotatable: false };
 
-/** The webhook panel's wording for a type's page (the store webhook for every other type). */
-export function webhookWords(connectorType: string | null | undefined): WebhookWords {
-  return connectorTypePage(connectorType).overview === 'box' ? BOX_WEBHOOK : GENERIC_WEBHOOK;
+/**
+ * The webhook panel's wording for a connector (the store webhook for every type but Box).
+ * Whether the key can be rotated here is read from the connector's declaration, never from
+ * its type name.
+ */
+export function webhookWords(
+  connectorType: string | null | undefined,
+  declaration?: { setup?: unknown } | null
+): WebhookWords {
+  if (connectorTypePage(connectorType).overview === 'box') return BOX_WEBHOOK;
+  return declaration?.setup ? SETUP_WEBHOOK : GENERIC_WEBHOOK;
 }
 
 /** The Sources tab's wording for a type's page. */

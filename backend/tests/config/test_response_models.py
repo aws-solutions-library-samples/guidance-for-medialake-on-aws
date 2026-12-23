@@ -40,8 +40,8 @@ from api.models import (  # noqa: E402
 )
 from domain.models import (  # noqa: E402
     BucketConfig,
-    FeatureFlags,
     SystemSettings,
+    TenantDefaultSettings,
 )
 from domain.satellite_models import (  # noqa: E402
     CrossAccountRegistration,
@@ -122,10 +122,10 @@ def _raw_settings_dynamo_item(**overrides) -> dict:
             "thumbnails": "mlake-thumbs",
             "processing": "mlake-proc",
         },
-        "feature_flags": {
+        "tenant_defaults": {
             "semantic_search": True,
             "workflow_canvas": True,
-            "api_keys": True,
+            "api_keys_enabled": True,
         },
         "default_tenant_id": "default",
     }
@@ -173,10 +173,7 @@ def _make_settings(**overrides) -> SystemSettings:
             thumbnails="mlake-thumbs",
             processing="mlake-proc",
         ),
-        "feature_flags": FeatureFlags(
-            semantic_search=True,
-            api_keys=False,
-        ),
+        "tenant_defaults": TenantDefaultSettings(api_keys_enabled=False),
         "default_tenant_id": "default",
     }
     defaults.update(overrides)
@@ -287,16 +284,48 @@ class TestSystemSettingsModelValidate:
 
         assert model.buckets.processing == "mlake-proc"
         assert model.buckets.thumbnails == "mlake-thumbs"
-        assert model.feature_flags.api_keys is True
-        assert model.feature_flags.semantic_search is True
+        assert model.tenant_defaults.api_keys_enabled is True
+        # The stored row still holds the two removed members; they are ignored.
+        assert not hasattr(model.tenant_defaults, "semantic_search")
+        assert not hasattr(model.tenant_defaults, "workflow_canvas")
         assert model.default_tenant_id == "default"
 
     def test_defaults_for_missing_fields(self):
         model = SystemSettings.model_validate({})
 
         assert model.buckets.processing == ""
-        assert model.feature_flags.semantic_search is True
+        assert model.tenant_defaults.api_keys_enabled is True
         assert model.default_tenant_id == "default"
+
+    def test_a_record_holding_only_the_old_feature_flags_map_reads_as_defaults(self):
+        model = SystemSettings.model_validate({"feature_flags": {"api_keys": False}})
+
+        assert model.tenant_defaults.api_keys_enabled is True
+
+    def test_response_has_no_removed_flag(self):
+        from api.models import SystemSettingsResponse
+
+        dumped = SystemSettingsResponse.from_domain(SystemSettings.model_validate({})).model_dump(
+            mode="json", by_alias=True
+        )
+        assert dumped["tenantDefaults"] == {
+            "apiKeysEnabled": True,
+            "voiceLibrary": False,
+            "characterLibrary": False,
+            "styleLibrary": False,
+        }
+        assert "featureFlags" not in dumped
+
+    def test_update_request_refuses_a_removed_flag(self):
+        import pytest
+        from api.models import UpdateSystemSettingsRequest
+        from pydantic import ValidationError
+
+        for name in ("semanticSearch", "workflowCanvas", "apiKeys"):
+            with pytest.raises(ValidationError):
+                UpdateSystemSettingsRequest.model_validate({"tenantDefaults": {name: False}})
+        with pytest.raises(ValidationError):
+            UpdateSystemSettingsRequest.model_validate({"featureFlags": {"apiKeysEnabled": False}})
 
 
 # ---------------------------------------------------------------------------
@@ -396,10 +425,10 @@ class TestSystemSettingsResponse:
         dumped = response.model_dump(mode="json", by_alias=True)
 
         assert "buckets" in dumped
-        assert "featureFlags" in dumped
+        assert "tenantDefaults" in dumped
         assert "defaultTenantId" in dumped
         assert dumped["buckets"]["processing"] == "mlake-proc"
-        assert dumped["featureFlags"]["apiKeys"] is False
+        assert dumped["tenantDefaults"]["apiKeysEnabled"] is False
 
 
 # ---------------------------------------------------------------------------

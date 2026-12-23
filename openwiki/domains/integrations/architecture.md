@@ -37,7 +37,7 @@ sources:
 provenance:
   extracted:
   - '20 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '7 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '6 event class(es) defined in domain/events.py; 4 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, injected_publisher, private_publish_helper, custom_event_publisher.'
   - '3 worker directory/directories with handler.py.'
   inferred:
@@ -153,7 +153,7 @@ Every section from here to the end of the page is derived from the code by
 
 ## Events
 
-Defined in `domain/events.py` (7): `IntegrationCreated`, `IntegrationUpdated`, `IntegrationDeleted`, `CredentialRotated`, `CredentialAccessed`, `HealthStatusChanged`, `RotationReminderDue`.
+Defined in `domain/events.py` (6): `IntegrationCreated`, `IntegrationUpdated`, `IntegrationDeleted`, `CredentialRotated`, `CredentialAccessed`, `RotationReminderDue`.
 
 Confirmed emitted via direct `publish_event(Class(...))` (4): `CredentialRotated`, `IntegrationCreated`, `IntegrationDeleted`, `IntegrationUpdated`.
 
@@ -175,5 +175,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `config_utils`, `event_constants`, `events`, `health`, `health_route`, `http_client`, `http_exceptions`, `models`, `pagination`, `runtime_registry`, `service_signing`, `service_urls`, `tams`
+`(root)`, `config_utils`, `event_constants`, `events`, `health`, `health_route`, `http_client`, `http_exceptions`, `models`, `pagination`, `runtime_registry`, `service_signing`, `service_urls`, `sqs_send`, `tams`
 <!-- generated:facts:end -->

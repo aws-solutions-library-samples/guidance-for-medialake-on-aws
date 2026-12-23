@@ -96,7 +96,7 @@ describe('resolvePricing region provenance', () => {
     it('a Price List rate records the region it was asked for', () => {
         const result = resolvePricing(
             'anthropic.claude-3-haiku-20240307-v1:0',
-            { claude3haiku: { inputPer1kTokens: 1, outputPer1kTokens: 2 } },
+            { claude3haiku: { rates: { inputPer1kTokens: 1, outputPer1kTokens: 2 } } },
             { region: 'eu-west-1' },
         );
         expect(result?.region).toBe('eu-west-1');
@@ -108,9 +108,10 @@ describe('resolvePricing', () => {
         // Claude output rates are absent from the Price List API entirely, so an
         // override must win rather than merely fill a gap.
         const priceList: Record<string, ProviderRate> = {
-            claude3haiku: { inputPer1kTokens: 9.99, outputPer1kTokens: 9.99 },
+            claude3haiku: { rates: { inputPer1kTokens: 9.99, outputPer1kTokens: 9.99 } },
         };
         const result = resolvePricing('anthropic.claude-3-haiku-20240307-v1:0', priceList, {
+            region: 'us-east-1',
             overrides: [
                 {
                     providerModelId: 'anthropic.claude-3-haiku-20240307-v1:0',
@@ -128,6 +129,7 @@ describe('resolvePricing', () => {
 
     it('matches an override by base id, ignoring context-window suffix', () => {
         const result = resolvePricing('anthropic.claude-3-haiku-20240307-v1:0:200k', {}, {
+            region: 'us-east-1',
             overrides: [
                 {
                     providerModelId: 'anthropic.claude-3-haiku-20240307-v1:0',
@@ -165,7 +167,7 @@ describe('resolvePricing', () => {
         // without this the reader cannot tell "the eu-west-1 rate" from "the
         // rate" — and get-rates would serve one region's price as another's.
         const priceList: Record<string, ProviderRate> = {
-            claudesonnet46: { inputPer1kTokens: 0.0033, outputPer1kTokens: 0.0165 },
+            claudesonnet46: { rates: { inputPer1kTokens: 0.0033, outputPer1kTokens: 0.0165 } },
         };
         const result = resolvePricing('anthropic.claude-sonnet-4-6', priceList, {
             region: 'eu-west-1',
@@ -239,7 +241,7 @@ describe('resolvePricing', () => {
                 // and the "does not fall back" assertion below passed for the
                 // wrong reason — there was nothing to fall back to.
                 { claudesonnet46: { rates: { inputPer1kTokens: 1, outputPer1kTokens: 2 } } },
-                { overrides: override(extra) },
+                { region: 'us-east-1', overrides: override(extra) },
             );
 
         it.each([
@@ -336,6 +338,7 @@ describe('pricingChanged', () => {
         inputPer1kTokens: i,
         outputPer1kTokens: o,
         currency: 'USD',
+        region: 'us-east-1',
     });
 
     it('is true on first pricing (no current)', () => {
@@ -359,9 +362,10 @@ describe('pricingChanged', () => {
         // While this compared two token fields, a corrected perImage resolved,
         // compared equal, and was never written — so the catalog kept serving the
         // rate an operator had already replaced.
-        const current: ModelPricing = { currency: 'USD', perImage: 0.04 };
-        expect(pricingChanged(current, { currency: 'USD', perImage: 0.05 })).toBe(true);
-        expect(pricingChanged(current, { currency: 'USD', perImage: 0.04 })).toBe(false);
+        const region = 'us-east-1';
+        const current: ModelPricing = { currency: 'USD', perImage: 0.04, region };
+        expect(pricingChanged(current, { currency: 'USD', perImage: 0.05, region })).toBe(true);
+        expect(pricingChanged(current, { currency: 'USD', perImage: 0.04, region })).toBe(false);
     });
 
     it('detects a newly-added media rate on an otherwise unchanged row', () => {
@@ -404,7 +408,11 @@ describe('overrides are required, not decorative', () => {
     });
 
     it('the same model is priced once its override exists', () => {
-        const result = resolvePricing('amazon.nova-lite-v1:0', {}, { overrides: [seedShaped] });
+        const result = resolvePricing(
+            'amazon.nova-lite-v1:0',
+            {},
+            { region: 'us-east-1', overrides: [seedShaped] },
+        );
         expect(result?.inputPer1kTokens).toBe(0.00006);
         expect(result?.outputPer1kTokens).toBe(0.00024);
         expect(result?.source).toBe('operator-override');
@@ -414,8 +422,8 @@ describe('overrides are required, not decorative', () => {
         // Precedence, unchanged: a curated correction exists to shadow the API.
         const result = resolvePricing(
             'amazon.nova-lite-v1:0',
-            { novalite: { inputPer1kTokens: 9, outputPer1kTokens: 9 } },
-            { overrides: [seedShaped] }
+            { novalite: { rates: { inputPer1kTokens: 9, outputPer1kTokens: 9 } } },
+            { region: 'us-east-1', overrides: [seedShaped] }
         );
         expect(result?.inputPer1kTokens).toBe(0.00006);
     });
@@ -424,6 +432,7 @@ describe('overrides are required, not decorative', () => {
         // The floor is deliberately earlier than any fact this platform can hold.
         // Raising it above an existing fact would unprice that fact.
         const early = resolvePricing('amazon.nova-lite-v1:0', {}, {
+            region: 'us-east-1',
             overrides: [seedShaped],
             at: '2024-06-01T00:00:00Z',
         });
@@ -432,6 +441,7 @@ describe('overrides are required, not decorative', () => {
 
     it('a fact BEFORE the floor is unpriced rather than priced at a guess', () => {
         const before = resolvePricing('amazon.nova-lite-v1:0', {}, {
+            region: 'us-east-1',
             overrides: [seedShaped],
             at: '2023-01-01T00:00:00Z',
         });

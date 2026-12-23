@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any
 
 import boto3
 from domain.tier_bulk import chunks
+
+from shared_utilities.sqs_send import send_message
 
 _sqs: Any = None
 
@@ -30,11 +31,11 @@ def fan_out(tenant_id: str, bulk_id: str, count: int, *, user_id: str) -> int:
         raise RuntimeError("TIER_BULK_QUEUE_URL is not configured")
     sent = 0
     for group in chunks(count):
-        _client().send_message(
-            QueueUrl=url,
-            MessageBody=json.dumps(
-                {"tenant_id": tenant_id, "bulk_id": bulk_id, "indexes": group, "user_id": user_id}
-            ),
+        send_message(
+            url,
+            {"tenant_id": tenant_id, "bulk_id": bulk_id, "indexes": group, "user_id": user_id},
+            tenant_id=tenant_id,
+            client=_client(),
         )
         sent += 1
     return sent

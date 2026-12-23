@@ -119,3 +119,35 @@ class TestDefaults:
 )
 def test_malformed_references_are_not_matched(text: str) -> None:
     assert _NODES_PATTERN.fullmatch(text) is None
+
+
+class TestInlinePromptsAreLeftAlone:
+    """An ``{inline: …}`` prompt's content is Handlebars the Prompt Service renders.
+
+    A ``{{nodes.*}}`` lookalike inside it is the author's text; substituting it here
+    would both corrupt the prompt and fail the step on an "unresolved" reference the
+    author never made. Upstream values reach the prompt only through ``variables``.
+    """
+
+    def test_the_inline_body_is_not_substituted_but_the_variables_are(self) -> None:
+        out = _resolve(
+            {
+                "prompt": {
+                    "inline": {
+                        "body": "Say {{greeting}} about {{nodes.src.output.items[0].t}}",
+                        "variables": [{"name": "greeting", "type": "text"}],
+                    }
+                },
+                "variables": {"greeting": "{{nodes.src.output.items[1].t}}"},
+            }
+        )
+        assert out["prompt"]["inline"]["body"] == (
+            "Say {{greeting}} about {{nodes.src.output.items[0].t}}"
+        )
+        assert out["variables"] == {"greeting": "b"}
+
+    def test_a_catalog_reference_beside_inline_is_still_resolved(self) -> None:
+        out = _resolve(
+            {"prompt": {"inline": {"body": "x"}, "label": "{{nodes.src.output.items[0].t}}"}}
+        )
+        assert out["prompt"]["label"] == "a"

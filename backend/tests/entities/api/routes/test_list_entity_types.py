@@ -243,6 +243,10 @@ class TestPresentationBlockProjection:
             "listColumns": [],
             # The geo display role; absent from the row.
             "geoField": None,
+            "fieldDisplay": [],
+            # No field summary on the row: no formats, never a guess.
+            "fieldFormats": {},
+            "unnamedKeys": "more",
         }
 
     @patch("routes.list_entity_types._repository")
@@ -343,6 +347,45 @@ class TestPresentationBlockProjection:
             "color",
             "listColumns",
             "geoField",
+            "fieldDisplay",
+            "fieldFormats",
+            "unnamedKeys",
+        }
+
+    @patch("routes.list_entity_types._repository")
+    @patch("routes.list_entity_types.get_current_context")
+    def test_field_formats_are_projected_from_the_field_summary(
+        self, mock_ctx, mock_repo, lambda_context
+    ):
+        """A card formats a value by its field's type and unit, which the row's summary holds."""
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="tenant-1", user_id="user-123")
+        row = _row(slug="asset-file", display_name="File", origin="system", color="blue")
+        row["fields"] = [
+            {"name": "weight", "type": "integer", "unit": "bytes", "display_name": "Weight"},
+            {"name": "label", "type": "string", "display_name": "Label"},
+            {
+                "name": "state",
+                "type": "enum",
+                "display_name": "State",
+                "value_names": {"human_confirmed": {"en": "Confirmed", "fr": "Confirmé"}},
+            },
+        ]
+        mock_repo.list_entity_types.side_effect = _partitioned([row], [])
+
+        response = handler(_make_apigw_event(), lambda_context)
+
+        presentation = json.loads(response["body"])["data"]["items"][0]["presentation"]
+        assert presentation["fieldFormats"] == {
+            "weight": {"type": "integer", "unit": "bytes", "valueNames": {}},
+            "label": {"type": "string", "unit": None, "valueNames": {}},
+            "state": {
+                "type": "enum",
+                "unit": None,
+                # The values are stored values: never converted to camelCase.
+                "valueNames": {"human_confirmed": {"en": "Confirmed", "fr": "Confirmé"}},
+            },
         }
 
     @patch("routes.list_entity_types._repository")

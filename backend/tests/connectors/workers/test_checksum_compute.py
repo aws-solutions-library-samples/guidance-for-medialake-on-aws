@@ -391,6 +391,8 @@ class TestResumableHash:
             first = h.record_handler(_record(versionId="v-1"))
             assert first["status"] == "continued"
             continuation = json.loads(sent.send_message.call_args.kwargs["MessageBody"])
+            stamp = sent.send_message.call_args.kwargs["MessageAttributes"]["tenant_id"]
+            assert stamp["StringValue"] == (continuation.get("tenantId") or "PLATFORM")
             progress = continuation["progress"]
             assert progress["target"] == "current"
             assert 0 < progress["offset"] < len(data)

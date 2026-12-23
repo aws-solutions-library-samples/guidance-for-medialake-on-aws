@@ -1,1 +1,0 @@
-# Service Proxy Lambda worker

@@ -125,6 +125,9 @@ def trigger_event(ctx: NodeContext, item: Any, index: int) -> dict[str, Any]:
             "parent_pipeline_id": ctx.pipeline_id,
             "parent_awaits": False,
             "initiated_by": "parent",
+            # The person who started the parent run ("" for an event run). The child's
+            # context.triggered_by is this, so a grandchild keeps it too.
+            "parent_run_starter": str(getattr(ctx, "triggered_by", "") or ""),
             "input": params,
             "envelope": build_envelope(
                 origin=OriginKind.SPAWNED,

@@ -1,72 +1,74 @@
 /**
- * prompt compare helpers — body for Monaco, structure for the grid.
+ * prompt compare helpers — body for the text diff, structure for the grid (prompts v3).
  */
 import { describe, it, expect } from 'vitest';
 import { bodyToText, structureOf } from '../diff';
-import type { ComparableContent } from '../../types';
+import { emptyContent, type PromptContent } from '../../types';
 
-const content = {
-  category: 'vision',
-  modalityIo: { input: ['text', 'image'], output: ['json'] },
-  segments: [
-    { segmentId: 'role', role: 'system', contentType: 'text', templateBody: 'You analyse images.' },
-    { segmentId: 'image', role: 'user', contentType: 'image_reference', mediaUrl: '{{image_url}}' },
+const standard: PromptContent = {
+  ...emptyContent('standard'),
+  body: '{{role "system"}}You analyse images.{{role "user"}}{{media photo}} Describe it.',
+  variables: [
+    { name: 'photo', type: 'image', required: true, description: '', purpose: 'source' },
+    { name: 'tone', type: 'text', required: false, description: 'Voice of the answer' },
   ],
-  slots: [
-    { name: 'image_url', type: 'string', required: true },
-    { name: 'extra_instructions', type: 'string', required: false, maxLength: 2000 },
-  ],
-  templateVariables: [{ name: 'brand', value: 'Acme' }],
-  outputContract: { enforcementMode: 'native_structured_output' },
-  invocationContext: {
-    invocationMode: 'single_shot',
-    historyPolicy: { kind: 'none', window: null },
-    toolBindings: [],
-    guardrailRef: null,
+  produces: 'json',
+  output: { schema: { type: 'object' }, strict: false },
+  recommended: {
+    model: { alias: 'default-vision' },
+    settings: { temperature: 0.2, maxTokens: null },
   },
-} as unknown as ComparableContent;
+};
+
+const segmentation: PromptContent = {
+  ...emptyContent('segmentation'),
+  timeSource: 'transcript_cues',
+  instructions: 'You log a news programme.',
+  definitions: [
+    {
+      id: 'news_story',
+      description: 'One story.',
+      coverage: 'partition',
+      timeRanges: [],
+      referenceImages: [],
+      fields: [{ name: 'headline', type: 'string', description: 'The headline' }],
+      schemaBinding: null,
+      fieldGuidance: {},
+    },
+  ],
+};
 
 describe('bodyToText', () => {
-  it('renders each segment under a heading that names id, role and type', () => {
-    const text = bodyToText(content);
-    expect(text).toContain('### 1. role [system/text]');
-    expect(text).toContain('You analyse images.');
-    expect(text).toContain('### 2. image [user/image_reference]');
-    expect(text).toContain('mediaUrl: {{image_url}}');
+  it('is the body for a standard prompt and the instructions plus definitions for segmentation', () => {
+    expect(bodyToText(standard)).toBe(standard.body);
+    const text = bodyToText(segmentation);
+    expect(text).toContain('You log a news programme.');
+    expect(text).toContain('### news_story [partition]');
+    expect(text).toContain('One story.');
   });
 
   it('contains none of the structure — that is the grid’s job', () => {
-    const text = bodyToText(content);
-    expect(text).not.toContain('extra_instructions');
-    expect(text).not.toContain('native_structured_output');
-  });
-
-  it('is empty for a prompt with no segments', () => {
-    expect(bodyToText({ ...content, segments: [] })).toBe('');
+    expect(bodyToText(standard)).not.toContain('default-vision');
+    expect(bodyToText(segmentation)).not.toContain('headline');
   });
 });
 
 describe('structureOf', () => {
-  it('keys slots and variables by name so a rename reads as remove + add', () => {
-    const s = structureOf(content);
-    expect(Object.keys(s.slots as object)).toEqual(['image_url', 'extra_instructions']);
-    expect((s.templateVariables as Record<string, unknown>).brand).toEqual({
-      name: 'brand',
-      value: 'Acme',
+  it('keys variables and fields by name and drops empty values', () => {
+    const structure = structureOf(standard) as Record<string, Record<string, unknown>>;
+    expect(Object.keys(structure.variables)).toEqual(['photo', 'tone']);
+    expect(structure.variables.photo).toEqual({ type: 'image', required: true, purpose: 'source' });
+    expect(structure.settings).toEqual({ temperature: 0.2 });
+    expect(structure.recommendedModel).toEqual({ alias: 'default-vision' });
+    expect(structure.output).toEqual({ schema: { type: 'object' }, strict: false });
+    expect(structure).not.toHaveProperty('definitions');
+  });
+
+  it('carries the segmentation block only for a segmentation prompt', () => {
+    const structure = structureOf(segmentation) as Record<string, Record<string, unknown>>;
+    expect(structure.timeSource).toBe('transcript_cues');
+    expect((structure.definitions.news_story as Record<string, unknown>).fields).toEqual({
+      headline: { type: 'string', description: 'The headline' },
     });
-  });
-
-  it('carries the facets and contract, and none of the segments', () => {
-    const s = structureOf(content);
-    expect(s.category).toBe('vision');
-    expect(s.modalityIo).toEqual({ input: ['text', 'image'], output: ['json'] });
-    expect(s.outputContract).toEqual({ enforcementMode: 'native_structured_output' });
-    expect('segments' in s).toBe(false);
-  });
-
-  it('normalises absent parts to null rather than dropping the field', () => {
-    const s = structureOf({ ...content, outputContract: null, category: undefined });
-    expect(s.outputContract).toBeNull();
-    expect(s.category).toBeNull();
   });
 });

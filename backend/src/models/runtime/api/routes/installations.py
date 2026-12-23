@@ -2,7 +2,7 @@
 
     GET    /models/runtime                                        platform.models:read
     POST   /models/runtime/install                                platform.models:manage
-    POST   /models/runtime/requirements                           platform.models:manage
+    POST   /models/runtime/requirements                           templates:import (Templates Service only)
     GET    /models/runtime/<installationId>                       platform.models:read
     DELETE /models/runtime/<installationId>                       platform.models:manage
     POST   /models/runtime/<installationId>/upgrade               platform.models:manage
@@ -34,8 +34,8 @@ bucket policy, driver config or physical name leaves the table through them.
 
 from __future__ import annotations
 
-from shared_utilities import json_response
-from shared_utilities.exceptions import NotFoundError, ValidationError
+from shared_utilities import get_current_context, json_response
+from shared_utilities.exceptions import ForbiddenError, NotFoundError, ValidationError
 
 from ...errors import ErrorCode, StateError
 from ...state.identity import is_ulid
@@ -71,7 +71,7 @@ from ..requests import (
     InstallBody,
     PlacementChangeBody,
     RemoveDeploymentBody,
-    RequirementBody,
+    RequirementsBody,
     RetryBody,
     UpgradeBody,
     parse_body,
@@ -79,6 +79,9 @@ from ..requests import (
 from ..requirements import ensure_requirement
 
 ACCEPTED = 202
+#: The one caller of the requirement route, and the permission it carries for it.
+_TEMPLATES_SERVICE = "templates-service"
+_TEMPLATES_IMPORT = "templates:import"
 
 
 def _installation(part) -> InstallationResponse:  # noqa: ANN001 — ModelPartition
@@ -153,26 +156,44 @@ def install_model():
 @tracer.capture_method
 @translate_errors
 def ensure_model_requirement():
-    """A template package's model requirement: install it unless it is met.
+    """The models an import needs: install each one unless it is met.
 
-    ``200`` with the outcome (``met``, ``pending``, ``install``, ``upgrade``, ``waiting``,
-    ``unavailable`` or ``refused``). Idempotent by construction: a met or pending
-    requirement writes nothing, so no ``Idempotency-Key`` is needed; the install it
-    starts carries its own key (:mod:`..requirements`).
+    The route belongs to the import, so it takes ``templates:import`` and accepts the
+    Templates Service only, signed on behalf of the importing user: a person cannot
+    call it to install a model outside an import. What the call may do depends on that
+    user: with ``platform.models:manage`` it may also upgrade an installed model and
+    install a package with no per-call driver; without it those answer
+    ``admin_required`` (:func:`..requirements.ensure_requirement`).
+
+    ``200`` with ``items``, one outcome per requirement in request order (``met``,
+    ``pending``, ``install``, ``upgrade``, ``waiting``, ``unavailable``, ``refused`` or
+    ``admin_required``). Idempotent by construction: a met or pending requirement writes
+    nothing, so no ``Idempotency-Key`` is needed; the install it starts carries its own
+    key (:mod:`..requirements`).
     """
-    ctx = require_permission(MODELS_MANAGE)
-    body = parse_body(app, RequirementBody)
-    try:
-        result = ensure_requirement(
-            service.runtime(),
-            body.model_id,
-            body.version_range,
-            actor=_actor(ctx),
-            dry_run=body.dry_run,
-        )
-    except ValueError as exc:
-        raise ValidationError(f"versionRange: {exc}", field="versionRange") from None
-    return json_response(result.to_dict(), app=app)
+    ctx = get_current_context()
+    if ctx.principal_type != "service" or ctx.principal_id != _TEMPLATES_SERVICE:
+        raise ForbiddenError("only the Templates Service may ensure model requirements")
+    if not ctx.has_permission(_TEMPLATES_IMPORT):
+        raise ForbiddenError(f"missing required permission: {_TEMPLATES_IMPORT}")
+    privileged = ctx.has_permission(MODELS_MANAGE)
+    body = parse_body(app, RequirementsBody)
+    items = []
+    for index, req in enumerate(body.requirements):
+        try:
+            result = ensure_requirement(
+                service.runtime(),
+                req.model_id,
+                req.version_range,
+                actor=_actor(ctx),
+                dry_run=body.dry_run,
+                privileged=privileged,
+            )
+        except ValueError as exc:
+            field = f"requirements[{index}].versionRange"
+            raise ValidationError(f"{field}: {exc}", field=field) from None
+        items.append(result.to_dict())
+    return json_response({"items": items}, app=app)
 
 
 @app.get("/models/runtime/<installation_id>")

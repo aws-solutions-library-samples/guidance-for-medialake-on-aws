@@ -13,8 +13,8 @@
  * its own point read), so `GET /schemas/blocks` cannot carry it without the list endpoint doing
  * an extra read per block.
  *
- * The label is needed for every namespace the panel might title, so it stays one list call (the
- * API's 100-item maximum, well above any realistic count). The write mode is read per namespace
+ * The label is needed for every namespace the panel might title, so it is one list read that
+ * follows the cursor to the last page (100 blocks a page). The write mode is read per namespace
  * by the card that renders it — a handful of reads, because a card exists only for a namespace
  * actually present on THIS asset, not for every governed namespace in the tenant.
  *
@@ -26,14 +26,22 @@
  */
 
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import {
-  api,
-  ApiError,
-  unwrapListResponse,
-  type ApiItemsResponse,
-  type ApiResponse,
-} from '@/shared/api';
+  displayOrder,
+  jobsFrom,
+  readFieldDisplay,
+  readUnnamedKeys,
+  showOfFrom,
+  type FieldDisplayEntry,
+  type FieldShow,
+  type UnnamedKeys,
+} from '../components/panels/asset-metadata/metadata-model';
+import { useI18n } from '@/i18n';
+import { pickLocalized, readValueNames } from '@/shared/utils/localizedName';
+import { FIELD_UNITS, type FieldJob, type FieldUnit } from '@/features/schema/jobs';
+import type { FieldFormat } from '@/shared/utils/fieldValue';
+import { api, ApiError, unwrapListResponse, type ApiResponse } from '@/shared/api';
 
 /** How writes to a namespace land: live, policy-gated, or parked for review. */
 export type NamespaceWriteMode = 'direct' | 'gated' | 'review';
@@ -50,6 +58,13 @@ export interface NamespaceCatalogEntry {
    *  {@link useNamespaceFieldLabels} reads field display names from. */
   blockId?: string;
   latestMajor?: number;
+  /**
+   * The block's one display list (`presentation.fieldDisplay`): list order is draw order, and
+   * each entry's `show` is `card`, `more` or `hidden`. Empty when none is set.
+   */
+  fieldDisplay?: readonly FieldDisplayEntry[];
+  /** What the block does with a key it does not name; `more` when unset. */
+  unnamedKeys?: UnnamedKeys;
 }
 
 interface BlockWire {
@@ -57,6 +72,42 @@ interface BlockWire {
   namespace?: string;
   displayName?: string;
   latestMajor?: number;
+  // Either spelling is read: block reads answer in the record's snake_case, requests and the
+  // entity type read are camelCase.
+  presentation?: {
+    fieldDisplay?: unknown;
+    field_display?: unknown;
+    unnamedKeys?: unknown;
+    unnamed_keys?: unknown;
+  } | null;
+}
+
+interface BlockPageWire {
+  items: BlockWire[];
+  pagination?: { hasMore?: boolean; nextCursor?: string | null };
+}
+
+const BLOCK_PAGE_SIZE = 100;
+/** A runaway guard: 100 pages of 100 is far past any real tenant. */
+const MAX_BLOCK_PAGES = 100;
+
+/** Every active block of the tenant, following the cursor to the last page. */
+async function readAllActiveBlocks(): Promise<BlockWire[]> {
+  const blocks: BlockWire[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_BLOCK_PAGES; page += 1) {
+    const cursorParam = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+    // `status=active` because a draft block has no published major, so nothing can be
+    // written to it — titling a card from one would label something unusable.
+    const response = await api.get<{ data: BlockPageWire }>(
+      `schemas/blocks?status=active&pageSize=${BLOCK_PAGE_SIZE}${cursorParam}`
+    );
+    blocks.push(...unwrapListResponse(response));
+    const pagination = response.data.pagination;
+    if (!pagination?.hasMore || !pagination.nextCursor) break;
+    cursor = pagination.nextCursor;
+  }
+  return blocks;
 }
 
 const NAMESPACE_CATALOG_KEY = ['schemas', 'blocks', 'catalog'] as const;
@@ -66,16 +117,18 @@ export function useNamespaceCatalog() {
   const query = useQuery<NamespaceCatalogEntry[]>({
     queryKey: NAMESPACE_CATALOG_KEY,
     queryFn: async () => {
-      // `status=active` because a draft block has no published major, so nothing can be
-      // written to it — titling a card from one would label something unusable.
-      const response = await api.get<ApiItemsResponse<BlockWire>>(
-        'schemas/blocks?status=active&pageSize=100'
-      );
-      return unwrapListResponse(response).map((raw) => ({
+      const blocks = await readAllActiveBlocks();
+      return blocks.map((raw) => ({
         namespace: raw.namespace ?? '',
         displayName: raw.displayName?.trim() || (raw.namespace ?? ''),
         blockId: raw.blockId,
         latestMajor: raw.latestMajor,
+        fieldDisplay: readFieldDisplay(
+          raw.presentation?.fieldDisplay ?? raw.presentation?.field_display
+        ),
+        unnamedKeys: readUnnamedKeys(
+          raw.presentation?.unnamedKeys ?? raw.presentation?.unnamed_keys
+        ),
       }));
     },
     // Namespace governance changes rarely and this is decoration, not data.
@@ -89,12 +142,8 @@ export function useNamespaceCatalog() {
     for (const entry of query.data ?? []) {
       if (entry.namespace) map.set(entry.namespace, entry);
     }
-    // A pipeline bound to a block through `{{ref:schema.…}}` writes under the block id
-    // (`blk-…`), so the asset's metadata is keyed by that id, not by the block's dotted
-    // namespace. Index both, without overriding a namespace that is itself a key.
-    for (const entry of query.data ?? []) {
-      if (entry.blockId && !map.has(entry.blockId)) map.set(entry.blockId, entry);
-    }
+    // Metadata is keyed by the namespace a block claims, never by the block id: a write
+    // under a name no block claims is refused.
     return map;
   }, [query.data]);
 
@@ -103,14 +152,38 @@ export function useNamespaceCatalog() {
 
 /** A governed field's label, as the metadata panel renders it. */
 export interface FieldLabel {
+  /** The catalog display name in the user's language; the default name when none is set. */
   displayName: string;
   unit?: string;
 }
 
+/** One field of the live version, as the version's `fieldSnapshot` carries it. */
+interface FieldRecord {
+  type?: string;
+  displayName?: string;
+  displayNames?: Record<string, string>;
+  /** An enum field's value names: stored value to locale to text. */
+  valueNames?: Record<string, Record<string, string>>;
+  /** A list of objects' item keys a screen joins to draw one item. */
+  itemLabel?: string[];
+  /** The unit as the catalog wrote it, for the label. */
+  unit?: string | null;
+}
+
 interface BlockVersionWire {
   fields?: { fieldId?: string; name?: string }[];
-  fieldSnapshot?: { fieldId?: string; displayName?: string; unit?: string | null }[];
+  fieldSnapshot?: {
+    fieldId?: string;
+    type?: string;
+    displayName?: string;
+    displayNames?: Record<string, string> | null;
+    valueNames?: Record<string, Record<string, string>> | null;
+    itemLabel?: string[] | null;
+    unit?: string | null;
+  }[];
 }
+
+const UNIT_SET: readonly string[] = FIELD_UNITS;
 
 /**
  * Read the declared display names of a namespace's fields, as `fieldKey -> FieldLabel`.
@@ -126,36 +199,233 @@ interface BlockVersionWire {
  * extras — are simply absent, so they render verbatim.
  */
 export function useNamespaceFieldLabels(entry: NamespaceCatalogEntry | undefined) {
-  const blockId = entry?.blockId;
-  const major = entry?.latestMajor;
-  const query = useQuery<Map<string, FieldLabel>>({
+  return useNamespaceFieldNames(entry).labels;
+}
+
+/** The declared labels of a namespace's fields, and its field names in the version's order. */
+export interface NamespaceFieldNames {
+  /** Each field's display name in the user's language, then the default name. */
+  labels: ReadonlyMap<string, FieldLabel>;
+  /** Wire names of the live version's fields, in the version's own order. Empty until the
+   *  version is read, and for a namespace with no block. */
+  versionNames: readonly string[];
+  /** Each field's catalog type (`string`, `enum`, `number`, …) by wire name, from the
+   *  version's `fieldSnapshot`. A name whose snapshot record is missing has no entry. */
+  types: ReadonlyMap<string, string>;
+  /** Each field's catalog type and unit by wire name: what a value is formatted from. */
+  formats: ReadonlyMap<string, FieldFormat>;
+}
+
+interface VersionRead {
+  versionNames: string[];
+  records: Map<string, FieldRecord>;
+}
+
+/**
+ * One read of the block's live major, shared by {@link useNamespaceFieldLabels} and the
+ * card's display order: the labels, formats and the version's field names come from one
+ * `fields` list. The read holds the raw records; the user's language is applied after it, so
+ * a language switch relabels without a second read.
+ */
+/** The query that reads a block's live major: its field names and each field's catalog record. */
+function versionReadQuery(blockId: string | undefined, major: number | undefined) {
+  return {
     queryKey: ['schemas', 'blocks', blockId, 'versions', major, 'field-labels'] as const,
     enabled: !!blockId && !!major,
-    queryFn: async () => {
+    queryFn: async (): Promise<VersionRead> => {
       const response = await api.get<ApiResponse<BlockVersionWire>>(
         `schemas/blocks/${encodeURIComponent(blockId!)}/versions/${major}`
       );
-      const records = new Map(
+      const snapshot = new Map(
         (response.data.fieldSnapshot ?? []).map((f) => [f.fieldId ?? '', f] as const)
       );
-      const labels = new Map<string, FieldLabel>();
+      const versionNames: string[] = [];
+      const records = new Map<string, FieldRecord>();
       for (const ref of response.data.fields ?? []) {
-        const record = ref.fieldId ? records.get(ref.fieldId) : undefined;
-        const displayName = record?.displayName?.trim();
-        if (ref.name && displayName) {
-          labels.set(ref.name, { displayName, unit: record?.unit ?? undefined });
-        }
+        if (ref.name) versionNames.push(ref.name);
+        const record = ref.fieldId ? snapshot.get(ref.fieldId) : undefined;
+        if (!ref.name || !record) continue;
+        records.set(ref.name, {
+          type: record.type,
+          displayName: record.displayName,
+          displayNames: record.displayNames ?? undefined,
+          valueNames: readValueNames(record.valueNames),
+          itemLabel: Array.isArray(record.itemLabel)
+            ? record.itemLabel.filter((key): key is string => typeof key === 'string')
+            : undefined,
+          unit: record.unit ?? null,
+        });
       }
-      return labels;
+      return { versionNames, records };
     },
     // A published major is immutable, so its labels never change under a fixed key.
     staleTime: Infinity,
     retry: false,
-  });
-  return query.data ?? EMPTY_LABELS;
+  };
 }
 
-const EMPTY_LABELS: ReadonlyMap<string, FieldLabel> = new Map();
+/** A field's format from its catalog record; a unit outside the closed set is no unit. */
+function formatOf(record: FieldRecord): FieldFormat | null {
+  if (!record.type) return null;
+  const unit = record.unit && UNIT_SET.includes(record.unit) ? record.unit : null;
+  const format: FieldFormat = { type: record.type, unit: unit as FieldUnit | null };
+  if (record.valueNames && Object.keys(record.valueNames).length > 0) {
+    format.valueNames = record.valueNames;
+  }
+  if (record.itemLabel && record.itemLabel.length > 0) format.itemLabel = record.itemLabel;
+  return format;
+}
+
+/**
+ * The formats of every block whose namespace starts with `prefix` (`technical.` for the
+ * technical blocks), merged by field name: where two blocks name a field, the namespace that
+ * sorts first answers. A key no block names has no entry, and a screen then shows it by its
+ * runtime type. A caller without `schemas:read` gets an empty map, as everywhere else.
+ */
+export function useNamespaceFormats(prefix: string): ReadonlyMap<string, FieldFormat> {
+  const { byNamespace } = useNamespaceCatalog();
+  const entries = useMemo(
+    () =>
+      [...byNamespace.values()]
+        .filter((entry) => entry.namespace.startsWith(prefix))
+        .sort((a, b) => (a.namespace < b.namespace ? -1 : 1)),
+    [byNamespace, prefix]
+  );
+  const reads = useQueries({
+    queries: entries.map((entry) => versionReadQuery(entry.blockId, entry.latestMajor)),
+  });
+  const stamp = reads.map((read) => read.dataUpdatedAt).join(',');
+  return useMemo(() => {
+    const merged = new Map<string, FieldFormat>();
+    for (const read of reads) {
+      for (const [name, record] of read.data?.records ?? []) {
+        const format = formatOf(record);
+        if (format && !merged.has(name)) merged.set(name, format);
+      }
+    }
+    return merged;
+    // The reads array is rebuilt every render; its results' timestamps are what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stamp]);
+}
+
+export function useNamespaceFieldNames(
+  entry: NamespaceCatalogEntry | undefined
+): NamespaceFieldNames {
+  const { currentLanguage } = useI18n('common');
+  const blockId = entry?.blockId;
+  const major = entry?.latestMajor;
+  const query = useQuery<VersionRead>(versionReadQuery(blockId, major));
+  const data = query.data;
+  return useMemo(
+    () => (data ? namesFrom(data, currentLanguage) : EMPTY_NAMES),
+    [data, currentLanguage]
+  );
+}
+
+/** A version read's labels (in `language`), types and formats by field name. */
+function namesFrom(data: VersionRead, language: string): NamespaceFieldNames {
+  const labels = new Map<string, FieldLabel>();
+  const types = new Map<string, string>();
+  const formats = new Map<string, FieldFormat>();
+  for (const [name, record] of data.records) {
+    if (record.type) {
+      types.set(name, record.type);
+      const format = formatOf(record);
+      if (format) formats.set(name, format);
+    }
+    const displayName = pickLocalized(
+      record.displayNames,
+      language,
+      record.displayName ?? ''
+    ).trim();
+    if (displayName) labels.set(name, { displayName, unit: record.unit ?? undefined });
+  }
+  return { labels, versionNames: data.versionNames, types, formats };
+}
+
+/**
+ * The labels and formats of several namespaces' fields, one read per block (shared with the
+ * cards through the same query key), keyed by namespace. A namespace with no block, or whose
+ * read is not back yet, has no entry. For a screen that has to see what every card draws.
+ */
+export function useNamespaceFieldTexts(
+  namespaces: readonly string[]
+): ReadonlyMap<string, NamespaceFieldNames> {
+  const { currentLanguage } = useI18n('common');
+  const { byNamespace } = useNamespaceCatalog();
+  const entries = useMemo(
+    () =>
+      namespaces.flatMap((namespace) => {
+        const entry = byNamespace.get(namespace);
+        return entry?.blockId ? [entry] : [];
+      }),
+    [namespaces, byNamespace]
+  );
+  const reads = useQueries({
+    queries: entries.map((entry) => versionReadQuery(entry.blockId, entry.latestMajor)),
+  });
+  const stamp = reads.map((read) => read.dataUpdatedAt).join(',');
+  return useMemo(() => {
+    const texts = new Map<string, NamespaceFieldNames>();
+    entries.forEach((entry, index) => {
+      const data = reads[index]?.data;
+      if (data) texts.set(entry.namespace, namesFrom(data, currentLanguage));
+    });
+    return texts;
+    // The reads array is rebuilt every render; its results' timestamps are what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, stamp, currentLanguage]);
+}
+
+const EMPTY_NAMES: NamespaceFieldNames = {
+  labels: new Map(),
+  versionNames: [],
+  types: new Map(),
+  formats: new Map(),
+};
+
+const NO_DISPLAY: readonly FieldDisplayEntry[] = [];
+
+/** What a screen needs to draw one block's fields. */
+export interface NamespaceFieldDisplay {
+  /** The order to draw named fields in; empty while the block is unknown (draw everything). */
+  order: readonly string[];
+  /** A field's state; `card` for a name the block does not list. */
+  showOf: (name: string) => FieldShow;
+  unnamedKeys: UnnamedKeys;
+  /** The name of the field holding each job; a job no field holds is absent. */
+  jobs: ReadonlyMap<FieldJob, string>;
+  /** Each field's catalog type and unit by wire name; empty while the version is unread. */
+  formats: ReadonlyMap<string, FieldFormat>;
+  /** Each field's display name in the user's language; a name the block lacks has none. */
+  labels: ReadonlyMap<string, FieldLabel>;
+}
+
+/**
+ * A namespace's field display settings, read from the block that claims it: the order to draw
+ * its named fields in, each field's state and job, the unnamed-keys pick, and each field's
+ * format and label. The order is empty until the catalog and the block's live version are read,
+ * and for a namespace no block claims; a screen then draws everything and hides nothing.
+ */
+export function useNamespaceFieldDisplay(namespace: string): NamespaceFieldDisplay {
+  const { byNamespace } = useNamespaceCatalog();
+  const entry = byNamespace.get(namespace);
+  const { versionNames, formats, labels } = useNamespaceFieldNames(entry);
+  const fieldDisplay = entry?.fieldDisplay ?? NO_DISPLAY;
+  const unnamedKeys = entry?.unnamedKeys ?? 'more';
+  return useMemo(
+    () => ({
+      order: displayOrder(versionNames, fieldDisplay),
+      showOf: showOfFrom(fieldDisplay),
+      unnamedKeys,
+      jobs: jobsFrom(fieldDisplay),
+      formats,
+      labels,
+    }),
+    [versionNames, fieldDisplay, unnamedKeys, formats, labels]
+  );
+}
 
 /** One namespace's governance, as the card renders it. */
 export interface NamespaceGovernance {

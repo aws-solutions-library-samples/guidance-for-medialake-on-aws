@@ -85,7 +85,9 @@ describe('GET /models/selectable', () => {
             }) as ProviderModel;
         mockListAllProviderModels.mockResolvedValue([
             embed('twelvelabs.marengo-embed-3-0-v1:0'),
-            embed('internal-onnx', { mediaEmbedding: { kind: 'image' } } as Partial<ProviderModel>),
+            embed('internal-onnx', {
+                mediaEmbedding: { kind: 'image' },
+            } as unknown as Partial<ProviderModel>),
             sttModel('fal-ai/wizper', 'Wizper'),
         ]);
 

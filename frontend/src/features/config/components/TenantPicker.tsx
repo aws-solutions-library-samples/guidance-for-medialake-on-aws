@@ -26,11 +26,19 @@ export function TenantPicker() {
     headingRef.current?.focus();
   }, []);
 
+  // One switch at a time: a double activation lands before `isPending` hides the rows.
+  const switching = useRef(false);
   const handleSelect = (tenantId: string) => {
+    if (switching.current) return;
+    switching.current = true;
     setSelectedTenantId(tenantId);
-    void switchTenant(tenantId).catch((error) => {
-      logger.error('[TenantPicker] Failed to select tenant', { tenantId, error });
-    });
+    void switchTenant(tenantId)
+      .catch((error) => {
+        logger.error('[TenantPicker] Failed to select tenant', { tenantId, error });
+      })
+      .finally(() => {
+        switching.current = false;
+      });
   };
 
   const roleLabel = (role: string) => t(`TENANTS.ROLE_${role.toUpperCase()}` as string);

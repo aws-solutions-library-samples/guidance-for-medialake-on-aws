@@ -28,9 +28,6 @@ sources:
 - id: permissions-constants
   title: infra/constants/_services/permissions.py
   resource: ../../../infra/constants/_services/permissions.py
-- id: migration
-  title: backend/src/permissions/migration/migrate_camelcase_items.py
-  resource: ../../../backend/src/permissions/migration/migrate_camelcase_items.py
 ---
 
 # Provisioning and seeding
@@ -89,7 +86,7 @@ recorded as applied.
 A separate custom resource in the Users service deployment seeds the initial user: it makes the user
 an active administrator of the `default` tenant. When the permissions table is configured, it also
 writes a direct `USER` assignment of `platform-operators` and, if the user has no resolved record,
-a resolved record with `platform.*:*`. The administrator role alone does not give platform
+a resolved record with `platform.*:*` and `spaces.console:open` (the grants of `platform-operators`; `platform.*:*` matches no entry permission, so Console's is named). The administrator role alone does not give platform
 authority, because `*:*` does not reach the `platform` namespace.
 
 ### Provision worker
@@ -132,14 +129,6 @@ The worker writes the Users table and calls Cognito itself and does not import t
 Tenants or Users services. The permissions domain layer and those services each package their own
 `domain` package, so a shared import would collide at run time. Cross-service coordination uses
 events only.
-
-### Data migration tool
-
-`backend/src/permissions/migration/migrate_camelcase_items.py` is a command-line tool, not a
-deployed function. It rewrites permission-set, assignment and resolved-permissions items whose
-business attributes use camelCase to snake_case, and maps a legacy `id` to `permission_set_id`. It
-keeps the structural keys and the `permissions` value, writes each item in place, and supports a
-`--dry-run` option. Running it twice gives the same result.
 
 ## Interfaces
 

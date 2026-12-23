@@ -26,6 +26,21 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
+      "@medialake/spaces-sdk/ui": [
+        "./src/spaces-sdk/ui"
+      ],
+      "@medialake/spaces-sdk/media": [
+        "./src/spaces-sdk/media"
+      ],
+      "@medialake/spaces-sdk/data": [
+        "./src/spaces-sdk/data"
+      ],
+      "@medialake/spaces-sdk/shell": [
+        "./src/spaces-sdk/shell"
+      ],
+      "@medialake/spaces-sdk/agents": [
+        "./src/spaces-sdk/agents"
+      ],
       "@/*": [
         "./src/*"
       ],

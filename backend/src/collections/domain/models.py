@@ -156,9 +156,10 @@ class Collection(InternalModel):
     path: list[str] = Field(default_factory=list)
     path_version: int = 0
     type_id: str = "default"
-    #: The major version of the type's block this collection was written against.
-    block_major: int | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    #: The full ``MAJOR.MINOR.PATCH`` of the block artifact ``metadata`` was last checked
+    #: against. Absent on a collection with no block or written before the stamp existed.
+    block_version: str | None = None
     #: One entry per slot (``poster``, ``banner``, ``square``); see :mod:`domain.cover`.
     cover: dict[str, Any] = Field(default_factory=dict)
     #: Ref keys of the first four present items by order key (the automatic cover). Derived;
@@ -335,10 +336,13 @@ class Favorite(InternalModel):
 
 
 class TypeBlockRef(InternalModel):
-    """The Schema block that describes a type's collection metadata, and the newest major it may use."""
+    """The Schema block that describes a type's collection metadata, by namespace.
+
+    A type binds a namespace, never a major: every write is checked against the block's newest
+    live major (the highest ``active`` major, else the highest ``deprecated`` one).
+    """
 
     namespace: str = Field(min_length=1, max_length=128)
-    major: int = Field(ge=1)
 
 
 class ActionTarget(InternalModel):

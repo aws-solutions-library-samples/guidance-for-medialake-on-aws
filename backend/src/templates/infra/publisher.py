@@ -177,6 +177,7 @@ class Publisher:
             node_requirements=manifest.spec.node_requirements,
             variables=manifest.spec.variables,
             ref=ref,
+            model_requirements=manifest.spec.model_requirements,
         )
 
         # Both directions of the body↔declaration relationship. Publish is the
@@ -254,6 +255,7 @@ class Publisher:
                     )
                     for dep in manifest.spec.dependencies
                 ],
+                model_requirements=manifest.spec.model_requirements,
             ),
         )
         self.artifacts.put_json(
@@ -292,6 +294,7 @@ class Publisher:
             # rather than asking the author to state the same fact twice and letting the
             # two drift.
             node_requirements=manifest.spec.node_requirements,
+            model_requirements=manifest.spec.model_requirements,
             required_integrations=sorted(
                 {
                     binding.provider
@@ -537,6 +540,7 @@ class Publisher:
             node_requirements=manifest.spec.node_requirements,
             variables=(),
             ref=f"package {manifest.metadata.package_id!r}",
+            model_requirements=manifest.spec.model_requirements,
         )
         if manifest.spec.hydration.auto:
             for logical_id, release_record in resolved_releases.items():
@@ -544,6 +548,7 @@ class Publisher:
                     hydration=manifest.spec.hydration,
                     node_requirements=release_record.node_requirements,
                     variables=release_record.variables,
+                    model_requirements=release_record.model_requirements,
                     ref=(
                         f"package {manifest.metadata.package_id!r} resource {logical_id!r} "
                         f"({release_record.standalone_resource_id}@{release_record.resource_version})"

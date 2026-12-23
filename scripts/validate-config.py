@@ -326,6 +326,7 @@ def check_network(ctx: EnvContext) -> None:
         model_subnet_ids=list(existing.model_subnet_ids),
         model_subnet_cidrs=list(existing.model_subnet_cidrs),
         model_subnet_mask=existing.model_subnet_mask,
+        models_use_private_subnets=existing.models_use_private_subnets,
         endpoints=endpoints,
         resource_prefix=ctx.prefix,
         environment=ctx.name,
@@ -337,7 +338,14 @@ def check_network(ctx: EnvContext) -> None:
         if f.check == "egress" and f.level == checks.WARN:
             fix = "The deploy-time egress probe will confirm this; " + fix[0].lower() + fix[1:]
         ctx.add(f"network:{f.check}", f.level, f.message, fix, f.subject)
-    if report.ok and report.model_cidrs:
+    if report.ok and existing.models_use_private_subnets:
+        ctx.add(
+            "network:model-subnets",
+            PASS,
+            "runtime models will run in the private subnets "
+            + ", ".join(existing.private_subnet_ids),
+        )
+    elif report.ok and report.model_cidrs:
         ctx.add(
             "network:model-subnets",
             PASS,

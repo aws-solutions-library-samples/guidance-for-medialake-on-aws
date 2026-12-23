@@ -6,21 +6,6 @@ function codeOf(error: unknown): string {
 }
 
 /**
- * The connectors that copy into a connector, when deleting it was refused with
- * `CONNECTOR_TARGETED` (409, `details: [{connectorId}]`); null for any other failure.
- */
-export function targetedBy(error: unknown): string[] | null {
-  if (codeOf(error) !== 'CONNECTOR_TARGETED') return null;
-  const details: unknown = ApiError.fromUnknown(error).details;
-  if (!Array.isArray(details)) return [];
-  return details.flatMap((entry) =>
-    entry && typeof (entry as { connectorId?: unknown }).connectorId === 'string'
-      ? [(entry as { connectorId: string }).connectorId]
-      : []
-  );
-}
-
-/**
  * Whether a delete answered "still cleaning up" (409 `CLEANUP_IN_PROGRESS`): the worker of
  * a type declaring `cleanup` is sweeping its state. Not a failure: the same delete is sent
  * again until it succeeds or answers something else.
@@ -52,7 +37,7 @@ const CLEANUP_FAILED_REASON = 'CLEANUP_FAILED';
  */
 export function isCleanupFailure(error: unknown): boolean {
   const failure = ApiError.fromUnknown(error);
-  if (isCleanupInProgress(error) || targetedBy(error)) return false;
+  if (isCleanupInProgress(error)) return false;
   // The route marks the refusal with `details[].reason` CLEANUP_FAILED; the code and the
   // message are read too, for an answer from a platform that does not mark it yet.
   const details: unknown = failure.details;

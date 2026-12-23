@@ -17,6 +17,8 @@ import pytest
 from domain import metadata_service
 from domain.metadata_service import apply_metadata_patch
 
+from tests.assets.domain.metadata_fakes import AcceptingValidator, BindingResolver
+
 from .test_metadata_service import _FakeRepo
 
 
@@ -40,7 +42,15 @@ class _RacingRepo(_FakeRepo):
 
 
 def _seed(repo, ns="core"):
-    apply_metadata_patch(repo, tenant_id="t1", asset_id="a1", patch={ns: {"a": 1}}, user_id="u1")
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={ns: {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
+    )
 
 
 def test_concurrent_writer_landing_first_does_not_fail_the_second():
@@ -48,7 +58,13 @@ def test_concurrent_writer_landing_first_does_not_fail_the_second():
     _seed(repo)  # v1
 
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"b": 2}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.ok
@@ -67,7 +83,13 @@ def test_orphan_version_from_a_crash_no_longer_wedges_the_namespace():
     assert repo.aliases["core"]["latest"] == 1
 
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"b": 2}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.ok
@@ -75,7 +97,13 @@ def test_orphan_version_from_a_crash_no_longer_wedges_the_namespace():
     assert repo.aliases["core"]["latest"] == 3
     # A second write now proceeds normally — the namespace is healed, not wedged.
     again = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"c": 3}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"c": 3}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     assert again.created_versions == {"core": 4}
 
@@ -90,7 +118,13 @@ def test_allocation_gives_up_after_the_retry_budget(monkeypatch):
 
     with pytest.raises(ValueError, match="^Conflict:"):
         apply_metadata_patch(
-            repo, tenant_id="t1", asset_id="a1", patch={"core": {"a": 1}}, user_id="u1"
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"core": {"a": 1}},
+            user_id="u1",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
 
@@ -105,6 +139,12 @@ def test_non_conflict_value_errors_are_not_retried():
     repo = _Broken({"asset_id": "a1", "schemas": [], "metadata": {}})
     with pytest.raises(ValueError, match="schema mismatch"):
         apply_metadata_patch(
-            repo, tenant_id="t1", asset_id="a1", patch={"core": {"a": 1}}, user_id="u1"
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"core": {"a": 1}},
+            user_id="u1",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
     assert calls == [1]

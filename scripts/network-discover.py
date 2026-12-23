@@ -199,6 +199,10 @@ def render_yaml(block: dict[str, Any]) -> str:
         lines.append(
             "        # model_subnet_ids omitted: Media Lake creates isolated model subnets"
         )
+        lines.append(
+            "        # (no room for them? models_use_private_subnets: true runs models in the"
+        )
+        lines.append("        # private subnets, each /26 or larger)")
     if net["endpoints"] is True:
         lines.append("      endpoints: true")
     else:

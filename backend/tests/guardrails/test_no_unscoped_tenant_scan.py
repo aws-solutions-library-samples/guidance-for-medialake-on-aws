@@ -95,11 +95,11 @@ _ALLOWLISTED_SCANS: frozenset[str] = frozenset(
         # scope by; these back platform-admin tenant administration).
         "backend/src/tenants/infra/repository.py",  # list_tenants
         "backend/src/config/api/repository.py",  # list_tenants
+        # Prompts purge sweep: enumerates the tenants with a prompt catalog from the
+        # GSI1 partition keys (keys only); the per-tenant work it fans out to is
+        # tenant-scoped (PromptRepository(tenant_id)). A scheduled worker, not a request.
+        "backend/src/prompts/infra/repositories.py",  # list_tenants
         "backend/src/users/api/routes/admin_users.py",  # list_available_tenants (tenant picker)
-        # Offline, all-tenant migrations (run by an operator, not in request path).
-        "backend/src/permissions/migration/migrate_camelcase_items.py",
-        # Gives every representation registered before version ids its first version.
-        "backend/src/assets/migration/backfill_representation_versions.py",
         # Scheduled workers / retention sweeps — operate over all tenants by design.
         # Tenant erasure: scans for one deleted tenant's TENANT#{t}#USER#* partitions
         # (scoped by partition-key prefix, which this check cannot see).
@@ -117,7 +117,8 @@ _ALLOWLISTED_SCANS: frozenset[str] = frozenset(
         "backend/src/models/runtime/location_code/modelctl_agent/handler.py",
         "backend/src/pipelines/workers/stale_detector/handler.py",
         "backend/src/connectors/workers/sync/completion/handler.py",
-        "backend/src/audit/workers/purge_old_events/handler.py",
+        # (audit's purge_old_events sweep was removed: DynamoDB native TTL on
+        # `expires_at` replaced the daily full-table Scan.)
         "backend/src/integrations/workers/rotation_reminder/handler.py",
         # Draft retention sweep — deletes PIPELINE_DRAFT rows past retention that no
         # hot-window execution still references. Filters on the draft row type; there
@@ -135,13 +136,6 @@ _ALLOWLISTED_SCANS: frozenset[str] = frozenset(
         # filtered to status=deployed; the per-pipeline work is scoped by the row's
         # own tenant_id. Same shape as fleet_revalidation directly above.
         "backend/src/pipelines/workers/adopt_node_patch/handler.py",
-        # Service-identity fleet redeploy — the deploy-time migration re-deploys every
-        # deployed pipeline so its node and trigger Lambdas carry the code that sends
-        # the signed identity proof. Invoked only by the migration custom resource
-        # (no request path, no caller tenant), filtered to status=deployed PIPELINE
-        # rows; each redeploy runs under the row's own tenant_id. Same shape as
-        # adopt_node_patch directly above.
-        "backend/src/pipelines/workers/fleet_redeploy/handler.py",
         # On-demand pipeline reindex — drops the OpenSearch index and rebuilds every
         # document from the whole pipelines table. Same shape as the templates
         # projector below; an operator action, never on the stream/request path.
@@ -686,6 +680,11 @@ _REQUEST_PATH_GLOBS: tuple[str, ...] = ("backend/src/*/api/**/*.py", "backend/sr
 
 #: ``{repo-relative path}::{function}`` → why it scans today / which task removes it.
 _KNOWN_REQUEST_PATH_SCANS: dict[str, str] = {
+    "backend/src/prompts/infra/repositories.py::list_tenants": (
+        "Scheduled prompts purge sweep: enumerates the tenants with a prompt catalog from the "
+        "GSI1 partition keys (keys only). Called by the purge worker, never by an API route; "
+        "the per-tenant work it fans out to is tenant-scoped."
+    ),
     "backend/src/pipelines/infra/pipeline_state_repository.py::_tenant_scan_pages": (
         "Pipeline-state tenant erasure (spec pipeline-state-live-entities): the "
         "tenant-filtered leftover pass after every known pipeline partition is erased. Run "

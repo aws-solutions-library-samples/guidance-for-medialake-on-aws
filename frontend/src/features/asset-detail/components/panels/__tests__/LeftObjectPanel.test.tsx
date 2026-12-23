@@ -32,8 +32,13 @@ vi.mock('@/shared/components/panel', () => ({
 vi.mock('@/features/pipelines', () => ({
   AssetPipelinesTab: () => null,
   ExecutionDetail: () => null,
-  useAssetExecutions: () => ({ data: [] }),
-  useExecutionWebSocket: () => undefined,
+  useAssetExecutions: () => ({ data: [], refetch: () => Promise.resolve() }),
+  useExecutionWebSocket: () => ({
+    isConnected: true,
+    status: 'live',
+    refetching: false,
+    showPausedIndicator: false,
+  }),
 }));
 vi.mock('@/shared/components/ui/primitives', () => ({
   Dialog: ({ children }: { children: React.ReactNode }) => <>{children}</>,

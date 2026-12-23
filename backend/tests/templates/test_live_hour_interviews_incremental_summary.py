@@ -52,18 +52,16 @@ def test_the_variable_is_declared_on_by_default() -> None:
     assert declared["required"] is False
 
 
-def test_summarize_announces_every_prompt_slot_it_fills_itself() -> None:
-    # The node builds the whole slot map from the actions and the transcript, so the
-    # pipeline has no ``slots`` map; without ``filledSlots`` the save-time binding check
-    # (PIPE_020) refuses the pipeline for the required ``transcript`` slot.
+def test_summarize_announces_every_prompt_variable_it_fills_itself() -> None:
+    # The node builds the whole variable map from the actions and the transcript, so the
+    # pipeline has no ``variables`` map; without ``supplied_variables`` the save-time binding
+    # check (PIPE_020) refuses the pipeline for the required ``transcript`` variable.
     body = yaml.safe_load((resource_dir(PROMPT, "1.0.0") / "body.yaml").read_text())
-    declared = {s["name"] for s in body["draft"]["slots"]}
-    prompt = next(
-        p
-        for p in _node_manifest("summarize-live-interview", "1.0.0")["parameters"]
-        if p["name"] == "prompt"
-    )
-    assert set(prompt["value_schema"]["filledSlots"]) == declared
+    declared = {v["name"] for v in body["draft"]["variables"]}
+    supplied = {
+        v["name"] for v in _node_manifest("summarize-live-interview", "1.0.0")["supplied_variables"]
+    }
+    assert declared <= supplied
 
 
 def test_materialize_applies_the_summarized_actions() -> None:

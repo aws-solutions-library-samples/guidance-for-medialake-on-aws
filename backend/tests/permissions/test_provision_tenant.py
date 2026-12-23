@@ -390,8 +390,8 @@ def test_provisioning_seeds_tenant_config_row():
     assert row is not None, "tenant CONFIG row was not seeded"
     assert row["entity_type"] == "TENANT"
     assert row["is_default"] is False
-    # The platform default feature-flag catalog is inherited.
-    assert row["feature_flags"]["semantic_search"] is True
+    # The platform default tenant settings catalog is inherited.
+    assert row["settings"]["api_keys_enabled"] is True
     assert row["limits"]["max_users"] == 100
 
 
@@ -427,7 +427,7 @@ def test_resource_seeding_is_idempotent_on_redelivery():
     config_table = _get_config_table(worker)
     row = _get_item(config_table, f"TENANT#{TENANT}", "CONFIG")
     assert row is not None
-    assert row["feature_flags"]["semantic_search"] is True
+    assert row["settings"]["api_keys_enabled"] is True
 
 
 @mock_aws

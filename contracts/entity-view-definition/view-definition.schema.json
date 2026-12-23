@@ -119,6 +119,17 @@
           "chipLabel": {
             "type": "string",
             "description": "Short label for the group jump chip. Author-entered; escaped at the component boundary."
+          },
+          "columns": {
+            "type": "string",
+            "enum": [
+              "one",
+              "two",
+              "three",
+              "wide-left",
+              "wide-right"
+            ],
+            "description": "Column preset for this group's body: one (a single column), two (two equal columns; the default), three (three equal columns), wide-left (2:1) or wide-right (1:2). Defaulted IN CODE (no validator here applies defaults). A zone the preset does not have draws in the last zone it does have."
           }
         }
       }
@@ -178,6 +189,32 @@
         }
       }
     },
+    "columns": {
+      "type": "string",
+      "enum": [
+        "one",
+        "two",
+        "three",
+        "wide-left",
+        "wide-right"
+      ],
+      "description": "Column preset for the page-level zone grid of a groupless view; same vocabulary as groups[].columns. Also the preset a rail arrangement's content region uses (a rail view that sets neither this nor any zone or span draws one full-width column). Defaulted IN CODE."
+    },
+    "sectionDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Page-wide defaults for every section. A section's own value wins; where neither is set the built-in default applies (hideEmptyFields true, hideWhenEmpty false). Resolved IN CODE (no validator here applies defaults).",
+      "properties": {
+        "hideEmptyFields": {
+          "type": "boolean",
+          "description": "Page default for section.hideEmptyFields."
+        },
+        "hideWhenEmpty": {
+          "type": "boolean",
+          "description": "Page default for section.hideWhenEmpty."
+        }
+      }
+    },
     "actions": {
       "type": "array",
       "description": "Action slots. v1 actionType is workflow-trigger only; the caller's effective action set is server-evaluated at render, never authored here. Capped at 60 (`maxItems`): the runtime resolves each DISTINCT bound workflowId against the deletion projection on every page open, so an uncapped array makes the page-open cost a function of how many slots an author added. 60 is far past useful — the visible-section budget is 30 and each section can hold at most a section, a row and a selection slot — and far under anything that costs a second round trip (BatchGetItem takes 100 keys).",
@@ -206,19 +243,21 @@
           "enum": [
             "metadata-table",
             "field-group",
+            "facts-strip",
             "asset-gallery",
             "asset-table",
             "relationship-list",
             "relationship-table",
             "sequence-strip",
             "timeline",
+            "segment-bar",
             "hierarchy-cards",
             "map",
             "graph-launcher",
             "entity-graph",
             "help-block"
           ],
-          "description": "Closed v1 component catalog. One source of truth: the runtime registry keys must equal this enum (enforced in CI). The header is not a section. \"entity-graph\" is the INLINE neighbourhood surface — it renders the related entities as a table OR as a graph behind one toggle, on the page; \"graph-launcher\" is the button that opens the same surface in a modal, and a view may carry either or both."
+          "description": "Closed v1 component catalog. One source of truth: the runtime registry keys must equal this enum (enforced in CI). The header is not a section. \"entity-graph\" is the INLINE neighbourhood surface — it renders the related entities as a table OR as a graph behind one toggle, on the page; \"graph-launcher\" is the button that opens the same surface in a modal, and a view may carry either or both. \"facts-strip\" is one compact row of up to six read-only key facts (a small label over a value) drawn from the same namespace and fields bindings as \"field-group\"; a fact with no value is not drawn. \"segment-bar\" shows WHEN things happen: one track per counterpart of a relationshipProfile, each link a segment placed on a shared time bar by its startField and endField bindings (default startTime and endTime)."
         },
         "label": {
           "type": "string",
@@ -258,17 +297,19 @@
                   "type": "string",
                   "enum": [
                     "a",
-                    "b"
+                    "b",
+                    "c"
                   ],
-                  "description": "Zone within the group, or within the page-level zone grid when no group is named."
+                  "description": "Zone (column) within the group, or within the page-level zone grid when no group is named. c exists only under the three preset; a zone the region's preset does not have draws in the last zone it does."
                 },
                 "span": {
                   "type": "integer",
                   "enum": [
                     1,
-                    2
+                    2,
+                    3
                   ],
-                  "description": "Column span preset."
+                  "description": "Column span preset. A span wider than the region's column count is clamped to it."
                 }
               }
             }
@@ -297,13 +338,14 @@
                 "table",
                 "cards",
                 "chips",
+                "tiles",
                 "sequence-strip",
                 "timeline",
                 "map-linked-cards",
                 "parts",
                 "proposals"
               ],
-              "description": "How relationship rows draw. \"chips\" is the compact type-tinted pill row for counterparts that have no art of their own (topics): a 2:3 poster card for an assetless entity is a monogram in a tall frame. \"parts\" lists a story's parts in time order with a play link and is legal only on a relationship-list bound to part-of-story; \"proposals\" lists possibly-same-story review proposals in both directions, deduped by counterpart, and is legal only on possibly-same-story (ENTITYVIEW-046)."
+              "description": "How relationship rows draw. \"chips\" is the compact type-tinted pill row for counterparts that have no art of their own (topics): a 2:3 poster card for an assetless entity is a monogram in a tall frame. \"tiles\" is the dense wrapping grid of small square tiles, each a thumbnail (or the type-tinted monogram) with the name and one subtitle line, about twice the density of \"cards\". \"parts\" lists a story's parts in time order with a play link and is legal only on a relationship-list bound to part-of-story; \"proposals\" lists possibly-same-story review proposals in both directions, deduped by counterpart, and is legal only on possibly-same-story (ENTITYVIEW-046)."
             },
             "counterpartTypes": {
               "type": "array",
@@ -324,6 +366,129 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            },
+            "tableColumns": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "description": "The columns a relationship-table draws after the name, in this order. Read by relationship-table only (ENTITYVIEW-012 elsewhere). When present it replaces the one-column-per-edgeFields default, and no column is drawn that is not listed here. A column that says nothing on the loaded rows is left out while hideEmptyFields is on.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "source"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "type",
+                      "target",
+                      "edge",
+                      "length",
+                      "linked"
+                    ],
+                    "description": "Where the cell's value comes from. \"type\" is the linked entity's type name, for a table that mixes types. \"target\" reads the linked entity's own fields. \"edge\" reads the link's fields. \"length\" is the time between a start and an end field of the linked entity. \"linked\" is who made the link and when."
+                  },
+                  "fields": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "description": "Field names, tried in order; the cell shows the first that has a value. Several names let one column serve a table that mixes types (startTime on an interview, startAt on a story). On \"length\" these are the START fields. Every \"edge\" name must be declared by the relationship (ENTITYVIEW-028). A \"target\" or \"length\" list needs at least one name that a type the rows can reach declares (ENTITYVIEW-049)."
+                  },
+                  "endFields": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "description": "\"length\" only: the END fields, tried in order like fields."
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The column header. Absent: the humanized first field name, or the source's own name."
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "source": {
+                          "enum": [
+                            "target",
+                            "edge"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "fields"
+                      ],
+                      "not": {
+                        "required": [
+                          "endFields"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "source": {
+                          "const": "length"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "fields",
+                        "endFields"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "source": {
+                          "enum": [
+                            "type",
+                            "linked"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "fields"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "endFields"
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
               }
             },
             "sort": {
@@ -403,7 +568,8 @@
               "type": "integer",
               "enum": [
                 1,
-                2
+                2,
+                3
               ]
             },
             "size": {
@@ -425,6 +591,14 @@
         "inlineEditing": {
           "type": "boolean",
           "default": false
+        },
+        "hideEmptyFields": {
+          "type": "boolean",
+          "description": "Hide what has no value inside this section: metadata fields with no value, and table columns where no loaded row has a value. Falls back to sectionDefaults.hideEmptyFields, then to true (resolved in code). Read by metadata-table, field-group, relationship-list, relationship-table and asset-table; inert elsewhere (ENTITYVIEW-012). An empty field stays visible while the section is being edited inline."
+        },
+        "hideWhenEmpty": {
+          "type": "boolean",
+          "description": "Hide the whole section when it has nothing to show (no rows, or no field left to draw). Falls back to sectionDefaults.hideWhenEmpty, then to false (resolved in code). Read by metadata-table, field-group, relationship-list, relationship-table, asset-gallery and asset-table; inert elsewhere (ENTITYVIEW-012). The view builder's preview still draws the section so it can be selected."
         },
         "helpText": {
           "type": "object",

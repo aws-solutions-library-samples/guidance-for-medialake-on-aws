@@ -41,8 +41,10 @@ def contribution_to_generated_by(contribution: dict[str, Any] | None) -> dict[st
     out: dict[str, Any] = {}
     if prompt.get("id"):
         out["promptId"] = prompt["id"]
-        if isinstance(prompt.get("version"), int):
-            out["promptVersion"] = prompt["version"]
+        # A prompt version is a semver string; an int is a v2 record.
+        version = prompt.get("version")
+        if isinstance(version, int | str) and not isinstance(version, bool) and str(version).strip():
+            out["promptVersion"] = str(version)
     if contribution.get("promptAlias"):
         out["promptAlias"] = contribution["promptAlias"]
     coordinate = model.get("coordinate") or ""
@@ -83,7 +85,7 @@ def to_wire_generated_by(block: Any) -> dict[str, Any] | None:
         value = block.get(camel, block.get(snake))
         if value is None or value == "" or isinstance(value, dict | list):
             continue
-        if camel in ("promptVersion", "hops"):
+        if camel == "hops":
             try:
                 out[camel] = int(value)
             except (TypeError, ValueError):

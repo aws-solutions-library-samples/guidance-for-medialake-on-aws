@@ -101,7 +101,7 @@ def test_default_adds_nothing() -> None:
     asl = _compile(nodes, edges)
     states = _all_states(asl)
     assert not any("__join" in s or "__continue" in s for s in states)
-    assert states["b"]["Catch"][0]["Next"] == "Handle_b_Error"
+    assert "Catch" not in states["b"]
 
 
 def test_tolerant_inputs_continue_on_failure() -> None:

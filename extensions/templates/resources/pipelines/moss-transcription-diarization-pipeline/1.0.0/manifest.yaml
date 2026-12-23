@@ -64,4 +64,7 @@ spec:
         pattern: "^[a-z]{2}$"
       description: ISO 639-1 language code requested of the model for every window.
   node_requirements: []
-  dependencies: []
+  dependencies:
+    - type: depends_on
+      target: speech-diarization-schema
+      version_range: ^1.0.0

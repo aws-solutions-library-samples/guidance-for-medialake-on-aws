@@ -19,13 +19,10 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from tests._app_synth import inherited_env
+from tests._app_synth import is_residue_sweep_policy, shared_app_assembly
 
 #: The bucket's SSM parameters, by the name a stack's template parameter defaults to.
 _RDB_SSM_SUFFIXES = ("/runtime-data/bucket-name", "/runtime-data/bucket-arn")
@@ -67,7 +64,8 @@ def _as_list(value) -> list:
 class _Template:
     """One stack's template, with intrinsic functions resolved just enough to read an ARN."""
 
-    def __init__(self, body: dict) -> None:
+    def __init__(self, body: dict, stack: str = "") -> None:
+        self.stack = stack
         self.resources: dict = body.get("Resources", {})
         self.parameters: dict = body.get("Parameters", {})
         self.bucket_ids = {
@@ -103,6 +101,8 @@ class _Template:
     def statements(self):
         """(owner, statement) for every Allow statement that could grant S3 access."""
         for lid, r in self.resources.items():
+            if is_residue_sweep_policy(self.stack, lid):
+                continue  # the residue sweep's sanctioned whole-bucket grant
             props = r.get("Properties", {})
             docs: list[dict] = []
             if r["Type"] in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy"):
@@ -164,23 +164,12 @@ _RDB_PROBE = "ml2-dev-runtime-data-1111222-us-east-1"
 @pytest.fixture(scope="module")
 def templates(tmp_path_factory) -> dict[str, _Template]:
     """Every stack's template from a full app synth, in a subprocess (app.py chdirs)."""
-    infra_root = Path(__file__).resolve().parents[2]
-    outdir = tmp_path_factory.mktemp("runtime_data_grants") / "assembly"
-    env = {**inherited_env(), "CDK_OUTDIR": str(outdir), "JSII_DEPRECATED": "quiet"}
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synth failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
+    del tmp_path_factory  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
     found = {}
     for path in outdir.glob("*.template.json"):
         stack = path.name[: -len(".template.json")].split("-", 2)[-1]
-        found[stack] = _Template(json.loads(path.read_text()))
+        found[stack] = _Template(json.loads(path.read_text()), stack)
     assert "DataPlaneStack" in found, "synth produced no DataPlaneStack"
     return found
 

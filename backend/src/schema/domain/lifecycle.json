@@ -3,11 +3,11 @@
   "version": 1,
   "lifecycles": {
     "blockVersion": {
-      "description": "A MAJOR's own line. This is the unit consumers pin (pin-major, resolve-at-read) and the unit that carries the field snapshot.",
+      "description": "One immutable row per published version (MAJOR.MINOR.PATCH), plus one draft per block. A major is the unit a binding names; the live row of a major is its newest row, and older rows of the same major are superseded.",
       "record": "BlockVersion",
       "statusField": "status",
       "initial": "draft",
-      "terminal": ["archived"],
+      "terminal": ["superseded", "archived"],
       "states": {
         "draft": {
           "description": "Editable. Not pinnable, not resolvable, accepts no instance writes.",
@@ -24,14 +24,21 @@
           "acceptsWrites": true
         },
         "deprecated": {
-          "description": "Immutable. Existing mounts keep resolving and their consumers surface a SCHEMA-017 warning. May NOT be newly mounted.",
+          "description": "Immutable. The major is withdrawn from new use; its live row still resolves and its consumers surface a SCHEMA-017 warning.",
           "mutable": false,
           "pinnable": false,
           "resolvable": true,
           "acceptsWrites": "existing-assignments-only"
         },
+        "superseded": {
+          "description": "Immutable history. An older row of a major whose newer minor or patch is live. Never resolved.",
+          "mutable": false,
+          "pinnable": false,
+          "resolvable": false,
+          "acceptsWrites": false
+        },
         "archived": {
-          "description": "Immutable and terminal. Retained forever. Reached only when no mount pins this major.",
+          "description": "Immutable and terminal. Retained forever. The major no longer resolves.",
           "mutable": false,
           "pinnable": false,
           "resolvable": false,
@@ -43,18 +50,30 @@
           "from": "draft",
           "to": "active",
           "action": "publish",
-          "route": "POST /v1/schemas/blocks/{blockId}/versions/{major}/publish",
+          "route": "POST /v1/schemas/blocks/{blockId}/draft/publish",
           "permission": "schemas:publish",
           "httpSuccess": 200,
           "preconditions": [
             "status == draft",
             "every referenced fieldId exists and is readable in this tenant",
-            "field names are unique within (blockId, major)",
+            "field names are unique within the version",
             "a segment-plane block carries a granularityPolicy; an asset-plane block does not"
           ],
-          "atomicWrite": "One TransactWriteItems: set status=active, write the resolved fieldSnapshot, compute and store contentHash, freeze the referenced fields (Field.immutable=true).",
+          "atomicWrite": "One TransactWriteItems: write the new row as active with the resolved fieldSnapshot and a new contentHash, mark the previous live row of the same major superseded (conditional on its hash and status), delete the draft, advance latestMajor and publishSeq, write the outbox entry.",
           "emits": ["BlockVersionPublished"],
-          "notes": "200 with the active major. The version row and its BlockVersionPublished outbox entry commit in one transaction; the search mapping is generated before the write, so an unmappable major is refused (422) and never becomes active. The indexes service maps it into every tenant content index and reports each run in ContentIndexReconciled."
+          "notes": "200 with the new version. The server picks the bump from the draft. The version row and its BlockVersionPublished outbox entry commit in one transaction; the search mapping is generated before the write, so an unmappable major is refused (422) and never becomes active. The indexes service maps it into every tenant content index and reports each run in ContentIndexReconciled."
+        },
+        {
+          "from": "active",
+          "to": "superseded",
+          "action": "supersede",
+          "route": "POST /v1/schemas/blocks/{blockId}/draft/publish",
+          "permission": "schemas:publish",
+          "httpSuccess": 200,
+          "preconditions": ["a newer minor or patch of the same major is published"],
+          "atomicWrite": "Set status=superseded on the previous live row, in the transaction that writes the newer row.",
+          "emits": ["BlockVersionPublished"],
+          "notes": "Not a caller action: it happens inside publish. Two publishes of one major race on the previous row's hash and status; the loser gets SCHEMA-063."
         },
         {
           "from": "active",
@@ -64,9 +83,9 @@
           "permission": "schemas:deprecate",
           "httpSuccess": 200,
           "preconditions": ["status == active"],
-          "atomicWrite": "Set status=deprecated. Existing mounts are untouched.",
+          "atomicWrite": "Set status=deprecated. Existing writers are untouched.",
           "emits": ["BlockVersionDeprecated"],
-          "notes": "Deprecation does not break existing mounts — that is the difference between deprecate and archive."
+          "notes": "Deprecation does not break existing writers — that is the difference between deprecate and archive."
         },
         {
           "from": "deprecated",
@@ -77,11 +96,11 @@
           "httpSuccess": 200,
           "preconditions": [
             "status == deprecated",
-            "NO mount pins this (blockId, major)"
+            "this is not the last live major of the block, unless the caller sends confirm: true"
           ],
-          "atomicWrite": "Set status=archived. The record is retained forever.",
+          "atomicWrite": "Set status=archived on the live row of the major. The record is retained forever.",
           "emits": ["BlockVersionArchived"],
-          "notes": "Archiving out from under a live mount would leave instances validating against a major that can no longer be resolved, so the mount check is a hard precondition, not a warning. Refusal is SCHEMA-049 and names the pinning mounts."
+          "notes": "The impact route lists what still uses the major. Archiving the last live major leaves the block with nothing to validate against, so it needs an explicit confirm."
         }
       ],
       "illegalTransitionResponse": {
@@ -90,16 +109,6 @@
         "body": "Problem, with details.currentStatus and details.legalTransitions"
       },
       "specificRefusals": [
-        {
-          "code": "SCHEMA-048",
-          "when": "publish attempted on a major that is not draft",
-          "httpStatus": 409
-        },
-        {
-          "code": "SCHEMA-049",
-          "when": "archive attempted while mounts still pin this major",
-          "httpStatus": 409
-        },
         {
           "code": "SCHEMA-050",
           "when": "archive attempted on a major that is not deprecated",
@@ -114,6 +123,21 @@
           "code": "SCHEMA-021",
           "when": "a second draft is created while one is open for this block",
           "httpStatus": 409
+        },
+        {
+          "code": "SCHEMA-073",
+          "when": "archive of the block's last live major without confirm: true",
+          "httpStatus": 409
+        },
+        {
+          "code": "SCHEMA-071",
+          "when": "publish attempted with a change the bump table does not name",
+          "httpStatus": 422
+        },
+        {
+          "code": "SCHEMA-072",
+          "when": "publish attempted with a draft equal to its base",
+          "httpStatus": 422
         }
       ]
     },
@@ -168,12 +192,7 @@
       }
     }
   },
-  "withdrawn": {
-    "superseded": {
-      "wasIn": "The retired schema model's version status (draft -> published -> superseded).",
-      "reason": "In the retired model a version was superseded when a newer version published within the SAME major, because minors existed inside a major line. Here the pinnable unit is the major itself and mounts legitimately pin older majors — that is what pin-major/resolve-at-read means. A newer major therefore does NOT supersede an older one, and a `superseded` state would either be permanently unreachable or would wrongly mark a major that mounts still pin. Auto-advance moves PINS across majors; it does not retire the major they came from."
-    }
-  },
+  "withdrawn": {},
   "notes": {
     "twoLifecyclesNotOne": "The platform keeps schema versioning and INSTANCE metadata versioning strictly apart, and this file covers only the former. `promotionPolicy`, `aliasPolicy`, `versioningEnabled`, MetaVersion and production/candidate aliases are the instance plane and are governed by block CONFIG, not by these transitions. `major` and `MetaVersion` are never both called 'version'.",
     "immutabilityPoint": "Immutability begins at draft -> active. From that point the major's field references and its snapshot are frozen, and every Field it references becomes immutable in its semantic attributes — which is what makes the major reproducible and its contentHash stable.",

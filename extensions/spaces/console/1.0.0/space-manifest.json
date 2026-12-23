@@ -1,0 +1,17 @@
+{
+  "id": "console",
+  "name": "Console",
+  "icon": "LayoutDashboard",
+  "description": "The administrators' view: assets, collections, pipelines, settings and the rest of the root pages.",
+  "version": "1.0.0",
+  "entry": "src/index.tsx",
+  "scopes": [],
+  "handles": [
+    { "kind": "asset", "route": "/assets/$assetId" },
+    { "kind": "collection", "route": "/collections/$collectionId" },
+    { "kind": "entity", "route": "/metadata/entities/$entityId" }
+  ],
+  "example": false,
+  "accent": "slate",
+  "tagline": "Manage assets and settings"
+}

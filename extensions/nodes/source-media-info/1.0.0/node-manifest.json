@@ -192,12 +192,6 @@
             "description": "The tenant the asset belongs to."
           },
           {
-            "path": "metadata_namespace",
-            "type": "string",
-            "description": "Namespace the technical block is written under.",
-            "example": "technical"
-          },
-          {
             "path": "probe",
             "type": "object",
             "description": "How much of the file was read to probe it."
@@ -231,11 +225,6 @@
             "path": "source_rep_promoted",
             "type": "boolean",
             "description": "True when the source representation was reclassified with these technicals."
-          },
-          {
-            "path": "write_back_published",
-            "type": "boolean",
-            "description": "True when a metadata write-back event was published."
           },
           {
             "path": "partial_object",
@@ -303,23 +292,6 @@
       "integer": true,
       "min": 65536.0,
       "max": 536870912.0,
-      "face": false
-    },
-    {
-      "name": "write_back",
-      "type": "boolean",
-      "label": "Write Back To Asset",
-      "description": "Publish a SourceMediaInfoExtracted event so the extracted info is persisted onto the asset's metadata under the configured namespace.",
-      "default": true,
-      "face": true
-    },
-    {
-      "name": "metadata_namespace",
-      "type": "text",
-      "label": "Metadata Namespace",
-      "description": "Asset metadata namespace the extracted info is written to when Write Back is enabled.",
-      "default": "technical",
-      "min_length": 1,
       "face": false
     },
     {

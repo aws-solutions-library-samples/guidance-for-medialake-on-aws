@@ -15,6 +15,7 @@ import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as InvitationsAcceptRouteImport } from './routes/invitations/accept'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as LayoutWorkflowsRouteImport } from './routes/_layout/workflows'
+import { Route as LayoutSpacesRouteImport } from './routes/_layout/spaces'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutSearchRouteImport } from './routes/_layout/search'
 import { Route as LayoutReviewRouteImport } from './routes/_layout/review'
@@ -30,6 +31,7 @@ import { Route as LayoutSettingsIndexRouteImport } from './routes/_layout/settin
 import { Route as LayoutReviewIndexRouteImport } from './routes/_layout/review/index'
 import { Route as LayoutPlatformIndexRouteImport } from './routes/_layout/platform/index'
 import { Route as LayoutHelpIndexRouteImport } from './routes/_layout/help/index'
+import { Route as LayoutCollectionsIndexRouteImport } from './routes/_layout/collections/index'
 import { Route as LayoutAssetsIndexRouteImport } from './routes/_layout/assets/index'
 import { Route as LayoutWorkflowsSkillsRouteImport } from './routes/_layout/workflows/skills'
 import { Route as LayoutWorkflowsPresetsRouteImport } from './routes/_layout/workflows/presets'
@@ -42,6 +44,7 @@ import { Route as LayoutWorkflowsAgentsRouteImport } from './routes/_layout/work
 import { Route as LayoutSettingsWebhooksRouteImport } from './routes/_layout/settings/webhooks'
 import { Route as LayoutSettingsUsersRouteImport } from './routes/_layout/settings/users'
 import { Route as LayoutSettingsTeamsRouteImport } from './routes/_layout/settings/teams'
+import { Route as LayoutSettingsSpacesRouteImport } from './routes/_layout/settings/spaces'
 import { Route as LayoutSettingsSearchRouteImport } from './routes/_layout/settings/search'
 import { Route as LayoutSettingsReviewTypesRouteImport } from './routes/_layout/settings/review-types'
 import { Route as LayoutSettingsReviewQueuesRouteImport } from './routes/_layout/settings/review-queues'
@@ -62,12 +65,13 @@ import { Route as LayoutPlatformUsersRouteImport } from './routes/_layout/platfo
 import { Route as LayoutPlatformTenantsRouteImport } from './routes/_layout/platform/tenants'
 import { Route as LayoutPlatformTenantConfigRouteImport } from './routes/_layout/platform/tenant-config'
 import { Route as LayoutPlatformSearchIndexesRouteImport } from './routes/_layout/platform/search-indexes'
+import { Route as LayoutPlatformReleaseFlagsRouteImport } from './routes/_layout/platform/release-flags'
 import { Route as LayoutPlatformRegionsRouteImport } from './routes/_layout/platform/regions'
 import { Route as LayoutPlatformDelegationRouteImport } from './routes/_layout/platform/delegation'
 import { Route as LayoutPlatformCostRouteImport } from './routes/_layout/platform/cost'
 import { Route as LayoutPlatformConsoleRouteImport } from './routes/_layout/platform/console'
-import { Route as LayoutPlatformAuditRouteImport } from './routes/_layout/platform/audit'
 import { Route as LayoutPlatformAgentCatalogueRouteImport } from './routes/_layout/platform/agent-catalogue'
+import { Route as LayoutPlatformActivityRouteImport } from './routes/_layout/platform/activity'
 import { Route as LayoutOauthCallbackRouteImport } from './routes/_layout/oauth.callback'
 import { Route as LayoutMeAgentsRouteImport } from './routes/_layout/me_.agents'
 import { Route as LayoutMcpServersServerIdRouteImport } from './routes/_layout/mcp-servers.$serverId'
@@ -76,7 +80,6 @@ import { Route as LayoutHelpSetupRouteImport } from './routes/_layout/help/setup
 import { Route as LayoutHelpSplatRouteImport } from './routes/_layout/help/$'
 import { Route as LayoutCollectionsTypesRouteImport } from './routes/_layout/collections/types'
 import { Route as LayoutCollectionsOrphanedRouteImport } from './routes/_layout/collections/orphaned'
-import { Route as LayoutCollectionsAllRouteImport } from './routes/_layout/collections/all'
 import { Route as LayoutCollectionsCollectionIdRouteImport } from './routes/_layout/collections/$collectionId'
 import { Route as LayoutChatSessionIdRouteImport } from './routes/_layout/chat.$sessionId'
 import { Route as LayoutAssetsDuplicateReviewRouteImport } from './routes/_layout/assets/duplicate-review'
@@ -100,13 +103,13 @@ import { Route as LayoutWorkflowsAgentsAgentIdRouteImport } from './routes/_layo
 import { Route as LayoutSettingsPermissionsPermissionSetIdRouteImport } from './routes/_layout/settings/permissions.$permissionSetId'
 import { Route as LayoutSettingsConnectorsMonitoringRouteImport } from './routes/_layout/settings/connectors.monitoring'
 import { Route as LayoutSettingsConnectorsConnectorIdRouteImport } from './routes/_layout/settings/connectors.$connectorId'
+import { Route as LayoutSSpaceIdSplatRouteImport } from './routes/_layout/s.$spaceId.$'
 import { Route as LayoutPlatformObservabilityDlqRouteImport } from './routes/_layout/platform/observability.dlq'
 import { Route as LayoutPlatformObservabilityDomainRouteImport } from './routes/_layout/platform/observability.$domain'
 import { Route as LayoutMetadataSchemaFieldsRouteImport } from './routes/_layout/metadata/schema.fields'
 import { Route as LayoutMetadataEntitiesEntityIdRouteImport } from './routes/_layout/metadata/entities.$entityId'
 import { Route as LayoutIntegrationsOauthCallbackRouteImport } from './routes/_layout/integrations.oauth.callback'
 import { Route as LayoutAssetsAssetIdEditRouteImport } from './routes/_layout/assets/$assetId_.edit'
-import { Route as LayoutMetadataSchemaProfilesIndexRouteImport } from './routes/_layout/metadata/schema.profiles.index'
 import { Route as LayoutMetadataSchemaBlocksIndexRouteImport } from './routes/_layout/metadata/schema.blocks.index'
 import { Route as LayoutWorkflowsTemplatesImportsJobIdRouteImport } from './routes/_layout/workflows/templates.imports.$jobId'
 import { Route as LayoutWorkflowsTemplatesEntryIdImportRouteImport } from './routes/_layout/workflows/templates.$entryId_.import'
@@ -116,7 +119,6 @@ import { Route as LayoutSettingsEntityViewsEntityTypeIdEditRouteImport } from '.
 import { Route as LayoutSettingsConnectorsConnectorIdExplorerRouteImport } from './routes/_layout/settings/connectors.$connectorId_.explorer'
 import { Route as LayoutSettingsConnectorsConnectorIdDebugRouteImport } from './routes/_layout/settings/connectors.$connectorId_.debug'
 import { Route as LayoutPlatformTenantsTenantIdFaceIndexesRouteImport } from './routes/_layout/platform/tenants_.$tenantId.face-indexes'
-import { Route as LayoutMetadataSchemaProfilesProfileIdRouteImport } from './routes/_layout/metadata/schema.profiles.$profileId'
 import { Route as LayoutMetadataSchemaBlocksBlockIdRouteImport } from './routes/_layout/metadata/schema.blocks.$blockId'
 
 const LoginRoute = LoginRouteImport.update({
@@ -146,6 +148,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const LayoutWorkflowsRoute = LayoutWorkflowsRouteImport.update({
   id: '/workflows',
   path: '/workflows',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutSpacesRoute = LayoutSpacesRouteImport.update({
+  id: '/spaces',
+  path: '/spaces',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
@@ -223,6 +230,11 @@ const LayoutHelpIndexRoute = LayoutHelpIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LayoutHelpRoute,
 } as any)
+const LayoutCollectionsIndexRoute = LayoutCollectionsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => LayoutCollectionsRoute,
+} as any)
 const LayoutAssetsIndexRoute = LayoutAssetsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -284,6 +296,11 @@ const LayoutSettingsUsersRoute = LayoutSettingsUsersRouteImport.update({
 const LayoutSettingsTeamsRoute = LayoutSettingsTeamsRouteImport.update({
   id: '/teams',
   path: '/teams',
+  getParentRoute: () => LayoutSettingsRoute,
+} as any)
+const LayoutSettingsSpacesRoute = LayoutSettingsSpacesRouteImport.update({
+  id: '/spaces',
+  path: '/spaces',
   getParentRoute: () => LayoutSettingsRoute,
 } as any)
 const LayoutSettingsSearchRoute = LayoutSettingsSearchRouteImport.update({
@@ -396,6 +413,12 @@ const LayoutPlatformSearchIndexesRoute =
     path: '/search-indexes',
     getParentRoute: () => LayoutPlatformRoute,
   } as any)
+const LayoutPlatformReleaseFlagsRoute =
+  LayoutPlatformReleaseFlagsRouteImport.update({
+    id: '/release-flags',
+    path: '/release-flags',
+    getParentRoute: () => LayoutPlatformRoute,
+  } as any)
 const LayoutPlatformRegionsRoute = LayoutPlatformRegionsRouteImport.update({
   id: '/regions',
   path: '/regions',
@@ -417,17 +440,17 @@ const LayoutPlatformConsoleRoute = LayoutPlatformConsoleRouteImport.update({
   path: '/console',
   getParentRoute: () => LayoutPlatformRoute,
 } as any)
-const LayoutPlatformAuditRoute = LayoutPlatformAuditRouteImport.update({
-  id: '/audit',
-  path: '/audit',
-  getParentRoute: () => LayoutPlatformRoute,
-} as any)
 const LayoutPlatformAgentCatalogueRoute =
   LayoutPlatformAgentCatalogueRouteImport.update({
     id: '/agent-catalogue',
     path: '/agent-catalogue',
     getParentRoute: () => LayoutPlatformRoute,
   } as any)
+const LayoutPlatformActivityRoute = LayoutPlatformActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => LayoutPlatformRoute,
+} as any)
 const LayoutOauthCallbackRoute = LayoutOauthCallbackRouteImport.update({
   id: '/oauth/callback',
   path: '/oauth/callback',
@@ -471,11 +494,6 @@ const LayoutCollectionsOrphanedRoute =
     path: '/orphaned',
     getParentRoute: () => LayoutCollectionsRoute,
   } as any)
-const LayoutCollectionsAllRoute = LayoutCollectionsAllRouteImport.update({
-  id: '/all',
-  path: '/all',
-  getParentRoute: () => LayoutCollectionsRoute,
-} as any)
 const LayoutCollectionsCollectionIdRoute =
   LayoutCollectionsCollectionIdRouteImport.update({
     id: '/$collectionId',
@@ -612,6 +630,11 @@ const LayoutSettingsConnectorsConnectorIdRoute =
     path: '/$connectorId',
     getParentRoute: () => LayoutSettingsConnectorsRoute,
   } as any)
+const LayoutSSpaceIdSplatRoute = LayoutSSpaceIdSplatRouteImport.update({
+  id: '/s/$spaceId/$',
+  path: '/s/$spaceId/$',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutPlatformObservabilityDlqRoute =
   LayoutPlatformObservabilityDlqRouteImport.update({
     id: '/observability/dlq',
@@ -647,12 +670,6 @@ const LayoutAssetsAssetIdEditRoute = LayoutAssetsAssetIdEditRouteImport.update({
   path: '/$assetId/edit',
   getParentRoute: () => LayoutAssetsRoute,
 } as any)
-const LayoutMetadataSchemaProfilesIndexRoute =
-  LayoutMetadataSchemaProfilesIndexRouteImport.update({
-    id: '/schema/profiles/',
-    path: '/schema/profiles/',
-    getParentRoute: () => LayoutMetadataRoute,
-  } as any)
 const LayoutMetadataSchemaBlocksIndexRoute =
   LayoutMetadataSchemaBlocksIndexRouteImport.update({
     id: '/schema/blocks/',
@@ -707,12 +724,6 @@ const LayoutPlatformTenantsTenantIdFaceIndexesRoute =
     path: '/tenants/$tenantId/face-indexes',
     getParentRoute: () => LayoutPlatformRoute,
   } as any)
-const LayoutMetadataSchemaProfilesProfileIdRoute =
-  LayoutMetadataSchemaProfilesProfileIdRouteImport.update({
-    id: '/schema/profiles/$profileId',
-    path: '/schema/profiles/$profileId',
-    getParentRoute: () => LayoutMetadataRoute,
-  } as any)
 const LayoutMetadataSchemaBlocksBlockIdRoute =
   LayoutMetadataSchemaBlocksBlockIdRouteImport.update({
     id: '/schema/blocks/$blockId',
@@ -733,6 +744,7 @@ export interface FileRoutesByFullPath {
   '/review': typeof LayoutReviewRouteWithChildren
   '/search': typeof LayoutSearchRoute
   '/settings': typeof LayoutSettingsRouteWithChildren
+  '/spaces': typeof LayoutSpacesRoute
   '/workflows': typeof LayoutWorkflowsRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/invitations/accept': typeof InvitationsAcceptRoute
@@ -741,7 +753,6 @@ export interface FileRoutesByFullPath {
   '/assets/duplicate-review': typeof LayoutAssetsDuplicateReviewRoute
   '/chat/$sessionId': typeof LayoutChatSessionIdRoute
   '/collections/$collectionId': typeof LayoutCollectionsCollectionIdRoute
-  '/collections/all': typeof LayoutCollectionsAllRoute
   '/collections/orphaned': typeof LayoutCollectionsOrphanedRoute
   '/collections/types': typeof LayoutCollectionsTypesRoute
   '/help/$': typeof LayoutHelpSplatRoute
@@ -750,12 +761,13 @@ export interface FileRoutesByFullPath {
   '/mcp-servers/$serverId': typeof LayoutMcpServersServerIdRoute
   '/me/agents': typeof LayoutMeAgentsRoute
   '/oauth/callback': typeof LayoutOauthCallbackRoute
+  '/platform/activity': typeof LayoutPlatformActivityRoute
   '/platform/agent-catalogue': typeof LayoutPlatformAgentCatalogueRoute
-  '/platform/audit': typeof LayoutPlatformAuditRoute
   '/platform/console': typeof LayoutPlatformConsoleRoute
   '/platform/cost': typeof LayoutPlatformCostRoute
   '/platform/delegation': typeof LayoutPlatformDelegationRoute
   '/platform/regions': typeof LayoutPlatformRegionsRoute
+  '/platform/release-flags': typeof LayoutPlatformReleaseFlagsRoute
   '/platform/search-indexes': typeof LayoutPlatformSearchIndexesRoute
   '/platform/tenant-config': typeof LayoutPlatformTenantConfigRoute
   '/platform/tenants': typeof LayoutPlatformTenantsRoute
@@ -776,6 +788,7 @@ export interface FileRoutesByFullPath {
   '/settings/review-queues': typeof LayoutSettingsReviewQueuesRoute
   '/settings/review-types': typeof LayoutSettingsReviewTypesRoute
   '/settings/search': typeof LayoutSettingsSearchRoute
+  '/settings/spaces': typeof LayoutSettingsSpacesRoute
   '/settings/teams': typeof LayoutSettingsTeamsRoute
   '/settings/users': typeof LayoutSettingsUsersRoute
   '/settings/webhooks': typeof LayoutSettingsWebhooksRoute
@@ -788,6 +801,7 @@ export interface FileRoutesByFullPath {
   '/workflows/presets': typeof LayoutWorkflowsPresetsRoute
   '/workflows/skills': typeof LayoutWorkflowsSkillsRouteWithChildren
   '/assets/': typeof LayoutAssetsIndexRoute
+  '/collections/': typeof LayoutCollectionsIndexRoute
   '/help/': typeof LayoutHelpIndexRoute
   '/platform/': typeof LayoutPlatformIndexRoute
   '/review/': typeof LayoutReviewIndexRoute
@@ -798,6 +812,7 @@ export interface FileRoutesByFullPath {
   '/metadata/schema/fields': typeof LayoutMetadataSchemaFieldsRoute
   '/platform/observability/$domain': typeof LayoutPlatformObservabilityDomainRoute
   '/platform/observability/dlq': typeof LayoutPlatformObservabilityDlqRoute
+  '/s/$spaceId/$': typeof LayoutSSpaceIdSplatRoute
   '/settings/connectors/$connectorId': typeof LayoutSettingsConnectorsConnectorIdRoute
   '/settings/connectors/monitoring': typeof LayoutSettingsConnectorsMonitoringRoute
   '/settings/permissions/$permissionSetId': typeof LayoutSettingsPermissionsPermissionSetIdRoute
@@ -818,7 +833,6 @@ export interface FileRoutesByFullPath {
   '/workflows/skills/': typeof LayoutWorkflowsSkillsIndexRoute
   '/workflows/templates': typeof LayoutWorkflowsTemplatesIndexRoute
   '/metadata/schema/blocks/$blockId': typeof LayoutMetadataSchemaBlocksBlockIdRoute
-  '/metadata/schema/profiles/$profileId': typeof LayoutMetadataSchemaProfilesProfileIdRoute
   '/platform/tenants/$tenantId/face-indexes': typeof LayoutPlatformTenantsTenantIdFaceIndexesRoute
   '/settings/connectors/$connectorId/debug': typeof LayoutSettingsConnectorsConnectorIdDebugRoute
   '/settings/connectors/$connectorId/explorer': typeof LayoutSettingsConnectorsConnectorIdExplorerRoute
@@ -828,16 +842,15 @@ export interface FileRoutesByFullPath {
   '/workflows/templates/$entryId/import': typeof LayoutWorkflowsTemplatesEntryIdImportRoute
   '/workflows/templates/imports/$jobId': typeof LayoutWorkflowsTemplatesImportsJobIdRoute
   '/metadata/schema/blocks': typeof LayoutMetadataSchemaBlocksIndexRoute
-  '/metadata/schema/profiles': typeof LayoutMetadataSchemaProfilesIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
-  '/collections': typeof LayoutCollectionsRouteWithChildren
   '/editor': typeof LayoutEditorRoute
   '/entities': typeof LayoutEntitiesRoute
   '/me': typeof LayoutMeRoute
   '/metadata': typeof LayoutMetadataRouteWithChildren
   '/search': typeof LayoutSearchRoute
+  '/spaces': typeof LayoutSpacesRoute
   '/workflows': typeof LayoutWorkflowsRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/invitations/accept': typeof InvitationsAcceptRoute
@@ -846,7 +859,6 @@ export interface FileRoutesByTo {
   '/assets/duplicate-review': typeof LayoutAssetsDuplicateReviewRoute
   '/chat/$sessionId': typeof LayoutChatSessionIdRoute
   '/collections/$collectionId': typeof LayoutCollectionsCollectionIdRoute
-  '/collections/all': typeof LayoutCollectionsAllRoute
   '/collections/orphaned': typeof LayoutCollectionsOrphanedRoute
   '/collections/types': typeof LayoutCollectionsTypesRoute
   '/help/$': typeof LayoutHelpSplatRoute
@@ -855,12 +867,13 @@ export interface FileRoutesByTo {
   '/mcp-servers/$serverId': typeof LayoutMcpServersServerIdRoute
   '/me/agents': typeof LayoutMeAgentsRoute
   '/oauth/callback': typeof LayoutOauthCallbackRoute
+  '/platform/activity': typeof LayoutPlatformActivityRoute
   '/platform/agent-catalogue': typeof LayoutPlatformAgentCatalogueRoute
-  '/platform/audit': typeof LayoutPlatformAuditRoute
   '/platform/console': typeof LayoutPlatformConsoleRoute
   '/platform/cost': typeof LayoutPlatformCostRoute
   '/platform/delegation': typeof LayoutPlatformDelegationRoute
   '/platform/regions': typeof LayoutPlatformRegionsRoute
+  '/platform/release-flags': typeof LayoutPlatformReleaseFlagsRoute
   '/platform/search-indexes': typeof LayoutPlatformSearchIndexesRoute
   '/platform/tenant-config': typeof LayoutPlatformTenantConfigRoute
   '/platform/tenants': typeof LayoutPlatformTenantsRoute
@@ -880,6 +893,7 @@ export interface FileRoutesByTo {
   '/settings/review-queues': typeof LayoutSettingsReviewQueuesRoute
   '/settings/review-types': typeof LayoutSettingsReviewTypesRoute
   '/settings/search': typeof LayoutSettingsSearchRoute
+  '/settings/spaces': typeof LayoutSettingsSpacesRoute
   '/settings/teams': typeof LayoutSettingsTeamsRoute
   '/settings/users': typeof LayoutSettingsUsersRoute
   '/settings/webhooks': typeof LayoutSettingsWebhooksRoute
@@ -890,6 +904,7 @@ export interface FileRoutesByTo {
   '/workflows/pipelines': typeof LayoutWorkflowsPipelinesRoute
   '/workflows/presets': typeof LayoutWorkflowsPresetsRoute
   '/assets': typeof LayoutAssetsIndexRoute
+  '/collections': typeof LayoutCollectionsIndexRoute
   '/help': typeof LayoutHelpIndexRoute
   '/platform': typeof LayoutPlatformIndexRoute
   '/review': typeof LayoutReviewIndexRoute
@@ -900,6 +915,7 @@ export interface FileRoutesByTo {
   '/metadata/schema/fields': typeof LayoutMetadataSchemaFieldsRoute
   '/platform/observability/$domain': typeof LayoutPlatformObservabilityDomainRoute
   '/platform/observability/dlq': typeof LayoutPlatformObservabilityDlqRoute
+  '/s/$spaceId/$': typeof LayoutSSpaceIdSplatRoute
   '/settings/connectors/$connectorId': typeof LayoutSettingsConnectorsConnectorIdRoute
   '/settings/connectors/monitoring': typeof LayoutSettingsConnectorsMonitoringRoute
   '/settings/permissions/$permissionSetId': typeof LayoutSettingsPermissionsPermissionSetIdRoute
@@ -920,7 +936,6 @@ export interface FileRoutesByTo {
   '/workflows/skills': typeof LayoutWorkflowsSkillsIndexRoute
   '/workflows/templates': typeof LayoutWorkflowsTemplatesIndexRoute
   '/metadata/schema/blocks/$blockId': typeof LayoutMetadataSchemaBlocksBlockIdRoute
-  '/metadata/schema/profiles/$profileId': typeof LayoutMetadataSchemaProfilesProfileIdRoute
   '/platform/tenants/$tenantId/face-indexes': typeof LayoutPlatformTenantsTenantIdFaceIndexesRoute
   '/settings/connectors/$connectorId/debug': typeof LayoutSettingsConnectorsConnectorIdDebugRoute
   '/settings/connectors/$connectorId/explorer': typeof LayoutSettingsConnectorsConnectorIdExplorerRoute
@@ -930,7 +945,6 @@ export interface FileRoutesByTo {
   '/workflows/templates/$entryId/import': typeof LayoutWorkflowsTemplatesEntryIdImportRoute
   '/workflows/templates/imports/$jobId': typeof LayoutWorkflowsTemplatesImportsJobIdRoute
   '/metadata/schema/blocks': typeof LayoutMetadataSchemaBlocksIndexRoute
-  '/metadata/schema/profiles': typeof LayoutMetadataSchemaProfilesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -947,6 +961,7 @@ export interface FileRoutesById {
   '/_layout/review': typeof LayoutReviewRouteWithChildren
   '/_layout/search': typeof LayoutSearchRoute
   '/_layout/settings': typeof LayoutSettingsRouteWithChildren
+  '/_layout/spaces': typeof LayoutSpacesRoute
   '/_layout/workflows': typeof LayoutWorkflowsRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/invitations/accept': typeof InvitationsAcceptRoute
@@ -955,7 +970,6 @@ export interface FileRoutesById {
   '/_layout/assets/duplicate-review': typeof LayoutAssetsDuplicateReviewRoute
   '/_layout/chat/$sessionId': typeof LayoutChatSessionIdRoute
   '/_layout/collections/$collectionId': typeof LayoutCollectionsCollectionIdRoute
-  '/_layout/collections/all': typeof LayoutCollectionsAllRoute
   '/_layout/collections/orphaned': typeof LayoutCollectionsOrphanedRoute
   '/_layout/collections/types': typeof LayoutCollectionsTypesRoute
   '/_layout/help/$': typeof LayoutHelpSplatRoute
@@ -964,12 +978,13 @@ export interface FileRoutesById {
   '/_layout/mcp-servers/$serverId': typeof LayoutMcpServersServerIdRoute
   '/_layout/me_/agents': typeof LayoutMeAgentsRoute
   '/_layout/oauth/callback': typeof LayoutOauthCallbackRoute
+  '/_layout/platform/activity': typeof LayoutPlatformActivityRoute
   '/_layout/platform/agent-catalogue': typeof LayoutPlatformAgentCatalogueRoute
-  '/_layout/platform/audit': typeof LayoutPlatformAuditRoute
   '/_layout/platform/console': typeof LayoutPlatformConsoleRoute
   '/_layout/platform/cost': typeof LayoutPlatformCostRoute
   '/_layout/platform/delegation': typeof LayoutPlatformDelegationRoute
   '/_layout/platform/regions': typeof LayoutPlatformRegionsRoute
+  '/_layout/platform/release-flags': typeof LayoutPlatformReleaseFlagsRoute
   '/_layout/platform/search-indexes': typeof LayoutPlatformSearchIndexesRoute
   '/_layout/platform/tenant-config': typeof LayoutPlatformTenantConfigRoute
   '/_layout/platform/tenants': typeof LayoutPlatformTenantsRoute
@@ -990,6 +1005,7 @@ export interface FileRoutesById {
   '/_layout/settings/review-queues': typeof LayoutSettingsReviewQueuesRoute
   '/_layout/settings/review-types': typeof LayoutSettingsReviewTypesRoute
   '/_layout/settings/search': typeof LayoutSettingsSearchRoute
+  '/_layout/settings/spaces': typeof LayoutSettingsSpacesRoute
   '/_layout/settings/teams': typeof LayoutSettingsTeamsRoute
   '/_layout/settings/users': typeof LayoutSettingsUsersRoute
   '/_layout/settings/webhooks': typeof LayoutSettingsWebhooksRoute
@@ -1002,6 +1018,7 @@ export interface FileRoutesById {
   '/_layout/workflows/presets': typeof LayoutWorkflowsPresetsRoute
   '/_layout/workflows/skills': typeof LayoutWorkflowsSkillsRouteWithChildren
   '/_layout/assets/': typeof LayoutAssetsIndexRoute
+  '/_layout/collections/': typeof LayoutCollectionsIndexRoute
   '/_layout/help/': typeof LayoutHelpIndexRoute
   '/_layout/platform/': typeof LayoutPlatformIndexRoute
   '/_layout/review/': typeof LayoutReviewIndexRoute
@@ -1012,6 +1029,7 @@ export interface FileRoutesById {
   '/_layout/metadata/schema/fields': typeof LayoutMetadataSchemaFieldsRoute
   '/_layout/platform/observability/$domain': typeof LayoutPlatformObservabilityDomainRoute
   '/_layout/platform/observability/dlq': typeof LayoutPlatformObservabilityDlqRoute
+  '/_layout/s/$spaceId/$': typeof LayoutSSpaceIdSplatRoute
   '/_layout/settings/connectors/$connectorId': typeof LayoutSettingsConnectorsConnectorIdRoute
   '/_layout/settings/connectors/monitoring': typeof LayoutSettingsConnectorsMonitoringRoute
   '/_layout/settings/permissions/$permissionSetId': typeof LayoutSettingsPermissionsPermissionSetIdRoute
@@ -1032,7 +1050,6 @@ export interface FileRoutesById {
   '/_layout/workflows/skills/': typeof LayoutWorkflowsSkillsIndexRoute
   '/_layout/workflows/templates/': typeof LayoutWorkflowsTemplatesIndexRoute
   '/_layout/metadata/schema/blocks/$blockId': typeof LayoutMetadataSchemaBlocksBlockIdRoute
-  '/_layout/metadata/schema/profiles/$profileId': typeof LayoutMetadataSchemaProfilesProfileIdRoute
   '/_layout/platform/tenants_/$tenantId/face-indexes': typeof LayoutPlatformTenantsTenantIdFaceIndexesRoute
   '/_layout/settings/connectors/$connectorId_/debug': typeof LayoutSettingsConnectorsConnectorIdDebugRoute
   '/_layout/settings/connectors/$connectorId_/explorer': typeof LayoutSettingsConnectorsConnectorIdExplorerRoute
@@ -1042,7 +1059,6 @@ export interface FileRoutesById {
   '/_layout/workflows/templates/$entryId_/import': typeof LayoutWorkflowsTemplatesEntryIdImportRoute
   '/_layout/workflows/templates/imports/$jobId': typeof LayoutWorkflowsTemplatesImportsJobIdRoute
   '/_layout/metadata/schema/blocks/': typeof LayoutMetadataSchemaBlocksIndexRoute
-  '/_layout/metadata/schema/profiles/': typeof LayoutMetadataSchemaProfilesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1059,6 +1075,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/search'
     | '/settings'
+    | '/spaces'
     | '/workflows'
     | '/auth/callback'
     | '/invitations/accept'
@@ -1067,7 +1084,6 @@ export interface FileRouteTypes {
     | '/assets/duplicate-review'
     | '/chat/$sessionId'
     | '/collections/$collectionId'
-    | '/collections/all'
     | '/collections/orphaned'
     | '/collections/types'
     | '/help/$'
@@ -1076,12 +1092,13 @@ export interface FileRouteTypes {
     | '/mcp-servers/$serverId'
     | '/me/agents'
     | '/oauth/callback'
+    | '/platform/activity'
     | '/platform/agent-catalogue'
-    | '/platform/audit'
     | '/platform/console'
     | '/platform/cost'
     | '/platform/delegation'
     | '/platform/regions'
+    | '/platform/release-flags'
     | '/platform/search-indexes'
     | '/platform/tenant-config'
     | '/platform/tenants'
@@ -1102,6 +1119,7 @@ export interface FileRouteTypes {
     | '/settings/review-queues'
     | '/settings/review-types'
     | '/settings/search'
+    | '/settings/spaces'
     | '/settings/teams'
     | '/settings/users'
     | '/settings/webhooks'
@@ -1114,6 +1132,7 @@ export interface FileRouteTypes {
     | '/workflows/presets'
     | '/workflows/skills'
     | '/assets/'
+    | '/collections/'
     | '/help/'
     | '/platform/'
     | '/review/'
@@ -1124,6 +1143,7 @@ export interface FileRouteTypes {
     | '/metadata/schema/fields'
     | '/platform/observability/$domain'
     | '/platform/observability/dlq'
+    | '/s/$spaceId/$'
     | '/settings/connectors/$connectorId'
     | '/settings/connectors/monitoring'
     | '/settings/permissions/$permissionSetId'
@@ -1144,7 +1164,6 @@ export interface FileRouteTypes {
     | '/workflows/skills/'
     | '/workflows/templates'
     | '/metadata/schema/blocks/$blockId'
-    | '/metadata/schema/profiles/$profileId'
     | '/platform/tenants/$tenantId/face-indexes'
     | '/settings/connectors/$connectorId/debug'
     | '/settings/connectors/$connectorId/explorer'
@@ -1154,16 +1173,15 @@ export interface FileRouteTypes {
     | '/workflows/templates/$entryId/import'
     | '/workflows/templates/imports/$jobId'
     | '/metadata/schema/blocks'
-    | '/metadata/schema/profiles'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
-    | '/collections'
     | '/editor'
     | '/entities'
     | '/me'
     | '/metadata'
     | '/search'
+    | '/spaces'
     | '/workflows'
     | '/auth/callback'
     | '/invitations/accept'
@@ -1172,7 +1190,6 @@ export interface FileRouteTypes {
     | '/assets/duplicate-review'
     | '/chat/$sessionId'
     | '/collections/$collectionId'
-    | '/collections/all'
     | '/collections/orphaned'
     | '/collections/types'
     | '/help/$'
@@ -1181,12 +1198,13 @@ export interface FileRouteTypes {
     | '/mcp-servers/$serverId'
     | '/me/agents'
     | '/oauth/callback'
+    | '/platform/activity'
     | '/platform/agent-catalogue'
-    | '/platform/audit'
     | '/platform/console'
     | '/platform/cost'
     | '/platform/delegation'
     | '/platform/regions'
+    | '/platform/release-flags'
     | '/platform/search-indexes'
     | '/platform/tenant-config'
     | '/platform/tenants'
@@ -1206,6 +1224,7 @@ export interface FileRouteTypes {
     | '/settings/review-queues'
     | '/settings/review-types'
     | '/settings/search'
+    | '/settings/spaces'
     | '/settings/teams'
     | '/settings/users'
     | '/settings/webhooks'
@@ -1216,6 +1235,7 @@ export interface FileRouteTypes {
     | '/workflows/pipelines'
     | '/workflows/presets'
     | '/assets'
+    | '/collections'
     | '/help'
     | '/platform'
     | '/review'
@@ -1226,6 +1246,7 @@ export interface FileRouteTypes {
     | '/metadata/schema/fields'
     | '/platform/observability/$domain'
     | '/platform/observability/dlq'
+    | '/s/$spaceId/$'
     | '/settings/connectors/$connectorId'
     | '/settings/connectors/monitoring'
     | '/settings/permissions/$permissionSetId'
@@ -1246,7 +1267,6 @@ export interface FileRouteTypes {
     | '/workflows/skills'
     | '/workflows/templates'
     | '/metadata/schema/blocks/$blockId'
-    | '/metadata/schema/profiles/$profileId'
     | '/platform/tenants/$tenantId/face-indexes'
     | '/settings/connectors/$connectorId/debug'
     | '/settings/connectors/$connectorId/explorer'
@@ -1256,7 +1276,6 @@ export interface FileRouteTypes {
     | '/workflows/templates/$entryId/import'
     | '/workflows/templates/imports/$jobId'
     | '/metadata/schema/blocks'
-    | '/metadata/schema/profiles'
   id:
     | '__root__'
     | '/_layout'
@@ -1272,6 +1291,7 @@ export interface FileRouteTypes {
     | '/_layout/review'
     | '/_layout/search'
     | '/_layout/settings'
+    | '/_layout/spaces'
     | '/_layout/workflows'
     | '/auth/callback'
     | '/invitations/accept'
@@ -1280,7 +1300,6 @@ export interface FileRouteTypes {
     | '/_layout/assets/duplicate-review'
     | '/_layout/chat/$sessionId'
     | '/_layout/collections/$collectionId'
-    | '/_layout/collections/all'
     | '/_layout/collections/orphaned'
     | '/_layout/collections/types'
     | '/_layout/help/$'
@@ -1289,12 +1308,13 @@ export interface FileRouteTypes {
     | '/_layout/mcp-servers/$serverId'
     | '/_layout/me_/agents'
     | '/_layout/oauth/callback'
+    | '/_layout/platform/activity'
     | '/_layout/platform/agent-catalogue'
-    | '/_layout/platform/audit'
     | '/_layout/platform/console'
     | '/_layout/platform/cost'
     | '/_layout/platform/delegation'
     | '/_layout/platform/regions'
+    | '/_layout/platform/release-flags'
     | '/_layout/platform/search-indexes'
     | '/_layout/platform/tenant-config'
     | '/_layout/platform/tenants'
@@ -1315,6 +1335,7 @@ export interface FileRouteTypes {
     | '/_layout/settings/review-queues'
     | '/_layout/settings/review-types'
     | '/_layout/settings/search'
+    | '/_layout/settings/spaces'
     | '/_layout/settings/teams'
     | '/_layout/settings/users'
     | '/_layout/settings/webhooks'
@@ -1327,6 +1348,7 @@ export interface FileRouteTypes {
     | '/_layout/workflows/presets'
     | '/_layout/workflows/skills'
     | '/_layout/assets/'
+    | '/_layout/collections/'
     | '/_layout/help/'
     | '/_layout/platform/'
     | '/_layout/review/'
@@ -1337,6 +1359,7 @@ export interface FileRouteTypes {
     | '/_layout/metadata/schema/fields'
     | '/_layout/platform/observability/$domain'
     | '/_layout/platform/observability/dlq'
+    | '/_layout/s/$spaceId/$'
     | '/_layout/settings/connectors/$connectorId'
     | '/_layout/settings/connectors/monitoring'
     | '/_layout/settings/permissions/$permissionSetId'
@@ -1357,7 +1380,6 @@ export interface FileRouteTypes {
     | '/_layout/workflows/skills/'
     | '/_layout/workflows/templates/'
     | '/_layout/metadata/schema/blocks/$blockId'
-    | '/_layout/metadata/schema/profiles/$profileId'
     | '/_layout/platform/tenants_/$tenantId/face-indexes'
     | '/_layout/settings/connectors/$connectorId_/debug'
     | '/_layout/settings/connectors/$connectorId_/explorer'
@@ -1367,7 +1389,6 @@ export interface FileRouteTypes {
     | '/_layout/workflows/templates/$entryId_/import'
     | '/_layout/workflows/templates/imports/$jobId'
     | '/_layout/metadata/schema/blocks/'
-    | '/_layout/metadata/schema/profiles/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1419,6 +1440,13 @@ declare module '@tanstack/react-router' {
       path: '/workflows'
       fullPath: '/workflows'
       preLoaderRoute: typeof LayoutWorkflowsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/spaces': {
+      id: '/_layout/spaces'
+      path: '/spaces'
+      fullPath: '/spaces'
+      preLoaderRoute: typeof LayoutSpacesRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/settings': {
@@ -1526,6 +1554,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutHelpIndexRouteImport
       parentRoute: typeof LayoutHelpRoute
     }
+    '/_layout/collections/': {
+      id: '/_layout/collections/'
+      path: '/'
+      fullPath: '/collections/'
+      preLoaderRoute: typeof LayoutCollectionsIndexRouteImport
+      parentRoute: typeof LayoutCollectionsRoute
+    }
     '/_layout/assets/': {
       id: '/_layout/assets/'
       path: '/'
@@ -1608,6 +1643,13 @@ declare module '@tanstack/react-router' {
       path: '/teams'
       fullPath: '/settings/teams'
       preLoaderRoute: typeof LayoutSettingsTeamsRouteImport
+      parentRoute: typeof LayoutSettingsRoute
+    }
+    '/_layout/settings/spaces': {
+      id: '/_layout/settings/spaces'
+      path: '/spaces'
+      fullPath: '/settings/spaces'
+      preLoaderRoute: typeof LayoutSettingsSpacesRouteImport
       parentRoute: typeof LayoutSettingsRoute
     }
     '/_layout/settings/search': {
@@ -1750,6 +1792,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPlatformSearchIndexesRouteImport
       parentRoute: typeof LayoutPlatformRoute
     }
+    '/_layout/platform/release-flags': {
+      id: '/_layout/platform/release-flags'
+      path: '/release-flags'
+      fullPath: '/platform/release-flags'
+      preLoaderRoute: typeof LayoutPlatformReleaseFlagsRouteImport
+      parentRoute: typeof LayoutPlatformRoute
+    }
     '/_layout/platform/regions': {
       id: '/_layout/platform/regions'
       path: '/regions'
@@ -1778,18 +1827,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPlatformConsoleRouteImport
       parentRoute: typeof LayoutPlatformRoute
     }
-    '/_layout/platform/audit': {
-      id: '/_layout/platform/audit'
-      path: '/audit'
-      fullPath: '/platform/audit'
-      preLoaderRoute: typeof LayoutPlatformAuditRouteImport
-      parentRoute: typeof LayoutPlatformRoute
-    }
     '/_layout/platform/agent-catalogue': {
       id: '/_layout/platform/agent-catalogue'
       path: '/agent-catalogue'
       fullPath: '/platform/agent-catalogue'
       preLoaderRoute: typeof LayoutPlatformAgentCatalogueRouteImport
+      parentRoute: typeof LayoutPlatformRoute
+    }
+    '/_layout/platform/activity': {
+      id: '/_layout/platform/activity'
+      path: '/activity'
+      fullPath: '/platform/activity'
+      preLoaderRoute: typeof LayoutPlatformActivityRouteImport
       parentRoute: typeof LayoutPlatformRoute
     }
     '/_layout/oauth/callback': {
@@ -1846,13 +1895,6 @@ declare module '@tanstack/react-router' {
       path: '/orphaned'
       fullPath: '/collections/orphaned'
       preLoaderRoute: typeof LayoutCollectionsOrphanedRouteImport
-      parentRoute: typeof LayoutCollectionsRoute
-    }
-    '/_layout/collections/all': {
-      id: '/_layout/collections/all'
-      path: '/all'
-      fullPath: '/collections/all'
-      preLoaderRoute: typeof LayoutCollectionsAllRouteImport
       parentRoute: typeof LayoutCollectionsRoute
     }
     '/_layout/collections/$collectionId': {
@@ -2016,6 +2058,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsConnectorsConnectorIdRouteImport
       parentRoute: typeof LayoutSettingsConnectorsRoute
     }
+    '/_layout/s/$spaceId/$': {
+      id: '/_layout/s/$spaceId/$'
+      path: '/s/$spaceId/$'
+      fullPath: '/s/$spaceId/$'
+      preLoaderRoute: typeof LayoutSSpaceIdSplatRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/platform/observability/dlq': {
       id: '/_layout/platform/observability/dlq'
       path: '/observability/dlq'
@@ -2057,13 +2106,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/assets/$assetId/edit'
       preLoaderRoute: typeof LayoutAssetsAssetIdEditRouteImport
       parentRoute: typeof LayoutAssetsRoute
-    }
-    '/_layout/metadata/schema/profiles/': {
-      id: '/_layout/metadata/schema/profiles/'
-      path: '/schema/profiles'
-      fullPath: '/metadata/schema/profiles'
-      preLoaderRoute: typeof LayoutMetadataSchemaProfilesIndexRouteImport
-      parentRoute: typeof LayoutMetadataRoute
     }
     '/_layout/metadata/schema/blocks/': {
       id: '/_layout/metadata/schema/blocks/'
@@ -2128,13 +2170,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutPlatformTenantsTenantIdFaceIndexesRouteImport
       parentRoute: typeof LayoutPlatformRoute
     }
-    '/_layout/metadata/schema/profiles/$profileId': {
-      id: '/_layout/metadata/schema/profiles/$profileId'
-      path: '/schema/profiles/$profileId'
-      fullPath: '/metadata/schema/profiles/$profileId'
-      preLoaderRoute: typeof LayoutMetadataSchemaProfilesProfileIdRouteImport
-      parentRoute: typeof LayoutMetadataRoute
-    }
     '/_layout/metadata/schema/blocks/$blockId': {
       id: '/_layout/metadata/schema/blocks/$blockId'
       path: '/schema/blocks/$blockId'
@@ -2165,16 +2200,16 @@ const LayoutAssetsRouteWithChildren = LayoutAssetsRoute._addFileChildren(
 
 interface LayoutCollectionsRouteChildren {
   LayoutCollectionsCollectionIdRoute: typeof LayoutCollectionsCollectionIdRoute
-  LayoutCollectionsAllRoute: typeof LayoutCollectionsAllRoute
   LayoutCollectionsOrphanedRoute: typeof LayoutCollectionsOrphanedRoute
   LayoutCollectionsTypesRoute: typeof LayoutCollectionsTypesRoute
+  LayoutCollectionsIndexRoute: typeof LayoutCollectionsIndexRoute
 }
 
 const LayoutCollectionsRouteChildren: LayoutCollectionsRouteChildren = {
   LayoutCollectionsCollectionIdRoute: LayoutCollectionsCollectionIdRoute,
-  LayoutCollectionsAllRoute: LayoutCollectionsAllRoute,
   LayoutCollectionsOrphanedRoute: LayoutCollectionsOrphanedRoute,
   LayoutCollectionsTypesRoute: LayoutCollectionsTypesRoute,
+  LayoutCollectionsIndexRoute: LayoutCollectionsIndexRoute,
 }
 
 const LayoutCollectionsRouteWithChildren =
@@ -2202,9 +2237,7 @@ interface LayoutMetadataRouteChildren {
   LayoutMetadataEntitiesIndexRoute: typeof LayoutMetadataEntitiesIndexRoute
   LayoutMetadataSchemaIndexRoute: typeof LayoutMetadataSchemaIndexRoute
   LayoutMetadataSchemaBlocksBlockIdRoute: typeof LayoutMetadataSchemaBlocksBlockIdRoute
-  LayoutMetadataSchemaProfilesProfileIdRoute: typeof LayoutMetadataSchemaProfilesProfileIdRoute
   LayoutMetadataSchemaBlocksIndexRoute: typeof LayoutMetadataSchemaBlocksIndexRoute
-  LayoutMetadataSchemaProfilesIndexRoute: typeof LayoutMetadataSchemaProfilesIndexRoute
 }
 
 const LayoutMetadataRouteChildren: LayoutMetadataRouteChildren = {
@@ -2214,11 +2247,7 @@ const LayoutMetadataRouteChildren: LayoutMetadataRouteChildren = {
   LayoutMetadataSchemaIndexRoute: LayoutMetadataSchemaIndexRoute,
   LayoutMetadataSchemaBlocksBlockIdRoute:
     LayoutMetadataSchemaBlocksBlockIdRoute,
-  LayoutMetadataSchemaProfilesProfileIdRoute:
-    LayoutMetadataSchemaProfilesProfileIdRoute,
   LayoutMetadataSchemaBlocksIndexRoute: LayoutMetadataSchemaBlocksIndexRoute,
-  LayoutMetadataSchemaProfilesIndexRoute:
-    LayoutMetadataSchemaProfilesIndexRoute,
 }
 
 const LayoutMetadataRouteWithChildren = LayoutMetadataRoute._addFileChildren(
@@ -2226,12 +2255,13 @@ const LayoutMetadataRouteWithChildren = LayoutMetadataRoute._addFileChildren(
 )
 
 interface LayoutPlatformRouteChildren {
+  LayoutPlatformActivityRoute: typeof LayoutPlatformActivityRoute
   LayoutPlatformAgentCatalogueRoute: typeof LayoutPlatformAgentCatalogueRoute
-  LayoutPlatformAuditRoute: typeof LayoutPlatformAuditRoute
   LayoutPlatformConsoleRoute: typeof LayoutPlatformConsoleRoute
   LayoutPlatformCostRoute: typeof LayoutPlatformCostRoute
   LayoutPlatformDelegationRoute: typeof LayoutPlatformDelegationRoute
   LayoutPlatformRegionsRoute: typeof LayoutPlatformRegionsRoute
+  LayoutPlatformReleaseFlagsRoute: typeof LayoutPlatformReleaseFlagsRoute
   LayoutPlatformSearchIndexesRoute: typeof LayoutPlatformSearchIndexesRoute
   LayoutPlatformTenantConfigRoute: typeof LayoutPlatformTenantConfigRoute
   LayoutPlatformTenantsRoute: typeof LayoutPlatformTenantsRoute
@@ -2244,12 +2274,13 @@ interface LayoutPlatformRouteChildren {
 }
 
 const LayoutPlatformRouteChildren: LayoutPlatformRouteChildren = {
+  LayoutPlatformActivityRoute: LayoutPlatformActivityRoute,
   LayoutPlatformAgentCatalogueRoute: LayoutPlatformAgentCatalogueRoute,
-  LayoutPlatformAuditRoute: LayoutPlatformAuditRoute,
   LayoutPlatformConsoleRoute: LayoutPlatformConsoleRoute,
   LayoutPlatformCostRoute: LayoutPlatformCostRoute,
   LayoutPlatformDelegationRoute: LayoutPlatformDelegationRoute,
   LayoutPlatformRegionsRoute: LayoutPlatformRegionsRoute,
+  LayoutPlatformReleaseFlagsRoute: LayoutPlatformReleaseFlagsRoute,
   LayoutPlatformSearchIndexesRoute: LayoutPlatformSearchIndexesRoute,
   LayoutPlatformTenantConfigRoute: LayoutPlatformTenantConfigRoute,
   LayoutPlatformTenantsRoute: LayoutPlatformTenantsRoute,
@@ -2339,6 +2370,7 @@ interface LayoutSettingsRouteChildren {
   LayoutSettingsReviewQueuesRoute: typeof LayoutSettingsReviewQueuesRoute
   LayoutSettingsReviewTypesRoute: typeof LayoutSettingsReviewTypesRoute
   LayoutSettingsSearchRoute: typeof LayoutSettingsSearchRoute
+  LayoutSettingsSpacesRoute: typeof LayoutSettingsSpacesRoute
   LayoutSettingsTeamsRoute: typeof LayoutSettingsTeamsRoute
   LayoutSettingsUsersRoute: typeof LayoutSettingsUsersRoute
   LayoutSettingsWebhooksRoute: typeof LayoutSettingsWebhooksRoute
@@ -2363,6 +2395,7 @@ const LayoutSettingsRouteChildren: LayoutSettingsRouteChildren = {
   LayoutSettingsReviewQueuesRoute: LayoutSettingsReviewQueuesRoute,
   LayoutSettingsReviewTypesRoute: LayoutSettingsReviewTypesRoute,
   LayoutSettingsSearchRoute: LayoutSettingsSearchRoute,
+  LayoutSettingsSpacesRoute: LayoutSettingsSpacesRoute,
   LayoutSettingsTeamsRoute: LayoutSettingsTeamsRoute,
   LayoutSettingsUsersRoute: LayoutSettingsUsersRoute,
   LayoutSettingsWebhooksRoute: LayoutSettingsWebhooksRoute,
@@ -2469,6 +2502,7 @@ interface LayoutRouteChildren {
   LayoutReviewRoute: typeof LayoutReviewRouteWithChildren
   LayoutSearchRoute: typeof LayoutSearchRoute
   LayoutSettingsRoute: typeof LayoutSettingsRouteWithChildren
+  LayoutSpacesRoute: typeof LayoutSpacesRoute
   LayoutWorkflowsRoute: typeof LayoutWorkflowsRouteWithChildren
   LayoutIndexRoute: typeof LayoutIndexRoute
   LayoutChatSessionIdRoute: typeof LayoutChatSessionIdRoute
@@ -2477,6 +2511,7 @@ interface LayoutRouteChildren {
   LayoutMeAgentsRoute: typeof LayoutMeAgentsRoute
   LayoutOauthCallbackRoute: typeof LayoutOauthCallbackRoute
   LayoutIntegrationsOauthCallbackRoute: typeof LayoutIntegrationsOauthCallbackRoute
+  LayoutSSpaceIdSplatRoute: typeof LayoutSSpaceIdSplatRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -2491,6 +2526,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutReviewRoute: LayoutReviewRouteWithChildren,
   LayoutSearchRoute: LayoutSearchRoute,
   LayoutSettingsRoute: LayoutSettingsRouteWithChildren,
+  LayoutSpacesRoute: LayoutSpacesRoute,
   LayoutWorkflowsRoute: LayoutWorkflowsRouteWithChildren,
   LayoutIndexRoute: LayoutIndexRoute,
   LayoutChatSessionIdRoute: LayoutChatSessionIdRoute,
@@ -2499,6 +2535,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutMeAgentsRoute: LayoutMeAgentsRoute,
   LayoutOauthCallbackRoute: LayoutOauthCallbackRoute,
   LayoutIntegrationsOauthCallbackRoute: LayoutIntegrationsOauthCallbackRoute,
+  LayoutSSpaceIdSplatRoute: LayoutSSpaceIdSplatRoute,
 }
 
 const LayoutRouteWithChildren =

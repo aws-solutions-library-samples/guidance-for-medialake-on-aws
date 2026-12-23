@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from aws_lambda_powertools import Logger
 from domain.access_envelope import build_access_envelope
 from domain.base_metadata import base_value
+from domain.global_metadata import named_namespaces
 from domain.lifecycle import LifecycleState, holds_of, lifecycle_of, rev_of, state_of
 from domain.media_timeline import search_projection as timeline_search_projection
 from domain.original_source import select_tier1_representation
@@ -37,6 +38,7 @@ from shared_utilities.document_events import (
     document_indexed,
     publish_document_events,
 )
+from shared_utilities.loose_index import index_namespace_value
 from shared_utilities.provenance import search_projection
 from shared_utilities.tenant_index import is_index_not_found
 
@@ -237,8 +239,46 @@ def _extract_storage_tier(reps: list[dict], effective_class: str | None) -> str:
     return min(tiers, key=lambda t: _STORAGE_TIER_RANK[t]).value
 
 
+def source_file_named_values(
+    repository, tenant_id: str, asset_id: str, source_representation_id: str | None
+) -> dict:
+    """The named values of the asset's SOURCE file, keyed by namespace.
+
+    The asset's technical and embedded values are its source file's (a view of the file's tag
+    rows, never a second copy), so only that file's current version is read: another file's
+    values are stored and never indexed here. No pointer, no file, no tag rows: empty.
+
+    Never raises, for the same reason :func:`build_namespace_metadata` never does.
+    """
+    if not source_representation_id:
+        return {}
+    try:
+        rep = repository.get_representation(tenant_id, asset_id, source_representation_id)
+        version_id = str((rep or {}).get("current_version_id") or "")
+        if not version_id:
+            return {}
+        metas = repository.list_embedded_block_metas(
+            tenant_id, asset_id, source_representation_id, version_id
+        )
+        return {
+            namespace: entry["value"]
+            for namespace, entry in named_namespaces(metas).items()
+            if entry["value"]
+        }
+    except Exception as exc:  # noqa: BLE001 — enrichment must not fail indexing
+        logger.warning(
+            "Could not read the source file's named values",
+            extra={"asset_id": asset_id, "error": str(exc)},
+        )
+        return {}
+
+
 def build_namespace_metadata(
-    repository, tenant_id: str, asset_id: str, mirror: dict | None = None
+    repository,
+    tenant_id: str,
+    asset_id: str,
+    mirror: dict | None = None,
+    source_representation_id: str | None = None,
 ) -> dict:
     """Approved namespace metadata for one asset, keyed by namespace.
 
@@ -290,7 +330,43 @@ def build_namespace_metadata(
         value = (row or {}).get("value")
         if isinstance(value, dict) and value:
             metadata[str(namespace)] = value
+    # The source file's named values: the asset's global namespaces.
+    metadata.update(
+        source_file_named_values(repository, tenant_id, asset_id, source_representation_id)
+    )
     return metadata
+
+
+def apply_index_shape(tenant_id: str, metadata: dict) -> dict:
+    """Keep of each namespace's stored value only what the content index receives.
+
+    Named keys whose value fits their declared type, plus the ``_loose`` blob when the block is
+    open with its switch on; a loose key goes nowhere otherwise (R-12 to R-14). A namespace with
+    no projection row has not been announced to this domain yet, so its value is passed through
+    as it was before, rather than dropping values the mapping may already carry.
+    """
+    if not metadata:
+        return {}
+    shapes = {
+        str(row.get("namespace")): row
+        for row in _repository.list_namespace_eligibility(tenant_id)
+        if row.get("field_types") or row.get("open") or row.get("loose_blob_index")
+    }
+    shaped: dict = {}
+    for namespace, value in metadata.items():
+        row = shapes.get(namespace)
+        if row is None:
+            shaped[namespace] = value
+            continue
+        indexed = index_namespace_value(
+            value,
+            row.get("field_types") or {},
+            open=bool(row.get("open")),
+            loose_blob_index=bool(row.get("loose_blob_index")),
+        )
+        if indexed:
+            shaped[namespace] = indexed
+    return shaped
 
 
 def _build_index_document(
@@ -390,11 +466,15 @@ def _fetch_and_index(tenant_id: str, asset_id: str) -> None:
         )
         return
     metadata = build_namespace_metadata(
-        _repository, tenant_id, asset_id, mirror=tree.get("metadata") or {}
+        _repository,
+        tenant_id,
+        asset_id,
+        mirror=tree.get("metadata") or {},
+        source_representation_id=tree.get("source_representation_id"),
     )
     doc = _build_index_document(
         tree,
-        metadata,
+        apply_index_shape(tenant_id, metadata),
         # Any event that names this asset reindexes it, so an entity link event routed
         # here (see AssetEntityLinkIndexRule) rebuilds the document with the new links.
         entity_links=entity_links_for_asset(tenant_id, asset_id),
@@ -579,6 +659,7 @@ def process_event(event_id: str, tenant_id: str, detail_type: str, detail: dict)
         # the consistent core, not a partial status write: a partial update could
         # reorder against a concurrent rebuild and leave a trashed asset visible.
         # AssetCreated / RepresentationRegistered / ComponentLocationAdded /
+        # RepresentationRemoved (the rebuilt document no longer lists it) /
         # RepresentationSuperseded / EffectiveStorageClassChanged / AssetMetadataUpdated /
         # AssetStatusChanged / AssetEditionCreated / ... -> full re-index.
         _fetch_and_index(tenant_id, asset_id)

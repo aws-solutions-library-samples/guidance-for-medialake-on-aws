@@ -75,7 +75,7 @@ Both records live in the `template-imports` table under `PK = TENANT#{tenantId}`
 |---|---|---|
 | Import job | `IMPORTJOB#{sortableId}` | The job. The sort key embeds a millisecond timestamp, so the tenant's list is newest first without an index. |
 | Concurrency counter | `IMPORTCONTROL` | The number of unsettled jobs. |
-| Installation | `INSTALL#{plane}:{entryId}` | Version, `state`, `resources` (logical id to resource key), `runtime_ids`, `destinations`, `variables`, `bindings`, `last_job_id`, `installed_by`, `system_installed`, `first_installed_at`, `installed_at`, `upgraded_from`, `upgraded_by_job` and `revision`. |
+| Installation | `INSTALL#{plane}:{entryId}` | Version, `state`, `resources` (logical id to resource key), `runtime_ids`, `destinations`, `variables`, `bindings`, `models` (what the last install or upgrade's model requests ended with), `last_job_id`, `installed_by`, `system_installed`, `first_installed_at`, `installed_at`, `upgraded_from`, `upgraded_by_job` and `revision`. |
 | Installed resource | `IRES#{kind}:{resourceRef}` or `IRES#{kind}:{resourceRef}#{installation}` for a private instance | Runtime id, version, `state`, scope, consumers with their declared range and pinned version, the render context, `created_by_job`, lease, `removed_reason` and `revision`. |
 | Lineage | `LINEAGE#{destination}#{runtimeResourceId}` | The entry and version a runtime resource came from, and whether it is live. |
 
@@ -212,6 +212,11 @@ A conflict parks the job in `awaiting_conflict_resolution`. `POST /templates/imp
 answers it with a `choices` map and resumes the same execution. A precondition that fails during the run is
 recorded `conflict` and the job finalizes: the plan is stale, and the answer is to preview again. A destination
 that publishes no precondition header is read just before the write, which is not atomic.
+
+A schema update also sends the block's `description` and `presentation` with `PATCH /schemas/blocks/{id}`. The
+client reads the block first and sends its `ETag` as `If-Match`, because that route requires one. A read that
+fails is classified as an update failure, and a read with no `ETag` is refused, so the `PATCH` is never sent
+unconditioned.
 
 An in-place upgrade moves the modification baseline of each upgraded resource with a conditional write, only
 when no tenant edit survives: the choice was not `keep_mine` or `merge`, the plan saw no conflict, unobservable

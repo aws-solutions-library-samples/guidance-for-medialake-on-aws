@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
@@ -96,10 +96,8 @@ WORKER_TIMEOUT_SECONDS = 30.0
 #: ``DESTINATION_SPECS``: integrations are never *created by* an import, so putting them
 #: in the destination table would advertise a create path this service must not have.
 _INTEGRATIONS_PATH = "/integrations"
-#: The Models Service runtime inventory (model requirements).
-_RUNTIME_MODELS_PATH = "/models/runtime"
-#: Ensures one model requirement: installs the model unless one in range exists or is on
-#: its way (runtime-models).
+#: The models an import needs: installs each unless one in range exists or is on its way,
+#: or answers what it would do on a dry run (runtime-models).
 _RUNTIME_REQUIREMENTS_PATH = "/models/runtime/requirements"
 
 
@@ -291,6 +289,14 @@ class DestinationSpec:
     #: refuses with ``no_minted_version`` rather than addressing a pointer with an empty
     #: string — the same fail-closed stance :meth:`activate_after_update` takes.
     activate_version_field: str = ""
+    #: A second body key that receives the same version (prompts: the template version is
+    #: both the published ``version``, and the ``sourceTemplateVersion`` recorded
+    #: beside it, so update availability can compare lineage without reading versions).
+    activate_version_echo_field: str = ""
+    #: Where the version to activate comes from. ``minted`` (default): the publish/seed
+    #: response. ``template``: the template resource's own semantic version — the
+    #: import-only publish field only the Templates destination may send.
+    activate_version_source: str = "minted"
     #: The request header this destination's write routes read the idempotency key
     #: from. ``X-Idempotency-Key`` for the domains addressed before the agents routes; those
     #: routes declare the key under the bare ``Idempotency-Key`` name (the
@@ -452,6 +458,14 @@ class DestinationSpec:
     #: publishes whatever version the destination just minted, so the route needs a
     #: ``{version}`` placeholder filled from the update response.
     update_activate_path: str | None = None
+    #: A ``DELETE`` sent before the seed and before an update, for a destination whose
+    #: update writes into a single per-resource draft (schemas). A leftover draft from an
+    #: interrupted import would otherwise refuse the write; ``404`` means there was none.
+    discard_draft_path: str | None = None
+    #: Destination error codes that, on activation, mean "already current": the update
+    #: carried no change, so there is nothing to publish. Reported as activated, and the
+    #: draft the update left is discarded.
+    activate_noop_codes: frozenset[str] = frozenset()
     #: Response fields to read the minted version from, for a
     #: ``update_activate_path`` carrying ``{version}``. Empty where the update
     #: mutates in place and mints nothing.
@@ -738,67 +752,56 @@ DESTINATION_SPECS: dict[str, DestinationSpec] = {
     "prompts": DestinationSpec(
         name="prompts",
         create_path="/prompts",
-        # A created prompt is a DRAFT — `create_prompt` sets status=draft and
-        # writes no version, so nothing can resolve it yet. Activation is
-        # publishing version 1 (`POST /prompts/{id}/versions`), which is what
-        # flips the prompt to `active`. Before this it was declared `None`
-        # ("a prompt is usable the moment it exists"), which was true of the v1
-        # service and is false of v2: every imported prompt landed unusable.
+        # A created prompt has a draft and no version, so nothing can resolve it yet.
+        # Activation publishes the TEMPLATE's semantic version as the prompt version
+        # (`POST /prompts/{id}/versions` with the import-only `version` field —
+        # accepted only from this service principal) and records it beside as
+        # `sourceTemplateVersion`, so update availability compares lineage only.
         activate_path="/prompts/{runtime_id}/versions",
-        # Publish parses a body (`PublishVersionRequest`), so one is always sent
-        # rather than relying on an absent body defaulting cleanly.
         activate_body={"release_notes": "Published by template import"},
-        # DELETE is a soft archive (referenced-by-pipeline aware, restorable),
-        # which is the removal semantic rollback wants.
-        delete_path="/prompts/{runtime_id}",
+        activate_version_field="version",
+        activate_version_echo_field="sourceTemplateVersion",
+        activate_version_source="template",
+        # Archive is removal (refused while pipeline bindings exist, restorable); the
+        # route is `POST .../archive` (DELETE is gone).
+        delete_path="/prompts/{runtime_id}/archive",
+        delete_method="POST",
+        # The archive path is not GETtable, so the item read `observe()` makes is stated.
+        item_path="/prompts/{runtime_id}",
         # Archive is removal; restore is its inverse, and a reinstall of a prompt an
         # uninstall archived runs it before publishing the release as the next version.
         revive_path="/prompts/{runtime_id}/restore",
         id_fields=("promptId", "prompt_id", "id"),
         identity_conflict_codes=frozenset({"PROMPTS-005", "PROMPTS-026"}),
-        # v2's `CreatePromptRequest` requires `name` and has NO `displayName`.
-        # The v1 contract was the reverse, and this field is why: sending the
-        # wrong one is refused outright (`extra="forbid"`), so it is the single
-        # difference between every prompt import working and none of them.
         name_field="name",
-        # Prompts update by ADDITION: replace the mutable draft, then
-        # publish, which freezes an immutable version N+1 and moves `aliases.latest`.
-        # Every prior version stays resolvable, so anything pinned to one is untouched
-        # and a revert is re-pointing an alias. That is what makes prompts safe enough
-        # for stage 1.
+        # Prompts update by ADDITION: replace the mutable draft, then publish the template's
+        # version. Every prior version stays resolvable, so anything pinned to one is
+        # untouched and a revert is re-pointing a label.
         update_path="/prompts/{runtime_id}/draft",
         update_method="PUT",
         # The one destination that enforces its own optimistic lock: `put_draft` reads
-        # `If-Unmodified-Since-Version` and the service compares it against the draft's
-        # `updatedAt`. Where a destination checks the precondition itself the race is
-        # closed properly — no read-then-write window — which is worth having in the
-        # table rather than levelling down to the weakest destination.
+        # `If-Unmodified-Since-Version` against the draft's `updatedAt`.
         update_precondition="If-Unmodified-Since-Version",
-        # …and the value it checks lives on the DRAFT, not on the prompt item. See
-        # `DestinationSpec.precondition_path`.
         precondition_path="/prompts/{runtime_id}/draft",
-        # `DraftContentRequest`, which is the *draft* half of the create payload. The
-        # catalog metadata (`name`, `description`, `tags`) belongs to
-        # `PATCH /prompts/{id}` and is refused here. `category` and `modality_io` are
-        # required and impossible to infer, so a resource whose body omits them fails
-        # loudly at the destination rather than being silently re-filed.
-        #
-        # The names are the **destination's own** spellings, because the rendered body is
-        # a snapshot authored against the destination's contract and is never
-        # case-converted. The snake_case list this replaced matched nothing at all.
+        # The v3 `ContentRequest` — the `draft` half of the create
+        # payload, in the destination's own camelCase spellings. Catalog metadata (`name`,
+        # `description`, `tags`) belongs to `PATCH /prompts/{id}` and is refused here.
         update_body_root="draft",
         update_body_fields=(
-            "category",
-            "modalityIo",
-            "segments",
-            "templateVariables",
-            "slots",
-            "outputContract",
-            "invocationContext",
-            "metadata",
+            "promptType",
+            "variables",
+            "cache",
+            "recommended",
+            "body",
+            "produces",
+            "output",
+            "timeSource",
+            "instructions",
+            "segmentDuration",
+            "definitions",
         ),
-        # `POST /prompts/{id}/versions` — the same route creation uses to publish v1,
-        # so `activate_path` is reused and `update_activate_path` stays `None`.
+        # `POST /prompts/{id}/versions` with the template's version — the same route
+        # creation uses, so `activate_path` is reused and `update_activate_path` stays `None`.
         post_update_activate=True,
     ),
     "nodes": DestinationSpec(
@@ -877,23 +880,24 @@ DESTINATION_SPECS: dict[str, DestinationSpec] = {
         # container at `latestMajor: 0` — so unlike every other destination here, creation
         # alone leaves nothing usable. The fields land in a second call, which is what
         # `seed_path` is: a third hop between create and activate, run inside `create()`.
-        seed_path="/schemas/blocks/{runtime_id}/versions",
-        # Exactly the version's own keys. `CreateBlockVersionRequest` forbids extras and
+        seed_path="/schemas/blocks/{runtime_id}/draft",
+        # Exactly the version's own keys. The draft create forbids extras and
         # `CreateBlockRequest` forbids these, so the body has to be SPLIT rather than sent
         # twice — sending the whole authored body to either end is a 400.
-        seed_body_fields=("fields", "relationship", "keyPolicy", "granularityPolicy"),
-        # Major 1, not `1.0.0`. V2 majors are integers: a block's version is the pin a mount
-        # holds, and a patch/minor component would imply a resolution step that does not exist.
-        activate_path="/schemas/blocks/{runtime_id}/versions/1/publish",
-        # Still no DELETE and removal is still
-        # deprecate — but V2 deprecation is IMMEDIATE and takes no body. `gracePeriodDays: 0`
-        # was V1's way of saying "archive now"; sending it here is an extra key on a request
-        # that forbids extras.
+        seed_body_fields=("fields", "relationship", "keyPolicy", "granularityPolicy", "open"),
+        # The draft is published; the schema service picks the bump, so no number is named.
+        activate_path="/schemas/blocks/{runtime_id}/draft/publish",
+        # An earlier interrupted import can leave the block's one draft behind.
+        discard_draft_path="/schemas/blocks/{runtime_id}/draft",
+        # An unchanged body publishes nothing: the import is already current.
+        activate_noop_codes=frozenset({"SCHEMA-072"}),
+        # Still no DELETE and removal is still deprecate. Deprecation is immediate and
+        # takes no body.
         delete_path="/schemas/blocks/{runtime_id}/versions/{version}/deprecate",
         delete_method="POST",
-        # Every ACTIVE major, not major 1: an upgrade mints the next major, and removal
-        # has to stop whichever one governs the namespace. `pageSize` at the route's
-        # ceiling so one read sees every major a template could have minted.
+        # Every live major, not major 1: an update may mint a new major, and removal has
+        # to stop whichever one governs the namespace. `pageSize` at the route's ceiling
+        # so one read sees every version a template could have published.
         delete_versions_path="/schemas/blocks/{runtime_id}/versions?pageSize=200",
         item_path="/schemas/blocks/{runtime_id}",
         id_fields=("blockId", "block_id", "id"),
@@ -904,27 +908,20 @@ DESTINATION_SPECS: dict[str, DestinationSpec] = {
         # SCHEMA-043 is the namespace-collision code, raised by the conditional put on the
         # claim row. Declaring it keeps a bare 409 decidable.
         identity_conflict_codes=frozenset({"SCHEMA-043"}),
-        # Schemas still update by minting a new major rather than patching: `PATCH
-        # /schemas/blocks/{id}` edits mutable ATTRIBUTES (display name, description,
-        # presentation, status) and cannot carry fields at all, and a published major is
-        # immutable by construction.
-        update_path="/schemas/blocks/{runtime_id}/versions",
+        # Schemas update through the block's one draft: create it from the newest live
+        # major with the template's content, then publish. `PATCH /schemas/blocks/{id}`
+        # edits mutable ATTRIBUTES and cannot carry fields, and a published row is
+        # immutable by construction. The server picks major, minor or patch.
+        update_path="/schemas/blocks/{runtime_id}/draft",
         update_method="POST",
         update_precondition=None,
         post_update_activate=True,
         # The version's keys only. Metadata lives on the block, which PATCH owns —
-        # and which the metadata hop below actually delivers: without it, an
-        # updated template's `presentation`/`description` was narrowed out of the
-        # version body and reached no route at all.
-        update_body_fields=("fields", "relationship", "keyPolicy", "granularityPolicy"),
+        # and which the metadata hop below actually delivers.
+        update_body_fields=("fields", "relationship", "keyPolicy", "granularityPolicy", "open"),
         metadata_update_path="/schemas/blocks/{runtime_id}",
         metadata_update_method="PATCH",
         metadata_body_fields=("description", "presentation"),
-        update_activate_path="/schemas/blocks/{runtime_id}/versions/{version}/publish",
-        # `major`, an integer, read back from the create-version response rather than
-        # computed: the destination derives it from `latestMajor + 1` and is the only thing
-        # that knows the answer.
-        version_fields=("major",),
         # Field ids are AUTHORED in V2, not minted by the service — a body references catalog
         # fields by `fieldId` — but the identity read stays for the same reason it was added:
         # without it every additive change diffs as a full replacement.
@@ -1426,6 +1423,9 @@ def classify_activate(
             code=f"http_{status}",
             message=_truncate(_error_message(payload) or f"{spec.name} returned {status}"),
         )
+    if _error_code(payload) in spec.activate_noop_codes:
+        # Nothing changed, so nothing was published: the resource is already live as is.
+        return DestinationOutcome(kind=OutcomeKind.ACTIVATED.value, code="already_current")
     return DestinationOutcome(
         kind=OutcomeKind.REFUSED.value,
         code=_error_code(payload) or f"http_{status}",
@@ -1560,6 +1560,7 @@ class DestinationClient:
         """
         seed_body = {k: v for k, v in body.items() if k in spec.seed_body_fields}
         runtime_resource_id = outcome.runtime_resource_id or ""
+        self._discard_draft(spec, runtime_resource_id, actor=actor, variant=variant)
         status, payload, error = self._send(
             "POST",
             spec.route(spec.seed_path or "", runtime_id=runtime_resource_id, variant=variant),
@@ -1660,8 +1661,39 @@ class DestinationClient:
             ),
         )
         outcome = classify_activate(status, payload, spec, error=error)
+        if outcome.code == "already_current":
+            self._discard_draft(spec, runtime_resource_id, actor=actor, variant=variant)
         self._log(spec, "activate", outcome, job_id, resource_logical_id, status)
         return outcome
+
+    def spec_for(self, destination: str) -> DestinationSpec | None:
+        """The declared spec for ``destination``, or ``None`` when unknown."""
+        try:
+            return self._spec(destination)
+        except ValueError:
+            return None
+
+    def _discard_draft(
+        self, spec: DestinationSpec, runtime_resource_id: str, *, actor: Actor, variant: str | None
+    ) -> None:
+        """Drop a destination's per-resource draft, if it declares one. Best effort.
+
+        ``404`` is the normal answer (no draft). Any other failure is logged and left to
+        the write that follows, which reports it on its own terms.
+        """
+        if spec.discard_draft_path is None or not runtime_resource_id:
+            return
+        status, _payload, error = self._send(
+            "DELETE",
+            spec.route(spec.discard_draft_path, runtime_id=runtime_resource_id, variant=variant),
+            actor=actor,
+            body=None,
+        )
+        if not (200 <= status < 300 or status == 404):
+            logger.warning(
+                "Could not discard a leftover draft before writing a new one",
+                extra={"destination": spec.name, "status_code": status, "error": error},
+            )
 
     @staticmethod
     def _activation_body(spec: DestinationSpec, minted_version: str) -> dict[str, Any] | None:
@@ -1678,6 +1710,8 @@ class DestinationClient:
             return spec.activate_body
         body = dict(spec.activate_body or {})
         body[spec.activate_version_field] = minted_version
+        if spec.activate_version_echo_field:
+            body[spec.activate_version_echo_field] = minted_version
         return body
 
     @staticmethod
@@ -1772,6 +1806,7 @@ class DestinationClient:
         }
         if spec.update_precondition and precondition:
             headers[spec.update_precondition] = precondition
+        self._discard_draft(spec, runtime_resource_id, actor=actor, variant=variant)
         status, payload, error = self._send(
             spec.update_method,
             spec.route(spec.update_path, runtime_id=runtime_resource_id, variant=variant),
@@ -1811,13 +1846,36 @@ class DestinationClient:
         metadata_body = {k: body[k] for k in spec.metadata_body_fields if k in body}
         if not metadata_body:
             return DestinationOutcome(kind=OutcomeKind.UPDATED.value, code="no_metadata_change")
+        route = spec.route(
+            spec.metadata_update_path, runtime_id=runtime_resource_id, variant=variant
+        )
+        # The destination requires ``If-Match`` on this PATCH, so read the record's current
+        # ETag from the same route first. A failed read is classified like any failed update
+        # (a 404 is GONE, a 5xx is retryable); the PATCH is never sent without a precondition.
+        read_status, read_payload, read_error, read_headers = self._exchange(
+            "GET", route, actor=actor, body=None
+        )
+        if not 200 <= read_status < 300:
+            outcome = classify_update(read_status, read_payload, spec, error=read_error)
+            self._log(spec, "update-metadata", outcome, job_id, resource_logical_id, read_status)
+            return outcome
+        etag = _header(read_headers, "ETag")
+        if not etag:
+            outcome = DestinationOutcome(
+                kind=OutcomeKind.REFUSED.value,
+                code="no_etag",
+                message=f"{spec.name} returned no ETag to condition the metadata update on",
+            )
+            self._log(spec, "update-metadata", outcome, job_id, resource_logical_id, read_status)
+            return outcome
         status, payload, error = self._send(
             spec.metadata_update_method,
-            spec.route(spec.metadata_update_path, runtime_id=runtime_resource_id, variant=variant),
+            route,
             actor=actor,
             body=metadata_body,
             extra_headers={
-                spec.idempotency_header: idempotency_key(job_id, f"{resource_logical_id}#metadata")
+                spec.idempotency_header: idempotency_key(job_id, f"{resource_logical_id}#metadata"),
+                "If-Match": etag,
             },
         )
         outcome = classify_update(status, payload, spec, error=error)
@@ -1886,6 +1944,8 @@ class DestinationClient:
             ),
         )
         outcome = classify_activate(status, payload, spec, error=error)
+        if outcome.code == "already_current":
+            self._discard_draft(spec, runtime_resource_id, actor=actor, variant=variant)
         self._log(spec, "activate_after_update", outcome, job_id, resource_logical_id, status)
         return outcome
 
@@ -2129,84 +2189,63 @@ class DestinationClient:
             return None
         return [row for row in items if isinstance(row, dict)]
 
-    def list_runtime_models(self, *, actor: Actor) -> dict[str, list[str]] | None:
-        """Installed self-hosted models as ``model id → versions``, for model requirements.
+    def ensure_runtime_models(
+        self,
+        *,
+        actor: Actor,
+        requirements: Sequence[tuple[str, str]],
+        dry_run: bool = False,
+    ) -> dict[str, dict[str, Any]] | None:
+        """Ask the Models Service about every model an import needs, in one call.
 
-        Read through the same SigV4 seam as the on-behalf-of actor, so the Models
-        Service decides whether this user may see the inventory
-        (``platform.models:read``). A Version that is not installed yet (no version
-        string) is skipped; a removed installation is not listed by the route.
+        ``POST /models/runtime/requirements`` on behalf of ``actor``. The Models Service
+        decides from the actor's permissions what the call may do: an importer may install
+        a missing model on the per-call driver, and an upgrade or an instance-backed
+        install answers ``admin_required`` unless the actor holds
+        ``platform.models:manage``. Idempotent there: a met or already-installing model
+        writes nothing. ``dry_run`` answers the same and writes nothing; the preview and
+        the job's checks use it.
 
-        Returns ``None``, **never** ``{}``, when the read does not succeed: an empty
-        map would report every requirement as "not installed", telling an operator to
-        install a model the deployment may already run.
+        Returns ``model id -> outcome`` (``action``, ``version``, ``installation_id``,
+        ``status``, ``detail``). Returns ``None``, **never** ``{}``, when the call gets no
+        usable answer, so a failed read is never mistaken for a model that is missing.
         """
-        status, payload, error = self._send("GET", _RUNTIME_MODELS_PATH, actor=actor, body=None)
-        if status < 200 or status >= 300:
-            logger.info(
-                "Could not read the installed models; model requirements are reported unknown",
-                extra={"status_code": status, "error": error},
-            )
-            return None
-        data = payload.get("data") if isinstance(payload, dict) else None
-        items = data.get("items") if isinstance(data, dict) else data
-        if not isinstance(items, list):
-            logger.warning("Unrecognised runtime models payload; model requirements are unknown")
-            return None
-        installed: dict[str, list[str]] = {}
-        for row in items:
-            if not isinstance(row, dict):
-                continue
-            model_id = row.get("modelId") or row.get("model_id")
-            version = row.get("desiredVersion") or row.get("desired_version")
-            status_value = str(row.get("status") or "")
-            if isinstance(model_id, str) and isinstance(version, str) and version:
-                if status_value in ("removed", "removing"):
-                    continue
-                installed.setdefault(model_id, []).append(version)
-        return installed
-
-    def ensure_runtime_model(
-        self, *, actor: Actor, model_id: str, version_range: str, dry_run: bool = False
-    ) -> dict[str, Any]:
-        """Ask the Models Service to install a model requirement unless it is met.
-
-        ``POST /models/runtime/requirements`` as the on-behalf-of actor, so installing
-        a model needs ``platform.models:manage`` on both the actor and this service's
-        ceiling. Idempotent on the service side: a met or already-installing model
-        writes nothing. Never raises: a refusal or a failed call is returned as
-        ``{"action": "failed", "status_code", "error"}`` for the installation ledger.
-        """
+        if not requirements:
+            return {}
         status, payload, error = self._send(
             "POST",
             _RUNTIME_REQUIREMENTS_PATH,
             actor=actor,
-            body={"modelId": model_id, "versionRange": version_range, "dryRun": dry_run},
+            body={
+                "requirements": [
+                    {"modelId": model_id, "versionRange": version_range}
+                    for model_id, version_range in requirements
+                ],
+                "dryRun": dry_run,
+            },
         )
         data = payload.get("data") if isinstance(payload, dict) else None
-        if 200 <= status < 300 and isinstance(data, dict) and data.get("action"):
-            return {
-                "model_id": model_id,
-                "version_range": version_range,
-                "action": str(data.get("action")),
-                "version": data.get("version"),
-                "installation_id": data.get("installationId"),
-                "status": data.get("status"),
-                "detail": data.get("detail"),
+        items = data.get("items") if isinstance(data, dict) else None
+        if not (200 <= status < 300) or not isinstance(items, list):
+            if not error and isinstance(payload, dict):
+                error = json.dumps(payload.get("error") or payload.get("message") or "")
+            logger.warning(
+                "Could not ask the Models Service about model requirements",
+                extra={"status_code": status, "error": (error or "")[:300], "dry_run": dry_run},
+            )
+            return None
+        out: dict[str, dict[str, Any]] = {}
+        for item in items:
+            if not isinstance(item, dict) or not item.get("modelId"):
+                continue
+            out[str(item["modelId"])] = {
+                "action": str(item.get("action") or "failed"),
+                "version": item.get("version"),
+                "installation_id": item.get("installationId"),
+                "status": item.get("status"),
+                "detail": item.get("detail"),
             }
-        if not error and isinstance(payload, dict):
-            error = json.dumps(payload.get("error") or payload.get("message") or "")
-        logger.warning(
-            "Could not ensure a model requirement",
-            extra={"model_id": model_id, "status_code": status, "error": error},
-        )
-        return {
-            "model_id": model_id,
-            "version_range": version_range,
-            "action": "failed",
-            "status_code": status,
-            "error": (error or "")[:300] or None,
-        }
+        return out
 
     # -- internals ----------------------------------------------------------
 
@@ -2234,12 +2273,27 @@ class DestinationClient:
         returned rather than raised so the classification table is the single place
         that decides what a failure *means*.
         """
+        status, parsed, error, _headers = self._exchange(
+            method, path, actor=actor, body=body, extra_headers=extra_headers
+        )
+        return status, parsed, error
+
+    def _exchange(
+        self,
+        method: str,
+        path: str,
+        *,
+        actor: Actor,
+        body: dict[str, Any] | None,
+        extra_headers: dict[str, str] | None = None,
+    ) -> tuple[int, Any, str, dict[str, str]]:
+        """:meth:`_send` plus the response headers, for a caller that needs an ``ETag``."""
         if not self.endpoint:
             logger.error(
                 "Destination endpoint is not configured",
                 extra={"env": _ENDPOINT_ENV, "path": path},
             )
-            return 0, None, f"{_ENDPOINT_ENV} is not configured"
+            return 0, None, f"{_ENDPOINT_ENV} is not configured", {}
 
         url = f"{self.endpoint}{path}"
         payload = json.dumps(body) if body is not None else None
@@ -2266,13 +2320,13 @@ class DestinationClient:
                 timeout=self.timeout_seconds,
             )
         except requests.RequestException as exc:
-            return 0, None, str(exc)
+            return 0, None, str(exc), {}
 
         try:
             parsed = json.loads(response.text) if response.text else {}
         except ValueError:
             parsed = {"message": _truncate(response.text)}
-        return response.status_code, parsed, ""
+        return response.status_code, parsed, "", dict(response.headers)
 
     @staticmethod
     def _log(
@@ -2300,6 +2354,15 @@ class DestinationClient:
             logger.warning("Destination call failed transiently", extra=extra)
         else:
             logger.info("Destination call succeeded", extra=extra)
+
+
+def _header(headers: dict[str, str], name: str) -> str:
+    """A response header by case-insensitive name, ``""`` when absent."""
+    wanted = name.lower()
+    for key, value in (headers or {}).items():
+        if key.lower() == wanted:
+            return str(value).strip()
+    return ""
 
 
 _client: DestinationClient | None = None

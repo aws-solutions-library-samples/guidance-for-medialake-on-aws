@@ -41,16 +41,19 @@ class TenantLimits(InternalModel):
     max_collections: int = 1000
 
 
-class TenantFeatures(InternalModel):
-    """Feature flags for a tenant."""
+class TenantSettings(InternalModel):
+    """The lasting settings of a tenant, stored in the ``settings`` map of its config row.
 
-    semantic_search: bool = True
-    workflow_canvas: bool = True
-    api_keys: bool = True
-    # When False, platform admins have disabled the onboarding experience
-    # (welcome modal + guided tours) org-wide. Per-user completion/dismissal is
-    # tracked separately in the me/settings 'onboarding' namespace.
-    onboarding_enabled: bool = True
+    ``semantic_search``, ``workflow_canvas`` and ``onboarding_enabled`` were removed:
+    nothing read them. A stored row may still hold them; they are ignored. A row that still
+    holds the old ``feature_flags`` map is read as having no settings (every value at its
+    default): there is no fallback read and no migration.
+    """
+
+    # Setting ``api_keys_enabled``. When False, API keys of the tenant stop working and no new
+    # key can be created or rotated. The custom authorizer reads it straight from this map
+    # (``shared_utilities.tenant_settings``), so the key is a contract.
+    api_keys_enabled: bool = True
     # Setting ``collections.tenant_wide_grants_enabled``. When False, a collection cannot be
     # shared with the whole tenant and existing tenant-wide grants stop counting. Auth's
     # authorizer, the WebSocket subscribe check and the Collections service read it straight
@@ -59,6 +62,23 @@ class TenantFeatures(InternalModel):
     # Setting ``collections.max_per_tenant``: the soft quota on collections in the tenant.
     # Collections reads it through ``GET /tenants/{id}/settings`` and refuses a create past it.
     collections_max_per_tenant: int = 100_000
+    # Setting ``pipelines.max_items_per_state_change``: the most assets one pipeline step may
+    # archive, trash or restore. The node layer reads it through ``GET /tenants/{id}/settings``.
+    pipeline_max_items_per_state_change: int = 100
+    # Setting ``pipelines.max_notification_recipients``: the most people one send-notification
+    # step may reach, after teams are expanded. Sent to the route as ``maxRecipients``.
+    pipeline_max_notification_recipients: int = 50
+    # Setting ``pipelines.share_links_enabled``: the switch for the set-share-link node. Off
+    # until a tenant admin turns it on.
+    pipeline_share_links_enabled: bool = False
+    # Setting ``pipelines.max_share_link_hours``: the longest expiry set-share-link may ask for.
+    pipeline_max_share_link_hours: int = 168
+    # Setting ``pipelines.max_generations_per_run``: audio and video generations together,
+    # per pipeline run. The Models Service holds the count.
+    pipeline_max_generations_per_run: int = 5
+    # Setting ``pipelines.max_vision_items_per_step``: the most images one detect-objects
+    # step may send.
+    pipeline_max_vision_items_per_step: int = 100
 
 
 class TenantBranding(InternalModel):
@@ -77,14 +97,7 @@ class Tenant(InternalModel):
     status: TenantStatus = TenantStatus.ACTIVE
     is_default: bool = False
     limits: TenantLimits = Field(default_factory=TenantLimits)
-    # Accept both ``features`` and the storage key ``feature_flags`` for the
-    # same attribute: the DynamoDB item stores ``feature_flags`` while the
-    # domain/response code reads ``tenant.features``. Using validation_alias
-    # keeps hydration consistent with the storage shape.
-    features: TenantFeatures = Field(
-        default_factory=TenantFeatures,
-        validation_alias="feature_flags",
-    )
+    settings: TenantSettings = Field(default_factory=TenantSettings)
     branding: TenantBranding = Field(default_factory=TenantBranding)
     created_at: str | None = None
     updated_at: str | None = None

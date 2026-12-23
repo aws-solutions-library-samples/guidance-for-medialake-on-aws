@@ -3,7 +3,7 @@ type: Platform Concept
 title: Frontend Architecture (Observed State)
 description: The frontend is a React 19 / TypeScript 5.9 SPA built with Vite 7 and Tailwind 4.
 status: stable
-generated: { by: "kiro", at: "2026-12-13T17:22:09.153Z" }
+generated: { by: "kiro", at: "2026-12-22T03:16:50.777Z" }
 verified:
   - by: process:validate-okf
     at: 2026-09-02T00:00:00+00:00
@@ -16,7 +16,7 @@ verified:
   - by: agent/kiro
     at: 2026-09-25T19:40:00+00:00
   - by: openwiki/0.7.1
-    at: 2026-12-13T17:22:09.153Z
+    at: 2026-12-22T03:16:50.777Z
 sources:
   - id: frontend-package-json
     title: frontend/package.json
@@ -56,6 +56,8 @@ sources:
     resource: repo://frontend/src/features/asset-detail/components/metadata/VersionProvenanceDetails.tsx
   - id: openwiki-source-0a825a0b5ca33077283ad6fc
     resource: repo://frontend/src/features/asset-detail/components/panels/asset-metadata/AssetMetadataTab.tsx
+  - id: openwiki-source-e1d646941deb3a48d7272d02
+    resource: repo://frontend/src/features/asset-detail/components/panels/asset-metadata/metadata-model.ts
   - id: openwiki-source-689d58fdb63c176e1ae045e0
     resource: repo://frontend/src/features/asset-detail/components/panels/asset-metadata/NamespaceCard.tsx
   - id: openwiki-source-51b65996658f847eff0c66e7
@@ -72,6 +74,8 @@ sources:
     resource: repo://frontend/src/features/asset-detail/components/panels/RightMetadataPanel.tsx
   - id: openwiki-source-77e81df25e03568de678a297
     resource: repo://frontend/src/features/asset-detail/components/panels/segment-metadata/MarkerEditor.tsx
+  - id: openwiki-source-082ad53b622fb8ec740ae84f
+    resource: repo://frontend/src/features/asset-detail/components/panels/segment-metadata/segment-model.ts
   - id: openwiki-source-45d586cf5e61108059c60af8
     resource: repo://frontend/src/features/asset-detail/components/panels/segment-metadata/SegmentMetadataTab.tsx
   - id: openwiki-source-b7b94f562304ec5fb0350a9a
@@ -94,6 +98,8 @@ sources:
     resource: repo://frontend/src/features/asset-detail/store/assetDetailStore.ts
   - id: openwiki-source-1c0c3291c723c6fdfec6eba6
     resource: repo://frontend/src/features/comments/api/useCommentsLive.ts
+  - id: openwiki-source-60ffd6d47f563448e187f1f4
+    resource: repo://frontend/src/features/config/components/TenantSwitcher.tsx
   - id: openwiki-source-14b0ecf51fe0eca181ccb36e
     resource: repo://frontend/src/features/config/hooks/useTenantSwitch.ts
   - id: openwiki-source-df4dca04568a84fbdbbbc1cf
@@ -108,6 +114,8 @@ sources:
     resource: repo://frontend/src/features/entities/components/PresentationCard.tsx
   - id: openwiki-source-9bf25ce7eb7512bc045e4da0
     resource: repo://frontend/src/features/entities/model/entityGroups.ts
+  - id: openwiki-source-e3eb0705699af1595969bd25
+    resource: repo://frontend/src/features/entities/pages/EntitiesPage.tsx
   - id: openwiki-source-c6efd73e0496d8f0a91b213f
     resource: repo://frontend/src/features/entities/store/entitiesStore.ts
   - id: openwiki-source-5bab10faea8bc98b89a75b5e
@@ -132,10 +140,14 @@ sources:
     resource: repo://frontend/src/features/search/components/ContentResultList.tsx
   - id: openwiki-source-5c2dd1b86c962cd2e1a1767f
     resource: repo://frontend/src/features/search/lens/EntityRail.tsx
+  - id: openwiki-source-346763be0465cc2620e28942
+    resource: repo://frontend/src/features/spaces/components/Launcher.tsx
+  - id: openwiki-source-01212c7d4288b9cc0fcc36c9
+    resource: repo://frontend/src/features/spaces/components/ProfileButton.tsx
+  - id: openwiki-source-20fa29eb7822a8f754667da3
+    resource: repo://frontend/src/features/spaces/components/ShellTopBar.tsx
   - id: openwiki-source-97762d0b8c8b01330eee94a6
     resource: repo://frontend/src/features/templates/api/updateAvailability.ts
-  - id: openwiki-source-468dbb24b957ffb0ed135313
-    resource: repo://frontend/src/routes/_layout/metadata/entities.index.tsx
   - id: openwiki-source-e2cab1de163ef260fb7fb222
     resource: repo://frontend/src/shared/components/assets/AssetShowcase.tsx
   - id: openwiki-source-2302336e618bc16e5aacc349
@@ -152,10 +164,12 @@ sources:
     resource: repo://frontend/src/shared/components/cards/grid/VirtualCardList.tsx
   - id: openwiki-source-78f78909ab09770ac5b0af2d
     resource: repo://frontend/src/shared/components/cards/primitives/CardRoot.tsx
-  - id: openwiki-source-3811f35f54d02d34125b4d6e
-    resource: repo://frontend/src/shared/components/layout/AppLayout.tsx
   - id: openwiki-source-2c1e638ab38ffa9e82e17bb1
     resource: repo://frontend/src/shared/components/layout/AppScrollContext.tsx
+  - id: openwiki-source-89ec5010b2ef243d413e65f1
+    resource: repo://frontend/src/shared/components/layout/console/ConsoleTopBar.tsx
+  - id: openwiki-source-80754dae4e61f9cc4c17dfbb
+    resource: repo://frontend/src/shared/components/layout/ConsoleFrame.tsx
   - id: openwiki-source-40b88fcde54648482b08c4e5
     resource: repo://frontend/src/shared/components/panel/PanelCollectionRow.tsx
   - id: openwiki-source-cdbffc83b7e214b6792f92b2
@@ -164,6 +178,8 @@ sources:
     resource: repo://frontend/src/shared/components/ui/ActorLabel.tsx
   - id: openwiki-source-bf7aca6d2f08c99b0ca5699e
     resource: repo://frontend/src/shared/components/ui/data-grid/components/SortableColumnList.tsx
+  - id: openwiki-source-10f71a195b7cd11c4e5ac107
+    resource: repo://frontend/src/shared/components/ui/primitives/SpaceTile.tsx
   - id: openwiki-source-c48983afbf1dac37b317851e
     resource: repo://frontend/src/shared/player/inPlayerControls.ts
   - id: openwiki-source-447557380ea4f4e81fb4e330
@@ -267,8 +283,8 @@ the end, once** — closing a named bug class of hand-rolled first-page-only hoo
 - `createResourceHooks`: **33 feature files** — the dominant pattern.
 - `createFlexibleActionMutation`: 13 feature files (non-CRUD actions).
 - `createBatchOperation`: adopted via the shared data-grid `BulkActionBar`, not features directly.
-- `createNestedResourceHooks`, `createSearchHook`: **zero production call sites** (referenced only
-  in sibling docs/comments).
+- `createNestedResourceHooks`, `createSearchHook`: deleted on 2026-12-22. They had no production
+  call site.
 - `useCursorPages`: 3 feature files.
 
 ## Pattern anatomy — UI system
@@ -399,6 +415,28 @@ The feature directories under `frontend/src/features/` cover these surfaces:
   resubscribes and resyncs on open, unsubscribes on unmount, and forwards a frame only when its
   `type` is subscribed and its `channel` (when present) equals the hook's channel.
 
+## Spaces, frames and the shell bar
+
+`AppLayout` (`shared/components/layout/AppLayout.tsx`) renders one of three frames inside `AppShell`, chosen by `frameFor` (`features/spaces/paths.ts`) and keyed by the tenant, so a tenant switch remounts it. The switch itself (`useTenantSwitch`) drains work bound to the old tenant, changes the active tenant, refreshes the token, then calls `resetQueries`: fetches still running under the old token are cancelled, every query is emptied, and the queries on screen refetch under the new token, so a reader that was already mounted shows the new tenant's data and no cached answer of the old tenant is kept. Every path under `/s/` gets the Space frame (`SpaceFrame`). `/spaces`, `/me`, `/me/agents`, `/help`, `/chat/<id>`, `/interrupts/<id>` and the two OAuth callbacks get the shell bar alone (`ShellFrame`). Every other path gets Console's frame.
+
+`ConsoleGate` renders Console's frame (`ConsoleFrame`, inside `ShellChrome`) only for a user who holds `spaces.console:open`; anyone else sees the "no access" screen under the shell bar alone. `/` follows the landing rule (`useLanding`, `features/spaces/openable.ts`): it shows Console's home, redirects to a Space or the launcher, or shows the "no Spaces assigned" screen. Console holds the Space id `console` for the API client while it is open and is remembered as the last-used Space; `rememberLastSpace` (`features/spaces/preferences.ts`) updates the cached value at once and writes the preference in the background. The launcher is at `/spaces` (`routes/_layout/spaces.tsx`, `Launcher`): a centred greeting, one panel of vertical `SpaceTile`s (72 px square, one-hue gradient made from the Space's `--tile-*` token with `color-mix`), and the four newest recent sessions (`LauncherSessionRow`, `shortTime`), saved places and Agents chats in one list (`useSessions`, `mergeSessions`, `features/spaces/sessions.ts`), with an "All sessions (N)" link to `/spaces?view=sessions`; the place recorder (`usePlaceRecorder`, called by `AppLayout`) is the only writer of the shell's `where:<spaceId>` items (`features/spaces/places.ts`), and a stored row is checked on every read; its wrapper centres the block between the bar and the window's bottom with auto margins (`my-auto`); when the block is taller than the window it starts at the top and scrolls, and below the `lg` breakpoint it keeps 72 px above and below (`py-[4.5rem]`) clear of the floating buttons. The profile is a floating button fixed at the bottom left (`ProfileButton`); its menu lists the tenants when the user has more than one. `LeftMenuSidebar` has no avatar block and no brand: the bar draws the brand once.
+
+The shell bar (`ShellTopBar`) has no background, border or shadow on every page; it sits above the area in the flow, so no content scrolls under it. The bar is 48 px tall (`SHELL_TOP_BAR_HEIGHT`). At the left it has the Media Lake brand, a link to `/spaces`: the `BrandMark` (28 px) with the product name beside it on one line, the name shown from the `sm` breakpoint up. Then, from the `xl` breakpoint (1280 px) up, the tenant as "/ <name>": for a user with more than one tenant that is the tenant switcher in its bar look (`<TenantSwitcher look="bar" />`, the name with a small arrow); otherwise the active tenant's name as text, once it has loaded. The console's own top bar draws the switcher with no props, the chip look. Below `xl` a user switches tenant in the profile menu, which lists the tenants at every width. Off the launcher a Spaces button (grid icon) follows. The centre slot comes next, and at the right end are Help, the notification bell and the profile pill (`ProfileButton`: avatar with initials, then the user's name and an arrow from `xl` up), last. `ShellChrome` publishes the height of the bar and the tenant banner as the CSS variable `--shell-top` on the document, and `SlidePanel` and `LeftSidebar` start 2rem below it (48px where nothing publishes it).
+
+Spaces import only from `frontend/src/spaces-sdk/`, which has five entry points, `@medialake/spaces-sdk/ui`, `/media`, `/data`, `/shell` and `/agents`, set as aliases in `vite.config.ts` and `tsconfig.json`. The ESLint rule `spaces/sdk-only` (`eslint.config.js`) holds a customer Space to them. The `TabStrip` primitive (`shared/components/ui/primitives/TabStrip.tsx`) is exported from the `ui` entry point.
+
+The Agents Space (`extensions/spaces/agents/`) rebuilds a chat's results tabs from its history (`useSessionTabs`) and stores the layout as one preference item per chat, `tabs:<sessionId>`. While it is open it registers a handler for the `results_refine` page tool in the frontend tool registry (`useFrontendToolRegistry`). `/chat/<id>` sends a user who can open Agents to `/s/agents/<id>` (`ChatSessionPage`); other users keep the full-page chat. A pending tab write is registered as in-flight work (`registerInFlightWork`), and `useTenantSwitch` waits for in-flight work (`drainInFlightWork`, at most 30 seconds) before it changes the active tenant; after the token refresh it clears the query cache and the active chat session. `useTenantSwitch` marks a tenant change from `onMutate` to `onSettled`, one mark per call (`beginTenantChange` in `shared/utils/inFlightWork.ts`); the change counts in the session store update that first carries the new tenant (`noteSessionTenant`), so a view mounted for that tenant still saves, and a tab write not yet sent while a switch runs, or after it changed the tenant, is dropped (`useSessionTabs.ts`). With no conversation chosen, Agents shows a start box; the first message starts a conversation through `startConversation` (`extensions/spaces/agents/1.0.0/src/index.tsx`), and the rail has a "New conversation" control. A first message that was not sent comes back in its own start box, marked as not sent; it is kept in page memory per user and tenant (`unsentByTenant`, `unsentKey`), and both that map and `startedIn` are emptied when the signed-in user changes or signs out (`subscribeToAuthSession` in `extensions/spaces/agents/1.0.0/src/index.tsx`). While a first message waits for its thread to send it, a tenant switch's drain, "New conversation", opening another conversation, or leaving Agents takes it back as not sent (`reclaim`).
+
+Help and the profile live in the shell bar, so the Space area keeps no strip at its foot for floating buttons. `/spaces` shows the "no Spaces assigned" screen for a user who can open no Space (`Launcher.tsx`, `NoSpacesAssigned`). A preference that is not set answers 404 and reads as absent without an error log: `readItem` and the two deletes in `preferences.ts` pass `expectedStatuses: [404]`, an option of the API client (`shared/api/apiClient.ts`) that keeps a listed status away from the global error handler. `useWidgetDefinitions` sends its request only when the user can `read` `Dashboard` (`features/dashboard/api/hooks.ts`).
+
+The Library Space (`extensions/spaces/library/1.0.0/`) is built from the same page components Console uses. Those pages create their links through `shared/components/navigation/spaceLinks.tsx` (`Link`, `useNavigate`, `useMappedNavigate`): with no `PathMapProvider` a link passes through unchanged, and Library wraps its pages in one map (`library/1.0.0/src/paths.ts`) that moves each address under `/s/library/`. A root link to an asset, a collection or an entity goes through the resource resolver (`features/spaces/resource.ts`, `resolveResource`), which picks the last-used Space that handles the kind, then Library, then Console (`LIBRARY_SPACE_ID`, `ResourceKind`). `openIn(spaceId, resource)` (`features/spaces/openIn.ts`) opens a resource in a named Space through the same resolver and resolves to `false` when nothing handles it. A Space's entry module may export `perPageNotice`; the shell then shows no Space-wide missing-scope notice and the Space's pages use `PageScopeNotice` (`SpaceRoute.tsx`).
+
+Console's Assign screen at `/settings/spaces` (`routes/_layout/settings/spaces.tsx`, `features/settings/permissions/spaces/`) shows only to a user who holds the five raw permissions in `ASSIGN_SCREEN_PERMISSIONS` (`hooks.ts`), checked with `scopeGranted` because the CASL mapping has no subject for `permissions.assignments`. For each Space it finds or creates one permission set named `Space access: <id>` (`spaceSetName` in `spaceSet.ts`) that grants only `spaces.<id>:open`; the set is made when the first Team or user is added (`prepareAssign` in `api.ts`), not when the screen opens. It warns when a member's token is near the size limit: it measures the member's role set (`GET /tenants/<id>/members`, `fetchMemberRoles`), their sets and their Teams' sets with a browser port of `normalize_scopes` (`tokenSize.ts`), and "near" means `NEAR_LIMIT_MARGIN_BYTES` (100) bytes or fewer left (`tokenSize.ts`). When roles cannot be read it measures everyone as an Editor (`ASSUMED_ROLE_SET_ID` in `memberSize.ts`) and says so.
+
+For a customer Space the sync step scans every script file it copies (`scriptProblems` and `customerFileProblems` in `frontend/scripts/sync-spaces.mjs`) and refuses an import, `require(` or `import()` outside the SDK entry points, `react` and the Space's own folder, and a direct network call (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`), naming the file and line. It is a guard against mistakes, not against a hostile author; `extensions/spaces/AUTHORING.md` lists what it misses. `pnpm build` runs `tsc --noEmit -p tsconfig.build.json` before `vite build` (`frontend/package.json`), so a type error in a Space fails the deploy build. `frontend/tsconfig.build.json` leaves out test files, because the UI build gets the `frontend/` folder alone and some tests import from `extensions/` (the guard `deployBuildBoundary.test.ts` fails for any other file that reaches outside `frontend/`); `pnpm typecheck` still reads the test files with `tsconfig.json`. The UI stack runs `pnpm run build` (`infra/constructs/edge/automated_ui_deployment.py`).
+
+The setting `deployment.spaces_exclude_examples` (default `true` in `infra/config/defaults.py`) leaves example Spaces, those whose manifest says `"example": true` such as `feed-triage` and `starter`, out of the UI build. `infra/config/environments/dev/config.json` sets it `false`; `prod` and `euw` set `true`. The CDK context key of the same name wins when given (`spaces_exclude_examples` in `infra/space_sync.py`, called from `infra/app.py`).
+
 ## Related
 
 * relates to [WebSocket Transport Service](../domains/websocket_transport/overview.md)
@@ -473,7 +511,7 @@ fixed geometry. Loading skeletons use intrinsic metadata and relationship-card e
 reserving space the cards do not use.
 
 Grouped browsing uses the tenant-qualified entity-type catalog and count facets rather than
-discovering sections from one global row cursor. `AppLayout` non-blockingly warms only those two
+discovering sections from one global row cursor. `ConsoleFrame` (Console's frame, which `ConsoleGate` renders inside `AppShell`) non-blockingly warms only those two
 navigation resources after tenant and `entities:read` resolution; entering the page renders cached
 values immediately and revalidates them in the background. Catalog order plus nonzero facet totals
 defines the sections. The first two groups load 25 authoritative rows each, or the sole group loads
@@ -496,10 +534,13 @@ Flat and grouped modes share the same controller; grouped ranges include only re
 expanded groups, and filtering reconciles selection to the visible loaded universe.
 
 Which type groups are collapsed is held in the entities browse store, not in the grouping
-components, as a set of group slugs that both grouping components read and toggle. The set is kept
-in memory only: it outlives the browse route unmounting, so opening an entity and coming back shows
-the same groups collapsed, and a page reload clears it
-(`features/entities/store/entitiesStore.ts`,
+components, as a set of group slugs that both grouping components read and toggle. The set is
+kept in the store, so it outlives the browse route unmounting and opening an entity and coming back
+shows the same groups collapsed. It is also remembered per browser: the store reads it from
+`localStorage` when it is created and writes it back on every toggle, so a page reload keeps the
+groups collapsed; a missing, corrupt or unavailable stored value reads as nothing collapsed, and no
+other part of the store is persisted (`features/entities/store/entitiesStore.ts`,
+`features/entities/store/collapsedGroupsStorage.ts`,
 `features/entities/components/EntityTypeGroups.tsx`).
 
 The selection bar reports the count, clears selection, and enforces the 100-item delete bound. It
@@ -522,7 +563,7 @@ Generic virtual card grids and lists are selection-neutral unless a surface supp
 Asset surfaces pass the asset controller explicitly, entity browse passes its separate entity
 controller, and blended search excludes moment IDs from the asset range order. This prevents entity,
 collection, or moment identifiers from entering the asset selection store
-(`stores/cardPreferencesStore.ts`, `routes/_layout/metadata/entities.index.tsx`,
+(`stores/cardPreferencesStore.ts`, `features/entities/pages/EntitiesPage.tsx`,
 `features/entities/components/EntityToolbar.tsx`,
 `features/entities/components/EntityTypeGroups.tsx`,
 `features/entities/components/EntityListCard.tsx`,
@@ -580,8 +621,11 @@ Segment Metadata tab cannot produce a partial timeline
 (`features/asset-detail/components/AssetDetailInitialLoad.tsx`, `api/segments.ts`,
 `api/entities.ts`, `utils/liveSource.ts`, `components/players/video/MarkerTimeline.tsx`).
 
-The same asset-detail pass makes generated operational metadata read-only and moves raw IDs,
-storage paths and copy actions under technical details; groups repeated entity appearances by
+The same asset-detail pass draws each namespace card from its block's display settings: one
+ordered list gives each field its place and one of three states, a row on the card, a row
+behind the more-fields pill (where each row keeps its copy action), or not drawn at all; keys
+the block does not name go behind the pill or are left out, as the block says; reads a segment
+row's title and confidence from the fields its lane block names; groups repeated entity appearances by
 entity while retaining every time anchor; and synchronizes active entity and segment rows with
 player time. Provenance and lineage are recorded per version, so they live on the version history
 rows rather than on the card or lane that shows one version. Each row of a namespace's or segment
@@ -611,7 +655,7 @@ and disables document-wide swipe switching so media gestures cannot change inspe
 the selected inspector also fills the column under the stage, the stage row keeps at least 220 pixels
 and the inspector row scrolls, so a phone shows the preview and no clipped panel. The global
 shell exposes a first-focus skip link and asset detail is a labelled region rather than a second
-nested main landmark (`shared/components/layout/AppLayout.tsx`,
+nested main landmark (`shared/components/layout/AppShell.tsx`, `shared/components/layout/ConsoleFrame.tsx`,
 `features/asset-detail/components/layout/AssetDetailLayout.tsx`,
 `features/asset-detail/hooks/useResponsiveLayout.ts`, `shared/components/SidePanel/SidePanel.tsx`).
 
@@ -640,8 +684,9 @@ history; groups pinned embedded metadata by Container, Video and Audio behind on
 action; distinguishes processing groups, running runs, past runs and produced catalog items; keeps
 entity and mention counts aligned with the filtered rows; and removes filter controls from known
 empty Related and Comments/Reviews states. When the Comments/Reviews toolbar is hidden, stale section
-and query filters are ignored so both empty sections and the review action remain reachable. Self-describing `*_kbps` technical values retain their
-unit before display conversion, and the detail player uses the filmstrip frame then its playable
+and query filters are ignored so both empty sections and the review action remain reachable. Values of a governed field are formatted from the field's catalog type and unit (a `kbps` unit
+keeps its kilobits before display conversion), and a raw probe value with no field is shown by its
+runtime type. The detail player uses the filmstrip frame then its playable
 first frame instead of eagerly requesting an unreliable legacy `poster.jpg`
 (`components/panels/files/VersionDeck.tsx`, `components/panels/embedded/EmbeddedTab.tsx`,
 `features/pipelines/components/AssetPipelinesTab.tsx`,
@@ -696,12 +741,17 @@ number, then the hour face, each unnamed one rendered as `DETAIL.SHELL.SEGMENTS.
 person (`collection_match`, `voice_face_match`, `face_match`) is dropped once face matching is off or
 the face's registry data is deleted; a card or reviewer name stays.
 
-Live interview rows carry three extra cues. A row whose payload `status` is `live` shows a pulsing
-In progress chip; a row whose payload `kind` is `ad_break` shows a translated Ad break label in place
-of the writer's English `label`; and a row carrying a numeric `part` with at least two `parts` shows a
-"Part n of m" chip. The detail fields always omit `part` and `parts`, and omit `kind` on an ad
-break, because those chips carry them (`components/panels/segment-metadata/segment-model.ts`,
-`components/panels/segment-metadata/SegmentMetadataTab.tsx`).
+Live interview rows carry three extra cues, each read from a field job of the lane block, never
+from a payload name. The field that holds the `progress` job shows a pulsing In progress chip when
+it reads `live`; the field that holds `row_kind` shows a translated Ad break label in place of the
+writer's English title when it reads `ad_break`; and the fields that hold `part_number` and
+`part_ranges` show a "Part n of m" chip when the number is numeric and the ranges list at least
+two. A field that holds any job is drawn by that job and is left out of the detail fields, and a
+lane that holds no `progress` job never shows the chip. The `prose` field is the full-width
+paragraph under the title, and a field's label is its catalog display name in the user's language
+(`components/panels/segment-metadata/segment-model.ts`,
+`components/panels/segment-metadata/SegmentMetadataTab.tsx`,
+`components/panels/segment-metadata/identity-lanes.ts`).
 
 Dense Entity and Segment inspector rows share `PanelCollectionRow` for inset selection/active
 styling, background activation, nested-control isolation and text-selection protection. Panel row
@@ -823,7 +873,7 @@ for a viewer that never reports ready (image, document and the rest); an `embedd
 start alongside the player's resolve, flow and segment requests. Queries a visible tab or the
 player's own timeline issues are not gated, and the app-shell reads the measurement listed with
 them (the downloads activity, notifications, the chat runtime's agents list, the entity type and
-facet warm-up in `AppLayout`) are not asset-page queries and are left alone
+facet warm-up in `ConsoleFrame`) are not asset-page queries and are left alone
 (`features/asset-detail/components/AssetDetailInitialLoad.tsx`,
 `features/asset-detail/components/players/PlayerContainer.tsx`,
 `features/asset-detail/store/assetDetailStore.ts`, `features/asset-detail/constants.ts`).
@@ -913,6 +963,22 @@ picture; it now binds Omakase's keyboard shortcuts and draws the linked range sh
 offset. The "Available from" footer shows only when `isMediaMissingBeforeStart`: `availableFrom`
 later than `timeline.start` by more than `AVAILABLE_FROM_TOLERANCE_MS` (1 s)
 (`components/players/video/LiveSourcePlayer.tsx`, `utils/liveSource.ts`).
+
+**Wall-clock time on a live-source asset.** When the timeline's `clock` is `epoch_utc` or
+`epoch_tai`, `wallOriginMs` gives the UTC instant of hour time 0: a TAI start is read as 37 s ahead
+of UTC, and a declared `offsetSeconds` is added. An `unknown` clock, or none, has no wall time.
+`AssetDetailPage` provides the origin once (`AssetWallClockProvider`), and `useAssetTimeFormat`
+gives the marker timeline (ruler, playhead readout, marker names), the Segments tab rows and
+transcript, the marker editor and the version panel's ranges a formatter that shows `HH:MM:SS` in
+the user's chosen zone (`preferredTimeZone()`, else the device's). Outside the provider, or for
+another asset, each surface keeps its own `mm:ss`. `LiveSourcePlayer`'s footer row reads
+"Recorded" and the instant under the playhead in ISO 8601 with the zone's offset
+(`2026-12-14T17:09:07-05:00`). Omakase's control bar keeps asset time, as its time formats are
+media time and timecode only. Display only: seeks, `?t=` and stored times stay in hour time
+(`shared/utils/wallClock.ts`, `hooks/useAssetTimeFormat.tsx`). While paused, `useOmakasePlayer`
+keeps its time store on the `<video>` element's own position (`seeked`, `timeupdate`), since
+Omakase reports time only while playing and on its own seeks: a live load starts paused at its
+live edge, about an hour in, and the store otherwise read 0 until play.
 
 **One embedded player.** `EmbeddedAssetPlayer` renders the asset page's `PlayerContainer` with
 `embedded`: its own time store, no stored-position resume, no lane reads, no page "settled" signal,
@@ -1018,25 +1084,112 @@ by counterpart type, `possibly-same-story`, `contains-story`), else the untitled
 (`view-renderer/relationships/storySectionModel.ts`, `StoryPartsList.tsx`,
 `StoryProposalsSection.tsx`, `relationshipSectionModel.ts`).
 
-## The person identity queue
+## The identity review screen
 
-The person identity queue adds the route `/review/identity` (file route
+Identity questions are reviewed on `/review/identity` (file route
 `routes/_layout/review/identity.tsx`, gated on `Review:read` by the parent `/_layout/review`
-route), the sidebar entry `review-identity` (label `navigation:REVIEW_IDENTITY`, after `review`)
-and the palette entry `nav-review-identity` (`navigation:NAV.REVIEW_IDENTITY`).
-`IdentityQueuePage` (`features/review/pages/`) pages `reviews?type=identity&status=…&proposalKind=…`
-through `useIdentityProposals` (`createResourceHooks` over `reviews`, `useInfiniteList`, 25 per
-page; `api/identityProposalHooks.ts`) and renders each item with `IdentityProposalCard`
-(kind badge, the two sides as a person link, "Speaker N" or "Face N", the score,
-`IdentityEvidenceStrip`, apply errors and closed-elsewhere notes). `IdentityProposalDecision`
-offers exactly the item's `allowedDecisions`, asks for the survivor of a `name.variant` merge, a
-person id for `bind_to` and one listed person for `choose` (`proposalDecisionBlocker`), and posts
-`reviews/{id}/decision` with the generic verb (`verbForProposalDecision`: effects approve,
-refusals and dismissals reject) and the pruned `identityDecision`. The review workspace shows the
-same card and decision form for an `identity.proposal` review (`WorkspaceShell`). The list
-renders from the search projection, which carries `purpose` and the stored-only
-`identity_proposal` payload for this purpose. Strings are in `review.json` `IDENTITY_QUEUE.*`
-and `navigation.json` (EN and FR).
+route; search param `item` is the picked question's review id). The screen has no rail item of
+its own: it lights `review`, and is reached from the Identity queue on the review home
+(`ReviewPage`, a button shown when the queue `identity` is selected), from any row or link to
+an `identity.proposal` review (`ReviewDetailRoute` redirects there with `item`), and from the
+palette entry `nav-review-identity` (`navigation:NAV.REVIEW_IDENTITY`).
+
+A review opens on one of four screens (`reviewScreenOf`, `utils/identity-screen.ts`): the three
+`ReviewMode` values, and `identity` for a review with an `identity.proposal` payload. The screen
+is derived on the client; `identity.naming` and `identity.merge` reviews keep the asset
+workspace (`WorkspaceShell`), because they play an asset.
+
+`IdentityReviewScreen` (`features/review/components/identity-screen/`) pages
+`reviews?type=identity&status=…&assignee=…&proposalGroup=…&proposalKind=…&q=…` through
+`useIdentityProposals` (`createResourceHooks` over `reviews`, `useInfiniteList`, 25 per page;
+`api/identityProposalHooks.ts`) and reads a linked review that is not in the loaded list
+through `useReviewDetail`. The queue's tab sets `status` and `assignee` (`tabScope`,
+`utils/identity-screen.ts`): **Mine** is `assignee=me`, **Unassigned** `assignee=unassigned`
+(both open statuses only, the saved filter's assignee rules), **All open**
+`status=pending,in_progress` and **Done** the terminal statuses; `status` takes one status or a
+comma-separated list. `proposalGroup` is a family of kinds (`voice`, `face`, `name`,
+`evidence`: the part of a kind before its dot). The Reviews API compiles it to the family's
+kinds. A `type=identity` listing asked with `include=proposalGroups` also returns
+`meta.proposalGroups`: the count per family over the listing's own scope without its kind and
+family filters (`search_gateway.proposal_group_counts`; advisory, absent on a search outage).
+The paged list never asks for it; `useIdentityQueueCounts` asks once per tab, for one item, so
+the tabs and the family filter keep their numbers while the reviewer moves between families.
+The screen renders:
+
+- `IdentityReviewQueue`: the tabs with their counts (none on **Done**), one filter holding
+  every family with its count and each family's kinds, a search over the titles, and one row
+  per review: kind, the sides ("A ↔ B" with any context person after them, or the candidates as
+  a list), score, age, the assignee, **Retry** on an open review whose decision could not be
+  applied, and the status on a closed one. Every filter applies on the server; the next page
+  loads when the end of the list scrolls into view (an `IntersectionObserver`, with a button
+  where there is none). **By person** (`groupByPerson`, kept in local storage) files the loaded
+  reviews under each person they name, the busiest first and the unnamed ones last; a review
+  about two people is filed under the one with more loaded reviews (the first named on a tie)
+  and shown again, marked, under the other, and J / K walk `groupedOrder`, which visits each
+  review once. Moving to a review opens its group. A person card counts each asset once,
+  from its face rollups, voice appearances and asset links (`useSectionAssets`); the record's
+  own `assetCount` counts links and is not shown. With link rows still unread the count is
+  a floor ("3+ assets").
+- `IdentitySideCard`, one per side. A person side is read only for a reviewer with
+  `Entity:read`; anyone else gets the name the question carries and a line saying the records
+  are not available to them, with no read and no link to the person. With access it reads the
+  person (`useEntity`: name, aliases, photo, identity badges), its facts (`cardFacts`: the
+  person type's card columns from `useEntityTypes` and `summaryColumns`, minus what the header
+  shows, then short record values through `personFacts`), totals and assets
+  (`useEntityRollups`, `usePersonVoices`), stored faces (`useEntityFaces`, crops signed with
+  `useSignedMediaKey`), up to two voice clips (the first place each voice is heard, opened at
+  that voice's first turn in the hour's `audio.speaker-turns` lane; `speakerTurns`,
+  `features/entities/model/voiceTurns.ts`) and linked records grouped by entity type
+  (`useEntityRelationships`, `groupRelated`). Each read fails on its own. A cluster side has no
+  record: it shows its number and the evidence from the asset it was found in
+  (`evidenceForSide`).
+- `IdentityEvidenceStrip`: the evidence no cluster side claimed (`sharedEvidence`), each entry
+  with its crop, the asset title (`useAssetTitles`), a link that opens the asset at the
+  evidence time (`?t=` seconds) and a Play button (`PlayMomentButton`, the one button every
+  playable moment on the screen uses).
+- `IdentityMomentPlayer`: the moment picked with a Play button, played in place by the asset
+  page's own player (`EmbeddedAssetPlayer`, loaded on demand, opened at the moment's time). Its
+  region carries `data-own-keys`. The screen's single-letter keys stay quiet while focus is in
+  that region, in a field, or in an open list, menu or dialog (`keyBelongsElsewhere`).
+- `IdentityDecisionBar`: one horizontal bar offering exactly the item's `allowedDecisions`,
+  each with a key (`DECISION_KEYS`). A key or a click picks a decision; submitting the form
+  (Enter) sends it. It asks for the survivor of a `name.variant` merge and for one listed
+  person for `choose` (buttons), and for the person of `bind_to` (a person search over
+  `useEntities`); `proposalDecisionBlocker` gates the submit. It posts `reviews/{id}/decision`
+  with the generic verb (`verbForProposalDecision`: effects approve, refusals and dismissals
+  reject) and the pruned `identityDecision`. `J` and `K` move between questions.
+
+The list renders from the search projection, which carries `purpose` and the stored-only
+`identity_proposal` payload for this purpose. Strings are in `review.json` `IDENTITY_SCREEN.*`
+and `IDENTITY_QUEUE.*`, and `navigation.json` (EN and FR).
+
+## Rail items and section lanes
+
+A rail item owns the URL prefix `sectionPath ?? path` (`LeftMenuSidebar.tsx`); Collections
+enters at `/collections/all` and owns `/collections`. A section gets a secondary lane only when
+the user can see at least two of its lane items (`laneSectionIdsFor`), so a user who may only
+read collections gets a plain rail item. The Collections lane holds All (`Collection:read`),
+and under Manage, Types (`CollectionType:list`) and Orphaned (`Collection:admin`); each keeps
+the gate of its route. A lane item marked `sectionDefault` is lit on routes no item path
+matches (All on a collection's own page, Fields on `/metadata/schema`; `activeLaneItemPath`).
+
+Collections and Metadata have no permission of their own. Each is `laneGated`: it shows when
+the user can see at least one of its lane items, and its rail link opens the first of them, so
+it never points at a page the user may not open (a user with only `CollectionType:list` gets
+a Collections item that opens Types; a user with only `Schema:read` gets a Metadata item that
+opens Fields).
+
+Entities and Schema are one rail item, `metadata`, which owns `/metadata`. Its lane holds
+Entities (`Entity:read`), and under Schema, Fields, Blocks and Profiles (`Schema:read`). It is
+also `soloTakesOver`: a user who can open exactly one of its pages gets that page on the rail
+under its own label and icon (a user with only `Entity:read` sees Entities). `railItemsFor`
+computes the rail for a user.
+
+The review home lists duplicate assets with the queues (`QueueSidebar`, `duplicates`): an
+entry with the pending count that opens `/assets/duplicate-review`, shown to users who may
+`update` `Asset`, the gate of that page. Duplicates stay in the Asset Service; the entry is a
+link, not a review queue.
+
 **Feature-size entity header player.** A stacked entity view whose header sets `mediaSize:
 "feature"` (the seeded Interview and Scene views, and any custom view) and whose primary asset
 is video or audio renders `FeatureMediaPlayer` instead of the pooled card preview. It is built

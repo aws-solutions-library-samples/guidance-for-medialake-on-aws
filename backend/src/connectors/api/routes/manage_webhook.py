@@ -10,7 +10,7 @@ import uuid
 
 from aws_lambda_powertools.metrics import MetricUnit
 from domain import webhook_lifecycle as hooks
-from domain.declaration import WEBHOOK_CHECK_PURPOSES
+from domain.declaration import WEBHOOK_CHECK_PURPOSES, uses_store_webhook
 from domain.ingest_mode import WEBHOOK, ingest_mode, webhook_state
 from infra.worker_dispatch import WorkerCallFailed, invoke_worker
 from shared_utilities import error_response, get_current_context, json_response
@@ -56,7 +56,7 @@ def activate_webhook(connector_id: str):
         return blocked
     declaration = declaration_for(item)
     config = config_of(item)
-    if not (declaration.supports("notify") and ingest_mode(config) == WEBHOOK):
+    if not (uses_store_webhook(declaration) and ingest_mode(config) == WEBHOOK):
         return error_response(
             409,
             "INGEST_MODE_NOT_WEBHOOK",
@@ -98,7 +98,10 @@ def rotate_webhook_key(connector_id: str):
     ``rotate`` message on the hooks queue, so the rotation runs serialised with every
     other change to the store webhook. The connectors API never writes the key. A type whose
     signing keys are kept on its integration (Box) has no key of its own to rotate: ``409
-    WEBHOOK_KEY_ON_INTEGRATION``, and the keys are rotated on the integration.
+    WEBHOOK_KEY_ON_INTEGRATION``, and the keys are rotated on the integration. A type with a
+    ``setup`` block (Google Cloud Storage, Azure Blob Storage) has none either: ``409
+    WEBHOOK_KEY_IN_SETUP``. Its sender is proven by a signed token, or its key is made anew
+    with ``POST /connectors/{id}/setup/secret``.
     """
     ctx = get_current_context()
     metrics.add_metric(name="RotateConnectorWebhookKey", unit=MetricUnit.Count, value=1)
@@ -107,13 +110,23 @@ def rotate_webhook_key(connector_id: str):
         raise NotFoundError(f"Connector {connector_id} not found")
     if (blocked := refuse_while_provisioning(item)) is not None:
         return blocked
-    declared = declaration_for(item).webhook
+    declaration = declaration_for(item)
+    declared = declaration.webhook
     if declared is not None and declared.keys_on_integration:
         return error_response(
             409,
             hooks.WEBHOOK_KEY_ON_INTEGRATION,
             "This connector's webhook is signed with keys kept on its integration; "
             "rotate them there",
+        )
+    if declaration.setup is not None:
+        # Its worker answers no ``webhook_rotate``: the sender is proven by a signed token,
+        # or the key is the setup's own (``POST /connectors/{id}/setup/secret``).
+        return error_response(
+            409,
+            hooks.WEBHOOK_KEY_IN_SETUP,
+            "This connector has no webhook key to rotate here; a key it uses is made on "
+            "its setup panel",
         )
     now = webhook_flow.now_utc()
     if hooks.transition_in_progress(item, now):

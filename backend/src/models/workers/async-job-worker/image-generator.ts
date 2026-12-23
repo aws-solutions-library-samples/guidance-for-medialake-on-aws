@@ -11,6 +11,7 @@ import { Logger } from '@aws-lambda-powertools/logger';
 import { generateImage } from 'ai';
 import { toAiSdkImageModel } from '../../infra/provider-adapters.js';
 import { readInputImage, resolveAssetUrl, type InputImageRef } from '../../infra/asset-resolver.js';
+import { higgsfieldInputImage } from './media-generator.js';
 import { resolveModelReference } from '../../domain/catalog-resolver.js';
 import {
     falQueueEnabled,
@@ -94,6 +95,8 @@ const QUEUED_IMAGE_PROVIDERS = new Set(['fal', 'higgsfield', 'meta', 'huggingfac
 type ImageRequestPayload = {
     prompt: string;
     image?: InputImageRef;
+    /** `false` when the submitter turned the provider's safety checker off. */
+    safetyChecker?: boolean;
     options?: Record<string, unknown>;
     config?: { size?: string; quality?: string; style?: string; steps?: number };
 };
@@ -139,7 +142,16 @@ async function falImageInput(
         ...(typeof requestPayload.config?.steps === 'number'
             ? { steps: requestPayload.config.steps }
             : {}),
-        ...(requestPayload.options ? { extra: requestPayload.options } : {}),
+        // fal's image endpoints take the knob as `enable_safety_checker`; the default
+        // (checks on) sends nothing, so an unchanged request is byte-identical.
+        ...(requestPayload.options || requestPayload.safetyChecker === false
+            ? {
+                  extra: {
+                      ...(requestPayload.options ?? {}),
+                      ...(requestPayload.safetyChecker === false ? { enable_safety_checker: false } : {}),
+                  },
+              }
+            : {}),
     };
 }
 
@@ -240,6 +252,9 @@ export async function processImageGenerationStep(
                     return {
                         kind: 'image' as const,
                         prompt: requestPayload.prompt,
+                        // The source image was dropped here while the video
+                        // path uploaded it, so image-to-image ran as text-to-image.
+                        ...(await higgsfieldInputImage(payload, requestPayload, credentials)),
                         ...(Object.keys(extra).length > 0 ? { extra } : {}),
                     };
                 })

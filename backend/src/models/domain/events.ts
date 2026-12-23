@@ -79,6 +79,8 @@ export interface CallerContext {
     pipelineId?: string;
     nodeId?: string;
     executionId?: string;
+    /** The run at the top of a chain of child runs; the per-run generation cap counts against it. */
+    rootExecutionId?: string;
     /**
      * The pipeline node run that made the call. `executionId` attributes spend to
      * a run; this attributes it to the STEP within the run, so a per-step cost
@@ -254,26 +256,16 @@ export interface ModelInvokedEvent extends DomainEvent {
      * silently discarded and per-prompt usage read as zero.
      */
     promptId?: string;
-    promptVersion?: number;
-    promptAlias?: string | null;
+    /** The semantic version compiled; `null` for a draft (playground) run. */
+    promptVersion?: string | null;
+    promptLabel?: string | null;
+    promptRange?: string | null;
     /**
-     * The prompt as it was actually rendered for this invocation — post-redaction,
-     * with presigned query strings stripped, bounded and hashed. Carried so a
-     * consumer can show the reader the prompt TEXT behind a produced value, which
-     * recompiling the version later cannot reconstruct: an alias moves, slots are
-     * filled from the asset at run time, and PII policy may remove some of them.
-     *
-     * Structural type rather than an import so the event contract stays free of
-     * the invocation domain's modules.
-     *
-     * `parts` mirrors `SnapshotPart`'s fields rather than saying
-     * `Record<string, unknown>[]`, which is what it said and which did not
-     * compile: a TypeScript interface has no index signature, so
-     * `SnapshotPart[]` is not assignable to `Record<string, unknown>[]` and
-     * `publishModelEvent` rejected the snapshot the invocation path builds. Spelling
-     * the fields out keeps the boundary intact and is stricter besides — a field
-     * added to `SnapshotPart` now surfaces here as a type error instead of
-     * travelling silently through an index signature.
+     * The prompt as it was actually rendered for this invocation — with presigned
+     * query strings stripped and hashed, never truncated. Above
+     * the event budget it is offloaded to the runtime-data bucket (`prompts/` prefix)
+     * and `payloadRef` points at it instead. Structural type rather than an import so the event contract
+     * stays free of the invocation domain's modules; `parts` mirrors `SnapshotPart`.
      */
     compiledPrompt?: {
         messages: {
@@ -281,9 +273,14 @@ export interface ModelInvokedEvent extends DomainEvent {
             parts: {
                 type: string;
                 text?: string;
+                cacheBoundary?: boolean;
+                name?: string;
+                purpose?: string;
+                assetId?: string;
+                accepts?: string;
                 mediaUrl?: string;
-                mediaType?: string;
-                entityName?: string;
+                libraryCollectionId?: string;
+                resourceId?: string;
             }[];
         }[];
         segmentDefinitions?: {
@@ -292,14 +289,27 @@ export interface ModelInvokedEvent extends DomainEvent {
             fields: Record<string, unknown>;
         }[];
         estimatedTokens: number;
-        truncated: boolean;
         hash: string;
     };
-    /** Slot names the prompt was rendered with. Never their values. */
-    promptSlotNames?: string[];
-    /** Slots whose values PII policy removed before rendering. */
-    redactedSlots?: string[];
-    /** Enforcement mode actually applied, after any `on_unsupported` degradation. */
+    /** The variable values the run used (asset references, never bytes). */
+    promptVariables?: Record<string, unknown>;
+    /** `s3://bucket/key` of the offloaded snapshot and variables. */
+    payloadRef?: string;
+    /** The snapshot did not fit the event and no runtime-data bucket was configured. */
+    payloadTruncated?: boolean;
+    /** `sha256:` digest of the compiled content (the draft digest for a test run). */
+    contentDigest?: string;
+    /**
+     * Why the model ran: `pipeline`, `models_service`, `agent`, `chat` or `test`.
+     * Named `executionSource` because the publisher strips a top-level
+     * `source` from every detail — it is the EventBridge envelope's field.
+     */
+    executionSource?: string;
+    /** Adaptations the fit check made for this model. */
+    adaptations?: { kind: string; message: string; field?: string }[];
+    /** Neutral settings dropped because the model does not take them. */
+    droppedSettings?: string[];
+    /** Enforcement mode actually applied. */
     enforcementApplied?: string;
     /** Independent full passes over the media this invocation billed. */
     passCount?: number;

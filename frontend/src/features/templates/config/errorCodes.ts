@@ -36,12 +36,7 @@ import { toKeySegment } from '@/i18n/keySegment';
 
 /** Which service a code came from. `unknown` is a real answer, not a failure. */
 export type ErrorCodeDomain =
-  | 'templates'
-  | 'pipelines'
-  | 'prompts'
-  | 'schema'
-  | 'entity-views'
-  | 'unknown';
+  'templates' | 'pipelines' | 'prompts' | 'schema' | 'entity-views' | 'unknown';
 
 /**
  * Every code `templates` itself can record or raise.
@@ -122,8 +117,12 @@ export const TEMPLATE_ERROR_CODES = [
   'TEMPLATE-034',
   // Publish: a minor or patch release breaks its predecessor's public contract.
   'TEMPLATE-035',
-  // Reserved: a shared resource's variables differ from what this install supplies.
+  // The import needs a self-hosted model it cannot install: a platform administrator is
+  // needed, no release is in range, an installation needs repair, or two resources need
+  // it at ranges no version satisfies. Refused before a job exists.
   'TEMPLATE-036',
+  // Worker-recorded: a resource stays off because a model it needs did not become ready.
+  'TEMPLATE-037',
 ] as const;
 
 export type TemplateErrorCode = (typeof TEMPLATE_ERROR_CODES)[number];

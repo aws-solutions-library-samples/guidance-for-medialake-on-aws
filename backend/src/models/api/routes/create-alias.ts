@@ -11,6 +11,7 @@
 import type { RouteHandler } from '../router.js';
 import { jsonResponse, errorResponse } from '@medialake/utilities';
 import { CreateAliasSchema } from '../models.js';
+import { checkAliasFollowers } from '../../application/alias-fit-check.js';
 import { getAlias, putAlias, getProviderModel } from '../../infra/catalog-repository.js';
 import { publishEvent } from '../../infra/event-publisher.js';
 import type { Alias } from '../../domain/models.js';
@@ -73,6 +74,13 @@ export const createAlias: RouteHandler = async (event, ctx, _params) => {
         );
     }
 
+    // A new alias with an id something already follows (a prompt recommending it,
+    // a node bound through it) is checked against its routes before it is saved.
+    const skipFitCheck = input.skipFitCheck === true;
+    const fitCheck = skipFitCheck
+        ? null
+        : await checkAliasFollowers({ aliasId, tenantId: ctx.tenantId, routes: input.routes });
+
     const now = new Date().toISOString();
     const alias: Alias = {
         aliasId,
@@ -92,6 +100,7 @@ export const createAlias: RouteHandler = async (event, ctx, _params) => {
         createdAt: now,
         updatedAt: now,
         version: 1,
+        ...(skipFitCheck ? { fitCheckSkippedBy: ctx.userId, fitCheckSkippedAt: now } : {}),
     };
 
     await putAlias(alias);
@@ -108,5 +117,5 @@ export const createAlias: RouteHandler = async (event, ctx, _params) => {
         routeCount: alias.routes.length,
     });
 
-    return jsonResponse(alias, 201);
+    return jsonResponse({ ...alias, ...(fitCheck ? { fitCheck } : {}) }, 201);
 };

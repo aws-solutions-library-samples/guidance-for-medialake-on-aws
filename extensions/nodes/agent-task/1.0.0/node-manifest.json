@@ -7,7 +7,7 @@
   },
   "category": "content_analysis",
   "title": "Agent Task",
-  "description": "Execute an AI agent task \u2014 the agent evaluates content, produces structured output or verdicts, and returns results downstream. Supports Prompts Service integration or inline instructions.",
+  "description": "Execute an AI agent task — the agent evaluates content, produces structured output or verdicts, and returns results downstream. Supports Prompts Service integration or inline instructions.",
   "icon": "bot",
   "execution_pattern": "agentcore",
   "compute": {
@@ -82,7 +82,7 @@
       "name": "prompt_reference",
       "type": "prompt_reference",
       "label": "Prompt",
-      "description": "Reference to a Prompts Service prompt. Used when source is 'prompt_service'.",
+      "description": "Reference to a Prompt Service prompt: its id and a major range (default ^1), a label or an exact version. Used when source is 'prompt_service'.",
       "visible_when": {
         "field": "task_prompt_source",
         "equals": "prompt_service"
@@ -92,11 +92,20 @@
         "properties": {
           "promptId": {
             "type": "string",
-            "description": "Prompts Service prompt ID"
+            "description": "Prompt id or slug"
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "description": "Prompt alias/variant to compile"
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
         },
         "required": [

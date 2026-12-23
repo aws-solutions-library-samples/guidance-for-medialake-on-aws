@@ -19,6 +19,8 @@ the ``fields`` Pegasus receives:
   value the block admits must have a meaning, because an undefined enum value is the
   model's to interpret.
 
+Prompts v3: a definition keeps this mechanism unchanged.
+
 Pure: the caller resolves the block's described fields (``GET …/artifact`` → ``fields``).
 """
 
@@ -27,7 +29,7 @@ from __future__ import annotations
 from typing import Any
 
 from domain.errors import SegmentDefinitionError
-from domain.models import FieldGuidance, SchemaBinding, SegmentDefinition
+from domain.models import Definition, FieldGuidance, SchemaBinding
 
 __all__ = [
     "MAX_FIELD_DESCRIPTION_CHARS",
@@ -61,7 +63,7 @@ _PEGASUS_ITEM_TYPES: dict[str, str] = {
 }
 
 
-def is_bound(definition: SegmentDefinition) -> bool:
+def is_bound(definition: Definition) -> bool:
     return definition.schema_binding is not None
 
 
@@ -75,12 +77,12 @@ def _sentence(text: str) -> str:
 
 
 def expand_bound_definition(
-    definition: SegmentDefinition,
+    definition: Definition,
     *,
     block_id: str,
     major: int,
     block_fields: list[dict[str, Any]],
-) -> SegmentDefinition:
+) -> Definition:
     """The definition with ``fields`` built from the block and the binding pinned.
 
     Raises:
@@ -92,7 +94,7 @@ def expand_bound_definition(
     assert definition.schema_binding is not None
     by_name = {str(f.get("name")): f for f in block_fields}
     binding = definition.schema_binding
-    where = f"segment definition '{definition.name}' ({binding.namespace}@{major})"
+    where = f"definition '{definition.id}' ({binding.namespace}@{major})"
     problems: list[str] = []
     fields: dict[str, Any] = {}
 
@@ -169,7 +171,7 @@ def expand_bound_definition(
     )
 
 
-def derive_segment_json_schema(definitions: list[SegmentDefinition]) -> dict[str, Any]:
+def derive_segment_json_schema(definitions: list[Definition]) -> dict[str, Any]:
     """The documentary JSON Schema of a segment answer, from the expanded definitions.
 
     ``{definition: [{start_time, end_time, metadata: {fields…}}]}`` — the shape the
@@ -181,7 +183,7 @@ def derive_segment_json_schema(definitions: list[SegmentDefinition]) -> dict[str
             name: {k: v for k, v in spec.items() if k in ("type", "enum", "items")}
             for name, spec in definition.fields.items()
         }
-        properties[definition.name] = {
+        properties[definition.id] = {
             "type": "array",
             "items": {
                 "type": "object",

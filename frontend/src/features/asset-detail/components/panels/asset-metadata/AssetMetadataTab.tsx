@@ -19,12 +19,12 @@ import { formatDate } from '@/shared/utils';
 import { useConnector } from '@/features/connectors/api';
 import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import { useAssetMetadataRead } from '../../../api/metadata';
-import { useNamespaceCatalog } from '../../../api/namespace-catalog';
+import { useNamespaceCatalog, useNamespaceFieldTexts } from '../../../api/namespace-catalog';
 import { GeneratedByCard } from './GeneratedByCard';
 import { IdentityCard } from './IdentityCard';
 import { NamespaceCard } from './NamespaceCard';
 import { VersionHistoryPanel } from './VersionHistoryPanel';
-import { addedByLabel, identityMatches, namespaceMatches } from './metadata-model';
+import { addedByLabel, identityMatches, namespaceMatches, splitBase } from './metadata-model';
 import type { Asset } from '../../../types';
 
 export interface AssetMetadataTabProps {
@@ -58,7 +58,10 @@ export const AssetMetadataTab = memo(function AssetMetadataTab({ asset }: AssetM
   // of showing `—` — "Added by Media Lake intake" is true; a dash reads as
   // "nobody recorded it". Only fetched when there is a connector to name.
   const connectorId = asset.createdBy ? undefined : (asset.connectorId ?? undefined);
-  const { data: connector } = useConnector(connectorId);
+  const { data: connector } = useConnector(connectorId, {
+    // Decorative name for an asset a connector added; without the right, the id label stays.
+    expectedStatuses: [403],
+  });
   const { resolveUser } = useUserLabels();
   const addedBy = addedByLabel(
     // A person by name, not by id — the same resolver every review surface uses.
@@ -79,17 +82,25 @@ export const AssetMetadataTab = memo(function AssetMetadataTab({ asset }: AssetM
     ? `${historyCatalog.blockId}${historyCatalog.latestMajor != null ? ` · v${historyCatalog.latestMajor}` : ''}`
     : undefined;
 
+  // The labels and formats each card draws its fields with, so the filter searches what is seen.
+  const namespaceKeys = useMemo(() => (read?.namespaces ?? []).map((n) => n.namespace), [read]);
+  const fieldTexts = useNamespaceFieldTexts(namespaceKeys);
+
   const namespaces = useMemo(() => {
-    const entries = read?.namespaces ?? [];
+    // Description and tags (`descriptive.base`) live on the Identity card with the title, so
+    // that namespace is left out of this list instead of being shown twice.
+    const entries = splitBase(read?.namespaces ?? []).others;
     return entries.filter((entry) =>
       namespaceMatches(
         entry.namespace,
         read?.metadata?.[entry.namespace] ?? {},
         query,
-        namespaceCatalog.get(entry.namespace)?.displayName
+        namespaceCatalog.get(entry.namespace)?.displayName,
+        fieldTexts.get(entry.namespace)
       )
     );
-  }, [read, query, namespaceCatalog]);
+  }, [read, query, namespaceCatalog, fieldTexts]);
+  const baseEntry = useMemo(() => splitBase(read?.namespaces ?? []).base, [read]);
 
   const showIdentity =
     section !== 'namespaces' &&
@@ -117,7 +128,14 @@ export const AssetMetadataTab = memo(function AssetMetadataTab({ asset }: AssetM
         chipGroupLabel={t('DETAIL.SHELL.METADATA.CHIP_GROUP_LABEL')}
       />
 
-      {showIdentity && <IdentityCard asset={asset} disclosure={disclosure} />}
+      {showIdentity && (
+        <IdentityCard
+          asset={asset}
+          disclosure={disclosure}
+          baseEntry={baseEntry}
+          onOpenHistory={openHistory}
+        />
+      )}
 
       {/* How a generated asset was made — its original representation's stamp. */}
       {section !== 'namespaces' && !query && (

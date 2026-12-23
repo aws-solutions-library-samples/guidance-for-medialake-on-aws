@@ -109,3 +109,39 @@ class TestIndexesNoDynamoLeakage:
             assert key not in output, f"Internal key '{key}' leaked in update response"
 
         assert output["version"] == 4
+
+    def test_domain_model_ignores_dynamo_internal_keys(self):
+        """model_validate does not set any DynamoDB internal key as an attribute."""
+        # Raw item WITHOUT stripping: extra="ignore" on InternalModel handles it.
+        model = SearchIndex.model_validate(_raw_dynamo_item())
+
+        assert not hasattr(model, "PK")
+        assert not hasattr(model, "SK")
+        assert not hasattr(model, "GSI1PK")
+        assert not hasattr(model, "entity_type")
+
+    def test_response_model_drops_internal_keys_passed_directly(self):
+        """BaseResponse extra=ignore drops PK/SK if somehow present."""
+        response = SearchIndexResponse(
+            id="sidx-1",
+            name="Test",
+            index_type="keyword",
+            storage_backend="opensearch",
+            provisioning_mode="admin",
+            status="active",
+            is_system=False,
+            is_default=False,
+            version=1,
+            created_at="2024-01-01T00:00:00Z",
+            created_by="user-1",
+            updated_at="2024-01-01T00:00:00Z",
+            PK="should-be-dropped",
+            SK="should-be-dropped",
+            entity_type="should-be-dropped",
+        )
+        dumped = response.model_dump(mode="json", by_alias=True)
+
+        assert "PK" not in dumped
+        assert "SK" not in dumped
+        assert "entity_type" not in dumped
+        assert "entityType" not in dumped

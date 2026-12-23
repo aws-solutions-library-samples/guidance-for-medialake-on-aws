@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medialake.io/contracts/events/prompt-label-moved.schema.json",
+  "title": "PromptLabelMoved",
+  "description": "A custom label was created, moved or deleted (new_version null). Moving a label is how a rollback is done; the reserved latest label is managed by publish and never announced here. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "PromptLabelMoved"
+    },
+    "source": {
+      "const": "media-lake.prompts"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "prompt_id",
+        "label"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "prompt_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "previous_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "new_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

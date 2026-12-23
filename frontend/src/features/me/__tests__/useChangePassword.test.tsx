@@ -50,17 +50,17 @@ describe('SecurityCard password form', () => {
     await user.click(screen.getByRole('button', { name: 'PROFILE.CHANGE_PASSWORD' }));
     const current = screen.getByLabelText('PROFILE.CURRENT_PASSWORD', { selector: 'input' });
     const next = screen.getByLabelText('PROFILE.NEW_PASSWORD', { selector: 'input' });
-    await user.type(current, 'old-Password1');
-    await user.type(next, 'new-Password1');
+    await user.type(current, 'old-Passphrase-long');
+    await user.type(next, 'new-Passphrase-long');
     await user.type(
       screen.getByLabelText('PROFILE.CONFIRM_NEW_PASSWORD', { selector: 'input' }),
-      'new-Password1'
+      'new-Passphrase-long'
     );
     const form = screen.getByRole('form', { name: 'PROFILE.CHANGE_PASSWORD' });
     await user.click(within(form).getByRole('button', { name: 'PROFILE.CHANGE_PASSWORD' }));
     expect(onChangePassword).toHaveBeenCalledWith({
-      currentPassword: 'old-Password1',
-      newPassword: 'new-Password1',
+      currentPassword: 'old-Passphrase-long',
+      newPassword: 'new-Passphrase-long',
     });
     return { current, next };
   }
@@ -73,7 +73,7 @@ describe('SecurityCard password form', () => {
   it('stays open and clears only the current password when it failed', async () => {
     const { current, next } = await submit(false);
     expect(current).toHaveValue('');
-    expect(next).toHaveValue('new-Password1');
+    expect(next).toHaveValue('new-Passphrase-long');
   });
 });
 
@@ -93,7 +93,7 @@ describe('useChangePassword', () => {
     });
     await act(async () => {
       await result.current
-        .mutateAsync({ currentPassword: 'old-Password1', newPassword: 'new-Password1' })
+        .mutateAsync({ currentPassword: 'old-Passphrase-long', newPassword: 'new-Passphrase-long' })
         .catch(() => {});
     });
     expect(post).toHaveBeenCalledTimes(1);

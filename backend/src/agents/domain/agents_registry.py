@@ -46,7 +46,6 @@ from .models import (
     ModelStatus,
     RuntimeProfile,
 )
-from .prompt_projection import copy_prompts
 
 # Permission names.
 PLATFORM_AGENTS_MANAGE = "platform.agents:manage"
@@ -109,15 +108,12 @@ class AgentRegistryService:
         *,
         clock: Callable[[], str],
         deployment_region: str,
-        prompts: Any = None,
     ) -> None:
         self._repo = repository
         self._clock = clock
         # The Region this deployment runs in; the caller reads it from the
         # Lambda environment so the domain layer stays free of os/AWS.
         self._deployment_region = deployment_region
-        # The PromptResolver that copies referenced prompt versions.
-        self._prompts = prompts
 
     # ------------------------------------------------------------------
     # create
@@ -182,9 +178,6 @@ class AgentRegistryService:
             version=next_version,
             digest=_digest(body),
             instructions=body.get("instructions", ""),
-            prompt_refs=list(body.get("prompt_refs", [])),
-            # Only the service makes the copy; one in the body is ignored.
-            prompt_snapshots=copy_prompts(self._prompts, list(body.get("prompt_refs", []))),
             skill_refs=list(body.get("skill_refs", [])),
             direct_tool_ids=list(body.get("direct_tool_ids", [])),
             supported_models=body["supported_models"],

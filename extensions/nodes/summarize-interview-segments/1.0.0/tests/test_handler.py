@@ -24,7 +24,7 @@ MODEL = {
     "providerModelId": "anthropic.claude-sonnet-5-5",
     "region": "us-east-1",
 }
-PROMPT = {"promptId": "prm-summary", "alias": "latest"}
+PROMPT = {"promptId": "prm-summary", "range": "^1"}
 
 INTERVIEW: dict[str, Any] = {
     "kind": "interview",
@@ -171,7 +171,7 @@ def test_an_accepted_answer_describes_the_interview_and_its_named_participant(cl
     ctx = _ctx(models)
     out = _run(ctx)
     assert len(models.invocations) == 1  # the monologue is not an interview
-    cues = json.loads(models.invocations[0]["prompt"]["slots"]["transcript"])
+    cues = json.loads(models.invocations[0]["prompt"]["variables"]["transcript"])
     assert [c["text"] for c in cues] == ["The deficit will halve by 2027."]
     assert cues[0]["speaker"] == "Jane Doe (finance minister, Treasury)"
 

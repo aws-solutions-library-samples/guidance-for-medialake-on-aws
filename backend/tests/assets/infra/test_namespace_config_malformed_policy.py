@@ -1,4 +1,4 @@
-"""A malformed granularity policy must fail closed, not 500 every write to the namespace.
+"""A malformed policy body is refused 503, not a 500 on every write to the namespace.
 
 Raised in review. Before the granularity policy existed, `_gate_cfg_from_config` used only
 `.get()` and `bool()`, so it could not raise and needed no arm in the fail-closed
@@ -11,11 +11,12 @@ blast radius is the point: every write resolves its gate config first, so ONE ba
 field blocked every write to that namespace — a much worse outcome than the
 misconfigured policy itself.
 
-The documented taxonomy has three answers, and a body that cannot be coerced belongs
-with the unresolvable one:
-  authoritative 404      -> ungoverned  (direct)
-  5xx/timeout/auth/etc.  -> fail closed (candidate)
-  2xx, uncoercible body  -> fail closed (candidate)   <- this file
+The namespace rule has three answers, and a body that cannot be coerced belongs with the
+unreadable one:
+  authoritative 404      -> 422 no block
+  block, no usable major -> 422 no usable major
+  5xx/timeout/auth/etc.  -> 503 unavailable
+  2xx, uncoercible body  -> 503 unavailable   <- this file
 """
 
 from __future__ import annotations
@@ -24,6 +25,9 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from shared_utilities.namespace_governance import NamespaceNoUsableMajor
+from shared_utilities.schema_client import SchemaUnavailableError
 
 _src = str(Path(__file__).resolve().parents[3] / "src")
 _assets_src = str(Path(__file__).resolve().parents[3] / "src" / "assets")
@@ -69,19 +73,18 @@ def _fetch_config(resolver_module, extra_config):
     mod = resolver_module
     # The V2 block-config wire shape: the four promotion inputs are NESTED under
     # `promotionPolicy`, where V1's namespace config returned them flat.
-    payload = {
-        "data": {
-            "promotionPolicy": {"writeMode": "direct"},
-            "versioningEnabled": True,
-            **extra_config,
-        }
-    }
+    base = {"promotionPolicy": {"writeMode": "direct"}, "versioningEnabled": True}
+    # A block with a usable major, unless the case under test says otherwise.
+    base.setdefault("blockId", "blk-1")
+    if "activeMajor" not in extra_config and "resolvableMajor" not in extra_config:
+        base["resolvableMajor"] = 1
+    payload = {"data": {**base, **extra_config}}
     # The shared SchemaClient's injected-client seam.
     resolver = mod.NamespaceConfigWriteModeResolver(http_client=_Client(payload), ttl_seconds=0)
     return mod.NamespaceConfigWriteModeResolver._fetch_config(resolver, "audio.transcript")
 
 
-class TestAnUncoercibleBodyFailsClosed:
+class TestAnUncoercibleBodyIsUnavailable:
     @pytest.mark.parametrize(
         "granularity",
         [
@@ -110,11 +113,9 @@ class TestAnUncoercibleBodyFailsClosed:
             pytest.param(42, id="policy-is-a-number"),
         ],
     )
-    def test_it_returns_the_fail_closed_config_instead_of_raising(
-        self, resolver_module, granularity
-    ):
-        cfg = _fetch(resolver_module, granularity)
-        assert cfg == dict(resolver_module._FAIL_CLOSED)
+    def test_it_is_a_503_instead_of_a_500(self, resolver_module, granularity):
+        with pytest.raises(SchemaUnavailableError):
+            _fetch(resolver_module, granularity)
 
     def test_a_well_formed_policy_still_resolves(self, resolver_module):
         """The guard must not swallow a policy that is merely switched off or valid."""
@@ -124,7 +125,6 @@ class TestAnUncoercibleBodyFailsClosed:
         )
         assert cfg["granularity"]["target_duration_ms"] == 20000
         assert cfg["granularity"]["phrase_padding_ms"] == 5000
-        assert cfg != dict(resolver_module._FAIL_CLOSED)
 
     def test_a_well_formed_aggregate_map_still_resolves(self, resolver_module):
         """The new guard must not refuse the shape it exists to protect."""
@@ -139,15 +139,13 @@ class TestAnUncoercibleBodyFailsClosed:
         a real answer and must not fail closed."""
         cfg = _fetch(resolver_module, {"enabled": True})
         assert cfg["granularity"]["aggregate_fields"] == {}
-        assert cfg != dict(resolver_module._FAIL_CLOSED)
 
     def test_an_absent_policy_is_not_a_failure(self, resolver_module):
         cfg = _fetch(resolver_module, None)
         assert cfg["granularity"] is None
-        assert cfg != dict(resolver_module._FAIL_CLOSED)
 
 
-class TestAMalformedActiveMajorFailsClosed:
+class TestAMalformedActiveMajorIsUnavailable:
     """`activeMajor` is what replaced V1's `schemaBindings`, and it is the new trust boundary.
 
     V1 asked each namespace to carry an explicit binding list, and the hazard was that
@@ -174,27 +172,21 @@ class TestAMalformedActiveMajorFailsClosed:
             pytest.param(True, id="major-is-a-bool"),
         ],
     )
-    def test_it_returns_the_fail_closed_config_instead_of_raising(
-        self, resolver_module, active_major
-    ):
-        cfg = _fetch_active_major(resolver_module, active_major)
-        assert cfg == dict(resolver_module._FAIL_CLOSED)
+    def test_it_is_a_503_instead_of_a_500(self, resolver_module, active_major):
+        with pytest.raises(SchemaUnavailableError):
+            _fetch_active_major(resolver_module, active_major)
 
     def test_an_active_major_becomes_the_one_binding(self, resolver_module):
         cfg = _fetch_active_major(resolver_module, 3, block_id="blk-technical-audio")
         assert cfg["schema_bindings"] == [{"schemaId": "blk-technical-audio", "major": 3}]
-        assert cfg != dict(resolver_module._FAIL_CLOSED)
 
-    @pytest.mark.parametrize("active_major", [pytest.param(None, id="no-active-major")])
-    def test_no_active_major_is_not_a_failure(self, resolver_module, active_major):
-        """A block whose only major is a draft declares no contract yet.
+    def test_no_active_major_is_refused_422(self, resolver_module):
+        """A block whose only major is a draft has no contract to validate against.
 
-        That is an authoritative "nothing to validate against", which the write path reads as
-        unvalidated — never as compliant, and never as a failure.
+        The write is refused 422 (no usable major); it is neither written unvalidated nor a 503.
         """
-        cfg = _fetch_active_major(resolver_module, active_major)
-        assert cfg["schema_bindings"] == []
-        assert cfg != dict(resolver_module._FAIL_CLOSED)
+        with pytest.raises(NamespaceNoUsableMajor):
+            _fetch_active_major(resolver_module, None)
 
     def test_a_deprecated_only_block_binds_to_its_resolvable_major(self, resolver_module):
         """lifecycle.json: deprecated is resolvable, writes are existing-assignments-only.
@@ -208,7 +200,6 @@ class TestAMalformedActiveMajorFailsClosed:
             {"blockId": "blk-technical-audio", "activeMajor": None, "resolvableMajor": 2},
         )
         assert cfg["schema_bindings"] == [{"schemaId": "blk-technical-audio", "major": 2}]
-        assert cfg != dict(resolver_module._FAIL_CLOSED)
 
     def test_the_resolvable_major_wins_when_both_are_present(self, resolver_module):
         cfg = _fetch_config(
@@ -217,29 +208,32 @@ class TestAMalformedActiveMajorFailsClosed:
         )
         assert cfg["schema_bindings"] == [{"schemaId": "blk-technical-audio", "major": 3}]
 
-    def test_a_malformed_resolvable_major_fails_closed(self, resolver_module):
-        cfg = _fetch_config(
-            resolver_module,
-            {"blockId": "blk-technical-audio", "activeMajor": None, "resolvableMajor": "2"},
-        )
-        assert cfg == dict(resolver_module._FAIL_CLOSED)
+    def test_a_malformed_resolvable_major_is_unavailable(self, resolver_module):
+        with pytest.raises(SchemaUnavailableError):
+            _fetch_config(
+                resolver_module,
+                {"blockId": "blk-technical-audio", "activeMajor": None, "resolvableMajor": "2"},
+            )
 
-    def test_an_active_major_without_a_block_id_yields_no_binding(self, resolver_module):
+    def test_a_major_without_a_block_id_is_refused_422(self, resolver_module):
         """Half a binding is not a binding.
 
-        A major with no block to apply it to cannot be resolved, so it is dropped rather than
-        turned into a lookup against an empty id.
+        A major with no block to apply it to cannot be resolved, so the namespace has no usable
+        block rather than a lookup against an empty id.
         """
-        cfg = _fetch_config(resolver_module, {"activeMajor": 2})
-        assert cfg["schema_bindings"] == []
+        resolver = resolver_module.NamespaceConfigWriteModeResolver(
+            http_client=_Client({"data": {"activeMajor": 2}}), ttl_seconds=0
+        )
+        with pytest.raises(NamespaceNoUsableMajor):
+            resolver._fetch_config("audio.transcript")
 
 
-class TestAMalformedPromotionPolicyFailsClosed:
+class TestAMalformedPromotionPolicyIsUnavailable:
     """The promotion inputs moved into a sub-mapping, so the sub-mapping is now coercible input.
 
     A non-mapping `promotionPolicy` would raise `AttributeError` on a chained `.get()`, and
-    `AttributeError` is not in the fail-closed arm's caught set — so it would have surfaced as
-    a 500 on every write to the namespace rather than as a candidate.
+    `AttributeError` is not in the caught set — so it would have surfaced as a 500 on every
+    write to the namespace rather than as a 503.
     """
 
     @pytest.mark.parametrize(
@@ -250,9 +244,9 @@ class TestAMalformedPromotionPolicyFailsClosed:
             pytest.param(["direct"], id="policy-is-a-list"),
         ],
     )
-    def test_it_returns_the_fail_closed_config_instead_of_raising(self, resolver_module, promotion):
-        cfg = _fetch_config(resolver_module, {"promotionPolicy": promotion})
-        assert cfg == dict(resolver_module._FAIL_CLOSED)
+    def test_it_is_a_503_instead_of_a_500(self, resolver_module, promotion):
+        with pytest.raises(SchemaUnavailableError):
+            _fetch_config(resolver_module, {"promotionPolicy": promotion})
 
     def test_an_absent_promotion_policy_defaults_to_direct(self, resolver_module):
         """An ungoverned block returns defaults, not an absent policy — but be tolerant.
@@ -262,4 +256,3 @@ class TestAMalformedPromotionPolicyFailsClosed:
         """
         cfg = _fetch_config(resolver_module, {"promotionPolicy": None})
         assert cfg["write_mode"] == "direct"
-        assert cfg != dict(resolver_module._FAIL_CLOSED)

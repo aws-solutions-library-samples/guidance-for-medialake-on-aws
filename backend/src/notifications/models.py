@@ -53,6 +53,9 @@ class NotificationType(StrEnum):
     #: working until an administrator reconnects it. Emitted to each tenant administrator
     #: by the integration-authorization bridge.
     INTEGRATION_AUTHORIZATION_LOST = "integration_authorization_lost"
+    #: A message a pipeline step (the send-notification node) sent to a person or a team.
+    #: Its own member so each person can turn pipeline messages off without muting anything else.
+    PIPELINE_MESSAGE = "pipeline_message"
 
 
 class NotificationPriority(StrEnum):
@@ -130,6 +133,7 @@ _TYPE_SEVERITY: dict[str, NotificationSeverity] = {
     "collection_granted": NotificationSeverity.INFO,
     "integration_authorization_lost": NotificationSeverity.WARNING,
     "job_progress": NotificationSeverity.INFO,
+    "pipeline_message": NotificationSeverity.INFO,
 }
 
 
@@ -329,7 +333,7 @@ class NotificationPreferences(InternalModel):
     user_id: str
     disabled_types: list[NotificationType] = Field(default_factory=list)
     realtime_enabled: bool = True
-    #: Master switch for ephemeral toast popups (WST-5). When False, no toast is
+    #: Master switch for ephemeral toast popups. When False, no toast is
     #: ever shown; the notification still lands in the center if it persists.
     toast_enabled: bool = True
     #: Types for which toast is suppressed even when ``toast_enabled`` is True —
@@ -351,7 +355,7 @@ class NotificationPreferences(InternalModel):
         """Whether a toast may be shown for this type given the user's prefs.
 
         Gated by the master ``toast_enabled`` switch AND the per-type
-        ``toast_disabled_types`` mute list (WST-5). This is authoritative:
+        ``toast_disabled_types`` mute list. This is authoritative:
         the router applies it server-side so toast eligibility no longer depends
         on the client guessing.
         """

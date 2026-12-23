@@ -73,6 +73,11 @@ ROUTING_TABLE = {
     NotificationType.INTEGRATION_AUTHORIZATION_LOST: RoutingConfig(
         toast=True, notification_center=True, persist=True
     ),
+    # A message from a pipeline step is news, not an interruption: bell only (a HIGH
+    # priority send still toasts).
+    NotificationType.PIPELINE_MESSAGE: RoutingConfig(
+        toast=False, notification_center=True, persist=True
+    ),
 }
 
 
@@ -110,7 +115,7 @@ def get_delivery_channels(
     channels: set[str] = set()
     config = ROUTING_TABLE.get(notification.type)
 
-    # Toast eligibility is authoritative here (WST-5): the user's master
+    # Toast eligibility is authoritative here: the user's master
     # ``toast_enabled`` switch and per-type ``toast_disabled_types`` mute list
     # gate whether a toast may ever be added below, regardless of routing/priority.
     toast_allowed = preferences.is_toast_enabled(notification.type)

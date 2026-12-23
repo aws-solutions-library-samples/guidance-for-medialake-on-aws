@@ -108,7 +108,6 @@
         "y": 220
       },
       "configuration": {
-        "write_back": false,
         "source_uri": "{{nodes.red_mezzanine.output.mezzanine.uri}}",
         "promote_source_original": false
       },

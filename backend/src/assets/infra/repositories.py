@@ -25,6 +25,7 @@ from boto3.dynamodb.conditions import Attr, Key
 from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 from domain.lifecycle import RevisionConflict
+from domain.original_location import is_external, without_external
 from infra import keys
 from infra.review_repository import review_purge_at
 
@@ -672,6 +673,8 @@ class AssetRepository:
         )
         if source_renditions is not None:
             update_expression += ", source_renditions = :sr"
+            if source_renditions.get("identity_representation_id"):
+                update_expression += ", source_representation_id = :srid"
         core_update = {
             "Update": {
                 "TableName": self._table_name,
@@ -698,6 +701,10 @@ class AssetRepository:
             core_update["Update"]["ExpressionAttributeValues"][":sr"] = _serializer.serialize(
                 _coerce(source_renditions)
             )
+            if source_renditions.get("identity_representation_id"):
+                core_update["Update"]["ExpressionAttributeValues"][":srid"] = _serializer.serialize(
+                    str(source_renditions["identity_representation_id"])
+                )
         client = self._ll_client
         try:
             client.transact_write_items(
@@ -1232,6 +1239,7 @@ class AssetRepository:
         facts: dict,
         *,
         expected_revision: int | None,
+        original: dict | None = None,
     ) -> int:
         """Replace the core's ``source_facts`` if nobody wrote them since ``expected_revision``.
 
@@ -1241,7 +1249,16 @@ class AssetRepository:
         source arrives after it was trashed); a purging one does not. Returns the new
         revision; raises :class:`SourceFactsRaced` when another write landed first, so
         the caller re-reads and re-merges.
+
+        ``original`` (``domain.original_location.original_row``) is the asset's Original
+        location, written in the same transaction under the same guard, so an Original
+        can only change with the facts that describe it and a stale report cannot
+        overwrite it. It is stored under ``EXTLOC#`` and no location pointer is written.
         """
+        if original is not None:
+            return self._put_source_facts_with_original(
+                tenant_id, asset_id, facts, expected_revision=expected_revision, original=original
+            )
         next_revision = (expected_revision or 0) + 1
         names = {"#sf": "source_facts", "#rev": "source_facts_rev", "#st": "status"}
         values: dict[str, object] = {
@@ -1269,6 +1286,64 @@ class AssetRepository:
             raise
         return next_revision
 
+    def _put_source_facts_with_original(
+        self,
+        tenant_id: str,
+        asset_id: str,
+        facts: dict,
+        *,
+        expected_revision: int | None,
+        original: dict,
+    ) -> int:
+        if not is_external(original):
+            raise ValueError("an Original location must have origin 'external'")
+        pk = keys.asset_pk(tenant_id, asset_id)
+        next_revision = (expected_revision or 0) + 1
+        names = {"#sf": "source_facts", "#rev": "source_facts_rev", "#st": "status"}
+        values: dict[str, object] = {
+            ":sf": _coerce(facts),
+            ":next": next_revision,
+            ":purging": "purging",
+        }
+        not_purging = "#st <> :purging"
+        if expected_revision is None:
+            condition = f"attribute_exists(PK) AND attribute_not_exists(#rev) AND {not_purging}"
+        else:
+            condition = f"attribute_exists(PK) AND #rev = :cur AND {not_purging}"
+            values[":cur"] = expected_revision
+        item = {
+            **original,
+            "PK": pk,
+            "SK": keys.sk_external_location(
+                original["representation_id"], original["component_id"], original["location_id"]
+            ),
+            "entity_type": "location",
+            "tenant_id": tenant_id,
+            "asset_id": asset_id,
+        }
+        client = self._table.meta.client
+        try:
+            client.transact_write_items(
+                TransactItems=[
+                    {
+                        "Update": {
+                            "TableName": self._table.name,
+                            "Key": {"PK": pk, "SK": keys.sk_meta_core()},
+                            "UpdateExpression": "SET #sf = :sf, #rev = :next",
+                            "ConditionExpression": condition,
+                            "ExpressionAttributeNames": names,
+                            "ExpressionAttributeValues": values,
+                        }
+                    },
+                    {"Put": {"TableName": self._table.name, "Item": _clean(item)}},
+                ]
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "TransactionCanceledException":
+                raise SourceFactsRaced(asset_id) from exc
+            raise
+        return next_revision
+
     # ------------------------------------------------------------------
     # Source renditions (PUT /assets/{id}/source-renditions)
     # ------------------------------------------------------------------
@@ -1277,7 +1352,7 @@ class AssetRepository:
         """Every ``REP#`` row of the asset, strongly consistent and paged to the end.
 
         The renditions route diffs against this read, so a partial read must never pass
-        for the whole (F-48 / F-53): ``_query_all`` follows every page or raises.
+        for the whole: ``_query_all`` follows every page or raises.
         """
         return self._query_all(
             KeyConditionExpression=Key("PK").eq(keys.asset_pk(tenant_id, asset_id))
@@ -1324,6 +1399,22 @@ class AssetRepository:
             values[":oa"] = _serializer.serialize(observed_at_ms)
         return condition, names, values
 
+    @staticmethod
+    def _summary_set_clause(summary: dict) -> tuple[str, dict]:
+        """``SET`` clause writing the renditions summary and the asset's source-file pointer.
+
+        ``source_representation_id`` follows the summary's ``identity_representation_id``: the
+        file whose tags are the asset's global values is the identity rendition, and it moves
+        when the identity moves. A summary without one leaves the pointer as it is.
+        """
+        identity = summary.get("identity_representation_id")
+        if not identity:
+            return "SET #sr = :summary", {}
+        return (
+            "SET #sr = :summary, source_representation_id = :srid",
+            {":srid": _serializer.serialize(str(identity))},
+        )
+
     def write_source_renditions(
         self,
         tenant_id: str,
@@ -1361,6 +1452,8 @@ class AssetRepository:
             caller=caller, observed_at_ms=observed_at_ms
         )
         values[":summary"] = _serializer.serialize(_coerce(summary))
+        set_expression, pointer_values = self._summary_set_clause(summary)
+        values.update(pointer_values)
         transact: list[dict] = [
             {
                 "Update": {
@@ -1369,7 +1462,7 @@ class AssetRepository:
                         "PK": _serializer.serialize(pk),
                         "SK": _serializer.serialize(keys.sk_meta_core()),
                     },
-                    "UpdateExpression": "SET #sr = :summary",
+                    "UpdateExpression": set_expression,
                     "ConditionExpression": condition,
                     "ExpressionAttributeNames": names,
                     "ExpressionAttributeValues": values,
@@ -1481,6 +1574,8 @@ class AssetRepository:
             caller=caller, observed_at_ms=observed_at_ms
         )
         values[":summary"] = _serializer.serialize(_coerce(summary))
+        set_expression, pointer_values = self._summary_set_clause(summary)
+        values.update(pointer_values)
         client = self._ll_client
         try:
             client.update_item(
@@ -1489,7 +1584,7 @@ class AssetRepository:
                     "PK": _serializer.serialize(keys.asset_pk(tenant_id, asset_id)),
                     "SK": _serializer.serialize(keys.sk_meta_core()),
                 },
-                UpdateExpression="SET #sr = :summary",
+                UpdateExpression=set_expression,
                 ConditionExpression=condition,
                 ExpressionAttributeNames=names,
                 ExpressionAttributeValues=values,
@@ -1497,9 +1592,12 @@ class AssetRepository:
         except client.exceptions.ConditionalCheckFailedException as exc:
             raise SourceRenditionsRaced("core") from exc
 
-    def get_asset_tree(self, tenant_id: str, asset_id: str) -> list[dict]:
+    def get_asset_tree(
+        self, tenant_id: str, asset_id: str, *, include_external: bool = False
+    ) -> list[dict]:
         """``GetItem META#CORE`` + ``Query begins_with REP#`` + ``Query begins_with REL#``
-        : the three families ``assemble_tree`` reads,
+        : the three families ``assemble_tree`` reads (plus the Originals, ``EXTLOC#``,
+        only with ``include_external``: the asset read shows them, nothing else may),
                 and nothing else on the partition — not the lane directory, the derived-asset
                 claims (one per cut, growing with a source's life), editions, metadata versions
                 or embedding sets. An asset read costs the same however much analysis the asset
@@ -1523,7 +1621,8 @@ class AssetRepository:
             # are listed by the relationships route, never folded into the tree.
             FilterExpression=Attr("producer").not_exists(),
         )
-        return [core, *representations, *relationships]
+        external = self._external_locations(pk) if include_external else []
+        return [core, *without_external(representations), *external, *relationships]
 
     def read_asset_partition(self, tenant_id: str, asset_id: str) -> list[dict]:
         """Every row under the asset partition, structural keys included.
@@ -1823,6 +1922,7 @@ class AssetRepository:
         hold_row: dict | None = None,
         release_hold: tuple[str, dict] | None = None,
         outbox: list | None = None,
+        extra_items: list | None = None,
     ) -> dict:
         """Apply a planned lifecycle change to META#CORE, conditioned on ``rev``.
 
@@ -1831,7 +1931,10 @@ class AssetRepository:
         being ``expected_rev`` (an item without ``rev`` counts as 0), plus a new hold
         history row (``hold_row``) or the release stamp on an existing one
         (``release_hold`` = ``(hold_id, stamp)``), plus one outbox row per event in
-        ``outbox`` (from :meth:`record_events`). Returns the updated core.
+        ``outbox`` (from :meth:`record_events`), plus any ``extra_items`` (ready-made
+        transaction items that must commit with the core change; the core update is
+        always the first item, so only it decides :class:`RevisionConflict`).
+        Returns the updated core.
 
         Raises:
             RevisionConflict: the asset changed since it was read, or is gone.
@@ -1890,6 +1993,7 @@ class AssetRepository:
                     keys.sk_hold(hold_id), built, condition="attribute_exists(SK)"
                 )
             )
+        items.extend(extra_items or [])
         items.extend(self._outbox_puts(outbox))
         try:
             self._ll_client.transact_write_items(TransactItems=items)
@@ -2372,7 +2476,7 @@ class AssetRepository:
     # Embedded standards blocks: the EMB partition, {rep}#{version}#{standard}[#P{part}]
     # ------------------------------------------------------------------
 
-    def put_embedded_block(
+    def replace_embedded_block(
         self,
         tenant_id: str,
         asset_id: str,
@@ -2381,15 +2485,18 @@ class AssetRepository:
         meta: dict,
         parts: list[dict],
         *,
-        if_exists_ok: bool = True,
-    ) -> bool:
-        """Persist one standard's block: part rows first, META last (commit marker).
+        named: dict | None = None,
+        block_versions: dict | None = None,
+    ) -> None:
+        """Persist one standard's block, replacing any earlier run of it.
 
-        Extraction-immutable per ``(rep, version_id, standard)``: the META put is
-        conditional — a re-run whose meta already exists skips (returns False,
-        original preserved); part writes before the losing meta put are
-        harmless same-key overwrites of identical content. Returns True when
-        this call committed the block.
+        Part rows first, the META row last (the commit marker), then the part rows an earlier
+        run left beyond the new count are deleted. A failed part write raises before the META
+        put, so the previous META stays; a reader never sees a META whose parts are missing.
+
+        ``named`` (``{namespace: {field: value}}``) and ``block_versions``
+        (``{namespace: "M.m.p"}``) ride on the META row beside the counts: they are the named
+        fields drawn from this standard's tags, and the block version each was checked against.
         """
         pk = keys.emb_pk(tenant_id, asset_id)
         standard = meta["standard"]
@@ -2406,29 +2513,89 @@ class AssetRepository:
                     }
                 )
             )
-        try:
-            self._table.put_item(
-                Item=_clean(
-                    {
-                        **meta,
-                        "PK": pk,
-                        "SK": keys.sk_emb_block(rep_id, version_id, standard),
-                        "entity_type": "embedded_block",
-                        "tenant_id": tenant_id,
-                        "representation_id": rep_id,
-                    }
+        meta_item = {
+            **meta,
+            "PK": pk,
+            "SK": keys.sk_emb_block(rep_id, version_id, standard),
+            "entity_type": "embedded_block",
+            "tenant_id": tenant_id,
+            "representation_id": rep_id,
+        }
+        if named:
+            meta_item["named"] = named
+        if block_versions:
+            meta_item["block_versions"] = block_versions
+        self._table.put_item(Item=_clean(meta_item))
+        self._delete_stale_embedded_parts(pk, rep_id, version_id, standard, keep=len(parts))
+
+    def _delete_stale_embedded_parts(
+        self, pk: str, rep_id: str, version_id: str, standard: str, *, keep: int
+    ) -> None:
+        """Delete the ``#P{n}`` rows of a block with ``n >= keep``."""
+        rows = self._query_all(
+            KeyConditionExpression=Key("PK").eq(pk)
+            & Key("SK").begins_with(keys.sk_emb_part_prefix(rep_id, version_id, standard)),
+        )
+        stale = [r for r in rows if int(r.get("part", 0)) >= keep]
+        if not stale:
+            return
+        with self._table.batch_writer() as batch:
+            for row in stale:
+                batch.delete_item(Key={"PK": row["PK"], "SK": row["SK"]})
+
+    def copy_embedded_blocks(
+        self,
+        tenant_id: str,
+        source_asset_id: str,
+        source_rep_id: str,
+        source_version_id: str,
+        target_asset_id: str,
+        target_rep_id: str,
+        target_version_id: str,
+    ) -> int:
+        """Copy every standard block of one file version to another file version.
+
+        Used by link-as-version: the source asset's rows die with it, so the target's new
+        version takes a copy first. Parts are copied as stored (no re-chunking) and the META
+        row last. Returns the number of blocks copied.
+        """
+        source_pk = keys.emb_pk(tenant_id, source_asset_id)
+        copied = 0
+        for meta in self.list_embedded_block_metas(
+            tenant_id, source_asset_id, source_rep_id, source_version_id
+        ):
+            standard = str(meta["standard"])
+            part_rows = self._query_all(
+                KeyConditionExpression=Key("PK").eq(source_pk)
+                & Key("SK").begins_with(
+                    keys.sk_emb_part_prefix(source_rep_id, source_version_id, standard)
                 ),
-                ConditionExpression="attribute_not_exists(SK)",
             )
-        except ClientError as exc:
-            if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
-                raise
-            if not if_exists_ok:
-                raise ValueError(
-                    f"Conflict: embedded block {standard} already exists for {rep_id} version {version_id}"
-                ) from exc
-            return False
-        return True
+            parts = []
+            for row in part_rows:
+                part = _strip_keys(row)
+                part.pop("representation_id", None)
+                part.pop("entity_type", None)
+                part.pop("tenant_id", None)
+                parts.append(part)
+            meta_row = {
+                k: v
+                for k, v in meta.items()
+                if k
+                not in ("representation_id", "entity_type", "tenant_id", "named", "block_versions")
+            }
+            self.replace_embedded_block(
+                tenant_id,
+                target_asset_id,
+                target_rep_id,
+                target_version_id,
+                meta_row,
+                sorted(parts, key=lambda r: int(r.get("part", 0))),
+                named=dict(meta["named"]) if meta.get("named") else None,
+                block_versions=dict(meta["block_versions"]) if meta.get("block_versions") else None,
+            )
+            copied += 1
+        return copied
 
     def get_embedded_pinset_overrides(self, tenant_id: str) -> dict | None:
         """The tenant's ★ pin-set overrides ``{standard: [paths]}``, or None.
@@ -2649,6 +2816,42 @@ class AssetRepository:
             raise
         return True
 
+    def set_namespace_loose_blob_index(
+        self, tenant_id: str, namespace: str, *, enabled: bool, revision: int
+    ) -> bool:
+        """Move one namespace row's loose-blob switch, ordered on ``revision``.
+
+        ``revision`` is the block's ``publish_seq`` after the settings change. The update needs
+        the row to exist (a publish writes it) and a revision at or above the stored one, so a
+        redelivered older settings event loses and a publish that has not arrived yet raises,
+        which redelivers the event until it has. Returns ``False`` when the event was stale.
+        """
+        try:
+            self._table.update_item(
+                Key={
+                    "PK": keys.namespace_eligibility_pk(tenant_id),
+                    "SK": keys.sk_namespace_eligibility(namespace),
+                },
+                UpdateExpression="SET loose_blob_index = :on, #rev = :rev",
+                ConditionExpression="attribute_exists(PK) AND #rev <= :rev",
+                ExpressionAttributeNames={"#rev": "revision"},
+                ExpressionAttributeValues={":on": bool(enabled), ":rev": int(revision)},
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
+            row = self._table.get_item(
+                Key={
+                    "PK": keys.namespace_eligibility_pk(tenant_id),
+                    "SK": keys.sk_namespace_eligibility(namespace),
+                },
+                ConsistentRead=True,
+            ).get("Item")
+            if row is None:
+                raise
+            return False
+        return True
+
     def list_namespace_eligibility(self, tenant_id: str) -> list[dict]:
         """Every namespace eligibility row visible to the tenant — SYSTEM lanes included.
 
@@ -2746,16 +2949,24 @@ class AssetRepository:
             FilterExpression=Attr("entity_type").eq("representation"),
         )
 
-    def delete_representation_rows(self, tenant_id: str, asset_id: str, rep_id: str) -> int:
+    def delete_representation_rows(
+        self, tenant_id: str, asset_id: str, rep_id: str, *, keep_meta: bool = False
+    ) -> int:
         """Delete every row of ONE representation: META, versions, components, locations,
         embedded blocks and its request / slot rows.
 
-        Only for discarding a representation that a failed registration half-wrote. The
-        trailing ``#`` keeps ``rep-1`` from matching ``rep-10``. Returns the rows deleted.
+        For discarding a representation that a failed registration half-wrote, and (with
+        ``keep_meta``) for a removal, whose own transaction deletes META last
+        (:meth:`representation_meta_delete`). The trailing ``#`` keeps ``rep-1`` from
+        matching ``rep-10``. Returns the rows deleted.
         """
         rows: list[dict] = []
         for pk, prefix in (
             (keys.asset_pk(tenant_id, asset_id), f"REP#{rep_id}#"),
+            (
+                keys.asset_pk(tenant_id, asset_id),
+                f"{keys.SK_EXTERNAL_LOCATION_PREFIX}REP#{rep_id}#",
+            ),
             (keys.rephist_pk(tenant_id, asset_id), keys.sk_rephist_prefix(rep_id)),
             (keys.emb_pk(tenant_id, asset_id), f"{rep_id}#"),
             (keys.repstate_pk(tenant_id, asset_id), f"{rep_id}#"),
@@ -2764,10 +2975,87 @@ class AssetRepository:
                 KeyConditionExpression=Key("PK").eq(pk) & Key("SK").begins_with(prefix),
                 ConsistentRead=True,
             )
+        if keep_meta:
+            meta = (keys.asset_pk(tenant_id, asset_id), keys.sk_representation(rep_id))
+            rows = [r for r in rows if (r["PK"], r["SK"]) != meta]
         with self._table.batch_writer() as batch:
             for row in rows:
                 batch.delete_item(Key={"PK": row["PK"], "SK": row["SK"]})
         return len(rows)
+
+    def representation_meta_delete(self, tenant_id: str, asset_id: str, rep_id: str) -> dict:
+        """The transaction item that deletes one representation's META row, failing the
+        whole transaction when the row is already gone (a second removal of the same id)."""
+        return {
+            "Delete": {
+                "TableName": self._table.name,
+                "Key": {
+                    "PK": _serializer.serialize(keys.asset_pk(tenant_id, asset_id)),
+                    "SK": _serializer.serialize(keys.sk_representation(rep_id)),
+                },
+                "ConditionExpression": "attribute_exists(PK)",
+            }
+        }
+
+    def representation_removal_put(
+        self,
+        tenant_id: str,
+        asset_id: str,
+        rep_id: str,
+        rev: int,
+        managed_files: list[str],
+        removed_at: str,
+    ) -> dict:
+        """The transaction item that writes a removal record (``REPREMOVED#<rep>#<rev>``).
+
+        Written in the transaction that deletes the representation's META row and moves the
+        asset to ``rev``, so the record exists exactly when that remove committed. It never
+        overwrites another record (``attribute_not_exists``). The trash purge worker deletes
+        only the files it lists.
+        """
+        item = {
+            "PK": keys.asset_pk(tenant_id, asset_id),
+            "SK": keys.sk_representation_removal(rep_id, rev),
+            "rev": int(rev),
+            "entity_type": "representation_removal",
+            "tenant_id": tenant_id,
+            "asset_id": asset_id,
+            "representation_id": rep_id,
+            "managed_files": list(managed_files),
+            "removed_at": removed_at,
+        }
+        return {
+            "Put": {
+                "TableName": self._table.name,
+                "Item": {k: _serializer.serialize(v) for k, v in item.items()},
+                "ConditionExpression": "attribute_not_exists(PK)",
+            }
+        }
+
+    def get_representation_removal(
+        self, tenant_id: str, asset_id: str, rep_id: str, rev: int
+    ) -> dict | None:
+        """The record of the remove of ``rep_id`` that committed ``rev`` (consistent), or None."""
+        resp = self._table.get_item(
+            Key={
+                "PK": keys.asset_pk(tenant_id, asset_id),
+                "SK": keys.sk_representation_removal(rep_id, rev),
+            },
+            ConsistentRead=True,
+        )
+        item = resp.get("Item")
+        return _strip_keys(item) if item else None
+
+    def delete_representation_removal(
+        self, tenant_id: str, asset_id: str, rep_id: str, rev: int
+    ) -> None:
+        """Delete one removal record once its files are gone."""
+        self._table.delete_item(
+            Key={
+                "PK": keys.asset_pk(tenant_id, asset_id),
+                "SK": keys.sk_representation_removal(rep_id, rev),
+            }
+        )
 
     def get_representation_subtree(self, tenant_id: str, asset_id: str, rep_id: str) -> list[dict]:
         """Component + Location rows for ONE representation (no META / VER#)."""
@@ -3619,11 +3907,15 @@ class AssetRepository:
         )
 
     def delete_component(self, tenant_id: str, asset_id: str, rep_id: str, comp_id: str) -> int:
-        """Delete a component and all its locations (cascade). Returns rows deleted."""
+        """Delete a component and all its locations (cascade), its Original included.
+        Returns rows deleted."""
         pk = keys.asset_pk(tenant_id, asset_id)
+        component_sk = keys.sk_component(rep_id, comp_id)
         rows = self._query_all(
+            KeyConditionExpression=Key("PK").eq(pk) & Key("SK").begins_with(component_sk),
+        ) + self._query_all(
             KeyConditionExpression=Key("PK").eq(pk)
-            & Key("SK").begins_with(keys.sk_component(rep_id, comp_id)),
+            & Key("SK").begins_with(f"{keys.SK_EXTERNAL_LOCATION_PREFIX}{component_sk}#"),
         )
         count = 0
         with self._table.batch_writer() as batch:
@@ -3641,6 +3933,10 @@ class AssetRepository:
     ) -> None:
         # GSI1 LOC# is RETIRED for identity: identity is the base-table LOCPTR
         # (see find_locptr/mint_asset_atomic). Location rows no longer project LOC#.
+        if is_external(loc):
+            # An Original lives outside REP# (keys.sk_external_location), written only
+            # with the source facts that report it (put_source_facts).
+            raise ValueError("an external location is written by put_source_facts only")
         self._put(
             {
                 **loc,
@@ -3690,13 +3986,30 @@ class AssetRepository:
                 count += 1
         return count
 
-    def list_locations(self, tenant_id: str, asset_id: str) -> list[dict]:
-        """All Location rows under the asset (for the effective_storage_class rollup)."""
+    def list_locations(
+        self, tenant_id: str, asset_id: str, *, include_external: bool = False
+    ) -> list[dict]:
+        """All Location rows under the asset (for the effective_storage_class rollup).
+
+        Originals (``origin: external``, records of where copied bytes came from) are left
+        out unless ``include_external``: every other caller reads, moves, tiers or counts
+        bytes. Only the asset read and the source-facts service ask for them.
+        """
         pk = keys.asset_pk(tenant_id, asset_id)
         rows = self._query_all(
             KeyConditionExpression=Key("PK").eq(pk) & Key("SK").begins_with("REP#")
         )
-        return [r for r in rows if r.get("entity_type") == "location"]
+        found = without_external(r for r in rows if r.get("entity_type") == "location")
+        if include_external:
+            found.extend(self._external_locations(pk))
+        return found
+
+    def _external_locations(self, pk: str) -> list[dict]:
+        rows = self._query_all(
+            KeyConditionExpression=Key("PK").eq(pk)
+            & Key("SK").begins_with(keys.SK_EXTERNAL_LOCATION_PREFIX)
+        )
+        return [r for r in rows if r.get("entity_type") == "location" and is_external(r)]
 
     def find_location_in_asset(self, tenant_id: str, asset_id: str, loc_id: str) -> dict | None:
         """Find a Location row by its (asset-unique) location_id."""

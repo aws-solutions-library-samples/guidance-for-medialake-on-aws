@@ -66,10 +66,9 @@ has a schema.
 | `SatelliteRegionDecommissioned` | A satellite record becomes `decommissioned`, including when the shared regional foundation stays. | `satellite_id`, `tenant_id`, `region`, `account_id` |
 | `SatelliteLayerSyncFailed` | A layer sync to one satellite fails. | `satellite_id`, `tenant_id`, `region`, `account_id`, `layer_name`, `error` |
 | `SatelliteArtifactSyncFailed` | An artifact sync to one satellite fails. | `satellite_id`, `tenant_id`, `region`, `account_id`, `error` |
-| `SatelliteDegraded` | A health check finds a failing check. | `satellite_id`, `tenant_id`, `region`, `account_id`, `failed_checks` |
 
-`SatelliteArtifactSyncFailed` and `SatelliteDegraded` are published only by workers that no stack
-deploys and no trigger invokes; see [satellite provisioning](satellite-provisioning.md). A
+`SatelliteArtifactSyncFailed` is published only by a worker that no stack deploys and no trigger
+invokes; see [satellite provisioning](satellite-provisioning.md). A
 cross-account `SatelliteRegistered` is never published, because `validate-trust` creates its
 satellites without it.
 
@@ -89,11 +88,20 @@ and cannot run; resolution then falls through to the tenant default. The Search 
 these events in its worker `project_search_profiles`, as described in
 [search](../search/overview.md).
 
+### Release flag events
+
+| Event | Published when | Payload |
+|---|---|---|
+| `ReleaseFlagChanged` | `PATCH /config/release-flags` changes a flag's effective value or stored state. One event per changed key; a write that changes nothing publishes none. | `key`, `old_value`, `new_value`, `old_source`, `new_source` (`stored` or `default`), `actor`, `tenant_id` (always `default`) |
+
+The audit service captures it with every other `media-lake.*` event. See
+[platform settings](platform-settings.md).
+
 ### Defined and not published
 
 `domain/events.py` also defines `TenantCreated`, `TenantUpdated`, `TenantDeactivated`,
-`TenantReactivated`, `TenantDeleted`, `TenantMemberAdded`, `TenantMemberRemoved` and
-`TenantMemberRoleChanged`. Nothing in the Config service publishes them. The tenant lifecycle
+`TenantReactivated` and `TenantDeleted`. Nothing in the Config service publishes them. The unused
+`TenantMemberAdded`, `TenantMemberRemoved` and `TenantMemberRoleChanged` classes were deleted. The tenant lifecycle
 events are published by the Tenants service; see [tenants](../tenants/overview.md).
 
 ## Consumed events

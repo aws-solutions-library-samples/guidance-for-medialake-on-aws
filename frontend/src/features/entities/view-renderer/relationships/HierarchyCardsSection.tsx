@@ -26,7 +26,7 @@
  * below it were two different cards on one page and the toggle moved only one.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { SectionEntityCard } from '../SectionEntityCard';
 import { ancestorCardModel } from './relationshipSectionModel';

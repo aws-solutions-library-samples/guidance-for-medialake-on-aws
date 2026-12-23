@@ -84,7 +84,7 @@ contract that made it decode the schema's keys in alphabetical order.
 * **A text answer is checked here.** Prompt 2.0.0 declares no output contract, so the
   answer arrives as text and the Models Service checks nothing. Each verdict is checked
   against the prompt's verdict schema (required fields, types, enums, lengths, no other
-  keys); an entry that fails is dropped. ``output.object`` (prompt 1.x) is read as before.
+  keys); an entry that fails is dropped. ``output.object`` is read as before.
 * **An incomplete answer is asked again once** (``retryIncompleteAnswers``). A group the
   answer did not cover, or covered with a placeholder (a reason that says nothing,
   confidence 0, no URL), is sent again with the batch's other unanswered groups in one call. What is
@@ -185,7 +185,8 @@ _MAX_TEXT = 600
 _MAX_OUTCOMES = 200
 _REUSE_PAGE_SIZE = 20
 _REUSE_MAX_READS = 3
-_DEFAULT_ALIAS = "latest"
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
 
 _VERDICTS = frozenset({"person", "organization", "brand", "ambiguous", "not_found"})
 _NAMED_VERDICTS = frozenset({"person", "organization", "brand"})
@@ -484,7 +485,16 @@ def _settings(config: dict[str, Any]) -> dict[str, Any]:
     prompt_id = prompt.get("promptId") if isinstance(prompt, dict) else None
     if not isinstance(prompt_id, str) or not prompt_id.strip():
         raise NodePermanentError(f"{NODE}: 'prompt' must reference a prompt by promptId")
-    alias = prompt.get("alias") if isinstance(prompt.get("alias"), str) else ""
+    # One of version, label or range; none binds the current major, never a moving
+    # "latest": a prompt's major is its contract with the node.
+    ref: dict[str, Any] = {"promptId": prompt_id.strip()}
+    for key in ("version", "label", "range"):
+        value = prompt.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            break
+    else:
+        ref["range"] = _DEFAULT_RANGE
     effort = config.get("reasoningEffort")
     effort = "low" if effort is None or effort == "" else effort
     if effort not in _EFFORTS:
@@ -502,7 +512,8 @@ def _settings(config: dict[str, Any]) -> dict[str, Any]:
         or "mentioned_organizations",
         "model": config["model"],
         "prompt_id": prompt_id.strip(),
-        "prompt_alias": alias.strip() or _DEFAULT_ALIAS,
+        "prompt_ref": ref,
+        "prompt_binding": str(ref.get("version") or ref.get("label") or ref.get("range")),
         "max_tokens": _number(config, "maxTokens", 8000, 1024, 128000, integer=True),
         "effort": effort,
         "max_results": _number(config, "maxResults", 5, 1, 10, integer=True),
@@ -1054,15 +1065,15 @@ def _without_extracts(entry: dict[str, Any]) -> dict[str, Any]:
         request = entry.get("request")
         body = request.get("body") if isinstance(request, dict) else None
         prompt = body.get("prompt") if isinstance(body, dict) else None
-        slots = prompt.get("slots") if isinstance(prompt, dict) else None
-        if isinstance(slots, dict) and "candidates" in slots:
+        variables = prompt.get("variables") if isinstance(prompt, dict) else None
+        if isinstance(variables, dict) and "candidates" in variables:
             try:
-                candidates = json.loads(slots["candidates"])
+                candidates = json.loads(variables["candidates"])
                 for candidate in candidates:
                     _drop_result_text(candidate.get("results"))
-                slots["candidates"] = json.dumps(candidates, ensure_ascii=False)
-            except Exception:  # noqa: BLE001 - truncated or reshaped: drop the slot whole
-                slots["candidates"] = _omitted(slots["candidates"])
+                variables["candidates"] = json.dumps(candidates, ensure_ascii=False)
+            except Exception:  # noqa: BLE001 - truncated or reshaped: drop the variable whole
+                variables["candidates"] = _omitted(variables["candidates"])
     return entry
 
 
@@ -1251,8 +1262,8 @@ def _invoke_kwargs(
         "mode": "chat",
         "prompt": {
             "type": "prompt_service",
-            "promptRef": {"promptId": s["prompt_id"], "alias": s["prompt_alias"]},
-            "slots": {"candidates": json.dumps(candidates, ensure_ascii=False)},
+            "promptRef": s["prompt_ref"],
+            "variables": {"candidates": json.dumps(candidates, ensure_ascii=False)},
         },
     }
 
@@ -1317,7 +1328,7 @@ def _parse_text(text: str) -> Any:
         return None
 
 
-#: The verdict schema of entity-web-classification-prompt 1.1.0 and 2.0.0, checked here
+#: The verdict schema of entity-web-classification-prompt, checked here
 #: when the answer is text (1.3.0): with no output contract nothing upstream checks it.
 _VERDICT_REQUIRED = (
     "id",
@@ -1378,8 +1389,8 @@ def _schema_problem(entry: Any) -> str | None:
 def _read_answer(result: dict[str, Any]) -> tuple[list[Any] | None, set[int]]:
     """The verdict list and the indexes of entries that break the schema.
 
-    ``output.object`` was checked by the Models Service under a contract (prompt 1.x),
-    which reports its violations in the diagnostics. A text answer (prompt 2.0.0, no
+    ``output.object`` was checked by the Models Service under a contract (a prompt with a contract),
+    which reports its violations in the diagnostics. A text answer (this prompt, no
     contract) is checked here (1.3.0); an answer that is not one object holding only a
     ``verdicts`` list of at most ten is not read at all. 1.3.1: a bare array of one to
     ten objects is that list without its wrapper (a real re-ask answered so).
@@ -1595,7 +1606,7 @@ def _take(
     """Read one classifier answer onto its groups; a group with no verdict is invalid."""
     batch = list(by_id.values())
     ctx.record_model_invocation_from_result(
-        result, prompt_id=s["prompt_id"], prompt_alias=s["prompt_alias"]
+        result, prompt_id=s["prompt_id"], prompt_alias=s["prompt_binding"]
     )
     verdicts, bad = _read_answer(result if isinstance(result, dict) else {})
     if verdicts is None or bad:

@@ -38,11 +38,18 @@ from app import app
 from aws_lambda_powertools import Logger
 from domain.errors import (
     FieldSemanticsImmutableError,
+    NotDeletableError,
     OpaqueIdRequiredError,
     SchemaNotFoundError,
     SchemaValidationError,
 )
-from domain.field_types import ALLOWED_FIELD_TYPES
+from domain.field_types import (
+    ALLOWED_FIELD_TYPES,
+    assert_display_names,
+    assert_item_label,
+    assert_unit_fits_type,
+    assert_value_names,
+)
 from domain.identifiers import FIELD_PREFIX, resolve_supplied_id
 from domain.origin_fence import assert_tenant_may_mutate, owning_tenant_for
 from domain.records import Capability, Field
@@ -58,10 +65,10 @@ from paging import (
     sort_items,
     sort_param,
 )
-from preconditions import assert_if_match, compute_etag, read_if_match
+from preconditions import assert_if_match, compute_etag
 from pydantic import ConfigDict
 
-from permissions import require_platform_schema_authority
+from permissions import has_platform_schema_authority
 from shared_utilities import get_current_context
 from shared_utilities.api_helpers import (
     json_response,
@@ -80,7 +87,9 @@ _repository = RecordRepository(os.environ.get(TABLE_NAME_ENV_VAR, ""))
 #: ``referencedByPublishedMajors`` — both are *evidence*, not settings, and a writable
 #: ``immutable`` flag would let a caller unfreeze a pinned field by asserting it is not
 #: frozen).
-_PRESENTATION_ATTRIBUTES = frozenset({"displayName", "description"})
+_PRESENTATION_ATTRIBUTES = frozenset(
+    {"displayName", "displayNames", "valueNames", "itemLabel", "description"}
+)
 
 #: Semantic attributes, named so a rejection can say WHICH one was submitted. Listed rather
 #: than derived as "everything not presentation": a new attribute should default to being
@@ -107,6 +116,9 @@ class CreateFieldRequest(BaseRequest):
     field_id: str | None = None
     type: str
     display_name: str = ""
+    display_names: dict[str, str] = {}
+    value_names: dict[str, dict[str, str]] = {}
+    item_label: list[str] = []
     description: str = ""
     unit: str | None = None
     constraints: dict[str, Any] = {}
@@ -125,6 +137,9 @@ class UpdateFieldPresentationRequest(BaseRequest):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     display_name: str | None = None
+    display_names: dict[str, str] | None = None
+    value_names: dict[str, dict[str, str]] | None = None
+    item_label: list[str] | None = None
     description: str | None = None
 
 
@@ -144,6 +159,9 @@ def _serialize(field: Field) -> dict[str, Any]:
         "origin": str(field.origin),
         "ownerTenantId": field.owner_tenant_id,
         "displayName": field.display_name,
+        "displayNames": dict(field.display_names or {}),
+        "valueNames": {k: dict(v) for k, v in (field.value_names or {}).items()},
+        "itemLabel": list(field.item_label or []),
         "description": field.description,
         "unit": field.unit,
         "constraints": dict(field.constraints or {}),
@@ -261,20 +279,6 @@ def _write_tenant(record: object, caller_tenant_id: str) -> str:
     )
 
 
-def _has_platform_authority(context: Any) -> bool:
-    """Whether this caller may act on the platform's behalf.
-
-    ``require_platform_schema_authority`` signals by raising; the origin fence needs a boolean.
-    Catching broadly is deliberate — any failure to establish authority means the caller does
-    not have it, and a fence that let an unexpected exception through would fail OPEN.
-    """
-    try:
-        require_platform_schema_authority(context)
-    except Exception:
-        return False
-    return True
-
-
 @app.post("/schemas/fields")
 def create_field():
     """Create a field. ``201``.
@@ -308,18 +312,13 @@ def create_field():
     # origin is a client-supplied authority claim.
     origin = Origin.TENANT
     owner_tenant_id: str | None = context.tenant_id
-    if body.field_id:
-        # Only a supplied id can land in the system partition, and only with authority.
-        # `require_platform_schema_authority` already refuses a tenant-wide `*:*`.
-        try:
-            require_platform_schema_authority(context)
-            origin = Origin.SYSTEM
-            owner_tenant_id = None
-        except Exception:
-            # No platform authority — the id is still permitted, but only as a TENANT
-            # field. Re-raised by `resolve_supplied_id` if the id itself is not opaque.
-            origin = Origin.TENANT
-            owner_tenant_id = context.tenant_id
+    # Only a supplied id can land in the system partition, and only with authority.
+    # `has_platform_schema_authority` already refuses a tenant-wide `*:*`. Without authority
+    # the id is still permitted, but only as a TENANT field; `resolve_supplied_id` re-raises
+    # if the id itself is not opaque.
+    if body.field_id and has_platform_schema_authority(context):
+        origin = Origin.SYSTEM
+        owner_tenant_id = None
 
     field_id = resolve_supplied_id(
         body.field_id,
@@ -327,6 +326,12 @@ def create_field():
         origin=origin,
         has_platform_authority=origin is Origin.SYSTEM,
     )
+
+    # The closed unit set, and only on a number or integer field (SCHEMA-084).
+    assert_unit_fits_type(body.type, body.unit)
+    assert_display_names(body.display_names)
+    assert_value_names(body.value_names, body.type, (body.constraints or {}).get("enum"))
+    assert_item_label(body.item_label, body.type, (body.constraints or {}).get("items"))
 
     floor = body.capability_floor or {}
     now = utc_iso()
@@ -336,6 +341,9 @@ def create_field():
         origin=origin,
         owner_tenant_id=owner_tenant_id,
         display_name=body.display_name,
+        display_names=dict(body.display_names),
+        value_names={k: dict(v) for k, v in body.value_names.items()},
+        item_label=list(body.item_label),
         description=body.description,
         unit=body.unit,
         constraints=dict(body.constraints or {}),
@@ -379,9 +387,9 @@ def get_field(field_id: str):
 
 @app.patch("/schemas/fields/<field_id>")
 def update_field_presentation(field_id: str):
-    """Update presentation attributes only. ``200`` / ``404`` / ``422``.
+    """Update presentation attributes only. ``200`` / ``404`` / ``412`` / ``422`` / ``428``.
 
-    Auth: ``schemas:update``.
+    Auth: ``schemas:update``. ``If-Match`` is required.
 
     **There is no rename here**, and that is a structural point rather than a missing
     feature: the wire NAME lives on the block's field reference, because it is the
@@ -408,7 +416,7 @@ def update_field_presentation(field_id: str):
         field,
         record_kind="field",
         record_id=field_id,
-        has_platform_authority=_has_platform_authority(context),
+        has_platform_authority=has_platform_schema_authority(context),
     )
 
     raw = app.current_event.json_body or {}
@@ -423,19 +431,47 @@ def update_field_presentation(field_id: str):
             f"({sorted(_PRESENTATION_ATTRIBUTES)}) are editable here (SCHEMA-041)."
         )
 
-    # If-Match is OPTIONAL here, unlike the profile and config routes: existing callers (the
-    # templates destination driver) PATCH without one and keep their last-writer-wins
-    # behaviour. When it is sent it is enforced twice: compared against what was read, and
-    # then as a conditional write on the revision read, so a concurrent edit between the two
-    # is a 412 rather than an overwrite.
-    expected_revision: int | None = None
-    if read_if_match(app.current_event.headers) is not None:
-        assert_if_match(app.current_event.headers, _field_etag(field))
-        expected_revision = field.revision
+    # If-Match is REQUIRED (428 when absent, 412 when stale), as on the block and config
+    # routes. It is compared against what was read, and the write below is conditioned on the
+    # revision read, so a concurrent edit between the two is a 412 rather than an overwrite.
+    assert_if_match(app.current_event.headers, _field_etag(field))
+    expected_revision = field.revision
 
     body = parse_request_body(app, UpdateFieldPresentationRequest)
+    if body.display_names is not None:
+        assert_display_names(body.display_names, name=field_id)
+    if body.value_names is not None:
+        # Against the field's own enum, which is frozen: names follow the values it has.
+        assert_value_names(
+            body.value_names,
+            str(field.type),
+            (field.constraints or {}).get("enum"),
+            name=field_id,
+        )
+    if body.item_label is not None:
+        assert_item_label(
+            body.item_label,
+            str(field.type),
+            (field.constraints or {}).get("items"),
+            name=field_id,
+        )
     updated = field.model_copy(
         update={
+            "item_label": (
+                list(body.item_label)
+                if body.item_label is not None
+                else list(field.item_label or [])
+            ),
+            "value_names": (
+                {k: dict(v) for k, v in body.value_names.items()}
+                if body.value_names is not None
+                else {k: dict(v) for k, v in (field.value_names or {}).items()}
+            ),
+            "display_names": (
+                dict(body.display_names)
+                if body.display_names is not None
+                else dict(field.display_names or {})
+            ),
             "display_name": (
                 body.display_name if body.display_name is not None else field.display_name
             ),
@@ -449,21 +485,62 @@ def update_field_presentation(field_id: str):
     # `expect_new=False`: this is an update of a record that must already exist. Passing
     # True would make every presentation edit a 409.
     write_tenant = _write_tenant(updated, context.tenant_id)
-    if expected_revision is None:
-        stored = _repository.put_field(write_tenant, updated, expect_new=False)
-    else:
-        stored = _repository.put_field(
-            write_tenant, updated, expect_new=False, expected_revision=expected_revision
-        )
+    stored = _repository.put_field(
+        write_tenant, updated, expect_new=False, expected_revision=expected_revision
+    )
     response = json_response(_serialize(stored), convert_case=False, app=app)
     response.headers["ETag"] = _field_etag(stored)
     return response
+
+
+@app.delete("/schemas/fields/<field_id>")
+def delete_field(field_id: str):
+    """Delete a field no published version uses. ``200`` / ``403`` / ``404`` / ``409``.
+
+    Auth: ``schemas:delete`` (admins only). A field a published version references is
+    immutable and stays: the version snapshots it, and deleting it would make that version
+    unexplainable. Retire a field by leaving it out of the next version. A system field is
+    platform-owned, so a tenant is refused (``SCHEMA-007``); the platform is refused too
+    (``SCHEMA-075``), because a tenant's published version may use it and that cannot be
+    checked from here.
+    """
+    context = get_current_context()
+    field = _repository.get_field(context.tenant_id, field_id)
+    if field is None:
+        raise SchemaNotFoundError(f"No field {field_id!r} in this tenant.")
+    assert_tenant_may_mutate(
+        field,
+        record_kind="field",
+        record_id=field_id,
+        has_platform_authority=has_platform_schema_authority(context),
+    )
+    if field.origin is Origin.SYSTEM:
+        # Every tenant may use a system field in its own blocks, and this service reads one
+        # partition at a time, so "no published version uses it" cannot be established for a
+        # shared field. A system field leaves through a catalog change, never through here.
+        raise NotDeletableError(
+            f"Field {field_id!r} is a system field that any tenant's block may use, so it "
+            "cannot be deleted. Remove it from the platform catalog instead (SCHEMA-075)."
+        )
+    write_tenant = _write_tenant(field, context.tenant_id)
+    using = _repository.published_versions_using_field(write_tenant, field_id)
+    if using or field.referenced_by_published_majors or field.immutable:
+        pinned = ", ".join(using or field.referenced_by_published_majors or []) or (
+            "a published version"
+        )
+        raise NotDeletableError(
+            f"Field {field_id!r} is used by {pinned} and cannot be deleted. Leave it out of "
+            "the next version instead (SCHEMA-075)."
+        )
+    _repository.delete_field(write_tenant, field_id)
+    return json_response({"fieldId": field_id, "deleted": True}, convert_case=False, app=app)
 
 
 __all__ = [
     "CreateFieldRequest",
     "UpdateFieldPresentationRequest",
     "create_field",
+    "delete_field",
     "get_field",
     "list_fields",
     "update_field_presentation",

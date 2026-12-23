@@ -76,9 +76,9 @@ export function useRunPresetTool(service: ServiceId) {
   >({
     mutationFn: ({ toolId, parameters }) =>
       api
-        .post<
-          ApiResponse<ConsoleResult>
-        >(`platform/services/${service}/tools/${toolId}`, { parameters })
+        .post<ApiResponse<ConsoleResult>>(`platform/services/${service}/tools/${toolId}`, {
+          parameters,
+        })
         .then((response) => response.data),
   });
 }
@@ -128,9 +128,9 @@ export function useS3VectorIndexDetail(index: string | null) {
     queryKey: platformConsoleKeys.s3vectorsIndex(index ?? ''),
     queryFn: () =>
       api
-        .get<
-          ApiResponse<S3VectorIndexDetailResponse>
-        >(`platform/services/s3vectors/indexes/${encodeURIComponent(index ?? '')}`)
+        .get<ApiResponse<S3VectorIndexDetailResponse>>(
+          `platform/services/s3vectors/indexes/${encodeURIComponent(index ?? '')}`
+        )
         .then((response) => response.data),
     enabled: !!index,
     // Geometry is immutable for the life of an index, so this never goes stale.

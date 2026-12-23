@@ -24,8 +24,7 @@ vi.mock('@/shared/api', async (importOriginal) => {
 type Catalog = Record<string, unknown>;
 const lookup = (catalog: Catalog, key: string): string | undefined =>
   key.split('.').reduce<unknown>((node, part) => (node as Catalog | undefined)?.[part], catalog) as
-    | string
-    | undefined;
+    string | undefined;
 
 vi.mock('@/i18n', () => ({
   useI18n: () => ({

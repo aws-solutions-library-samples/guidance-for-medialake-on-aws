@@ -108,7 +108,7 @@ class TestItServesNothingElse:
         tenant = _fake_tenant(
             status="suspended",
             limits={"max_assets": 10},
-            feature_flags={"beta": True},
+            settings={"beta": True},
             billing_account_id="acct-42",
             api_key="super-secret",
         )

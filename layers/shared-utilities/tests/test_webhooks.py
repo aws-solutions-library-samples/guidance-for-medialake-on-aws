@@ -682,6 +682,53 @@ class TestJwt:
         config = {**JWT_CONFIG, "algorithms": ["EdDSA"]}
         assert self._eval(_token("RS256"), config).code == "algorithm_not_allowed"
 
+    def test_required_claims_match(self):
+        config = {
+            **JWT_CONFIG,
+            "requiredClaims": {"email": "push@p.iam.example", "email_verified": True, "n": 3},
+        }
+        assert self._eval(_token(email="push@p.iam.example", email_verified=True, n=3), config).ok
+
+    def test_required_claim_missing(self):
+        config = {**JWT_CONFIG, "requiredClaims": {"email": "push@p.iam.example"}}
+        assert self._eval(_token(), config).code == "claim_mismatch"
+
+    def test_required_claim_wrong_value(self):
+        config = {**JWT_CONFIG, "requiredClaims": {"email": "push@p.iam.example"}}
+        assert self._eval(_token(email="other@p.iam.example"), config).code == "claim_mismatch"
+        config = {**JWT_CONFIG, "requiredClaims": {"email_verified": True}}
+        assert self._eval(_token(email_verified=False), config).code == "claim_mismatch"
+
+    def test_required_claim_types_are_not_coerced(self):
+        as_bool = {**JWT_CONFIG, "requiredClaims": {"email_verified": True}}
+        assert self._eval(_token(email_verified="true"), as_bool).code == "claim_mismatch"
+        assert self._eval(_token(email_verified=1), as_bool).code == "claim_mismatch"
+        as_str = {**JWT_CONFIG, "requiredClaims": {"email_verified": "true"}}
+        assert self._eval(_token(email_verified=True), as_str).code == "claim_mismatch"
+        as_int = {**JWT_CONFIG, "requiredClaims": {"n": 1}}
+        assert self._eval(_token(n=True), as_int).code == "claim_mismatch"
+        assert self._eval(_token(n=1), as_int).ok
+
+    def test_required_claims_do_not_replace_the_other_checks(self):
+        config = {**JWT_CONFIG, "requiredClaims": {"email": "a@b.example"}}
+        assert self._eval(_token(email="a@b.example", aud="other"), config).code == (
+            "audience_mismatch"
+        )
+
+    def test_required_claims_config_limits(self):
+        from shared_utilities.webhooks.verifiers import JwtConfig
+
+        many = {f"c{i}": "x" for i in range(9)}
+        with pytest.raises(ValueError):
+            JwtConfig.model_validate({**JWT_CONFIG, "requiredClaims": many})
+        assert JwtConfig.model_validate(
+            {**JWT_CONFIG, "requiredClaims": {f"c{i}": "x" for i in range(8)}}
+        )
+        with pytest.raises(ValueError):
+            JwtConfig.model_validate({**JWT_CONFIG, "requiredClaims": {"a": 1.5}})
+        with pytest.raises(ValueError):
+            JwtConfig.model_validate({**JWT_CONFIG, "requiredClaims": {"a": None}})
+
 
 # ---------------------------------------------------------------------------
 # box presets (RFC 3339 timestamp, base64, body then timestamp)

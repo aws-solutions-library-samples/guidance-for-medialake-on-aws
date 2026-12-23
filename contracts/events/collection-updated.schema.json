@@ -86,6 +86,9 @@
         },
         "performed_by": {
           "type": "string"
+        },
+        "activity": {
+          "$ref": "common.defs.schema.json#/$defs/activity"
         }
       }
     }

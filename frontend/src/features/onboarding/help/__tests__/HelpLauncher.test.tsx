@@ -1,8 +1,8 @@
 /**
- * HelpLauncher — the floating "?".
+ * HelpLauncher — the "?" in the shell top bar.
  *
  * Load-bearing behaviours: it toggles the help panel; `?` opens it from the
- * keyboard but never while the user is typing; it hides while a tour runs.
+ * keyboard but never while the user is typing; it stays visible while a tour runs.
  */
 
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
@@ -45,11 +45,18 @@ describe('HelpLauncher', () => {
     expect(open.result.current).toBe(true);
   });
 
-  it('hides while a tour is running', () => {
+  it('stays on screen while a tour runs, because the last step of the basics tour points at it', () => {
     render(<HelpLauncher />);
-    expect(screen.getByRole('button', { name: 'HELP_PANEL.LAUNCHER' })).toBeInTheDocument();
     const run = renderHook(() => useTourRunActions());
     act(() => run.result.current.begin('basics', [{ id: 'a' }]));
-    expect(screen.queryByRole('button', { name: 'HELP_PANEL.LAUNCHER' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'HELP_PANEL.LAUNCHER' });
+    expect(button).toHaveAttribute('data-onboarding', 'help-launcher');
+  });
+
+  it('is a bar button, not a floating one', () => {
+    render(<HelpLauncher />);
+    const button = screen.getByRole('button', { name: 'HELP_PANEL.LAUNCHER' });
+    expect(button.className).not.toMatch(/\bfixed\b/);
+    expect(button).toHaveClass('h-8', 'w-8');
   });
 });

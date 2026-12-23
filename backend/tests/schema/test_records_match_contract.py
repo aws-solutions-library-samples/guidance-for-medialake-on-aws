@@ -22,22 +22,16 @@ from typing import Any
 import pytest
 import yaml
 from domain.records import (
-    Axis,
     Block,
     BlockConfig,
     BlockFieldReference,
     BlockVersion,
     Capability,
     Field,
-    Mount,
     Presentation,
-    SchemaProfile,
 )
 from domain.vocabulary import (
-    Assignment,
     BlockStatus,
-    Cardinality,
-    MountKind,
     Origin,
     Plane,
     Rung,
@@ -57,9 +51,6 @@ _RECORD_MAP: dict[str, type[BaseModel]] = {
     "BlockFieldReference": BlockFieldReference,
     "Block": Block,
     "BlockVersion": BlockVersion,
-    "Mount": Mount,
-    "SchemaProfile": SchemaProfile,
-    "Axis": Axis,
     "Presentation": Presentation,
     "BlockConfig": BlockConfig,
     "Capability": Capability,
@@ -69,7 +60,6 @@ _RECORD_MAP: dict[str, type[BaseModel]] = {
 _ENUM_MAP: dict[str, type[Any]] = {
     "Plane": Plane,
     "Scope": Scope,
-    "Cardinality": Cardinality,
     "Origin": Origin,
     "BlockStatus": BlockStatus,
     "VersionStatus": VersionStatus,
@@ -85,6 +75,7 @@ _ENUM_MAP: dict[str, type[Any]] = {
 #: publish or a deprecate could leave stale.
 _DERIVED_NOT_STORED: dict[tuple[str, str], str] = {
     ("Block", "resolvableMajor"): "derived from the block's majors on every read",
+    ("BlockVersion", "version"): "MAJOR.MINOR.PATCH, derived from the three stored parts",
 }
 
 
@@ -152,23 +143,6 @@ def test_enum_values_match_the_contract_exactly(components: dict[str, Any], comp
     )
 
 
-def test_mount_kind_matches_the_inline_enum_on_mount_kind(
-    components: dict[str, Any],
-) -> None:
-    """``Mount.kind`` is inline in the contract rather than a named component."""
-    contract_values = set(components["Mount"]["properties"]["kind"]["enum"])
-    assert contract_values == {member.value for member in MountKind}
-
-
-def test_assignment_matches_the_inline_enums_on_axis_and_profile(
-    components: dict[str, Any],
-) -> None:
-    domain_values = {member.value for member in Assignment}
-    for component in ("Axis", "SchemaProfile"):
-        contract_values = set(components[component]["properties"]["assignment"]["enum"])
-        assert contract_values == domain_values, component
-
-
 def test_rung_matches_the_capability_key_component(components: dict[str, Any]) -> None:
     """The rung decides whether filter/sort are physically possible."""
     capability_key = components["CapabilityKey"]["allOf"][1]["properties"]
@@ -206,22 +180,16 @@ def test_the_block_version_component_carries_the_snapshot(
     assert "field_snapshot" in BlockVersion.model_fields
 
 
-def test_the_profile_and_mount_components_both_carry_a_revision(
+def test_the_block_version_and_field_reference_carry_the_new_switches(
     components: dict[str, Any],
 ) -> None:
-    """The cache key is built from these, so they are not optional."""
-    assert "revision" in components["SchemaProfile"]["properties"]
-    assert "revision" in components["Mount"]["properties"]
-    assert "revision" in components["SchemaProfile"]["required"]
-    assert "revision" in SchemaProfile.model_fields
-    assert "revision" in Mount.model_fields
-
-
-def test_the_cache_key_inputs_component_requires_the_mount_table_digest(
-    components: dict[str, Any],
-) -> None:
-    """The single correction that makes a profile edit take effect."""
-    assert "mountTableDigest" in components["CacheKeyInputs"]["required"]
+    """``open`` is on the version and ``sourceTag`` on the reference, in the model and the contract."""
+    assert "open" in components["BlockVersion"]["properties"]
+    assert "open" in BlockVersion.model_fields
+    assert "sourceTag" in components["BlockFieldReference"]["properties"]
+    assert "source_tag" in BlockFieldReference.model_fields
+    assert "appliesTo" in components["BlockConfig"]["properties"]
+    assert "applies_to" in BlockConfig.model_fields
 
 
 def test_the_derived_not_stored_waivers_are_all_still_in_use(

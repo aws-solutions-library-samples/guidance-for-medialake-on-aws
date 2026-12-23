@@ -202,7 +202,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -211,15 +211,15 @@
           "region": "us-east-1"
         },
         "maxTokens": 40000,
-        "slots": {
+        "async": true,
+        "reasoningEffort": "low",
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true,
-        "reasoningEffort": "low"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -624,7 +624,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -633,15 +633,15 @@
           "region": "us-east-1"
         },
         "maxTokens": 40000,
-        "slots": {
+        "async": true,
+        "reasoningEffort": "low",
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true,
-        "reasoningEffort": "low"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -668,7 +668,7 @@
         "cues": "{{nodes.load_output.output.transcript}}",
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -676,16 +676,16 @@
           "providerModelId": "${lower_third_model_id}",
           "region": "us-east-1"
         },
-        "slots": {
+        "maxTokens": 40000,
+        "reasoningEffort": "low",
+        "retryReasoningEffort": "${live_partition_retry_reasoning_effort}",
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "maxTokens": 40000,
-        "reasoningEffort": "low",
-        "retryReasoningEffort": "${live_partition_retry_reasoning_effort}"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -754,13 +754,12 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.lower_third.extraction_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "assetId": "{{nodes.hour_complete.output.params.asset_id}}",
         "imageUri": "{{items.0.frameUri}}",
-        "slots": {},
-        "imageSlot": "image_url",
-        "maxTokens": 2048
+        "maxTokens": 2048,
+        "variables": {}
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -828,11 +827,10 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.lower_third.extraction_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "framesPath": "frames",
         "frameUriField": "frameUri",
-        "imageSlot": "image_url",
         "maxTokens": 2048,
         "failOnError": false,
         "mapManifestUri": "{{nodes.map_read.output.manifest_uri ?? null}}"

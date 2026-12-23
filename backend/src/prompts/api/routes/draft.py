@@ -12,8 +12,8 @@ from handler import app, tracer
 
 from models import (
     CompileResponse,
+    ContentRequest,
     DraftCompileRequest,
-    DraftContentRequest,
     DraftResponse,
     DraftSaveResponse,
     DraftValidationResponse,
@@ -42,14 +42,14 @@ def get_draft(prompt_ref: str):
 def put_draft(prompt_id: str):
     ctx = get_current_context()
     require_permission(ctx, "prompts:update")
-    body = parse_request_body(app, DraftContentRequest)
+    body = parse_request_body(app, ContentRequest)
     expected_updated_at = get_header(app, _LOCK_HEADER)
     service = create_service(ctx.tenant_id)
     saved, validation = service.update_draft(
         prompt_id,
         # ``exclude_unset`` (not ``exclude_none``) so an explicit ``null`` — an
-        # author clearing the output contract — is honoured rather than dropped.
-        body.model_dump(exclude_unset=True),
+        # author clearing the output schema — is honoured rather than dropped.
+        body.to_domain(),
         ctx.user_id,
         expected_updated_at=expected_updated_at,
     )
@@ -78,9 +78,5 @@ def compile_draft(prompt_id: str):
     require_permission(ctx, "prompts:update")
     body = parse_request_body(app, DraftCompileRequest)
     service = create_service(ctx.tenant_id)
-    result = service.compile_draft(
-        prompt_id,
-        body.slots,
-        history=[turn.model_dump() for turn in body.history],
-    )
+    result = service.compile_draft(prompt_id, body.variables)
     return json_response(CompileResponse.from_domain(result))

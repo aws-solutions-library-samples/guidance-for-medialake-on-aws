@@ -142,6 +142,32 @@ class TestModelSubnetCidrs:
         with pytest.raises(PydanticValidationError):
             _net(existing_vpc=_existing(model_subnet_mask=mask))
 
+    def test_smallest_mask_is_28(self):
+        existing = _net(existing_vpc=_existing(model_subnet_mask=28)).existing_vpc
+        assert existing.model_subnet_mask == 28
+
+
+class TestModelsUsePrivateSubnets:
+    def test_off_by_default(self):
+        assert not _net(existing_vpc=_existing()).existing_vpc.models_use_private_subnets
+
+    def test_on_creates_no_model_subnets(self):
+        existing = _net(existing_vpc=_existing(models_use_private_subnets=True)).existing_vpc
+        assert existing.models_use_private_subnets
+        assert not existing.creates_model_subnets
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"model_subnet_ids": M},
+            {"model_subnet_cidrs": ["10.60.100.0/24", "10.60.101.0/24", "10.60.102.0/24"]},
+            {"model_subnet_mask": 24},
+        ],
+    )
+    def test_model_subnet_settings_are_rejected_beside_it(self, extra):
+        with pytest.raises(PydanticValidationError, match="models_use_private_subnets"):
+            _net(existing_vpc=_existing(models_use_private_subnets=True, **extra))
+
 
 class TestEndpoints:
     def test_true_is_every_endpoint(self):

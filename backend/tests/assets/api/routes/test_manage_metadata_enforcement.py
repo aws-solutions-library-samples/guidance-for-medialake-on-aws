@@ -88,20 +88,42 @@ class _FakeRepo:
         return self.versions.get(namespace, {}).get(int(n))
 
 
+class _FakeValidator:
+    """The compiled-schema validator stood in: a fixed outcome and per-namespace capabilities."""
+
+    def __init__(self, outcome=None, capabilities=None):
+        from domain.models import ComplianceStatus
+
+        self._status, self._errors = outcome or (ComplianceStatus.UNVALIDATED, [])
+        self._caps = capabilities or {}
+        self.calls = []
+
+    def validate(self, bindings_by_namespace, values, *, sent_keys=None):
+        from domain.schema_validator import CompiledArtifact
+
+        self.calls.append((bindings_by_namespace, values, sent_keys))
+        artifacts = {
+            ns: CompiledArtifact(
+                schema_id=ns,
+                major=1,
+                resolved_version="1.0.0",
+                content_hash="h",
+                compiled_schema={"type": "object", "x-medialake-capabilities": self._caps[ns]},
+            )
+            for ns in values
+            if ns in self._caps
+        }
+        return self._status, self._errors, artifacts
+
+
 def _wire(monkeypatch, *, grants, resolver=None, capabilities=None, validator_status=None):
     monkeypatch.setattr("routes.manage_metadata.resolve_effective_grants", lambda ctx, **_: grants)
     monkeypatch.setattr(
         "routes.manage_metadata._write_mode_resolver", resolver or _DirectResolver()
     )
-    caps = capabilities or {}
-    monkeypatch.setattr(
-        "routes.manage_metadata._capabilities_by_namespace",
-        lambda applied_schemas, patch: caps,
-    )
-    if validator_status is not None:
-        validator = MagicMock()
-        validator.validate.return_value = validator_status
-        monkeypatch.setattr("routes.manage_metadata._validator", validator)
+    validator = _FakeValidator(validator_status, capabilities)
+    monkeypatch.setattr("routes.manage_metadata._validator", validator)
+    return validator
 
 
 _WRITE = [MetadataGrant(actions=["write"], namespaces=["*"])]
@@ -834,3 +856,39 @@ def test_versions_page_stops_before_the_response_limit(mock_ctx, monkeypatch, la
             break
 
     assert seen == list(range(30, 0, -1))
+
+
+class _PerFileResolver:
+    """The namespace config of a per-file block: governed, versioned, scope ``representation``."""
+
+    def resolve(self, applied_schemas, namespace):  # noqa: ARG002
+        return {"write_mode": "direct", "versioning_enabled": True, "scope": "representation"}
+
+
+@pytest.mark.parametrize("system_envelope", [False, True])
+@patch("routes.manage_metadata.publish_event")
+@patch("routes.manage_metadata.get_current_context")
+def test_an_asset_write_to_a_per_file_namespace_is_422_wrong_scope(
+    mock_ctx, mock_publish, system_envelope, monkeypatch, lambda_context
+):
+    from api.handler import handler
+
+    mock_ctx.return_value = _ctx()
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    monkeypatch.setattr("routes.manage_metadata._repository", repo)
+    _wire(monkeypatch, grants=_WRITE, resolver=_PerFileResolver())
+
+    body = (
+        {"namespace": "embedded.exif", "value": {"make": "x"}}
+        if system_envelope
+        else {"embedded.exif": {"make": "x"}}
+    )
+    resp = handler(
+        _event("PATCH", "/assets/a1/metadata", body=body, path_params={"asset_id": "a1"}),
+        lambda_context,
+    )
+
+    assert resp["statusCode"] == 422
+    assert json.loads(resp["body"])["error"]["code"] == "METADATA_NAMESPACE_WRONG_SCOPE"
+    assert repo.versions == {} and repo.core["metadata"] == {}
+    mock_publish.assert_not_called()

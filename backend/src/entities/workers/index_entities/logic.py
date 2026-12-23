@@ -36,6 +36,7 @@ from domain.events import (
 )
 from domain.metadata_fields import index_rows, sort_key
 from domain.read_plane import resolve_binding
+from domain.schema_events import namespace_for_type_slug
 from infra.repositories import EntityRepository, entity_type_partition_order
 
 from shared_utilities.content_indexes import DocumentKind
@@ -44,6 +45,7 @@ from shared_utilities.document_events import (
     document_indexed,
     publish_document_events,
 )
+from shared_utilities.loose_index import index_namespace_value
 from shared_utilities.tenant_index import is_index_not_found
 
 try:
@@ -128,6 +130,39 @@ def _metadata_field_rows(item: dict) -> list[dict]:
         return []
     namespace = (_type_row_for(tenant_id, slug) or {}).get("source_schema_id")
     return index_rows(item.get("metadata"), namespace)
+
+
+def _metadata_paths(item: dict) -> dict:
+    """The entity's value as the content index receives it: ``{ns: named keys + _loose}``.
+
+    The namespace is the type's block namespace (``entity.{slug}``) and the value is the sub-document
+    the governed metadata route keys by the block id. Named keys that fit their declared type stay;
+    loose keys land in ``_loose`` only when the type is open and its switch is on
+    (``shared_utilities.loose_index``). A type whose row carries no field summary (unknown, never
+    "no fields") indexes nothing here rather than guessing which keys are loose.
+    """
+    tenant_id = item.get("tenant_id") or ""
+    slug = item.get("entity_type_id") or ""
+    if not tenant_id or not slug:
+        return {}
+    row = _type_row_for(tenant_id, slug) or {}
+    summary = row.get("fields")
+    metadata = item.get("metadata")
+    schema_id = row.get("source_schema_id")
+    if not isinstance(summary, list) or not isinstance(metadata, dict) or not schema_id:
+        return {}
+    field_types = {
+        str(entry["name"]): str(entry.get("type") or "")
+        for entry in summary
+        if isinstance(entry, dict) and entry.get("name")
+    }
+    value = index_namespace_value(
+        metadata.get(schema_id),
+        field_types,
+        open=bool(row.get("open")),
+        loose_blob_index=bool(row.get("loose_blob_index")),
+    )
+    return {namespace_for_type_slug(slug, "entity"): value} if value else {}
 
 
 def _key_art_thumbnail(item: dict) -> str | None:
@@ -220,6 +255,7 @@ def _build_doc(item: dict, collection_ids: list[str] | None = None) -> dict:
         primary_asset_id=item.get("primary_asset_id"),
         key_art_thumbnail=_key_art_thumbnail(item),
         metadata_fields=_metadata_field_rows(item),
+        metadata=_metadata_paths(item),
         confidence=float(confidence) if confidence is not None else None,
         # Counts are read live from the link indexes by the list and detail
         # routes; a value stored here would go stale on every link.

@@ -19,6 +19,7 @@ import { PermissionGate } from '@/authorization';
 import { Button, Badge, Menu, MenuItem, Skeleton, Dialog, toast } from '@/config/design-system';
 import { surfaceClasses } from '@/config/surface';
 import { formatDate } from '@/features/asset-detail/utils/metadata-formatters';
+import { useApiKeysAvailability } from '@/features/tenants/hooks/useApiKeysEnabled';
 import { useApiKeys, useRevokeApiKey, type ApiKey, type ApiKeyStatus } from '../api/apiKeyHooks';
 import { CreateApiKeyDialog } from './CreateApiKeyDialog';
 import { RotateApiKeyDialog } from './RotateApiKeyDialog';
@@ -31,10 +32,18 @@ const STATUS_META: Record<ApiKeyStatus, { variant: BadgeVariant; key: string }> 
   revoked: { variant: 'danger', key: 'REVOKED' },
 };
 
+/** An active key while the tenant has API keys off: the server refuses it. */
+const TURNED_OFF_META = { variant: 'default', key: 'TURNED_OFF' } as const;
+
 export function ApiKeysPanel() {
   const { t } = useI18n(['settings', 'common']);
   const { data: apiKeys, isLoading } = useApiKeys();
   const revokeApiKey = useRevokeApiKey();
+  // Create and Rotate wait for the answer, so they are never shown and then removed.
+  // A failed read counts as "on": the panel shows as usual and the server decides.
+  const availability = useApiKeysAvailability();
+  const canMintKeys = availability === 'on';
+  const apiKeysOff = availability === 'off';
 
   const [createOpen, setCreateOpen] = useState(false);
   const [rotateTarget, setRotateTarget] = useState<ApiKey | null>(null);
@@ -74,13 +83,23 @@ export function ApiKeysPanel() {
               <p className="text-sm text-text-secondary">{t('API_KEYS.DESC')}</p>
             </div>
           </div>
-          <PermissionGate action="create" subject="ApiKey">
-            <Button variant="primary" onPress={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span className="ml-1">{t('API_KEYS.CREATE.BUTTON')}</span>
-            </Button>
-          </PermissionGate>
+          {canMintKeys && (
+            <PermissionGate action="create" subject="ApiKey">
+              <Button variant="primary" onPress={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span className="ml-1">{t('API_KEYS.CREATE.BUTTON')}</span>
+              </Button>
+            </PermissionGate>
+          )}
         </div>
+        {apiKeysOff && (
+          <p
+            role="status"
+            className="mt-3 rounded-md bg-status-warning-bg px-3 py-2 text-sm text-status-warning-text"
+          >
+            {t('API_KEYS.DISABLED')}
+          </p>
+        )}
       </div>
 
       {/* List */}
@@ -95,7 +114,9 @@ export function ApiKeysPanel() {
         ) : (
           <ul className="divide-y divide-border">
             {apiKeys.map((key) => {
-              const meta = STATUS_META[key.status] ?? STATUS_META.active;
+              const stored = STATUS_META[key.status] ?? STATUS_META.active;
+              // Expired and revoked keep their own status: they say more than "off".
+              const meta = apiKeysOff && stored === STATUS_META.active ? TURNED_OFF_META : stored;
               return (
                 <li key={key.keyId} className="flex items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
@@ -119,9 +140,14 @@ export function ApiKeysPanel() {
                         else if (action === 'revoke') setRevokeTarget(key);
                       }}
                       menuChildren={[
-                        <MenuItem key="rotate" id="rotate">
-                          {t('API_KEYS.ROTATE.MENU')}
-                        </MenuItem>,
+                        // Rotate mints a new key, so it goes while API keys are off.
+                        ...(canMintKeys
+                          ? [
+                              <MenuItem key="rotate" id="rotate">
+                                {t('API_KEYS.ROTATE.MENU')}
+                              </MenuItem>,
+                            ]
+                          : []),
                         <MenuItem key="revoke" id="revoke" variant="danger">
                           {t('API_KEYS.REVOKE.MENU')}
                         </MenuItem>,

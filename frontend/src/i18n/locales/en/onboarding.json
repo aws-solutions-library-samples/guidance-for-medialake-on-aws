@@ -60,7 +60,7 @@
         },
         "TENANT_CONFIG": {
           "TITLE": "Set tenant defaults",
-          "DESC": "Decide the features and limits new tenants start with."
+          "DESC": "Decide the settings and limits new tenants start with."
         },
         "OBSERVABILITY": {
           "TITLE": "Look over observability",
@@ -388,7 +388,7 @@
         },
         "GO_SCHEMA": {
           "TITLE": "Now the schema behind it",
-          "BODY": "Click Schema in the rail."
+          "BODY": "Click Fields, under Schema in the lane."
         },
         "SCHEMA_FIELDS": {
           "TITLE": "Fields come first",
@@ -399,8 +399,8 @@
           "BODY": "Click Blocks in the lane."
         },
         "SCHEMA_BLOCKS": {
-          "TITLE": "Blocks, majors and profiles",
-          "BODY": "A block is a namespaced group of fields. You draft a major version of it and publish it; Profiles then mount published majors at paths. That order — field, block, major, profile — is the authoring order of the lane."
+          "TITLE": "Blocks and majors",
+          "BODY": "A block is a namespaced group of fields. You draft a major version of it and publish it. That order — field, block, major — is the authoring order of the lane."
         }
       }
     },
@@ -604,7 +604,7 @@
         },
         "PROMPTS": {
           "TITLE": "Prompts",
-          "BODY": "Prompts are versioned, reusable instructions for AI nodes and agents. Edit the draft, then publish an immutable version so what runs never changes under you."
+          "BODY": "Prompts are versioned, reusable instructions for AI nodes and agents: one body with typed variables, or time-coded segment definitions. Edit the draft, try it in the playground, then publish — the version number says how compatible the change is, and pipelines bind to a major range or a label so what runs never changes under you."
         },
         "AI_MODELS": {
           "TITLE": "AI models",
@@ -748,11 +748,15 @@
         },
         "TENANTS": {
           "TITLE": "Add a tenant",
-          "BODY": "Add Tenant creates an isolated workspace with its limits, features and a first administrator, who gets an invite email. Each row's menu edits, deactivates, suspends or opens its face indexes."
+          "BODY": "Add Tenant creates an isolated workspace with its limits, settings and a first administrator, who gets an invite email. Each row's menu edits, deactivates, suspends or opens its face indexes."
         },
         "TENANT_CONFIG": {
           "TITLE": "Tenant defaults",
-          "BODY": "Features every new tenant starts with. Set them before you add tenants, so you don't have to edit each one afterwards."
+          "BODY": "Settings every new tenant starts with. Set them before you add tenants, so you don't have to edit each one afterwards."
+        },
+        "RELEASE_FLAGS": {
+          "TITLE": "Release flags",
+          "BODY": "A release flag switches a new feature on or off for everyone in this deployment, without a deploy. The list is empty when no feature is being rolled out."
         },
         "DELEGATION": {
           "TITLE": "Delegation",

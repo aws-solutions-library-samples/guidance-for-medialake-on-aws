@@ -100,7 +100,7 @@
         "evidenceNode": "routing_evidence",
         "prompt": {
           "promptId": "{{ref:prompt.content_routing.first_pass}}",
-          "alias": "latest"
+          "range": "^1"
         }
       },
       "retryPolicy": null,
@@ -146,7 +146,7 @@
       "configuration": {
         "assetId": "{{nodes.asset_ready.output.assetId}}",
         "grain": "asset",
-        "namespace": "{{ref:schema.content.routing}}",
+        "namespace": "analysis.content-routing",
         "sourcePath": "routing",
         "fail_on_invalid": true
       },
@@ -279,7 +279,7 @@
         "evidenceNode": "routing_evidence",
         "prompt": {
           "promptId": "{{ref:prompt.content_routing.second_tier}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "sheetNode": "routing_contact_sheets"
       },
@@ -300,7 +300,7 @@
       "configuration": {
         "assetId": "{{nodes.asset_ready.output.assetId}}",
         "grain": "asset",
-        "namespace": "{{ref:schema.content.routing}}",
+        "namespace": "analysis.content-routing",
         "sourcePath": "routing",
         "fail_on_invalid": true
       },

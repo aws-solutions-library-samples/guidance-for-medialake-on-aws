@@ -1,10 +1,13 @@
 """CDK tests for AuditServiceStack.
 
 Tests that the AuditServiceStack correctly:
-- Creates 4 Lambda functions (worker, retry, purge, API)
+- Creates 4 Lambda functions (worker, retry, deprovision, API)
 - Creates SQS event source mappings for worker and retry
-- Creates EventBridge rules for domain events and purge schedule
+- Creates the EventBridge rule for domain events
 - Creates API Gateway deployment custom resource
+
+There is no purge schedule: expired records leave DynamoDB via native TTL
+(``expires_at``), and the searchable index ages out via ISM.
 """
 
 import pytest
@@ -99,19 +102,19 @@ class TestEventBridgeRule:
             },
         )
 
-    def test_purge_schedule_rule_exists(self, template):
-        template.has_resource_properties(
-            "AWS::Events::Rule",
-            {"ScheduleExpression": "rate(1 day)"},
-        )
+    def test_no_purge_schedule_remains(self, template):
+        """DynamoDB native TTL replaced the daily purge Scan; a scheduled rule
+        reappearing here means the purge worker came back."""
+        for rule in template.find_resources("AWS::Events::Rule").values():
+            assert "ScheduleExpression" not in rule["Properties"]
 
 
 class TestApiGateway:
     def test_api_deployment_custom_resource_exists(self, template):
-        template.has_resource_properties(
-            "Custom::AWS",
-            Match.object_like({"Create": Match.string_like_regexp("createDeployment")}),
-        )
+        # The createDeployment provider is shared platform-wide (ApiStack hosts it);
+        # a service stack only carries a trigger custom resource pointing at it.
+        triggers = template.find_resources("AWS::CloudFormation::CustomResource")
+        assert triggers, "audit stack must trigger an API Gateway deployment"
 
 
 def _consumer_ceilings(template, function_fragment: str) -> list[int | None]:

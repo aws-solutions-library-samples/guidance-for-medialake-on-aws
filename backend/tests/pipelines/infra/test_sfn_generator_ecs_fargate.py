@@ -205,19 +205,13 @@ class TestRetryCatchAndHandlers:
         state = _state(retry_policy=RetryPolicy(max_attempts=0))
         assert state["Retry"][0]["ErrorEquals"] == ["States.HeartbeatTimeout"]
 
-    def test_catch_routes_heartbeat_and_timeout_and_node_errors(self):
-        catch = _state()["Catch"]
-        by_error = {tuple(c["ErrorEquals"]): c["Next"] for c in catch}
-        assert by_error[("States.HeartbeatTimeout",)] == "Handle_n_stem_001_Heartbeat"
-        assert by_error[("States.Timeout",)] == "Handle_n_stem_001_Error"
-
-    def test_both_fail_handlers_emitted(self):
-        # Regression guard for MISSING_TRANSITION_TARGET: every Catch target
-        # must exist as a state. agentcore hit exactly this when the heartbeat
-        # handler was gated on TASK_TOKEN only.
+    def test_failure_is_uncaught_so_resume_restarts_the_state(self):
+        # A Catch into a Fail state would make that Fail state the last failed one, and a
+        # redrive restarts there. Heartbeat, timeout and node errors fail the run at this
+        # state instead.
+        assert "Catch" not in _state()
         states = _generate()["States"]
-        assert states["Handle_n_stem_001_Heartbeat"]["Type"] == "Fail"
-        assert states["Handle_n_stem_001_Error"]["Type"] == "Fail"
+        assert all(s["Type"] != "Fail" for s in states.values())
 
     def test_placeholder_arn_when_alias_unmapped(self):
         state = _generate(lambda_arns={})["States"]["stem_proxy"]

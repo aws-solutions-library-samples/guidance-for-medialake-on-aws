@@ -24,6 +24,7 @@ from shared_utilities.permissions import (
     RETENTION_ACTIONS,
     REVIEW_ACTIONS,
     SCHEMA_VERSION,
+    SPACE_ACTIONS,
 )
 
 tracer = Tracer()
@@ -96,6 +97,9 @@ def get_registry():
         # Third time an action was catalogued and left unprojected (after ``review``
         # and ``comment``), and again the sibling test is what caught it.
         "query": sorted(QUERY_ACTIONS),
+        # ``space`` carries ``open`` — the entry permission of a Space
+        # (``spaces.<id>:open``). Its own category so no data grant reads as a way in.
+        "space": sorted(SPACE_ACTIONS),
     }
 
     # Group resources by top-level prefix

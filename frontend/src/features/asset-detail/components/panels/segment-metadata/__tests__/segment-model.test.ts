@@ -14,6 +14,7 @@ import {
   itemEntityKey,
   itemLevel,
   itemPrimaryText,
+  splitItemDetails,
   laneChip,
   laneCount,
   laneVersions,
@@ -25,6 +26,9 @@ import {
   rowInProgress,
   rowAdBreak,
   rowPart,
+  itemProse,
+  itemTitle,
+  fieldLabel,
   speakerDisplayName,
   transcriptSpeakerMode,
   turnForCue,
@@ -36,8 +40,9 @@ import {
   visibleItems,
   type Lane,
 } from '../segment-model';
+import segmentModelSource from '../segment-model.ts?raw';
 import type { MarkerBar, SegmentItem } from '../../../../api/segments';
-import type { LaneLevels } from '../../../../api/namespace-catalog';
+import type { LaneLevels, NamespaceFieldDisplay } from '../../../../api/namespace-catalog';
 
 const bar = (overrides: Partial<MarkerBar> = {}): MarkerBar => ({
   id: `${overrides.namespace ?? 'audio.transcript'}:${overrides.alias ?? 'production'}`,
@@ -105,8 +110,8 @@ describe('isProseLane', () => {
     expect(isProseLane('structure.shots')).toBe(false);
     // The asset-grain lyrics summary. Real namespace, one character away from the
     // segment lane, and NOT prose — it is a single metadata record, not cues. The
-    // prefix test is `=== p || startsWith(p + '.')` precisely so `_summary` misses.
-    expect(isProseLane('audio.lyrics_summary')).toBe(false);
+    // prefix test is `=== p || startsWith(p + '.')` precisely so `-summary` misses.
+    expect(isProseLane('audio.lyrics-summary')).toBe(false);
   });
 });
 
@@ -294,22 +299,96 @@ describe('levels', () => {
   });
 });
 
+/** A lane block's display settings as a row reads them; each case states its own. */
+function rowDisplay(
+  settings: {
+    order?: string[];
+    states?: Record<string, 'card' | 'more' | 'hidden'>;
+    unnamedKeys?: 'more' | 'hidden';
+    /** Job to the name of the field holding it. */
+    jobs?: Record<string, string>;
+    types?: Record<string, string>;
+    formats?: Record<string, { type: string; unit: string | null; itemLabel?: string[] }>;
+    labels?: Record<string, string>;
+  } = {}
+): NamespaceFieldDisplay {
+  const states = settings.states ?? {};
+  return {
+    order: settings.order ?? [],
+    showOf: (name) => states[name] ?? 'card',
+    unnamedKeys: settings.unnamedKeys ?? 'more',
+    jobs: new Map(Object.entries(settings.jobs ?? {})) as NamespaceFieldDisplay['jobs'],
+    formats: new Map<string, unknown>([
+      ...Object.entries(settings.types ?? {}).map(
+        ([name, type]) => [name, { type, unit: null }] as const
+      ),
+      ...Object.entries(settings.formats ?? {}),
+    ]) as NamespaceFieldDisplay['formats'],
+    labels: new Map(
+      Object.entries(settings.labels ?? {}).map(([key, displayName]) => [key, { displayName }])
+    ),
+  };
+}
+
 describe('payload presentation', () => {
-  it('renders label as primary, other fields as details, confidence typed', () => {
+  it('takes the title and the confidence from the block, and repeats neither in the details', () => {
     const i = item({
       payload: { label: 'Dawn breaks.', speaker: 'speaker_0', confidence: 0.91, translated: false },
     });
-    expect(itemPrimaryText(i)).toBe('Dawn breaks.');
-    expect(itemConfidence(i)).toBe(0.91);
-    expect(itemDetailEntries(i)).toEqual([
+    const display = rowDisplay({ jobs: { title: 'label', confidence: 'confidence' } });
+    expect(itemPrimaryText(i, display)).toBe('Dawn breaks.');
+    expect(itemConfidence(i, display)).toBe(0.91);
+    expect(itemDetailEntries(i, display)).toEqual([
       ['speaker', 'speaker_0'],
-      ['translated', 'false'],
+      ['translated', 'No'],
     ]);
   });
 
-  it('falls back to the first string field without a label', () => {
-    expect(itemPrimaryText(item({ payload: { headline: 'Goal!' } }))).toBe('Goal!');
-    expect(itemPrimaryText(item({ payload: { score: 3 } }))).toBe('');
+  it('follows the block when it points the title at another text field', () => {
+    const i = item({ payload: { label: 'Dawn breaks.', headline: 'Goal!' } });
+    expect(itemPrimaryText(i, rowDisplay({ jobs: { title: 'headline' } }))).toBe('Goal!');
+    expect(itemDetailEntries(i, rowDisplay({ jobs: { title: 'headline' } }))).toEqual([
+      ['label', 'Dawn breaks.'],
+    ]);
+  });
+
+  it('falls back to the first shown text value when the title field is empty or not text', () => {
+    const order = ['score', 'internalId', 'headline'];
+    const display = rowDisplay({
+      order,
+      jobs: { title: 'label' },
+      states: { internalId: 'hidden' },
+    });
+    // `label` is absent, `score` is a number, `internalId` is hidden: `headline` is the first
+    // shown text.
+    const i = item({ payload: { internalId: 'x-1', score: 3, headline: 'Goal!' } });
+    expect(itemPrimaryText(i, display)).toBe('Goal!');
+    expect(itemPrimaryText(item({ payload: { label: '   ', headline: 'Goal!' } }), display)).toBe(
+      'Goal!'
+    );
+    expect(itemPrimaryText(item({ payload: { score: 3 } }), display)).toBe('');
+  });
+
+  it('draws the chip only from a numeric confidence field', () => {
+    const display = rowDisplay({ jobs: { confidence: 'score' } });
+    expect(itemConfidence(item({ payload: { score: 0.5 } }), display)).toBe(0.5);
+    expect(itemConfidence(item({ payload: { score: '0.5' } }), display)).toBeNull();
+    expect(itemConfidence(item({ payload: { score: 0.5 } }), rowDisplay())).toBeNull();
+    expect(itemConfidence(item({ payload: { score: 0.5 } }))).toBeNull();
+  });
+
+  it('with the block unread takes the first text value in payload order and hides nothing', () => {
+    const i = item({ payload: { score: 3, headline: 'Goal!', note: 'n', confidence: 0.4 } });
+    expect(itemPrimaryText(i)).toBe('Goal!');
+    expect(itemDetailEntries(i)).toEqual([
+      ['score', '3'],
+      ['note', 'n'],
+      ['confidence', '0.4'],
+    ]);
+    expect(splitItemDetails(itemDetailEntries(i))).toEqual({
+      shown: itemDetailEntries(i),
+      more: [],
+    });
   });
 
   it('renders scalar arrays as a list and skips empty ones', () => {
@@ -327,15 +406,46 @@ describe('payload presentation', () => {
     ]);
   });
 
-  it('shows closed-vocabulary tokens as words but leaves free text alone', () => {
+  it('draws a list of objects by the keys the catalog’s itemLabel names', () => {
+    const i = item({
+      payload: {
+        label: 'x',
+        participants: [
+          { speaker_id: 'SPEAKER_00', name: 'Anna Wong', role: 'Chief U.S. Economist' },
+          { speaker_id: 'SPEAKER_01', name: 'Sonali Basak', role: null },
+          { speaker_id: 'SPEAKER_02' },
+        ],
+      },
+    });
+    const display = rowDisplay({
+      jobs: { title: 'label' },
+      formats: { participants: { type: 'array', unit: null, itemLabel: ['name', 'role'] } },
+    });
+    expect(itemDetailEntries(i, display)).toEqual([
+      ['participants', 'Anna Wong · Chief U.S. Economist, Sonali Basak'],
+    ]);
+    // With no itemLabel an object item is not drawn, so no key name is guessed in code.
+    expect(itemDetailEntries(i, rowDisplay({ jobs: { title: 'label' } }))).toEqual([]);
+  });
+
+  it('shows the underscores of an enum field as spaces, by the field’s catalog type', () => {
     const i = item({ payload: { label: 'x', storyType: 'programme_frame', speaker: 'speaker_0' } });
-    expect(itemDetailEntries(i)).toEqual([
-      ['speaker', 'speaker_0'],
+    const display = rowDisplay({
+      jobs: { title: 'label' },
+      types: { storyType: 'enum', speaker: 'string' },
+    });
+    expect(itemDetailEntries(i, display)).toEqual([
       ['storyType', 'programme frame'],
+      ['speaker', 'speaker_0'],
+    ]);
+    // A field the type read does not call an enum is data, shown as written.
+    expect(itemDetailEntries(i, rowDisplay({ jobs: { title: 'label' } }))).toEqual([
+      ['storyType', 'programme_frame'],
+      ['speaker', 'speaker_0'],
     ]);
   });
 
-  it('orders known fields consistently whatever the payload order', () => {
+  it('draws details in the block’s order, whatever the payload order', () => {
     const i = item({
       payload: {
         label: 'x',
@@ -343,18 +453,56 @@ describe('payload presentation', () => {
         sentiment: 'neutral',
         score: 3,
         summary: 's',
-        people: ['p'],
-        storyType: 'report',
       },
     });
-    expect(itemDetailEntries(i).map(([key]) => key)).toEqual([
-      'summary',
-      'storyType',
-      'sentiment',
-      'people',
-      'keywords',
-      'score',
-    ]);
+    const display = rowDisplay({
+      order: ['summary', 'sentiment', 'keywords', 'score', 'label'],
+      jobs: { title: 'label' },
+    });
+    const { shown, more } = splitItemDetails(itemDetailEntries(i, display), display);
+    expect(shown.map(([key]) => key)).toEqual(['summary', 'sentiment', 'keywords', 'score']);
+    expect(more).toEqual([]);
+  });
+
+  it('applies the three states and the unnamed-keys pick to the details', () => {
+    const i = item({ payload: { label: 'x', a: '1', b: '2', c: '3', stray: '4' } });
+    const base = {
+      order: ['a', 'b', 'c', 'label'],
+      jobs: { title: 'label' },
+      states: { b: 'more' as const, c: 'hidden' as const },
+    };
+    const open = rowDisplay(base);
+    expect(splitItemDetails(itemDetailEntries(i, open), open)).toEqual({
+      shown: [['a', '1']],
+      more: [
+        ['b', '2'],
+        ['stray', '4'],
+      ],
+    });
+    const closed = rowDisplay({ ...base, unnamedKeys: 'hidden' });
+    expect(splitItemDetails(itemDetailEntries(i, closed), closed)).toEqual({
+      shown: [['a', '1']],
+      more: [['b', '2']],
+    });
+  });
+
+  it('keeps no name list in the row code', () => {
+    const source = segmentModelSource;
+    for (const gone of ['PAYLOAD_HIDDEN_KEYS', 'FIELD_ORDER', 'ENUM_VALUE_FIELDS', 'fieldRank']) {
+      expect(source).not.toContain(gone);
+    }
+    // The title, the confidence, the chips, the paragraph and the labels come from the block's
+    // jobs and the catalog: no payload access by name, and `timerange` is the one key the
+    // row code names. The identity lanes' keys live in `identity-lanes.ts`.
+    for (const named of [
+      /payload\.(label|confidence|summary|status|kind|part|parts|sourceSentenceIds)\b/,
+      /payload\[['"](label|confidence|summary|status|kind|part|parts|sourceSentenceIds)['"]\]/,
+      /['"](sourceSentenceIds|summary|status)['"]/,
+      /['"](speakerId|displayName)['"]/,
+    ]) {
+      expect(source).not.toMatch(named);
+    }
+    expect(source).toContain("'timerange'");
   });
 
   it('humanizes unmapped field names', () => {
@@ -555,18 +703,24 @@ describe('foldBarsIntoLanes — colorBy', () => {
 
 describe('the speaker lane', () => {
   it('labels and words speakerRole like role', () => {
-    const entries = itemDetailEntries({
-      id: 's1',
-      timeRange: { startTime: 0, duration: 1 },
-      payload: {
-        label: 'Tom Bertrand',
-        affiliation: 'Anchor, Northwind',
-        speakerRole: 'voice_over',
-      },
-    } as never);
+    const entries = itemDetailEntries(
+      {
+        id: 's1',
+        timeRange: { startTime: 0, duration: 1 },
+        payload: {
+          label: 'Tom Bertrand',
+          affiliation: 'Anchor, Northwind',
+          speakerRole: 'voice_over',
+        },
+      } as never,
+      rowDisplay({
+        jobs: { title: 'label' },
+        types: { speakerRole: 'enum', affiliation: 'string' },
+      })
+    );
     expect(entries).toEqual([
-      ['speakerRole', 'voice over'],
       ['affiliation', 'Anchor, Northwind'],
+      ['speakerRole', 'voice over'],
     ]);
   });
 });
@@ -580,25 +734,51 @@ describe('speakerDisplayName', () => {
 });
 
 describe('a live interview lane row', () => {
+  // The lane block holds the four jobs on the fields its writer uses. The names are the
+  // block's: a lane that calls them something else reads the same.
+  const display = rowDisplay({
+    jobs: { title: 'label', progress: 'status', row_kind: 'kind', part_number: 'part' },
+  });
   const live = item({
     payload: { label: 'Interview', headline: 'On the budget', status: 'live' },
   });
   const final = item({ payload: { label: 'Interview', status: 'final' } });
 
-  it('is in progress while its status is live, and not once final', () => {
-    expect(rowInProgress(live)).toBe(true);
-    expect(rowInProgress(final)).toBe(false);
-    expect(rowInProgress(item({ payload: { label: 'x' } }))).toBe(false);
+  it('is in progress while its progress field is live, and not once final', () => {
+    expect(rowInProgress(live, display)).toBe(true);
+    expect(rowInProgress(final, display)).toBe(false);
+    expect(rowInProgress(item({ payload: { label: 'x' } }), display)).toBe(false);
   });
 
-  it('shows the analysis state as a chip, not as a Status field', () => {
-    expect(itemDetailEntries(live).map(([key]) => key)).not.toContain('status');
-    expect(itemDetailEntries(final).map(([key]) => key)).not.toContain('status');
+  it('follows the field the block gives the job, whatever it is called', () => {
+    const renamed = rowDisplay({ jobs: { progress: 'phase' } });
+    expect(rowInProgress(item({ payload: { phase: 'live' } }), renamed)).toBe(true);
+    // The same value under the old name is no longer the progress field.
+    expect(rowInProgress(item({ payload: { status: 'live' } }), renamed)).toBe(false);
   });
 
-  it("keeps a lane's own status values as data", () => {
+  it('never shows the chip on a lane that holds no progress job', () => {
+    expect(rowInProgress(live, rowDisplay({ jobs: { title: 'label' } }))).toBe(false);
+    expect(rowInProgress(live, rowDisplay())).toBe(false);
+    expect(rowInProgress(live)).toBe(false);
+  });
+
+  it('reads only the live value: a writer that says running gets no chip', () => {
+    expect(rowInProgress(item({ payload: { status: 'running' } }), display)).toBe(false);
+  });
+
+  it('shows the analysis state as a chip, not as a field of the details', () => {
+    expect(itemDetailEntries(live, display).map(([key]) => key)).not.toContain('status');
+    expect(itemDetailEntries(final, display).map(([key]) => key)).not.toContain('status');
+  });
+
+  it('keeps the field in the details of a lane that holds no progress job', () => {
     const own = item({ payload: { label: 'Story', status: 'embargoed' } });
     expect(itemDetailEntries(own)).toContainEqual(['status', 'embargoed']);
+    expect(itemDetailEntries(live, rowDisplay({ jobs: { title: 'label' } }))).toContainEqual([
+      'status',
+      'live',
+    ]);
   });
 });
 
@@ -607,24 +787,123 @@ describe('interview parts and ad breaks', () => {
     { start_time: 0, end_time: 300 },
     { start_time: 420, end_time: 700 },
   ];
+  const display = rowDisplay({
+    jobs: {
+      title: 'label',
+      progress: 'status',
+      row_kind: 'kind',
+      part_number: 'part',
+      part_ranges: 'parts',
+    },
+  });
   const second = item({ payload: { label: 'Interview', status: 'final', part: 2, parts } });
   const adBreak = item({ payload: { label: 'Ad break', kind: 'ad_break', status: 'final' } });
 
   it('names the part of an interview an ad break cut, and nothing for a whole interview', () => {
-    expect(rowPart(second)).toEqual({ number: 2, count: 2 });
-    expect(rowPart(item({ payload: { label: 'Interview' } }))).toBeNull();
+    expect(rowPart(second, display)).toEqual({ number: 2, count: 2 });
+    expect(rowPart(item({ payload: { label: 'Interview' } }), display)).toBeNull();
+    // Fewer than two ranges is not a cut interview.
+    expect(rowPart(item({ payload: { part: 1, parts: [parts[0]] } }), display)).toBeNull();
   });
 
-  it('marks an ad break row', () => {
-    expect(rowAdBreak(adBreak)).toBe(true);
-    expect(rowAdBreak(second)).toBe(false);
+  it('draws no part when either job is not held', () => {
+    expect(rowPart(second, rowDisplay({ jobs: { part_number: 'part' } }))).toBeNull();
+    expect(rowPart(second, rowDisplay({ jobs: { part_ranges: 'parts' } }))).toBeNull();
+    expect(rowPart(second)).toBeNull();
+  });
+
+  it('marks an ad break row from its row_kind field', () => {
+    expect(rowAdBreak(adBreak, display)).toBe(true);
+    expect(rowAdBreak(second, display)).toBe(false);
+    expect(rowAdBreak(adBreak, rowDisplay())).toBe(false);
+    expect(rowAdBreak(adBreak)).toBe(false);
   });
 
   it('shows the part and the break as chips, not as fields', () => {
-    expect(itemDetailEntries(second).map(([key]) => key)).not.toEqual(
-      expect.arrayContaining(['part', 'parts'])
-    );
-    expect(itemDetailEntries(adBreak).map(([key]) => key)).not.toContain('kind');
+    const keys = (row: typeof second) => itemDetailEntries(row, display).map(([key]) => key);
+    expect(keys(second)).not.toEqual(expect.arrayContaining(['part']));
+    expect(keys(second)).not.toContain('parts');
+    expect(keys(adBreak)).not.toContain('kind');
+  });
+});
+
+describe('an enum value in a row’s details', () => {
+  const i = item({ payload: { label: 'x', storyType: 'programme_frame', mood: 'calm' } });
+  const display = rowDisplay({
+    jobs: { title: 'label' },
+    formats: {
+      storyType: { type: 'enum', unit: null },
+      mood: { type: 'enum', unit: null, valueNames: { calm: { en: 'Calm and quiet' } } } as never,
+    },
+  });
+
+  it('is drawn by its catalog name, else its stored value with spaces', () => {
+    expect(itemDetailEntries(i, display)).toEqual([
+      ['storyType', 'programme frame'],
+      ['mood', 'Calm and quiet'],
+    ]);
+  });
+});
+
+describe('the title of a marker', () => {
+  const display = rowDisplay({ jobs: { title: 'headline' } });
+
+  it('is the value of the field holding the title job, and nothing else', () => {
+    expect(itemTitle(item({ payload: { headline: 'Goal!', label: 'x' } }), display)).toBe('Goal!');
+    // No fallback to the first text: a marker is named by the lane's title or by nothing.
+    expect(itemTitle(item({ payload: { label: 'x' } }), display)).toBeUndefined();
+    expect(itemTitle(item({ payload: { headline: '  ' } }), display)).toBeUndefined();
+    expect(itemTitle(item({ payload: { headline: 'Goal!' } }), rowDisplay())).toBeUndefined();
+    expect(itemTitle(item({ payload: { headline: 'Goal!' } }))).toBeUndefined();
+  });
+});
+
+describe('the paragraph and the labels of a row', () => {
+  const display = rowDisplay({
+    jobs: { title: 'label', prose: 'summary' },
+    labels: { summary: 'Résumé' },
+  });
+  const i = item({ payload: { label: 'Story', summary: 'Two sentences.', tone: 'calm' } });
+
+  it('takes the paragraph from the prose field and keeps it out of the details', () => {
+    expect(itemProse(i, display)).toBe('Two sentences.');
+    expect(itemDetailEntries(i, display).map(([key]) => key)).toEqual(['tone']);
+  });
+
+  it('moves the paragraph when the block gives prose to another text field', () => {
+    const moved = rowDisplay({ jobs: { title: 'label', prose: 'tone' } });
+    expect(itemProse(i, moved)).toBe('calm');
+    expect(itemDetailEntries(i, moved).map(([key]) => key)).toEqual(['summary']);
+  });
+
+  it('draws no paragraph when no field holds the job or the value is not text', () => {
+    expect(itemProse(i, rowDisplay({ jobs: { title: 'label' } }))).toBeNull();
+    expect(itemProse(i)).toBeNull();
+    expect(itemProse(item({ payload: { summary: '  ' } }), display)).toBeNull();
+    expect(itemProse(item({ payload: { summary: 4 } }), display)).toBeNull();
+  });
+
+  it('labels a field with its catalog name, else a humanized key', () => {
+    expect(fieldLabel('summary', display)).toBe('Résumé');
+    expect(fieldLabel('storyType', display)).toBe('Story type');
+    expect(fieldLabel('storyType')).toBe('Story type');
+  });
+
+  it('formats a detail from its catalog type and unit', () => {
+    const typed = rowDisplay({
+      formats: {
+        weight: { type: 'integer', unit: 'bytes' },
+        note: { type: 'string', unit: null },
+      },
+    });
+    const row = item({
+      payload: { headline: 'H', weight: 612_000_000, note: '00123', loose: 8_000_000 },
+    });
+    expect(itemDetailEntries(row, { ...typed, jobs: new Map([['title', 'headline']]) })).toEqual([
+      ['weight', '583.65 MB'],
+      ['note', '00123'],
+      ['loose', '8,000,000'],
+    ]);
   });
 });
 

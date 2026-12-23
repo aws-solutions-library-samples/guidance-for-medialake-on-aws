@@ -60,13 +60,13 @@ flowchart TB
 | VPC, internet gateway, NAT gateways, public subnets | Created | Customer's. Not created, not changed |
 | Private subnets | 3 created (`/22`) | 2 or 3 supplied by id, each in a different AZ |
 | Internet egress for private subnets | 2 NAT gateways | Customer's route: NAT gateway, Transit Gateway, firewall endpoint, appliance |
-| Model subnets | 3 created (`/24`) | Supplied by id, or created by Media Lake from free blocks of the VPC CIDR (`/24` by default, down to `/28`), tagged `medialake:model-subnet` |
-| Model route tables | Created with the subnets | Created with the subnets, local route only. A supplied model subnet must already be isolated |
+| Model subnets | 3 created (`/24`) | Supplied by id, or created by Media Lake from free blocks of the VPC CIDR (`/24` by default, down to `/28`), tagged `medialake:model-subnet`. With `models_use_private_subnets: true`, none: the private subnets are used, each `/26` or larger |
+| Model route tables | Created with the subnets | Created with the subnets, local route only. A supplied model subnet must already be isolated. With `models_use_private_subnets`, the private route tables |
 | S3 and DynamoDB gateway endpoints | Always, on public and private route tables | Optional per service, on the private route tables only |
 | Secrets Manager, EventBridge, EventBridge V2 interface endpoints | Always | Optional per service |
 | Interface endpoint security group | One per endpoint, 443 from the VPC CIDR | One shared `EndpointSg`, 443 from `LambdaSg` and from each private subnet CIDR |
 | Additional interface endpoints (SQS, KMS, STS and 29 more) | Off by default; `network.endpoints` turns them on | Off by default; same setting, in the same mapping as the standard keys |
-| Restricted model S3 endpoint | Always | Always |
+| Restricted model S3 endpoint | Always | Always, except with `models_use_private_subnets` (a route table takes one S3 gateway endpoint, and the private ones may already have one) |
 | `LambdaSg`, `OpenSearchSg`, `ModelSg`, `NeptuneSG`, `NodeTaskSg` | Created | Created in the customer VPC, same rules |
 | VPC flow log | Always | Off by default (`network.flow_logs: true` turns it on) |
 | Default security group | Rules removed | Untouched |
@@ -85,7 +85,8 @@ network:
     # Optional. Omit to let Media Lake create the model subnets.
     model_subnet_ids: [subnet-0ddd..., subnet-0eee..., subnet-0fff...]
     # model_subnet_cidrs: [10.0.100.0/24, 10.0.101.0/24, 10.0.102.0/24]
-    # model_subnet_mask: 24
+    # model_subnet_mask: 24          # 24 to 28
+    # models_use_private_subnets: true   # instead of the three settings above
   endpoints:          # true (default), false, all, or per service
     s3: false
     dynamodb: true
@@ -144,6 +145,7 @@ flowchart TD
 | Network ACL | Outbound TCP 443 and inbound TCP 1024 to 65535 are allowed for public addresses | Fail |
 | Supplied model subnets | One per private-subnet AZ; own route table; no default route; no gateway endpoint on it | Fail |
 | Created model subnets | Free blocks of the requested size exist in the VPC CIDR | Fail |
+| Models in the private subnets (`models_use_private_subnets`) | Each private subnet is `/26` or larger. Model subnets are neither resolved nor allocated | Fail when too small. Always one warning: no restricted model S3 endpoint |
 | Requested endpoints | The VPC has no endpoint for the same service already (a gateway endpoint on the private route tables, or an interface endpoint with private DNS) | Fail. Set that service to `false` to use the existing one |
 | Endpoints turned off | The customer's endpoint for that service is usable from the private subnets | Warn when there is none: that traffic uses internet egress |
 
@@ -184,4 +186,7 @@ From the private subnets, when a matching endpoint is not present:
 A customer firewall that filters by hostname must allow the AWS endpoints for the
 services in use and the third-party hosts its pipelines call.
 
-The model subnets need no egress. They must have none.
+The model subnets need no egress. They must have none. The exception is
+`models_use_private_subnets: true`: models then sit in the private subnets beside their
+egress route, and only `ModelSg` (HTTPS to the S3 prefix list) and the model roles hold
+them back.

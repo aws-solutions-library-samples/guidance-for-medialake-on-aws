@@ -111,6 +111,17 @@ describe('tour definitions', () => {
     }
   });
 
+  it('the platform tour shows Release flags right after tenant defaults', () => {
+    const steps = getTour('platform')!.steps;
+    const at = steps.findIndex((s) => s.id === 'release-flags');
+    expect(at).toBeGreaterThan(0);
+    expect(steps[at - 1].id).toBe('tenant-config');
+    expect(steps[at]).toMatchObject({
+      route: '/platform/release-flags',
+      target: 'platform-release-flags',
+    });
+  });
+
   it('the basics tour is offered to everyone', () => {
     const basics = getTour('basics');
     expect(basics).toBeDefined();

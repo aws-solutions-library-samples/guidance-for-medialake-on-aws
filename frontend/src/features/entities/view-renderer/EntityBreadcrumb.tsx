@@ -52,7 +52,7 @@
  * relation → no breadcrumb", not a one-crumb trail.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ChevronRight } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';

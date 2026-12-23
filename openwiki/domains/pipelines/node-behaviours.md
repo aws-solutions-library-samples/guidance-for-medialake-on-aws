@@ -43,6 +43,9 @@ sources:
 - id: native-diarization-body
   title: extensions/templates/resources/pipelines/native-diarization-pipeline/1.0.0/body.json
   resource: ../../../extensions/templates/resources/pipelines/native-diarization-pipeline/1.0.0/body.json
+- id: native-diarization-body-routes
+  title: extensions/templates/resources/pipelines/native-diarization-pipeline/1.0.1/body.json
+  resource: ../../../extensions/templates/resources/pipelines/native-diarization-pipeline/1.0.1/body.json
 - id: async-job-infra
   title: infra/constructs/domain/async_job_infra.py
   resource: ../../../infra/constructs/domain/async_job_infra.py
@@ -121,7 +124,25 @@ of the speaker-turn lane.
 
 Words are joined to the ASR probabilities by a document-wide monotonic alignment. The alignment step
 refuses coverage below 0.9 (`minimumAsrProbabilityCoverage`, default `MIN_ASR_JOIN_COVERAGE`), because a
-greedy join loses most words when a token such as `U.S.` splits into `U` and `S`. The JSON and the WebVTT
+greedy join loses most words when a token such as `U.S.` splits into `U` and `S`. Coverage is the
+aligned words that picked up a Whisper probability divided by the aligned words that have a join key and
+that Whisper scored. A miss with fewer than `tooLittleSpeechWords` (default 100) joinable words is too
+little speech to align, not a fault: ten tokenisation disagreements already put any document under 100
+words below 0.9, and 100 words is about 40 seconds of speech at 150 words a minute.
+
+**Files with no speech.** A file with no speech ends the run as a success with an empty result. Three
+steps report it with `no_speech: true` and a `note`: the alignment plan when the transcript is empty, the
+alignment collect step when there is too little speech to align, and the voiceprint step when no sentence
+was embedded. In the 1.0.1 body a `conditional-branch` after each of them routes `no_speech` to a
+`transform` step that ends the run with the note, so no speaker turns, captions or `speech.diarization`
+summary are written. A transcript path that holds no string, or a failed model job, still fails the run.
+Because the body branches, it runs one step after another: the speech copy is registered before voice
+activity detection, and the voice index runs before the outputs are built, so `speech.diarization` stays
+the last write. The compiler emits a body with a `conditional-branch` on its sequential Choice path
+instead of parallel waves (`has_branching` in `SfnDefinitionGenerator.generate`), so ten steps that 1.0.0
+ran in four waves now run one after another: `register_asr` and `plan_vad`; `build_output` and
+`voice_index_prep`; `speaker_turns`, `register_caption`, `register_transcript` and `voice_index`;
+`diarization_meta` and `voice_match`. The JSON and the WebVTT
 are sentence level. The `audio.speaker-turns` lane merges adjacent sentences of the same non-empty speaker
 across gaps of at most one second. A merged row keeps the source sentence ids and count, aggregates only
 measured ASR word probabilities and omits confidence when none was measured.
@@ -160,6 +181,67 @@ parity scorer share it, and a contract test checks them (consumer `diarization-t
 Node functions receive `MEDIACONVERT_QUEUE_ARN`, a queue with an Elemental Inference feed budget, from
 `infra/constructs/domain/mediaconvert_infra.py`. The platform-hydrated `batch-download-pipeline` therefore
 affects only users who start a reframing pipeline. See [run groups](run-groups.md).
+
+### Asset service nodes
+
+Eleven nodes work on assets, search, entities and notifications through the platform services. They
+act as the `pipeline-node` service identity across the whole tenant, not as the person who started the
+run (`request-download` is the exception). Whoever can edit a pipeline can therefore make it read
+every asset in the tenant, change asset state, remove representation files for good, comment as the
+pipeline and notify any member. The shared code is in
+[node middleware](../../concepts/node-middleware.md#asset-targets-tenant-limits-and-run-context).
+
+| Node | What it does |
+|---|---|
+| `search-assets` | Runs `POST /search` with a profile, filters, an optional semantic part and `purposes`. Assets only unless `include_moments` is on. Pages by cursor up to `limit`. It never spills results to storage: a result too big to pass inline fails the step and says to lower `limit`. |
+| `find-assets` | Finds assets by checksum, by storage location or by identifier (`mode`). Returns `found` and `missing`; `fail_when_missing` fails the step. |
+| `get-asset` | Reads assets and, by `include`, metadata, representations, relationships, lifecycle and storage. At most 100 assets a step. |
+| `set-asset-state` | `archive`, `unarchive`, `trash`, `restore` (scope `asset`) or `remove` (scope `representations`). Reports `changed`, `unchanged` and `refused`. |
+| `add-asset-comment` | Posts a comment on each picked asset, authored "Pipeline: <pipeline name>". A comment for a picked representation lands on its asset. |
+| `send-notification` | Sends one `pipeline_message` to listed users, teams and optionally the person who started the run. |
+| `get-entity` | Reads entities by id, with `metadata`, `relationships` and `key_art`. A `no_access` answer counts as missing. |
+| `vector-search` | Queries a vector route (`routeAlias`) with a wired vector. `asset_ids` limits the answer; `min_score` and `exclude_self` are applied in the node. |
+| `set-storage-tier`, `request-download`, `retrieve-offline-media` | Move files between tiers, request a download, bring offline files back. They take the same target settings. |
+
+**Picking assets and representations.** Every node that acts on assets takes the same four settings.
+
+| Setting | Meaning |
+|---|---|
+| `items` | Asset ids or `{asset_id, representation_id?, purposes?}` rows, usually wired. Not given: the upstream payload (a non-empty `params.batch.produced`, then the upstream `items` list, then a non-empty `representations`, then the run's subject asset). A `produced` that is present decides alone: a non-empty list is the answer, anything else (empty, `None`, an object, text) is nothing to act on, as is a `params.batch` that is not an object. An upstream `items` that is present (a list, a dict, JSON text, even empty; one that cannot be read gives no targets), stops with nothing to act on and never reaches the subject asset. Given but empty: nothing to act on. No node then falls back to the run's own asset. |
+| `scope` | `asset` (every file of the asset, proxies included) or `representations`. The default is `asset`; the three tier and download nodes default to `representations` with `source/original`. |
+| `purposes` | With `representations`: keep representations with one of these purposes. Set by the author, it beats what an item carries. |
+| `representation_ids` | With `representations`: exact ids. They win over everything else; ids the asset does not hold fail the step. |
+
+With scope `representations`, for each item the first that applies: the node's `representation_ids`; the node's `purposes`; the item's `representation_id`; the item's `purposes`; the node's built-in default (`source/original` for the tier, download and retrieval nodes). A setting the author typed beats what an item carries; an item beats a default. A rule that lands on exactly the item's own file keeps the item's `version_id`. `scope: representations` with nothing picked fails the step; it is never read as all. A list filter on a read node (`search-assets` `purposes`, `vector-search` `asset_ids`, `get-entity` `entity_ids`, `find-assets` `checksums` and `identifiers`) that is given but empty matches nothing; not set, it is no filter. A `search-assets` step that names a profile the search did not use fails. A node that
+returns assets writes them as `items` in the same form, so the next node reads them without a
+transform step. When no target is left, `set-asset-state`, `get-asset`, `add-asset-comment`,
+`set-storage-tier` and `retrieve-offline-media` fail the step unless `fail_when_empty` is off
+(default on); with it off the step succeeds and changes nothing.
+
+**Limits.** Two tenant settings bound the write nodes and can be changed at once with
+`PATCH /tenants/{tenantId}/settings` (API only, no screen): `pipelineMaxItemsPerStateChange`
+(1 to 500, default 100) for `set-asset-state` and `add-asset-comment`, and
+`pipelineMaxNotificationRecipients` (1 to 200, default 50) for `send-notification`. A node's own
+`max_items` or `max_recipients` can only lower the tenant value. Over the cap the step fails and
+nothing changes. Read limits (the search page size, 100 assets for `get-asset`, `top_k`) are fixed.
+
+**State changes and retries.** `set-asset-state` reads the asset revision, sends the command and
+re-reads on `REVISION_CONFLICT`, three tries at most; an asset already in the wanted state is
+`unchanged`. `dry_run` reads only. `remove` calls the remove-representation route and refuses
+`source/original`; the service also refuses a connector's own storage, a held asset and an
+asset that is trashed, purging or archived (see [lifecycle](../assets/lifecycle.md#removing-a-representation)).
+Comment, notification and tier-move keys are hashes of the execution, the step and the Map
+iteration (and the target), so a retry repeats the same call and each iteration acts once.
+Boolean settings are read strictly: the text `"false"` is false, and a value that cannot be read
+fails the step.
+
+**Run context.** `pipeline_name` and `triggered_by` are on every node's context. `triggered_by` is
+empty when no person started the run.
+
+**Redeploy.** `set-storage-tier`, `request-download` and `retrieve-offline-media` changed their
+settings in place at 1.0.0: the old `items` shapes, `include_derived` and `representation_id` are
+gone. A pipeline that holds one of them must be updated and redeployed. The shipped
+`batch-download-pipeline` already uses the new settings.
 
 ## Related
 

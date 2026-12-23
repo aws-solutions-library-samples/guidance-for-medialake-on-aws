@@ -20,7 +20,10 @@
     "immutable": true,
     "referencedByPublishedMajors": [
       "technical.audio@3"
-    ]
+    ],
+    "displayNames": {
+      "fr": "Fréquence d'échantillonnage"
+    }
   },
   "meta": {
     "requestId": "req-01J8Z4K2QW",

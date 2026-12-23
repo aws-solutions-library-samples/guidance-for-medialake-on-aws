@@ -24,3 +24,5 @@ The [News Interview Lower-Third Pipeline](../news-interview-lower-third-pipeline
 **Throughput.** Every source closes its hour at the same instant, and the concurrency limit (`live_hour_max_concurrent_executions`, default 12) counts runs waiting for their transcript too. The pipeline supports about `maxConcurrentExecutions × 3600 / (wait seconds + analysis seconds)` sources: about 28 at 12 slots, 600 s of wait and 900 s of analysis.
 
 Installed by the `live-source-interviews` package, which also needs `live-source-analysis` for the transcript lane.
+
+Since 1.1.0 the pipeline writes each participant's stated `role` (free text, such as a job title) onto its `has-participant` links, next to `speakerId` and `nameSource`. A participant the extraction gave no role writes nothing. It needs Participants 2.0.0 (`role` replaced the `participantRole` enum), which the packages that install the pipeline floor.

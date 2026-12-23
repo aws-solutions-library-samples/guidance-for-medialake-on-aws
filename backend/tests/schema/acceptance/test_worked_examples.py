@@ -65,8 +65,6 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.schema._catalog_records import compile_catalog_composition
-
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_SRC = REPO_ROOT / "backend" / "src"
 CONTRACTS = REPO_ROOT / "contracts"
@@ -180,50 +178,9 @@ def require_symbol(module: str, symbol: str) -> Any:
 # --------------------------------------------------------------------------- #
 
 
-def test_e1_audio_asset_compiles_to_the_core_plus_one_media_block() -> None:
-    """GREEN. The marker came off because it XPASSed.
-
-    That is the mechanism working: `xfail(strict=True)` turns "this scenario now
-    passes" into a failing build, so a landed story cannot leave a stale red marker
-    claiming work is outstanding. The missing piece was never the compiler — it was the
-    catalog-driven entry point, `tests/schema/_catalog_records.compile_catalog_composition`, which needs
-    stored profiles (the platform axes) and seeded blocks to resolve a NAME.
-    """
-    artifact = compile_catalog_composition(profile_ids=["audio"])
-    defs = artifact["$defs"]
-    # The core every mediaType profile mounts, plus exactly one media-specific block.
-    assert "descriptive.base@1" in defs
-    assert "technical.general@1" in defs
-    assert "provenance.probe@1" in defs
-    assert "technical.audio@3" in defs
-    # The root mount arrives via allOf, not properties — that is what `path: ""` means.
-    assert artifact["allOf"] == [{"$ref": "#/$defs/descriptive.base@1"}]
-
-
 # --------------------------------------------------------------------------- #
 # E2 — A video asset reusing the same audio block: the motivating query
 # --------------------------------------------------------------------------- #
-
-
-def test_e2_one_shared_path_serves_both_audio_and_video() -> None:
-    """GREEN — the motivating query works.
-
-    V1 identity was `SCHEMA#asset#{grain}#{name}`, so the audio-asset and video-asset
-    audio blocks were two records and "which assets have 48 kHz audio" could not include
-    videos. The `video` profile now mounts `technical.audio` at the SAME path the `audio`
-    profile does, which is the whole point: one term query instead of an OR across two
-    field names that rots when a third media type appears.
-    """
-    compile_schema = compile_catalog_composition
-    audio = compile_schema(profile_ids=["audio"])
-    video = compile_schema(profile_ids=["video"])
-
-    def audio_path(artifact: dict[str, Any]) -> Any:
-        return artifact["properties"]["technical"]["properties"]["audio"]
-
-    # The whole point: ONE path, so "33 kHz audio" is a single term query
-    # across audio-only files and videos rather than an OR that rots.
-    assert audio_path(audio) == audio_path(video)
 
 
 # --------------------------------------------------------------------------- #
@@ -319,44 +276,9 @@ def test_e4_premise_mediatype_is_a_nine_value_enum() -> None:
     }
 
 
-def test_e4_the_media_type_axis_always_resolves() -> None:
-    """GREEN. The seeded `mediaType` axis is exclusive and falls back to `other`.
-
-    `domain/axes.py`, which also declared a `mediaFormat` axis and its normaliser, was
-    deleted as unread; the axis that ships is the one the
-    catalog seeder writes. `AssetCore.asset_type` is still an unconstrained `str`, so the
-    storage layer accepts anything — which is exactly why the axis has to carry a fallback
-    rather than reflect storage.
-    """
-    # The seeded axis's exclusive flag and fallback are asserted on the written record in
-    # tests/schema/workers/test_seed_catalog.py.
-    catalog = load_by_path("schema", "catalog")
-    assert "other" in {p.axis_value for p in catalog.PROFILES}
-
-
 # --------------------------------------------------------------------------- #
 # E5 — A news episode: two additive profiles, and the tightening that has teeth
 # --------------------------------------------------------------------------- #
-
-
-def test_e5_two_profiles_meet_on_one_shared_mount_order_free() -> None:
-    """GREEN, against the profile-SET compiler rather than the catalog name resolver.
-
-    The xfail this replaced asked `compile_catalog_composition` to resolve the editorial example
-    names `news`/`episodic`, which are not platform profiles; the capability itself — the meet
-    of two profiles' tightenings on one shared mount, byte-identical under permutation — is
-    proven in `tests/schema/domain/test_composition.py`. Here the scenario's real claim is
-    pinned on two catalog profiles that share mounts: composing them in either order yields
-    the same artifact.
-
-    The second E5 xfail (attaching a profile quarantines existing data as `needsRepair`) was
-    deleted with `domain/assignment.py` and `domain/retained_metadata.py`, both dropped as
-    promised-but-unbuilt.
-    """
-    compile_schema = compile_catalog_composition
-    a = compile_schema(profile_ids=["audio", "video"])
-    b = compile_schema(profile_ids=["video", "audio"])
-    assert a == b, "composition is a semilattice join; permutation must not matter"
 
 
 # --------------------------------------------------------------------------- #
@@ -381,24 +303,6 @@ def test_e6_premise_two_lanes_collide_on_id_today() -> None:
         "if these now differ, mount_path (or something else) has entered the seed and "
         "test_e6_mount_path_disambiguates_two_lanes should be un-xfailed"
     )
-
-
-def test_e6_mount_path_disambiguates_two_lanes() -> None:
-    """GREEN. `mount_path` seeds the hash.
-
-    The xfail marker is removed rather than left with a passing test, because
-    `xfail(strict=True)` would fail the run on XPASS — which is exactly how this
-    harness forces the marker off when the work lands.
-    """
-    segment_service = load_by_path("assets", "segment_service")
-    payload = {"text": "and we're back", "start_ms": 1000, "end_ms": 2500}
-    asr = segment_service.deterministic_segment_id(
-        "transcript", payload, mount_path="segments.audio.transcript.asr"
-    )
-    human = segment_service.deterministic_segment_id(
-        "transcript", payload, mount_path="segments.audio.transcript.human"
-    )
-    assert asr != human
 
 
 # --------------------------------------------------------------------------- #
@@ -530,9 +434,11 @@ def test_e10_the_event_contract_requires_the_revision_guard() -> None:
 
 
 def test_every_worked_example_has_at_least_one_scenario() -> None:
-    """The design defines ten; none may be quietly dropped."""
+    """The scenarios that still apply may not be quietly dropped."""
     source = Path(__file__).read_text(encoding="utf-8")
-    for n in range(1, 11):
+    # E1, E2, E5 and E6's mount half described profile composition, which is gone; the rest
+    # still run.
+    for n in (3, 4, 7, 8, 9, 10):
         assert f"def test_e{n}_" in source, f"E{n} has no executable scenario"
 
 

@@ -3,7 +3,8 @@ type: Domain Overview
 id: domain-me
 title: Me
 description: The Me service stores what a person chooses about how they use the product, which is
-  their settings, favorites, recent assets, search history and saved searches.
+  their settings, favorites, recent assets, search history, saved searches, per-Space preferences
+  and the last-used Space.
 status: draft
 owners:
 - media-platform
@@ -41,8 +42,8 @@ sources:
 ## Purpose
 
 The Me service stores what a person chooses about how they use Media Lake: their appearance,
-language and time zone, onboarding progress, favorites, recently opened assets, search history and
-saved searches. It never stores identity, access or tenant membership. Those belong to the
+language and time zone, onboarding progress, favorites, recently opened assets, search history,
+saved searches, per-Space preferences and the last-used Space. It never stores identity, access or tenant membership. Those belong to the
 [Users](../users/overview.md) and [Tenants](../tenants/overview.md) domains.
 
 ## Responsibilities
@@ -53,6 +54,9 @@ The service owns:
 - favorites of assets, collections, workflows, entities and searches;
 - the recent-assets list that backs the dashboard widget;
 - search history, which expires after 90 days, and named saved searches;
+- per-Space preferences: one free-form JSON item per person, Space and key, at most 16 KB each and
+  200 per person and Space; the shell keeps the last-used Space in the reserved Space id `shell`,
+  under the key `last-space`;
 - the erasure of all of the above when a person, a membership or a tenant goes away.
 
 It does not own:
@@ -172,6 +176,9 @@ holds favorites with their markers, recent assets, search history and saved sear
 | `TENANT#{t}#USER#{u}` | `RECENT#ASSET#{asset_id}` | A recent asset with `action`, `viewed_at`, `name` and `asset_type`. |
 | `TENANT#{t}#USER#{u}` | `SEARCHHIST#{sortable_id}` | A search history entry with `query`, `executed_at`, optional `profile_id`, `result_count` and `filters`, and a `ttl`. |
 | `TENANT#{t}#USER#{u}` | `SAVEDSEARCH#{sortable_id}` | A saved search with `name`, `query`, `created_at`, optional `profile_id` and `filters`. |
+| `TENANT#{t}#USER#{u}` | `SPACEPREF#{space_id}#{key}` | One preference: `value_json` (the value as compact JSON text) and `updated_at`. Neither the Space id nor the key holds a `#`, so the prefix `SPACEPREF#{space_id}#` names one Space exactly. |
+
+The Space id and the key of a preference arrive in the path still percent-encoded (API Gateway keeps the escapes and Powertools does not decode them); the routes decode each once, then check it (`_from_path` in `backend/src/me/api/routes/space_preferences.py`).
 
 `reverse_ms` is `9999999999999` minus the epoch time in milliseconds, so an ascending query returns the
 newest row first. The history and saved-search identifiers returned by the API are the
@@ -185,13 +192,22 @@ Retention and deletion:
   filters out rows whose `ttl` has passed.
 - Favorites, recent assets (apart from the cap), saved searches and settings have no expiry.
 - The erasure worker deletes a person's rows when a person, a membership or a tenant is removed. See
-  [events](events.md).
+  [events](events.md). It deletes the whole partition, so Space preferences go with it.
 - Table settings come from the shared table construct: on-demand billing, point-in-time recovery
   and AWS-managed encryption. The removal policy comes from the stack's configuration.
 
 Other services do not read the table. The Me API is the only reader and writer besides the erasure
 worker. The frontend keeps a local copy of appearance, language and time zone for signed-out pages
 and treats the stored settings as authoritative after sign-in; see [settings](settings.md).
+
+Space preferences are served by `GET /me/spaces/{spaceId}/prefs` (list by key prefix, paginated) and
+`GET`, `PUT` and `DELETE /me/spaces/{spaceId}/prefs/{key}`. A write over 16 KB answers 413, a 201st
+new key in a Space answers 409, a missing item answers 404, and a bad Space id, key or prefix
+answers 400. The four routes need no permission beyond being signed in as a user. The 200-item limit
+is checked by a prefix count before the write, so two simultaneous first writes can end a few items
+over it.
+
+The Agents Space (`extensions/spaces/agents/`) keeps one such item per chat, with the key `tabs:<sessionId>`, holding that chat's results-tab layout in a compact form; a test (`agentsTabRulesChecks.test.ts`) pins the largest item the tab caps allow under the 16 KB limit. Deleting a chat in the Agents Space deletes its item (`useDeleteSpacePreference`); a failed delete leaves an orphan that is never read again.
 
 ## Interfaces
 

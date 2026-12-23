@@ -81,8 +81,10 @@ def admin_permissions() -> dict[str, bool]:
 
 
 def platform_operator_permissions() -> dict[str, bool]:
-    """The ``platform-operators`` permissions: the platform plane only."""
-    return {PLATFORM_WILDCARD_SCOPE: True}
+    """The ``platform-operators`` permissions: the platform plane and Console's entry permission."""
+    # ``platform.*:*`` matches no entry permission (the platform carve-out), so Console's is
+    # granted by name.
+    return {PLATFORM_WILDCARD_SCOPE: True, "spaces.console:open": True}
 
 
 def _viewer_permissions() -> dict[str, bool]:
@@ -194,6 +196,9 @@ def _viewer_permissions() -> dict[str, bool]:
         # Viewer cannot read another user's recorded prompts/results.
         "agents:read": True,
         "agents:invoke": True,
+        # Entry permission of a first-party Space (``spaces.<id>:open``). A Viewer opens
+        # Library only; Console and Agents are not granted.
+        "spaces.library:open": True,
     }
 
 
@@ -424,11 +429,10 @@ def _editor_permissions() -> dict[str, bool]:
         "dashboards:create": True,
         "dashboards:update": True,
         "dashboards:delete": True,
-        # Schema authoring: editors create and change fields, blocks, profiles and
-        # mounts, and move a block major through publish → deprecate → archive.
-        # `schemas:delete` stays with the Admin wildcard set; no schema route
-        # deletes a record today, and a future destructive route should not be
-        # granted by default.
+        # Schema authoring: editors create and change fields and blocks, and move a
+        # block major through publish → deprecate → archive. `schemas:delete` (a block
+        # never published, a field no published version uses) stays with the Admin
+        # wildcard set, so it is not granted by default.
         "schemas:read": True,
         "schemas:list": True,
         "schemas:create": True,
@@ -474,6 +478,11 @@ def _editor_permissions() -> dict[str, bool]:
         "agents.servers:edit": True,
         "agents.servers:delete": True,
         "agents.actions:approve": True,
+        # Entry permissions of the first-party Spaces an Editor opens. One grant per Space:
+        # the wildcard ``spaces.*:open`` would also open customer Spaces.
+        "spaces.agents:open": True,
+        "spaces.console:open": True,
+        "spaces.library:open": True,
     }
 
 

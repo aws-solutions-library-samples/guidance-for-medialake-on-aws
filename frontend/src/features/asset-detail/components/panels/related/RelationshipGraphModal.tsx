@@ -10,7 +10,7 @@
 
 import { memo, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { Button, Dialog } from '@/shared/components/ui/primitives';
 import { useAssetGraph } from '../../../api/graph';

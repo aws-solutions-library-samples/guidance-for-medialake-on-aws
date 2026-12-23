@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 from domain.models import EdgeConfig, NodeConfig, PipelineSettings
-from infra.sfn_generator import AslGenerationError, SfnDefinitionGenerator
+from infra.sfn_generator import SfnDefinitionGenerator
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _PIPELINES = _REPO_ROOT / "extensions" / "templates" / "resources" / "pipelines"
@@ -51,7 +51,11 @@ _NUMERIC_VARIABLES = re.compile(
     # The face branch 1.1.0 splices in. `face_concurrency` is a map-items
     # `max_concurrency` and `face_frame_fps` is the extraction rate, so both reach config
     # parsers that care about the type.
-    r"face_frame_fps|face_concurrency"
+    r"face_frame_fps|face_concurrency|"
+    # native-diarization-pipeline 1.0.0: the map_align node's `max_concurrency`. Missing
+    # from this list it became the string "substituted", the generator refused the body
+    # (ASL_MAP_CONFIG) and the test skipped instead of checking reachability.
+    r"alignment_max_concurrency"
     r')\}"'
 )
 _ANY_VARIABLE = re.compile(r'"\$\{[a-zA-Z_][a-zA-Z0-9_]*\}"')
@@ -153,12 +157,13 @@ def test_every_compiled_state_is_reachable(body_path: Path) -> None:
         n.alias: f"arn:aws:lambda:us-east-1:000000000000:function:{n.alias}" for n in nodes
     }
 
-    try:
-        definition = SfnDefinitionGenerator().generate(
-            nodes, edges, PipelineSettings(), lambda_arns=lambda_arns
-        )
-    except AslGenerationError as exc:
-        pytest.skip(f"body does not compile standalone: {exc}")
+    # Compile with the body's own switch, as a deploy does. Without it a body that sets
+    # ``parallelBranches`` (live-hour-interviews-incremental) is refused with ASL_005: its
+    # fan-outs are legal only when the branches run in parallel.
+    settings = PipelineSettings(
+        parallel_branches=bool((body.get("settings") or {}).get("parallelBranches", False))
+    )
+    definition = SfnDefinitionGenerator().generate(nodes, edges, settings, lambda_arns=lambda_arns)
 
     orphaned = _unreachable_states(definition)
     assert not orphaned, (

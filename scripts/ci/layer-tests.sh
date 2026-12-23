@@ -10,6 +10,8 @@
 #   layers/node-middleware-python/tests   — the node middleware every pipeline
 #                                           node runs inside
 #   layers/node-middleware-js/...          — the JS/TS peer of that middleware
+#   layers/neptune-client/tests,
+#   layers/opensearch-client/tests        — client layers, each in its own env
 #
 # The cost of that was not hypothetical. `layers/tests/test_defense_in_depth.py`
 # called `SearchIndex.from_dynamo_item`, a classmethod that exists nowhere in the
@@ -73,6 +75,14 @@ SUITES=(
     # The visual-corpus seeder's request building. A rebound variable made it send an
     # empty storageLocation and the nightly's corpus silently never seeded.
     "visual-corpus-scripts|scripts/tests|scripts"
+    # Client layers with their own pyproject (pytest-asyncio, opensearch-py, respx are
+    # not in backend's dev extra). A fourth field names that project: the suite runs in
+    # the layer's own env, with its dev extra, instead of backend's. Nothing ran these
+    # before; in backend's env 15 neptune and 10 opensearch tests fail on missing deps.
+    "neptune-client|layers/neptune-client/tests|layers/neptune-client/python|layers/neptune-client"
+    # DEPRECATED layer, still deployed for non-migrated services (see its pyproject).
+    # Drop this line when the layer is retired.
+    "opensearch-client|layers/opensearch-client/tests|layers/opensearch-client/python|layers/opensearch-client"
 )
 
 PER_SUITE_TIMEOUT="${PER_SUITE_TIMEOUT:-600}"
@@ -88,6 +98,14 @@ print_failure_detail() {
 
 declare -a failures=()
 
+# In CI, a missing moto or hypothesis is an error, not a skip (the suites import both;
+# a lost dev dependency must not turn into quiet skips). Locally the tests decide.
+if [ -n "${CI:-}" ] && ! uv run --extra dev python -c 'import moto, hypothesis' >/dev/null 2>&1; then
+    printf 'FAIL: moto or hypothesis is not importable in the backend dev env, and CI is set.\n'
+    uv run --extra dev python -c 'import moto, hypothesis' 2>&1 | tail -n 3
+    exit 1
+fi
+
 printf '%s\n' "Running ${#SUITES[@]} layer suite(s), one process each, xdist -n ${XDIST_WORKERS}."
 printf '%s\n' "-------------------------------------------------------------"
 
@@ -95,7 +113,10 @@ for entry in "${SUITES[@]}"; do
     name="${entry%%|*}"
     rest="${entry#*|}"
     tests_spec="${rest%%|*}"
-    path_entry="${rest#*|}"
+    rest="${rest#*|}"
+    path_entry="${rest%%|*}"
+    own_project=""
+    [ "$rest" != "$path_entry" ] && own_project="${rest#*|}"
 
     if [ -n "${1:-}" ] && [ "$1" != "$name" ]; then
         continue
@@ -116,15 +137,20 @@ for entry in "${SUITES[@]}"; do
         continue
     fi
 
+    uv_args=(--extra dev)
+    # Own-project suites: that layer's dev extra, plus xdist (it is not in their extras).
+    [ -n "$own_project" ] && uv_args=(--project "$REPO_ROOT/$own_project" --extra dev --with pytest-xdist)
     output="$(PYTHONPATH="$REPO_ROOT/$path_entry" timeout "$PER_SUITE_TIMEOUT" \
-        uv run --extra dev python -m pytest "${pytest_args[@]}" -q -rf --no-cov -n "$XDIST_WORKERS" 2>&1)"
+        uv run "${uv_args[@]}" python -m pytest "${pytest_args[@]}" -q -rfs --no-cov -n "$XDIST_WORKERS" 2>&1)"
     status=$?
     summary="$(printf '%s' "$output" \
-        | grep -oE '[0-9]+ (passed|failed)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')"
+        | grep -oE '[0-9]+ (passed|failed|skipped)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')"
     [ -z "$summary" ] && summary="(no pytest summary; exit ${status})"
 
     if [ "$status" -eq 0 ]; then
         printf '%-26s ok         %s\n' "$name" "$summary"
+        # Show why each test skipped (-rs), so a lost dependency is visible in the log.
+        printf '%s\n' "$output" | grep -E '^SKIPPED ' | head -n 40
     else
         printf '%-26s FAILED     %s\n' "$name" "$summary"
         failures+=("$name")

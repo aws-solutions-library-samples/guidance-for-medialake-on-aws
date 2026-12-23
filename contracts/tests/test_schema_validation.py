@@ -104,6 +104,8 @@ EXPECTED_CONSUMERS = {
     # checked against one schema, so neither can drift from the other.
     "connector-notification-contract",
     "box-notification-contract",
+    "gcs-notification-contract",
+    "azure-notification-contract",
     # Its producer: the webhooks ingress's connector branch, driven with one store
     # delivery per subscribed event and validated against that schema.
     "webhooks-connector-ingress",
@@ -124,7 +126,8 @@ EXPECTED_CONSUMERS = {
     "audit-agent-events",
     "auth-run-auth-projection",
     "agents-cross-domain-reads",
-    "agents-prompt-projection",
+    "templates-prompt-lineage",
+    "prompts-bindings-projection",
     # The canonical speech-transcript.v1 document (self-hosted speech models).
     # Written by the MOSS serving container (one window) and rewritten by the two
     # stitch/link nodes (asset-wide); both nodes validate it with the contract's own
@@ -133,7 +136,6 @@ EXPECTED_CONSUMERS = {
     "link-speakers-by-voiceprint",
     # Search cross-service event consumers: the config project-binding revision and
     # the search derive-bindings workers each validate the event they consume.
-    "schema-path-removal",
     # The indexes content-index reconciler routes block publishes and tenant lifecycle
     # events into per-family FIFO runs (spec schema-single-version, design 7.4).
     "indexes-content-index-reconcile",
@@ -144,6 +146,8 @@ EXPECTED_CONSUMERS = {
     "notifications-tenant-erasure",
     "tenants-activate-tenant",
     "entities-project-schema-types",
+    "entities-revalidate-views",
+    "assets-project-namespace-eligibility",
     "config-project-binding-revision",
     "search-derive-bindings",
     "search-reregister-saved-matches",
@@ -163,6 +167,10 @@ EXPECTED_CONSUMERS = {
     "entities-activity-purge",
     "assets-entity-link-indexers",
     "assets-source-copy-tags",
+    # Release flags: the Python mirror of the catalog and the Config routes that serve it.
+    "release-flags-python",
+    "release-flags-frontend",
+    "config-release-flags",
     # The identity proposal outbox: the reviews worker turns each
     # IdentityProposalOpened / Closed / ApplyFailed into the tenant's review item.
     "reviews-identity-proposal-events",
@@ -170,6 +178,10 @@ EXPECTED_CONSUMERS = {
     # builds each one as the routes and follow-ups publish it and validates it against
     # its schema, so a schema edit re-runs it.
     "assets-storage-tiering-producer",
+    # Removing one representation: the assets route publishes RepresentationRemoved and
+    # the asset indexer rebuilds the document on it; the suites validate the real event
+    # and the indexer's routing against the schema and fixture.
+    "assets-representation-removal",
 }
 
 

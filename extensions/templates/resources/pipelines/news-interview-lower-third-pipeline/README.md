@@ -36,3 +36,5 @@ returns no frames. Without the `?? null` default the unresolved value would fail
 runs this chain, with web-verified entities, only once Content Routing has also classified
 the asset. News Persona Package installs that one, bound to the Content Routing schema at
 import. If a tenant has both, disable one, or every routed asset runs twice.
+
+Since 1.1.0 the pipeline writes each participant's stated `role` (free text, such as a job title) onto its `has-participant` links, next to `speakerId` and `nameSource`. A participant the extraction gave no role writes nothing. It needs Participants 2.0.0 (`role` replaced the `participantRole` enum), which the packages that install the pipeline floor.

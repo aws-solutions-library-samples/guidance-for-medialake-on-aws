@@ -38,7 +38,7 @@ from infra.identity_repository import (  # noqa: E402
     IdentityRepository,
 )
 
-from tests._support.activity import test_ctx  # noqa: E402
+from tests._support.activity import make_test_ctx  # noqa: E402
 from tests._support.entity_tables import seed_core  # noqa: E402
 
 TENANT = "tenant-1"
@@ -89,7 +89,7 @@ def _attach(repo, entity_id="e-1", *, authorized_by=AUTH_REVIEW, **overrides):
         attached_by=BY_USER,
         authorized_by=authorized_by,
         **kwargs,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -154,7 +154,9 @@ class TestAttach:
 class TestDeactivate:
     def test_frees_the_pointer_and_keeps_the_record(self, repo):
         _attach(repo, "e-1")
-        repo.deactivate_evidence(TENANT, "e-1", "celebrity", "aws-rekognition/1abc", ctx=test_ctx())
+        repo.deactivate_evidence(
+            TENANT, "e-1", "celebrity", "aws-rekognition/1abc", ctx=make_test_ctx()
+        )
         assert repo.get_evidence_holder(TENANT, "celebrity", "aws-rekognition/1abc") is None
         kept = repo.list_evidence(TENANT, "e-1", include_deactivated=True)
         assert [r["status"] for r in kept] == ["deactivated"]
@@ -162,7 +164,9 @@ class TestDeactivate:
 
     def test_a_freed_pointer_is_rebindable(self, repo):
         _attach(repo, "e-1")
-        repo.deactivate_evidence(TENANT, "e-1", "celebrity", "aws-rekognition/1abc", ctx=test_ctx())
+        repo.deactivate_evidence(
+            TENANT, "e-1", "celebrity", "aws-rekognition/1abc", ctx=make_test_ctx()
+        )
         row = _attach(repo, "e-2")
         assert row["entity_id"] == "e-2"
         holder = repo.get_evidence_holder(TENANT, "celebrity", "aws-rekognition/1abc")
@@ -193,7 +197,9 @@ class TestDelete:
         """A pointer A deactivated and B since claimed is B's record. A's erasure
         deletes A's deactivated row and leaves B's binding whole."""
         _attach(repo, "e-a")
-        repo.deactivate_evidence(TENANT, "e-a", "celebrity", "aws-rekognition/1abc", ctx=test_ctx())
+        repo.deactivate_evidence(
+            TENANT, "e-a", "celebrity", "aws-rekognition/1abc", ctx=make_test_ctx()
+        )
         _attach(repo, "e-b")
         assert repo.delete_evidence_rows(TENANT, "e-a") == 1
         holder = repo.get_evidence_holder(TENANT, "celebrity", "aws-rekognition/1abc")

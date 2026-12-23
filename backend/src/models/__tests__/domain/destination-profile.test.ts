@@ -1,5 +1,6 @@
 /**
- * Unit tests for domain/destination-profile.ts — the four gates.
+ * Unit tests for domain/destination-profile.ts — the needs, integration and cost
+ * gates, enforcement from `strict`, and the composite with the fit check.
  *
  */
 
@@ -7,28 +8,22 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
     applyGates,
     buildDestinationProfile,
-    checkBindingGate,
-    checkCapabilityGate,
     checkCostGate,
     checkIntegrationGate,
+    checkNeedsGate,
     DEFAULT_MAX_PASS_COUNT,
-    findUnmetCapabilities,
+    findUnmetNeeds,
     GateError,
     maxPassCount,
     resolveEnforcement,
 } from '../../domain/destination-profile.js';
 import type { ResolvedModel } from '../../domain/models.js';
-import type {
-    AwaitingBinding,
-    CapabilityRequirements,
-    CompileResult,
-    OutputContract,
-} from '../../domain/prompt-ir.js';
+import type { CompileResult, PromptNeeds } from '../../domain/prompt-ir.js';
 import { normalizeCompileResult } from '../../domain/prompt-ir.js';
 
 // ── Fixtures ──────────────────────────────────────────────────────────
 
-function makeModel(overrides: Partial<ResolvedModel> = {}): ResolvedModel {
+export function makeModel(overrides: Partial<ResolvedModel> = {}): ResolvedModel {
     return {
         modelId: 'claude-sonnet',
         providerId: 'bedrock',
@@ -43,40 +38,30 @@ function makeModel(overrides: Partial<ResolvedModel> = {}): ResolvedModel {
     } as ResolvedModel;
 }
 
-function makeRequirements(overrides: Partial<CapabilityRequirements> = {}): CapabilityRequirements {
+export function makeNeeds(overrides: Partial<PromptNeeds> = {}): PromptNeeds {
     return {
-        needsRoles: false,
-        needsToolUse: false,
-        needsMultimodal: false,
-        needsStreaming: false,
-        needsJsonOutput: false,
-        needsTimeBasedSegmentation: false,
-        needsEntityAnchor: false,
+        inputModalities: ['text'],
+        mediaByPurpose: {},
+        inlineReferences: false,
+        jsonOutput: false,
+        roles: false,
+        segmentation: false,
+        passCount: 0,
+        libraryKinds: [],
         ...overrides,
     };
 }
 
-function makeContract(overrides: Partial<OutputContract> = {}): OutputContract {
-    return {
-        schemaRef: null,
-        jsonSchema: { type: 'object' },
-        enforcementMode: 'native_structured_output',
-        onUnsupported: 'reject_destination',
-        passCount: 1,
-        segmentDefinitions: [],
+export function makeCompiled(overrides: Partial<CompileResult> = {}): CompileResult {
+    return normalizeCompileResult({
+        promptId: 'p-1',
+        version: '1.0.0',
+        name: 'Test',
+        slug: 'test',
+        ir: { messages: [{ role: 'user', parts: [{ type: 'text', text: 'Hi', cacheBoundary: true }] }] },
+        needs: makeNeeds(),
         ...overrides,
-    };
-}
-
-function makeBinding(overrides: Partial<AwaitingBinding> = {}): AwaitingBinding {
-    return {
-        bindingType: 'guardrail',
-        placeholder: 'safety',
-        substituteInto: null,
-        required: true,
-        description: 'Attach a guardrail',
-        ...overrides,
-    };
+    });
 }
 
 // ── Profiles ──────────────────────────────────────────────────────────
@@ -84,387 +69,191 @@ function makeBinding(overrides: Partial<AwaitingBinding> = {}): AwaitingBinding 
 describe('buildDestinationProfile', () => {
     it('gives Bedrock roles, tools, and prompt caching', () => {
         const profile = buildDestinationProfile(makeModel());
+        expect(profile.providerId).toBe('bedrock');
         expect(profile.supportsRoles).toBe(true);
         expect(profile.supportsToolUse).toBe(true);
         expect(profile.supportsPromptCaching).toBe(true);
-        // Bedrock authenticates with IAM, so no tenant credential is required.
         expect(profile.requiresCredentials).toBe(false);
     });
 
     it('gives TwelveLabs entity anchors and time ranges but no roles', () => {
         const profile = buildDestinationProfile(
-            makeModel({ providerId: 'twelvelabs', providerModelId: 'pegasus1.5' }),
+            makeModel({ providerId: 'twelvelabs', providerModelId: 'pegasus-1.2', inputModalities: ['video'] }),
         );
         expect(profile.supportsRoles).toBe(false);
-        expect(profile.supportsToolUse).toBe(false);
-        expect(profile.supportsEntityAnchor).toBe(true);
         expect(profile.supportsTimeBasedSegmentation).toBe(true);
         expect(profile.supportedEnforcementModes).toContain('segment_definition_array');
     });
 
-    it('gives ElevenLabs no roles, no tools and no enforcement modes', () => {
-        // Audio out, or a transcript of audio: no endpoint returns a text document an
-        // output contract can be enforced against, and a TTS prompt is spoken rather
-        // than obeyed.
-        for (const providerModelId of ['eleven_multilingual_v2', 'music_v2_5', 'scribe_v2']) {
-            const profile = buildDestinationProfile(
-                makeModel({ providerId: 'elevenlabs', providerModelId }),
-            );
-            expect(profile.supportsRoles).toBe(false);
-            expect(profile.supportsToolUse).toBe(false);
-            expect(profile.supportedEnforcementModes).toEqual([]);
-            expect(profile.requiresCredentials).toBe(true);
-        }
-    });
-
-    it('gives AudioShake no prompt protocol at all, and requires a credential', () => {
-        // A task is a media URL plus model targets: nothing for a role, a tool or an
-        // output contract to attach to.
-        const profile = buildDestinationProfile(
-            makeModel({ providerId: 'audioshake', providerModelId: 'vocals' }),
-        );
-        expect(profile.supportsRoles).toBe(false);
-        expect(profile.supportsToolUse).toBe(false);
-        expect(profile.supportsNativeStructuredOutput).toBe(false);
-        expect(profile.supportsPromptCaching).toBe(false);
-        expect(profile.supportedEnforcementModes).toEqual([]);
-        expect(profile.requiresCredentials).toBe(true);
-    });
-
     it('derives multimodality from the synced catalog, not the provider', () => {
-        // Bedrock hosts both Claude and Titan Embeddings; a static
-        // "bedrock is multimodal" claim would route a vision prompt at a
-        // text-only model.
-        const textOnly = buildDestinationProfile(makeModel({ inputModalities: ['text'] }));
-        expect(textOnly.supportsMultimodal).toBe(false);
-
-        const vision = buildDestinationProfile(makeModel({ inputModalities: ['text', 'image'] }));
-        expect(vision.supportsMultimodal).toBe(true);
+        expect(buildDestinationProfile(makeModel({ inputModalities: ['text'] })).supportsMultimodal).toBe(false);
+        expect(buildDestinationProfile(makeModel({ inputModalities: ['text', 'image'] })).supportsMultimodal).toBe(true);
     });
 
     it('fails open for an under-described catalog entry', () => {
-        // A freshly-synced model with no modality facts must stay usable; the
-        // destination's own API will reject media it cannot read.
-        const profile = buildDestinationProfile(makeModel({ inputModalities: [] }));
-        expect(profile.supportsMultimodal).toBe(true);
-    });
-
-    it('falls back to the custom protocol for an unknown provider', () => {
-        const profile = buildDestinationProfile(
-            makeModel({ providerId: 'nonsense' as ResolvedModel['providerId'] }),
-        );
-        expect(profile.supportsRoles).toBe(true);
+        expect(buildDestinationProfile(makeModel({ inputModalities: [] })).supportsMultimodal).toBe(true);
     });
 });
 
-// ── Gate 1: capability ────────────────────────────────────────────────
+// ── Needs gate ────────────────────────────────────────────────────────
 
-describe('capability gate', () => {
+describe('needs gate', () => {
     it('passes when nothing is required', () => {
-        const result = checkCapabilityGate(makeRequirements(), buildDestinationProfile(makeModel()));
-        expect(result.warnings).toEqual([]);
+        const profile = buildDestinationProfile(makeModel());
+        expect(() => checkNeedsGate(makeNeeds(), profile)).not.toThrow();
     });
 
     it('refuses a role-separated prompt on a role-less destination', () => {
-        const profile = buildDestinationProfile(makeModel({ providerId: 'twelvelabs' }));
-        expect(() => checkCapabilityGate(makeRequirements({ needsRoles: true }), profile)).toThrow(
-            GateError,
-        );
+        const profile = buildDestinationProfile(makeModel({ providerId: 'twelvelabs', inputModalities: ['video'] }));
+        expect(() => checkNeedsGate(makeNeeds({ roles: true }), profile)).toThrow(GateError);
     });
 
-    it('names every unmet requirement, not just the first', () => {
-        const profile = buildDestinationProfile(
-            makeModel({ providerId: 'fal', inputModalities: ['text'] }),
-        );
-        const unmet = findUnmetCapabilities(
-            makeRequirements({ needsRoles: true, needsToolUse: true, needsMultimodal: true }),
-            profile,
-        );
-        expect(unmet.map((u) => u.requirement).sort()).toEqual([
-            'needsMultimodal',
-            'needsRoles',
-            'needsToolUse',
+    it('refuses image input on a text-only model', () => {
+        const profile = buildDestinationProfile(makeModel({ inputModalities: ['text'] }));
+        const unmet = findUnmetNeeds(makeNeeds({ inputModalities: ['text', 'image'] }), profile);
+        expect(unmet.map((u) => u.need)).toEqual(['inputModalities']);
+    });
+
+    it('lets a transcript segmentation prompt run on a chat model', () => {
+        const profile = buildDestinationProfile(makeModel());
+        expect(findUnmetNeeds(makeNeeds({ segmentation: true, passCount: 2 }), profile)).toEqual([]);
+    });
+
+    it('refuses segmentation on a destination with neither Pegasus nor roles', () => {
+        const profile = buildDestinationProfile(makeModel({ providerId: 'elevenlabs', inputModalities: ['text'] }));
+        expect(findUnmetNeeds(makeNeeds({ segmentation: true, passCount: 1 }), profile).map((u) => u.need)).toEqual([
+            'segmentation',
         ]);
-    });
-
-    it('carries the unmet list in the error details', () => {
-        const profile = buildDestinationProfile(makeModel({ providerId: 'fal' }));
-        try {
-            checkCapabilityGate(makeRequirements({ needsToolUse: true }), profile);
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            expect(error).toBeInstanceOf(GateError);
-            const gate = error as GateError;
-            expect(gate.code).toBe('PROMPT_CAPABILITY_UNSUPPORTED');
-            expect(gate.statusCode).toBe(422);
-            expect((gate.details.unmet as unknown[]).length).toBe(1);
-        }
-    });
-
-    it('warns rather than refuses when streaming is unavailable', () => {
-        // A prompt that prefers streaming still produces a correct non-streamed
-        // answer; refusing would reject a working pairing over a latency
-        // preference.
-        const profile = buildDestinationProfile(makeModel({ supportsStreaming: false }));
-        const result = checkCapabilityGate(makeRequirements({ needsStreaming: true }), profile);
-        expect(result.warnings.map((w) => w.requirement)).toEqual(['needsStreaming']);
-    });
-
-    it('refuses an entity-anchor prompt anywhere but TwelveLabs', () => {
-        const bedrock = buildDestinationProfile(makeModel());
-        expect(() =>
-            checkCapabilityGate(makeRequirements({ needsEntityAnchor: true }), bedrock),
-        ).toThrow(/named media sources/);
-
-        const pegasus = buildDestinationProfile(makeModel({ providerId: 'twelvelabs' }));
-        expect(() =>
-            checkCapabilityGate(makeRequirements({ needsEntityAnchor: true }), pegasus),
-        ).not.toThrow();
-    });
-
-    it('refuses time-based segmentation anywhere but TwelveLabs', () => {
-        const bedrock = buildDestinationProfile(makeModel());
-        expect(() =>
-            checkCapabilityGate(makeRequirements({ needsTimeBasedSegmentation: true }), bedrock),
-        ).toThrow(GateError);
     });
 });
 
-// ── Gate 2: integration ───────────────────────────────────────────────
+// ── Integration gate ──────────────────────────────────────────────────
 
 describe('integration gate', () => {
     it('lets Bedrock through without credentials', () => {
-        expect(() =>
-            checkIntegrationGate(buildDestinationProfile(makeModel()), undefined),
-        ).not.toThrow();
+        expect(() => checkIntegrationGate(buildDestinationProfile(makeModel()), undefined)).not.toThrow();
     });
 
     it('refuses a credential-requiring provider with nothing configured', () => {
-        const profile = buildDestinationProfile(makeModel({ providerId: 'fireworks' }));
-        try {
-            checkIntegrationGate(profile, undefined);
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            const gate = error as GateError;
-            expect(gate.code).toBe('PROMPT_INTEGRATION_MISSING');
-            expect(gate.details.missing).toEqual(['fireworks']);
-        }
+        const profile = buildDestinationProfile(makeModel({ providerId: 'fal' }));
+        expect(() => checkIntegrationGate(profile, undefined)).toThrow(/Integration Service/);
     });
 
     it('accepts either an api key or an endpoint', () => {
-        const profile = buildDestinationProfile(makeModel({ providerId: 'fireworks' }));
+        const profile = buildDestinationProfile(makeModel({ providerId: 'fal' }));
         expect(() => checkIntegrationGate(profile, { apiKey: 'k' })).not.toThrow();
         expect(() => checkIntegrationGate(profile, { endpoint: 'https://x' })).not.toThrow();
     });
 });
 
-// ── Gate 3: binding ───────────────────────────────────────────────────
-
-describe('binding gate', () => {
-    it('passes with no bindings', () => {
-        expect(checkBindingGate([])).toEqual([]);
-    });
-
-    it('refuses a required unresolved binding with a 400', () => {
-        try {
-            checkBindingGate([makeBinding()]);
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            const gate = error as GateError;
-            expect(gate.code).toBe('PROMPT_BINDING_REQUIRED');
-            // 400, not 422: the prompt is incomplete, not incompatible.
-            expect(gate.statusCode).toBe(400);
-            expect(gate.details.awaitingBindings).toHaveLength(1);
-        }
-    });
-
-    it('passes optional bindings through untouched', () => {
-        const optional = makeBinding({ required: false });
-        expect(checkBindingGate([optional])).toEqual([optional]);
-    });
-});
-
-// ── Gate 4: cost ──────────────────────────────────────────────────────
+// ── Cost gate ─────────────────────────────────────────────────────────
 
 describe('cost gate', () => {
-    const originalEnv = process.env.MAX_PROMPT_PASS_COUNT;
-
     afterEach(() => {
-        if (originalEnv === undefined) delete process.env.MAX_PROMPT_PASS_COUNT;
-        else process.env.MAX_PROMPT_PASS_COUNT = originalEnv;
+        delete process.env.MAX_PROMPT_PASS_COUNT;
     });
 
-    it('treats a missing contract as a single pass', () => {
-        expect(() => checkCostGate(null)).not.toThrow();
-        expect(() => checkCostGate(undefined)).not.toThrow();
-    });
-
-    it('allows a pass count at the ceiling', () => {
-        expect(() =>
-            checkCostGate(makeContract({ passCount: DEFAULT_MAX_PASS_COUNT })),
-        ).not.toThrow();
+    it('defaults to ten passes', () => {
+        expect(DEFAULT_MAX_PASS_COUNT).toBe(10);
+        expect(() => checkCostGate(10)).not.toThrow();
     });
 
     it('refuses a pass count above the ceiling', () => {
+        expect(() => checkCostGate(11)).toThrow(GateError);
         try {
-            checkCostGate(makeContract({ passCount: DEFAULT_MAX_PASS_COUNT + 1 }));
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            const gate = error as GateError;
-            expect(gate.code).toBe('PROMPT_COST_GATE');
-            expect(gate.details).toEqual({
-                passCount: DEFAULT_MAX_PASS_COUNT + 1,
-                threshold: DEFAULT_MAX_PASS_COUNT,
-            });
+            checkCostGate(11);
+        } catch (e) {
+            expect((e as GateError).code).toBe('PROMPT_COST_GATE');
+            expect((e as GateError).details).toMatchObject({ passCount: 11, threshold: 10 });
         }
     });
 
-    it('reads the tenant ceiling from the environment', () => {
-        process.env.MAX_PROMPT_PASS_COUNT = '20';
-        expect(maxPassCount()).toBe(20);
-        expect(() => checkCostGate(makeContract({ passCount: 12 }))).not.toThrow();
-    });
-
-    it('ignores a nonsense or non-positive environment ceiling', () => {
-        process.env.MAX_PROMPT_PASS_COUNT = 'lots';
-        expect(maxPassCount()).toBe(DEFAULT_MAX_PASS_COUNT);
-        process.env.MAX_PROMPT_PASS_COUNT = '0';
+    it('reads the ceiling from the environment', () => {
+        process.env.MAX_PROMPT_PASS_COUNT = '3';
+        expect(maxPassCount()).toBe(3);
+        process.env.MAX_PROMPT_PASS_COUNT = 'nope';
         expect(maxPassCount()).toBe(DEFAULT_MAX_PASS_COUNT);
     });
 });
 
-// ── Enforcement resolution ────────────────────────────────────────────
+// ── Enforcement ───────────────────────────────────────────────────────
 
 describe('resolveEnforcement', () => {
     const bedrock = buildDestinationProfile(makeModel());
-    const fal = buildDestinationProfile(makeModel({ providerId: 'fal' }));
+    const elevenlabs = buildDestinationProfile(makeModel({ providerId: 'elevenlabs' }));
 
-    it('keeps a supported mode unchanged', () => {
-        const resolved = resolveEnforcement(makeContract(), bedrock);
-        expect(resolved).toEqual({
-            mode: 'native_structured_output',
-            degraded: false,
-            requestedMode: 'native_structured_output',
-            retryOnViolation: false,
-        });
+    it('is native when the model has native structured output', () => {
+        const r = resolveEnforcement({ strict: false, nativeStructuredOutput: true, segmentation: false }, bedrock);
+        expect(r).toMatchObject({ mode: 'native_structured_output', degraded: false });
     });
 
-    it('sets retryOnViolation for a natively-supported post_hoc_validate', () => {
-        const resolved = resolveEnforcement(
-            makeContract({ enforcementMode: 'post_hoc_validate' }),
-            bedrock,
+    it('falls back to validate-and-retry under best effort', () => {
+        const r = resolveEnforcement({ strict: false, nativeStructuredOutput: false, segmentation: false }, bedrock);
+        expect(r).toMatchObject({ mode: 'post_hoc_validate', degraded: true, retryOnViolation: true });
+    });
+
+    it('refuses under strict without native output', () => {
+        expect(() =>
+            resolveEnforcement({ strict: true, nativeStructuredOutput: false, segmentation: false }, elevenlabs),
+        ).toThrow(/strict/);
+    });
+
+    it('chooses segment definitions on a Pegasus destination', () => {
+        const pegasus = buildDestinationProfile(
+            makeModel({ providerId: 'twelvelabs', providerModelId: 'pegasus-1.2', inputModalities: ['video'] }),
         );
-        expect(resolved.retryOnViolation).toBe(true);
-        expect(resolved.degraded).toBe(false);
-    });
-
-    it('refuses under reject_destination', () => {
-        try {
-            resolveEnforcement(makeContract({ onUnsupported: 'reject_destination' }), fal);
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            const gate = error as GateError;
-            expect(gate.code).toBe('PROMPT_ENFORCEMENT_UNSUPPORTED');
-            expect(gate.details.requestedMode).toBe('native_structured_output');
-        }
-    });
-
-    it('degrades to a prompt instruction when the author allowed it', () => {
-        const resolved = resolveEnforcement(
-            makeContract({ onUnsupported: 'degrade_to_prompt_instruction' }),
-            fal,
-        );
-        expect(resolved.mode).toBe('prompt_instructed');
-        expect(resolved.degraded).toBe(true);
-        expect(resolved.requestedMode).toBe('native_structured_output');
-        expect(resolved.retryOnViolation).toBe(false);
-    });
-
-    it('degrades to post-hoc validation with a retry under validate_and_retry', () => {
-        const resolved = resolveEnforcement(
-            makeContract({ onUnsupported: 'validate_and_retry' }),
-            fal,
-        );
-        expect(resolved.mode).toBe('post_hoc_validate');
-        expect(resolved.degraded).toBe(true);
-        expect(resolved.retryOnViolation).toBe(true);
-    });
-
-    it('accepts segment_definition_array only on TwelveLabs', () => {
-        const pegasus = buildDestinationProfile(makeModel({ providerId: 'twelvelabs' }));
-        const contract = makeContract({
-            enforcementMode: 'segment_definition_array',
-            passCount: 3,
-            segmentDefinitions: [
-                { name: 'a', prompt: 'p', fields: {}, timeRanges: [], maxTokens: null },
-            ],
-        });
-        expect(resolveEnforcement(contract, pegasus).mode).toBe('segment_definition_array');
-        expect(() => resolveEnforcement(contract, bedrock)).toThrow(GateError);
+        expect(
+            resolveEnforcement({ strict: false, nativeStructuredOutput: false, segmentation: true }, pegasus).mode,
+        ).toBe('segment_definition_array');
     });
 });
 
 // ── Composite ─────────────────────────────────────────────────────────
 
 describe('applyGates', () => {
-    function makeCompiled(overrides: Partial<CompileResult> = {}): CompileResult {
-        return normalizeCompileResult({
-            promptId: 'p_x',
-            version: 1,
-            ir: { messages: [], entityAnchors: [], estimatedTokens: 10 },
-            ...overrides,
-        });
-    }
-
-    it('returns the profile and null enforcement for a contract-free prompt', () => {
+    it('returns the profile, the fit and null enforcement for a text prompt', () => {
         const outcome = applyGates(makeCompiled(), makeModel(), undefined);
-        expect(outcome.profile.providerId).toBe('bedrock');
         expect(outcome.enforcement).toBeNull();
-        expect(outcome.warnings).toEqual([]);
-        expect(outcome.optionalBindings).toEqual([]);
+        expect(outcome.fit.verdict).toBe('works');
+        expect(outcome.fit.useCacheBoundaries).toBe(true);
     });
 
-    it('resolves enforcement when a contract is present', () => {
-        const outcome = applyGates(
-            makeCompiled({ outputContract: makeContract() }),
-            makeModel(),
-            undefined,
-        );
+    it('resolves enforcement when the prompt produces json', () => {
+        const compiled = makeCompiled({
+            produces: 'json',
+            needs: makeNeeds({ jsonOutput: true }),
+            output: { resolvedSchema: { type: 'object' }, strict: false },
+        });
+        const outcome = applyGates(compiled, makeModel(), undefined);
         expect(outcome.enforcement?.mode).toBe('native_structured_output');
     });
 
-    it('runs capability before cost', () => {
-        // Both gates would refuse. Capability must win, because "this pairing is
-        // impossible" is the more useful message than "it would be expensive".
+    it('refuses strict output on a model declared without native structured output', () => {
         const compiled = makeCompiled({
-            capabilityRequirements: makeRequirements({ needsToolUse: true }),
-            outputContract: makeContract({ passCount: 99 }),
+            produces: 'json',
+            needs: makeNeeds({ jsonOutput: true }),
+            output: { resolvedSchema: { type: 'object' }, strict: true },
         });
+        const model = makeModel({ metadata: { capabilities: { structuredOutput: false } } });
+        expect(() => applyGates(compiled, model, undefined)).toThrow(/strict/);
+    });
+
+    it('runs the needs gate before cost', () => {
+        const compiled = makeCompiled({ needs: makeNeeds({ roles: true, segmentation: true, passCount: 99 }) });
+        const roleless = makeModel({ providerId: 'elevenlabs', inputModalities: ['text'] });
         try {
-            applyGates(compiled, makeModel({ providerId: 'fal' }), { apiKey: 'k' });
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            expect((error as GateError).code).toBe('PROMPT_CAPABILITY_UNSUPPORTED');
+            applyGates(compiled, roleless, { apiKey: 'k' });
+            throw new Error('expected a refusal');
+        } catch (e) {
+            expect((e as GateError).code).toBe('PROMPT_CAPABILITY_UNSUPPORTED');
         }
     });
 
-    it('runs integration before binding', () => {
-        const compiled = makeCompiled({ awaitingBindings: [makeBinding()] });
-        try {
-            applyGates(compiled, makeModel({ providerId: 'fireworks' }), undefined);
-            expect.unreachable('should have thrown');
-        } catch (error) {
-            expect((error as GateError).code).toBe('PROMPT_INTEGRATION_MISSING');
-        }
-    });
-
-    it('surfaces optional bindings without blocking', () => {
-        const optional = makeBinding({ required: false });
-        const outcome = applyGates(
-            makeCompiled({ awaitingBindings: [optional] }),
-            makeModel(),
-            undefined,
-        );
-        expect(outcome.optionalBindings).toEqual([optional]);
+    it('surfaces a cannot-run fit verdict as a gate error', () => {
+        const compiled = makeCompiled({
+            produces: 'image',
+            needs: makeNeeds({ inputModalities: ['text'] }),
+        });
+        expect(() => applyGates(compiled, makeModel(), undefined)).toThrow(/cannot produce image/);
     });
 });

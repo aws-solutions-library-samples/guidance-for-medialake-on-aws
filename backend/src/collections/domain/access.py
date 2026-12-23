@@ -33,6 +33,9 @@ from shared_utilities.collection_access import (
 logger = Logger(child=True)
 
 __all__ = [
+    "CALLER_SERVICE",
+    "CALLER_TEAM",
+    "CALLER_USER",
     "Access",
     "Caller",
     "Level",
@@ -64,6 +67,15 @@ DEFAULT_TEAM_ROLE = "member"
 #: Roles the access rule knows. Any other value from a role source is treated as ``member``.
 TEAM_ROLES = frozenset({"owner", "admin", "member", "viewer"})
 
+#: The kinds of caller (``Caller.kind``), which are the authorizer's ``actorKind`` values.
+CALLER_USER = "user"
+CALLER_TEAM = "team"
+CALLER_SERVICE = "service"
+
+#: The role a pipeline's run-as team acts with: an editor of what the team owns, and never
+#: able to delete or transfer through the team (that needs a team owner or admin).
+RUN_AS_TEAM_ROLE = "member"
+
 
 @dataclass(frozen=True)
 class Caller:
@@ -73,10 +85,19 @@ class Caller:
     tenant_id: str
     is_tenant_admin: bool = False
     team_roles: Mapping[str, str] = field(default_factory=dict)
+    #: ``user``: a person (the default, and a pipeline acting as the person who started the
+    #: run or as its run-as user). ``team``: a pipeline acting as its run-as team.
+    #: ``service``: a pipeline acting as itself. See :func:`caller_from_context`.
+    kind: str = CALLER_USER
 
     @property
     def team_ids(self) -> frozenset[str]:
         return frozenset(self.team_roles)
+
+    @property
+    def acting_team_id(self) -> str | None:
+        """The team a ``team`` caller acts as; ``None`` for every other caller."""
+        return next(iter(self.team_roles), None) if self.kind == CALLER_TEAM else None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -84,6 +105,7 @@ class Caller:
             "tenant_id": self.tenant_id,
             "is_tenant_admin": self.is_tenant_admin,
             "team_roles": dict(self.team_roles),
+            "is_service": self.kind == CALLER_SERVICE,
         }
 
 
@@ -109,6 +131,37 @@ def resolve_team_roles(
     return roles
 
 
+def _pipeline_caller(ctx: Any, tenant_id: str, user_id: str, teams: list[str]) -> Caller | None:
+    """The caller of a pipeline node acting as a team or as itself; ``None`` otherwise.
+
+    The custom authorizer says which it is (``ctx.actor_kind``), and only for a service
+    principal with no person behind the call. Neither is ever a tenant admin, whatever
+    permissions the call carries.
+
+    - ``service``: the pipeline itself. Its id names no user, so it owns nothing a person
+      made and no grant names it; the access rule opens collections shared with everyone.
+    - ``team``: the pipeline's run-as team, acting as a ``member`` of exactly that team. A
+      call that does not name exactly one team is given an empty id, which every use case
+      refuses.
+    """
+    kind = getattr(ctx, "actor_kind", "") or ""
+    if user_id or getattr(ctx, "principal_type", "user") != "service":
+        return None
+    if kind == CALLER_SERVICE:
+        principal = getattr(ctx, "principal_id", "") or "pipeline"
+        return Caller(user_id=f"service:{principal}", tenant_id=tenant_id, kind=CALLER_SERVICE)
+    if kind == CALLER_TEAM:
+        if len(teams) != 1:
+            return Caller(user_id="", tenant_id=tenant_id, kind=CALLER_TEAM)
+        return Caller(
+            user_id=f"team:{teams[0]}",
+            tenant_id=tenant_id,
+            team_roles={teams[0]: RUN_AS_TEAM_ROLE},
+            kind=CALLER_TEAM,
+        )
+    return None
+
+
 def caller_from_context(ctx: Any, team_roles: TeamRoles | None = None) -> Caller:
     """The :class:`Caller` of a request context.
 
@@ -121,6 +174,9 @@ def caller_from_context(ctx: Any, team_roles: TeamRoles | None = None) -> Caller
     teams = [t for t in (getattr(ctx, "teams", None) or []) if isinstance(t, str) and t]
     tenant_id = getattr(ctx, "tenant_id", "") or ""
     user_id = getattr(ctx, "user_id", "") or ""
+    pipeline_caller = _pipeline_caller(ctx, tenant_id, user_id, teams)
+    if pipeline_caller is not None:
+        return pipeline_caller
     return Caller(
         user_id=user_id,
         tenant_id=tenant_id,

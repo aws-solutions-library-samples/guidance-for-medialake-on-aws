@@ -98,7 +98,7 @@ def _summary_at_budget() -> list[dict]:
 
 
 def test_a_maximal_publish_event_fits_with_headroom() -> None:
-    mapping, queryable, field_ids = _large_mapping(200)
+    mapping, queryable, _field_ids = _large_mapping(200)
     event = BlockVersionPublished(
         block_id="blk-" + "0" * 36,
         tenant_id="tenant-" + "0" * 36,
@@ -107,16 +107,13 @@ def test_a_maximal_publish_event_fits_with_headroom() -> None:
         plane="asset",
         mapping=mapping,
         queryable_fields=queryable,
-        field_ids=field_ids,
         scope="entity",
         display_name="d" * 256,
         presentation=_maximal_presentation(),
         relationship={},
-        key_policy=["k" * 128] * 8,
         # The field summary at its byte budget — the most a publish can carry,
         # because a larger one is dropped before emission.
         fields=_summary_at_budget(),
-        content_hash="h" * 64,
         updated_at="2026-09-08T00:00:00+00:00",
     )
     size = len(json.dumps(asdict(event)).encode("utf-8"))

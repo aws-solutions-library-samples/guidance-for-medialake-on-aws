@@ -206,30 +206,23 @@ class TestIntentionalStop:
 
 class TestSyntheticFailureRows:
     """The compiler's handler states re-state a node's failure; they must not become
-    a second DLQ record (seen deployed: `boom` and `Handle_n_boom_Error` both
+    a second DLQ record (a node and its `boom__failed` failure-output Fail state both
     dead-lettered, and a second redrive that could only fail)."""
 
-    def test_handler_named_by_instance_id_is_synthetic_when_its_node_failed(self):
+    def test_failure_output_state_is_synthetic_when_its_node_failed(self):
         from domain.step_dlq import is_synthetic_failure_row
 
-        failed = [("boom", "n_boom"), ("Handle_n_boom_Error", None)]
-        assert is_synthetic_failure_row("Handle_n_boom_Error", failed)
+        failed = [("boom", "n_boom"), ("boom__failed", None)]
+        assert is_synthetic_failure_row("boom__failed", failed)
         assert not is_synthetic_failure_row("boom", failed)
 
-    def test_handler_without_a_failed_owner_is_kept(self):
+    def test_failure_output_state_without_a_failed_owner_is_kept(self):
         """Nothing else records that failure, so it stays."""
         from domain.step_dlq import is_synthetic_failure_row
 
-        assert not is_synthetic_failure_row("Handle_n_boom_Error", [("Handle_n_boom_Error", None)])
+        assert not is_synthetic_failure_row("boom__failed", [("boom__failed", None)])
         # The owner row exists but did not fail (e.g. its exit was read as success).
-        assert not is_synthetic_failure_row("Handle_n_boom_Error", [("other", "n_other")])
-
-    def test_routed_failure_and_timeout_states_follow_their_state_name(self):
-        from domain.step_dlq import is_synthetic_failure_row
-
-        failed = [("boom", "n_boom"), ("boom__failed", None), ("slow__timed_out", None)]
-        assert is_synthetic_failure_row("boom__failed", failed)
-        assert not is_synthetic_failure_row("slow__timed_out", failed)  # `slow` itself did not fail
+        assert not is_synthetic_failure_row("boom__failed", [("other", "n_other")])
 
     def test_authored_names_are_never_synthetic(self):
         from domain.step_dlq import is_synthetic_failure_row
@@ -264,9 +257,9 @@ class TestSyntheticFailureRows:
         repo = SimpleNamespace(
             list_step_executions=lambda *_: [
                 step("boom", "n_boom", "NodePermanentError"),
-                step("Handle_n_boom_Error", None, "NodePermanentError"),
-                # A handler whose node is NOT among the failed rows is kept.
-                step("Handle_n_ghost_Error", None, "States.Runtime"),
+                step("boom__failed", None, "NodePermanentError"),
+                # A failure-output state whose node is NOT among the failed rows is kept.
+                step("ghost__failed", None, "States.Runtime"),
             ]
         )
         processor._dead_letter_failed_steps(
@@ -277,7 +270,7 @@ class TestSyntheticFailureRows:
             fallback_error_type="NodeExecutionFailed",
             fallback_error_message="run failed",
         )
-        assert sorted(r.step_name for r in sent) == ["Handle_n_ghost_Error", "boom"]
+        assert sorted(r.step_name for r in sent) == ["boom", "ghost__failed"]
 
 
 class TestResolveStepDlqUrl:

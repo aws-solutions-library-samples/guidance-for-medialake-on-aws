@@ -33,12 +33,6 @@ sources:
 - id: config-redrive
   title: backend/src/config/workers/satellite_redrive/handler.py
   resource: ../../../backend/src/config/workers/satellite_redrive/handler.py
-- id: config-health-check
-  title: backend/src/config/workers/satellite_health_check/handler.py
-  resource: ../../../backend/src/config/workers/satellite_health_check/handler.py
-- id: config-service-proxy
-  title: backend/src/config/workers/service_proxy/handler.py
-  resource: ../../../backend/src/config/workers/service_proxy/handler.py
 - id: config-cf-template-generator
   title: backend/src/config/workers/cf_template_generator/handler.py
   resource: ../../../backend/src/config/workers/cf_template_generator/handler.py
@@ -199,17 +193,9 @@ Its code replays a message with the stored event identifiers, treats a rejected 
 failure, defers a message by its receive count (30, 60, 120, 300 and 900 seconds) and discards it
 after five attempts. It reads up to ten messages per poll and up to 50 polls per invocation.
 
-**Health check worker.** `satellite_health_check` checks the artifact bucket, the bus and the
-redrive function of the active and degraded satellites of one tenant, marks a satellite
-`degraded` and publishes `SatelliteDegraded` when a check fails, and restores `active` when all
-pass. It is deployed by no stack, so no job runs it.
-
-**Service proxy.** `service_proxy` runs one AWS operation in a proxy region for the services
-`textract`, `rekognition`, `comprehend`, `transcribe`, `translate`, `polly`, `mediaconvert` and
-`bedrock`. It takes its payload inline or from an S3 object, and can write the result to an S3 object.
-With a Step Functions task token it reports the result after the operation, retrying the callback
-three times and treating an expired token as final. The 256 KB helper threshold in the module is
-not applied by the handler. It is deployed by no stack.
+**Removed workers.** A satellite health-check worker and a cross-region service proxy were
+deleted, with the `SatelliteDegraded` event only the health check published. No
+stack deployed either of them and no trigger invoked them.
 
 **Unused modules.** `domain/proxy_resolver.py` (a four-tier route to an AWS service),
 `infra/capability_registry.py` (a regional capability matrix), `domain/version_checker.py`,

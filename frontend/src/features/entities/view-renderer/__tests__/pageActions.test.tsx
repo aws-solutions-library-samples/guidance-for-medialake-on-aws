@@ -4,7 +4,7 @@
  * row; and the aliases under the title.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +34,14 @@ import { EntityAliases } from '../EntityAliases';
 import { HeaderActions } from '../HeaderActions';
 import { ViewSurfaceProvider, type ViewSurface } from '../ViewSurfaceContext';
 import { UnlinkButton } from '../relationships/UnlinkRelationship';
+import {
+  MAX_REMEMBERED,
+  SETTLE_REFETCH_MS,
+  markRelationshipRemoved,
+  resetRemovedRelationships,
+  useRemovedRelationshipIds,
+  withoutRemoved,
+} from '../relationships/removedRelationships';
 import { canUnlinkRows } from '../relationships/relationshipSectionModel';
 import { body } from './viewFixtures';
 
@@ -111,7 +119,13 @@ describe('UnlinkButton', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(
       <QueryClientProvider client={client}>
-        <UnlinkButton entityId="e1" relationshipId="rel-9" name="Acme" />
+        <UnlinkButton
+          entityId="e1"
+          relationshipId="rel-9"
+          relationshipType="employs"
+          direction="outgoing"
+          name="Acme"
+        />
       </QueryClientProvider>
     );
     return { invalidate };
@@ -152,6 +166,80 @@ describe('UnlinkButton', () => {
     const query = (queryKey: unknown[]) => ({ queryKey }) as never;
     expect(predicate(query(['entities', 'e1', 'sections', 'relationships', {}]))).toBe(true);
     expect(predicate(query(['entities', 'other', 'sections', 'relationships', {}]))).toBe(false);
+  });
+
+  it('takes the row off the page at once, and asks the read plane again once it has caught up', async () => {
+    resetRemovedRelationships();
+    function Removed() {
+      return <output data-testid="removed">{[...useRemovedRelationshipIds()].join(',')}</output>;
+    }
+    render(<Removed />);
+    mockConfirm.mockResolvedValue(true);
+    mockDelete.mockResolvedValue(undefined);
+    const timers = vi.spyOn(window, 'setTimeout');
+    const { invalidate } = mount();
+    await userEvent.click(screen.getByTestId('relationship-unlink-rel-9'));
+    await waitFor(() => expect(screen.getByTestId('removed')).toHaveTextContent('rel-9'));
+
+    const settle = timers.mock.calls.find(([, delay]) => delay === SETTLE_REFETCH_MS);
+    expect(settle).toBeDefined();
+    const before = invalidate.mock.calls.length;
+    act(() => (settle![0] as () => void)());
+    expect(invalidate.mock.calls.length).toBe(before + 1);
+    timers.mockRestore();
+    resetRemovedRelationships();
+  });
+
+  it('remembers nothing when the removal fails', async () => {
+    resetRemovedRelationships();
+    function Removed() {
+      return <output data-testid="removed">{[...useRemovedRelationshipIds()].join(',')}</output>;
+    }
+    render(<Removed />);
+    mockConfirm.mockResolvedValue(true);
+    mockDelete.mockRejectedValue(new Error('nope'));
+    mount();
+    await userEvent.click(screen.getByTestId('relationship-unlink-rel-9'));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalled());
+    expect(screen.getByTestId('removed')).toBeEmptyDOMElement();
+  });
+});
+
+describe('withoutRemoved', () => {
+  const rows = [{ relationshipId: 'a' }, { relationshipId: 'b' }, { relationshipId: 'c' }];
+
+  it('returns the same rows and total when nothing was removed', () => {
+    const result = withoutRemoved(rows, 12, new Set());
+    expect(result.rows).toBe(rows);
+    expect(result.total).toBe(12);
+  });
+
+  it('leaves a removed row out and takes it off the count', () => {
+    const result = withoutRemoved(rows, 12, new Set(['b']));
+    expect(result.rows.map((row) => row.relationshipId)).toEqual(['a', 'c']);
+    expect(result.total).toBe(11);
+  });
+
+  it('does not take a row off twice once the read plane has caught up', () => {
+    // The server no longer lists `b`, so its count is already right.
+    const caughtUp = [{ relationshipId: 'a' }, { relationshipId: 'c' }];
+    expect(withoutRemoved(caughtUp, 11, new Set(['b'])).total).toBe(11);
+    expect(withoutRemoved([{ relationshipId: 'b' }], 0, new Set(['b'])).total).toBe(0);
+  });
+
+  it('forgets the oldest ids past its bound', () => {
+    resetRemovedRelationships();
+    function Count() {
+      const ids = useRemovedRelationshipIds();
+      return <output data-testid="count">{`${ids.size}:${ids.has('rel-0')}`}</output>;
+    }
+    render(<Count />);
+    act(() => {
+      for (let index = 0; index <= MAX_REMEMBERED; index += 1)
+        markRelationshipRemoved(`rel-${index}`);
+    });
+    expect(screen.getByTestId('count')).toHaveTextContent(`${MAX_REMEMBERED}:false`);
+    resetRemovedRelationships();
   });
 });
 

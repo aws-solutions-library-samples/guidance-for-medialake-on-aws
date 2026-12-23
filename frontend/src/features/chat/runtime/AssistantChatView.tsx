@@ -35,9 +35,17 @@ import { PendingPromptSender } from './PendingPromptSender';
 interface AssistantChatViewProps {
   /** Applies a proposed UI action (navigate/filter/select/…) with the user's session. */
   onApplyAction: ActionApplyHandler;
+  /**
+   * `compact` is for Console's 360 to 600 px chat panel (tighter gutters, one column).
+   * The host chooses it; the view never reads the window width.
+   */
+  density?: 'comfortable' | 'compact';
 }
 
-export function AssistantChatView({ onApplyAction }: AssistantChatViewProps) {
+export function AssistantChatView({
+  onApplyAction,
+  density = 'comfortable',
+}: AssistantChatViewProps) {
   const agentId = useChatAgentId();
   const { ready, configured } = useChatRuntimeStatus();
   const { t } = useI18n(['chat']);
@@ -134,11 +142,12 @@ export function AssistantChatView({ onApplyAction }: AssistantChatViewProps) {
       <AssistantThread
         uiActionRenderer={uiActionRenderer}
         composerBlockedReason={blockedReason}
+        density={density}
         composerToolbar={
-          <div className="flex items-center gap-1">
-            <ModelChip sessionId={sessionId} />
+          <>
             <ToolsButton sessionId={sessionId} />
-          </div>
+            <ModelChip sessionId={sessionId} />
+          </>
         }
       />
       {/*

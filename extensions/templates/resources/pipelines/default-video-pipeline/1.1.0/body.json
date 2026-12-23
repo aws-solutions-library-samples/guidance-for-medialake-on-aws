@@ -40,7 +40,6 @@
         "y": 220
       },
       "configuration": {
-        "write_back": false,
         "promote_source_original": false
       },
       "retryPolicy": null,
@@ -74,9 +73,7 @@
         "x": 840,
         "y": 220
       },
-      "configuration": {
-        "write_back": false
-      },
+      "configuration": {},
       "retryPolicy": null,
       "version": "1.0.0"
     },
@@ -597,7 +594,6 @@
       "retryPolicy": null,
       "version": "1.0.0",
       "configuration": {
-        "write_back": false,
         "promote_source_original": false,
         "source_uri": "{{nodes.video_mezzanine.output.mezzanine.uri ?? null}}",
         "join_policy": "none_failed_min_one_success"

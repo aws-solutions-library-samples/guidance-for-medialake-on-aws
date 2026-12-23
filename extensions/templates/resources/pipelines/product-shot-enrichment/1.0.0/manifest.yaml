@@ -37,4 +37,7 @@ spec:
         Display name for the instantiated pipeline.
         Defaults to "Product-Shot-Enrichment" when omitted.
       default: Product-Shot-Enrichment
-  dependencies: []
+  dependencies:
+    - type: depends_on
+      target: descriptive-generated-schema
+      version_range: ^1.0.0

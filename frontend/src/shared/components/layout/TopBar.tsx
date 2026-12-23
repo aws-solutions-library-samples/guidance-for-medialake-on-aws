@@ -18,15 +18,12 @@ import {
   type SearchUrlState,
 } from '@/features/search/url-state';
 import { useCommittedSearchKey } from '@/features/search/hooks/useCommittedSearchKey';
-import { Button, Tooltip } from '@/shared/components/ui/primitives';
+import { Button, Tooltip, TopBarSlot } from '@/shared/components/ui/primitives';
 import { TopBarProps } from '@/types';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
-import { NotificationBell } from '@/features/notifications/components/NotificationBell';
 import { useUnreadCount } from '@/features/chat/store';
 import { useCanUseAssistant } from '@/features/chat/hooks/useCanUseAssistant';
-import { TenantSwitcher } from '@/features/config/components/TenantSwitcher';
-import { useTenantBranding } from '@/features/config/hooks/useTenantBranding';
 import { PermissionGate } from '@/authorization';
 
 const iconButtonClasses = 'min-w-10 w-10 h-10';
@@ -90,11 +87,6 @@ export function TopBar({
   // wasn't looking at them) — drives the badge on the chat button.
   const unreadChatCount = useUnreadCount();
   const canUseAssistant = useCanUseAssistant();
-  // Re-theme the console to the active tenant's branding.
-  // Runs app-wide (TopBar is on every authenticated page), independent of
-  // whether the switcher chip renders (single-tenant users have branding too).
-  useTenantBranding();
-
   // Phones: the full search bar and the action icons cannot share one row (at 390 px the
   // icons were pushed off-screen, leaving the Bin/Activity and the bell unreachable). Below
   // `sm` the bar collapses to a search button that expands it across the row; the icons
@@ -114,27 +106,10 @@ export function TopBar({
   }, [mobileSearchOpen]);
 
   return (
-    <>
-      {/* Top Bar */}
-      <header
-        className={clsx(
-          'fixed top-[9px] left-[70px] right-0 h-[70px] z-[15] flex items-start justify-between gap-2 px-3 sm:px-8 pointer-events-none',
-          // The open phone search must sit above the left rail (z-20), and the header's
-          // own stacking context caps its children, so the header itself is lifted.
-          mobileSearchOpen && 'max-sm:z-[21]'
-        )}
-        data-testid="topbar"
-      >
-        {/* Tenant Switcher */}
-        <div
-          className={clsx(
-            'flex items-center pointer-events-auto pt-1',
-            mobileSearchOpen && 'hidden sm:flex'
-          )}
-        >
-          <TenantSwitcher />
-        </div>
-
+    // Console has no bar of its own: these controls fill the shell top bar's centre slot.
+    // The tenant switcher and the notification bell are the shell's.
+    <TopBarSlot>
+      <div className="flex w-full min-w-0 items-center justify-between gap-2" data-testid="topbar">
         {/* Search Container
             The profile picker sits immediately to the RIGHT of the input, inside the same
             centred block. It used to lead the results header, a screen's height below the
@@ -144,11 +119,11 @@ export function TopBar({
             stores a preference is a different feature. */}
         <div
           className={clsx(
-            'flex-1 min-w-0 items-start justify-center gap-2 max-w-[860px] mx-auto',
+            'flex-1 min-w-0 items-center justify-center gap-2 max-w-[860px] mx-auto',
             mobileSearchOpen
-              ? // On phones the open search takes the whole width, over the left rail too,
-                // on an opaque strip so the rail's logo does not show through.
-                'flex max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:z-[16] max-sm:px-2 max-sm:pt-[9px] max-sm:pb-3 max-sm:bg-background max-sm:shadow-lg'
+              ? // On phones the open search takes the whole slot, in the flow (the action icons
+                // hide meanwhile): it never draws over the rest of the bar.
+                'flex'
               : 'hidden sm:flex'
           )}
           data-testid="topbar-search"
@@ -220,7 +195,7 @@ export function TopBar({
               }}
             />
           </div>
-          <div className="pointer-events-auto pt-1.5">
+          <div className="pointer-events-auto">
             <SearchProfileSelector
               profiles={profiles.data}
               selectedProfileId={onSearchRoute ? (searchParams.profileId ?? null) : storedProfileId}
@@ -388,15 +363,8 @@ export function TopBar({
               />
             </Button>
           </Tooltip>
-
-          {/* Notifications Button - Using NotificationBell component */}
-          <Tooltip content={t('TOOLTIPS.NOTIFICATIONS')} placement="bottom">
-            <div>
-              <NotificationBell />
-            </div>
-          </Tooltip>
         </div>
-      </header>
-    </>
+      </div>
+    </TopBarSlot>
   );
 }

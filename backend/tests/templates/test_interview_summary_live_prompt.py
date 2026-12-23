@@ -41,11 +41,11 @@ def _manifest(version: str = "1.0.0") -> dict:
 
 
 def _schema() -> dict:
-    return _body()["draft"]["outputContract"]["jsonSchema"]
+    return _body()["draft"]["output"]["schema"]
 
 
 def _templates() -> str:
-    return "\n".join(s["templateBody"] for s in _body()["draft"]["segments"])
+    return _body()["draft"]["body"]
 
 
 def _valid() -> dict:
@@ -79,11 +79,11 @@ def test_the_manifest_names_the_tenant_prompt_and_version() -> None:
 
 
 def test_every_slot_is_declared_and_referenced() -> None:
-    slots = {s["name"]: s for s in _body()["draft"]["slots"]}
+    slots = {s["name"]: s for s in _body()["draft"]["variables"]}
     assert set(slots) == set(SLOTS)
     assert slots["transcript"]["required"] is True
     assert all(slots[name]["required"] is False for name in SLOTS if name != "transcript")
-    referenced = set(re.findall(r"\{\{(\w+)\}\}", _templates()))
+    referenced = set(re.findall(r"\{\{(\w+)\}\}", _templates())) - {"outputSchema"}
     assert referenced == set(SLOTS)
 
 
@@ -142,15 +142,12 @@ def test_stub_answers_fail_the_contract(answer: dict) -> None:
 
 
 def test_the_rules_ask_for_substance_from_the_transcript_only() -> None:
-    system = next(s for s in _body()["draft"]["segments"] if s["segmentId"] == "system")
-    text = system["templateBody"]
+    text = _body()["draft"]["body"]
     assert "TWO TO FOUR SENTENCES" in text
     assert "ONLY WHAT THE TRANSCRIPT SAYS" in text
     assert "ONE SENTENCE PER NAMED PARTICIPANT" in text
     assert "already been removed" in text  # ad breaks are cut out before the call
 
 
-def test_1_0_1_caches_no_segment() -> None:
-    segments = _body("1.0.0")["draft"]["segments"]
-    assert segments
-    assert all(segment["cacheable"] is False for segment in segments)
+def test_1_0_1_caches_nothing() -> None:
+    assert _body("1.0.0")["draft"]["cache"] == "off"

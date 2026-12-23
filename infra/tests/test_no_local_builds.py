@@ -34,6 +34,9 @@ LOCAL_BUILD_NAMES = {
 SUBPROCESS_ALLOWED = {
     # Runs `git rev-parse` / `git status` to record the deployed source revision.
     "config/source_info.py",
+    # Runs `node` on the repository's own Space sync script, which copies Space folders and
+    # uses Node.js built-ins only; it installs and builds nothing.
+    "space_sync.py",
 }
 
 _SKIP_PARTS = {".venv", "tests", "cdk.out", "__pycache__", "node_modules"}

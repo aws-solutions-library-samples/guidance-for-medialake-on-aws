@@ -39,6 +39,8 @@ class Caller:
     #: ``{team_id: role}`` for every team the caller belongs to (``owner``, ``admin``,
     #: ``member`` or ``viewer``).
     team_roles: dict[str, str] = field(default_factory=dict)
+    #: A pipeline acting as itself (``domain.access.CALLER_SERVICE``): no person and no team.
+    is_service: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -46,6 +48,7 @@ class Caller:
             "tenant_id": self.tenant_id,
             "is_tenant_admin": self.is_tenant_admin,
             "team_roles": dict(self.team_roles),
+            "is_service": self.is_service,
         }
 
 

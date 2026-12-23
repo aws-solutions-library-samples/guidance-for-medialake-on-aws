@@ -628,6 +628,46 @@ def mapped_title() -> dict[str, Any]:
     }
 
 
+def test_a_flag_turned_on_in_place_reaches_the_index_in_one_run() -> None:
+    """A settings change raises the block's ``publish_seq`` (the item's ``revision``) and adds
+    a path to its mapping; the run that follows puts the new path and moves the ledger."""
+    physical = ci.physical(Family.ASSETS, T, 1)
+    both = mapped_title()
+    both[physical]["mappings"]["properties"]["metadata"]["properties"]["descriptive"]["properties"][
+        "base"
+    ]["properties"]["count"] = {"type": "long"}
+    client = FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping=Seq(mapped_title(), both),
+            update_by_query={"task": "node:1"},
+        )
+    )
+    held = ContentIndexRow(
+        tenant=T,
+        state=IndexState.ACTIVE,
+        revision=2,
+        paths={"metadata.descriptive.base.title": PathState.READY},
+        ledger_revisions={"descriptive.base": 3},
+    )
+    turned_on = catalog(
+        CatalogRead(
+            items=(
+                Item(
+                    "descriptive.base",
+                    "asset",
+                    revision=4,
+                    ledger={"title": "string", "count": "integer"},
+                ),
+            )
+        )
+    )
+    result = run(client, Store(held), turned_on)
+    assert result.added_paths == ("metadata.descriptive.base.count",)
+    assert result.row.ledger_revisions == {"descriptive.base": 4}
+    assert len(client.kwargs_of("indices.put_mapping")) == 1
+
+
 def backfilling_client(**extra: Any) -> FakeClient:
     physical = ci.physical(Family.ASSETS, T, 1)
     return FakeClient(
@@ -1476,3 +1516,250 @@ def test_the_parking_window_is_the_twenty_four_hours_of_8_4() -> None:
 def test_a_naive_first_parked_at_is_refused() -> None:
     with pytest.raises(ti.TenantIndexError):
         park_outcome(not_found(), row=None, first_parked_at=datetime(2026, 11, 12))
+
+
+# -- a backfill that keeps failing is recorded on the row ---------------------------------
+
+_BACKFILLING = {"metadata.descriptive.base.title": PathState.BACKFILLING}
+
+
+def _failing_client(response: dict[str, Any] | None = None, **cluster: Any) -> FakeClient:
+    return FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping=mapped_title(),
+            tasks__get=response
+            or {"completed": True, "response": {"failures": [{"cause": "boom"}]}},
+            update_by_query={"task": "node:2"},
+            **cluster,
+        )
+    )
+
+
+def _held(**extra: Any) -> ContentIndexRow:
+    return ContentIndexRow(
+        tenant=T,
+        state=IndexState.ACTIVE,
+        revision=2,
+        paths=dict(_BACKFILLING),
+        tasks={"descriptive.base": "node:1"},
+        **extra,
+    )
+
+
+def test_the_first_failed_backfill_is_counted_once_with_its_reason() -> None:
+    result = run(_failing_client(), Store(_held()), one_namespace())
+    failure = result.row.backfill_failures["descriptive.base"]
+    assert failure.count == 1
+    assert "boom" in failure.error
+    assert failure.at
+    # One failure is a retry, not yet a failed backfill.
+    assert not failure.failing
+    assert result.row.paths["metadata.descriptive.base.title"] is PathState.BACKFILLING
+
+
+def test_consecutive_failed_runs_raise_the_count_until_the_backfill_is_failing() -> None:
+    store = Store(_held())
+    first = run(_failing_client(), store, one_namespace()).row
+    second = run(_failing_client(), Store(first), one_namespace()).row
+    failure = second.backfill_failures["descriptive.base"]
+    assert failure.count == 2
+    assert failure.failing
+    assert ti.BACKFILL_FAILED_AFTER == 2
+
+
+def test_a_run_counts_a_failing_backfill_once_however_many_times_it_loops() -> None:
+    """A publish landing mid-run loops the run; one run is still one attempt."""
+
+    def at(revision: int) -> CatalogRead:
+        return CatalogRead(
+            items=(
+                Item("descriptive.base", "asset", revision=revision, ledger={"title": "string"}),
+            )
+        )
+
+    result = run(_failing_client(), Store(_held()), catalog(at(3), at(4), at(4)))
+    assert result.loops == 2
+    assert result.row.backfill_failures["descriptive.base"].count == 1
+
+
+def test_a_lost_task_is_a_failure_with_its_own_reason() -> None:
+    client = _failing_client()
+    client.responses["tasks.get"] = TransportError(404, "index_not_found_exception")
+    result = run(client, Store(_held()), one_namespace())
+    failure = result.row.backfill_failures["descriptive.base"]
+    assert failure.count == 1
+    assert failure.error == "the backfill task was not found"
+
+
+def test_a_transient_failure_that_the_next_run_repairs_leaves_no_failure() -> None:
+    failed = run(_failing_client(), Store(_held()), one_namespace()).row
+    assert failed.backfill_failures
+    clean = FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping=mapped_title(),
+            tasks__get={"completed": True, "response": {"failures": []}},
+        )
+    )
+    repaired = run(clean, Store(failed), one_namespace()).row
+    assert repaired.backfill_failures == {}
+    assert repaired.paths["metadata.descriptive.base.title"] is PathState.READY
+
+
+def test_a_failure_then_a_clean_finish_then_a_failure_counts_from_one_again() -> None:
+    failed = run(_failing_client(), Store(_held()), one_namespace()).row
+    clean = FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping=mapped_title(),
+            tasks__get={"completed": True, "response": {"failures": []}},
+        )
+    )
+    repaired = run(clean, Store(failed), one_namespace()).row
+    held = replace(
+        repaired,
+        paths=dict(_BACKFILLING),
+        tasks={"descriptive.base": "node:3"},
+    )
+    again = run(_failing_client(), Store(held), one_namespace()).row
+    assert again.backfill_failures["descriptive.base"].count == 1
+
+
+def test_the_failure_rides_the_pending_schemas_row_and_the_stored_item() -> None:
+    from shared_utilities.content_index_store import row_from_item, row_to_item
+
+    row = run(_failing_client(), Store(_held()), one_namespace()).row
+    item = row_to_item(Family.ASSETS, row)
+    assert item["backfillFailures"]["descriptive.base"]["count"] == 1
+    assert row_from_item(item).backfill_failures == row.backfill_failures
+    assert row_from_item({"SK": T}).backfill_failures == {}
+
+
+# ---------------------------------------------------------------------------
+# A pending path is revisited: the stuck ``_loose`` paths of ``technical.video``
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class StampedItem(Item):
+    """A catalog item whose ``introducedAt`` holds only the paths it names."""
+
+    def introduced_at(self) -> dict[str, str]:
+        return dict(self.introduced)
+
+
+def test_a_pending_path_already_mapped_is_backfilled_on_the_next_run() -> None:
+    """A path an earlier run left pending with no refusal is mapped but was never
+    backfilled. The next run backfills it instead of leaving it pending for ever."""
+    client = FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping=mapped_title(),
+            update_by_query={"task": "node:7"},
+        )
+    )
+    held = ContentIndexRow(
+        tenant=T,
+        state=IndexState.ACTIVE,
+        revision=2,
+        paths={"metadata.descriptive.base.title": PathState.PENDING},
+    )
+    result = run(
+        client,
+        Store(held),
+        one_namespace(introduced={"title": "2026-11-10T12:00:00Z"}),
+    )
+    assert result.row.paths["metadata.descriptive.base.title"] is PathState.BACKFILLING
+    assert result.row.tasks == {"descriptive.base": "node:7"}
+    scope = client.kwargs_of("update_by_query")[0]["body"]["query"]["bool"]["must"][0]
+    window = next(r["range"]["indexed_at"]["gte"] for r in scope["bool"]["filter"] if "range" in r)
+    assert window == "2026-11-10T11:55:00Z"
+
+
+def test_a_refused_pending_path_is_not_backfilled() -> None:
+    """Only a refusal leaves a path unmapped; it stays pending with its reason."""
+    client = FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping={ci.physical(Family.ASSETS, T, 1): {"mappings": {}}},
+            indices__put_mapping=TransportError(400, "Limit of total fields [1000] exceeded"),
+        )
+    )
+    held = ContentIndexRow(tenant=T, state=IndexState.ACTIVE, revision=2)
+    result = run(client, Store(held), one_namespace())
+    assert result.row.paths["metadata.descriptive.base.title"] is PathState.PENDING
+    assert client.kwargs_of("update_by_query") == []
+
+
+def test_a_path_with_no_time_of_its_own_takes_its_namespaces_oldest() -> None:
+    """``_loose`` has no ``introducedAt`` when only named fields are stamped; the window
+    starts at the namespace's oldest stamp instead of leaving it pending."""
+    physical = ci.physical(Family.ASSETS, T, 1)
+    mapped = {
+        physical: {
+            "mappings": {
+                "properties": {
+                    "metadata": {
+                        "properties": {
+                            "technical": {
+                                "properties": {
+                                    "video": {
+                                        "properties": {
+                                            "codec": {"type": "keyword"},
+                                            "_loose": {"type": "flat_object"},
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    client = FakeClient(
+        **healthy_cluster(
+            indices__exists_alias=True,
+            indices__get_mapping=Seq(
+                {
+                    physical: {
+                        "mappings": {
+                            "properties": {
+                                "metadata": {
+                                    "properties": {
+                                        "technical": {
+                                            "properties": {
+                                                "video": {
+                                                    "properties": {"codec": {"type": "keyword"}}
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                mapped,
+            ),
+            update_by_query={"task": "node:8"},
+        )
+    )
+    read = catalog(
+        CatalogRead(
+            items=(
+                StampedItem(
+                    "technical.video",
+                    "asset",
+                    ledger={"codec": "keyword", "_loose": "flat_object"},
+                    introduced={"codec": "2026-12-21T20:03:41Z"},
+                ),
+            )
+        )
+    )
+    result = run(client, Store(ContentIndexRow(tenant=T, revision=1)), read)
+    assert result.row.paths["metadata.technical.video._loose"] is PathState.BACKFILLING
+    scope = client.kwargs_of("update_by_query")[0]["body"]["query"]["bool"]["must"][0]
+    window = next(r["range"]["indexed_at"]["gte"] for r in scope["bool"]["filter"] if "range" in r)
+    assert window == "2026-12-21T19:58:41Z"

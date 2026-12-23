@@ -1,4 +1,7 @@
 {
+  "deployment": {
+    "spaces_exclude_examples": true
+  },
   "faces": {
     "suggestion_enabled": false,
     "enrollment_enabled": false,

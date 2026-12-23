@@ -60,7 +60,6 @@ EXTERNAL_DETAIL_TYPES: frozenset[str] = frozenset(
         # Emitted by pipeline extension nodes (extensions/nodes/**) whose
         # handlers declare their own EVENT_DETAIL_TYPE consts; the apply_*
         # asset workers consume them.
-        "SourceMediaInfoExtracted",
         "SegmentBatchExtracted",
         "EmbeddedMetadataExtracted",
         # Emitted by prompt-execution pipeline nodes on media-lake.pipelines;
@@ -361,7 +360,7 @@ def check() -> list[str]:
             if dt not in emitted:
                 violations.append(
                     f"{file}:{lineno}: EventBridge rule matches detail-type "
-                    f"'{dt}' (sources={sources}) that no emitter publishes (AD-8: "
+                    f"'{dt}' (sources={sources}) that no emitter publishes ("
                     f"no rule may subscribe to nothing)."
                 )
     return violations

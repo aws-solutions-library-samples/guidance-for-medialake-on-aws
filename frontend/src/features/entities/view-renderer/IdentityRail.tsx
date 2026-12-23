@@ -47,7 +47,7 @@ import { EntityAliases } from './EntityAliases';
 import { EntityWebSources } from './EntityWebSources';
 import { KeyArt } from './KeyArt';
 import { markRegionComplete, markRegionStart, type ViewTelemetryContext } from './telemetry';
-import { IdentityGovernancePanels } from './IdentityGovernancePanels';
+import { IdentityPanelEntry } from './IdentityPanelEntry';
 import { ViewSection } from './ViewSection';
 import { useViewSurface } from './ViewSurfaceContext';
 import type { KeyArtWriteTarget } from './metadata/metadataSectionModel';
@@ -236,13 +236,11 @@ export function IdentityRail({
         />
       ))}
       {/*
-        The persona-identity governance panels, below the placed sections rather than among
-        them — they are not sections and never enter the scrollspy. `IdentityGovernancePanels`
-        owns the person gate and the reasoning; the stacked arrangement mounts the same
-        component, which is what keeps the two arrangements from disagreeing about whether a
-        person's stored faces are visible.
+        One row that opens the identity record (stored faces, voice, evidence) in the
+        Provenance & activity panel. It sits where those panels used to be pinned, below the
+        placed sections; both arrangements draw the same `IdentityPanelEntry`.
       */}
-      <IdentityGovernancePanels entityId={entityId} entity={entity} summary={summary} />
+      <IdentityPanelEntry entity={entity} summary={summary} />
     </aside>
   );
 }

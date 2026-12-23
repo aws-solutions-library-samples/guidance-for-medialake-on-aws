@@ -24,6 +24,7 @@ export const ServicePaths = {
     ASSETS: '/assets',
     INTEGRATIONS: '/integrations',
     PROMPTS: '/prompts',
+    TENANTS: '/tenants',
     WEBHOOKS: '/webhooks',
 } as const;
 

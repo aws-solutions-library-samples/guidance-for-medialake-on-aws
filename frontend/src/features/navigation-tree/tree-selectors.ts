@@ -21,6 +21,21 @@ import { useTreeStore, type NodeId } from './tree-store';
 
 const PAGE_SIZE = 100;
 
+/**
+ * Whether the tree's requests ask for deleted collections too. Read from the store at
+ * request time, so every level loads under the setting in force when it is fetched.
+ */
+const wantsDeleted = (): boolean => useTreeStore.getState().showDeleted;
+
+/** The root level's request: one page, by name. */
+function rootsRequest(cursor?: string): string {
+  return (
+    `collections?rootOnly=true&limit=${PAGE_SIZE}&sort=name` +
+    (wantsDeleted() ? '&includeDeleted=true' : '') +
+    (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')
+  );
+}
+
 /** Fetch and install the root level once per mount. */
 export function useTreeRoots(): { isLoading: boolean } {
   const rootsLoaded = useTreeStore((s) => s.rootsLoaded);
@@ -31,9 +46,7 @@ export function useTreeRoots(): { isLoading: boolean } {
     let cancelled = false;
     void (async () => {
       try {
-        const response = await api.get<ApiListResponse<Collection>>(
-          `collections?rootOnly=true&limit=${PAGE_SIZE}&sort=name`
-        );
+        const response = await api.get<ApiListResponse<Collection>>(rootsRequest());
         if (cancelled) return;
         setRoots((response.data.items ?? []).map(toEntity));
       } catch {
@@ -68,6 +81,7 @@ export function useLoadChildren() {
         const response = await fetchCollectionChildren(parentId, {
           limit: PAGE_SIZE,
           cursor: opts.more && node.childCursor ? node.childCursor : undefined,
+          includeDeleted: wantsDeleted(),
         });
         const { items, pagination } = response.data;
         mergeChildren(parentId, items.map(toEntity), {
@@ -129,10 +143,12 @@ export function useRefreshTree() {
       for (let page = 0; page < REFRESH_MAX_PAGES; page += 1) {
         const response =
           parentId === null
-            ? await api.get<ApiListResponse<Collection>>(
-                `collections?rootOnly=true&limit=${PAGE_SIZE}&sort=name${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
-              )
-            : await fetchCollectionChildren(parentId, { limit: PAGE_SIZE, cursor });
+            ? await api.get<ApiListResponse<Collection>>(rootsRequest(cursor))
+            : await fetchCollectionChildren(parentId, {
+                limit: PAGE_SIZE,
+                cursor,
+                includeDeleted: wantsDeleted(),
+              });
         const { items, pagination } = response.data;
         nodes.push(...(items ?? []));
         next = pagination?.hasMore ? (pagination.nextCursor ?? null) : null;

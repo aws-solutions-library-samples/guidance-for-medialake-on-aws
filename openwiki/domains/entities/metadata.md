@@ -81,17 +81,46 @@ two forms.
 
 | Form | Body | Behaviour |
 |---|---|---|
-| User patch | Top-level keys are applied schema or namespace ids, each mapped to an object. | Validates against the compiled schema, then checks editability, then the `write` grant per namespace, then applies the write-mode gate. A validation or editability failure is 422 `ENTITY_VALIDATION_FAILED`. A missing grant is 403. |
-| System envelope | `{namespace, value, createdByRunId?, confidence?, writeModeOverride?}` | The sanctioned path for pipeline nodes. The value is validated like a user patch, then replaces the namespace value. Run provenance is stamped on the version and the gate applies. |
+| User patch | Top-level keys are applied namespace ids, each mapped to an object. | Checks the `write` grant per namespace, resolves each namespace's block, validates the patch merged over the stored value, checks editability, then applies the write-mode gate. A validation or editability failure is 422 `ENTITY_VALIDATION_FAILED`. A missing grant is 403. |
+| System envelope | `{namespace, value, createdByRunId?, confidence?, writeModeOverride?}` | The sanctioned path for pipeline nodes. The value is checked against the block inside the write, then replaces the namespace value. Run provenance is stamped on the version and the gate applies. |
 
-- The order is validate, editability, grants, gate. A field the compiled artifact marks
-  `editable: false` can never be written.
+- The order is grants, namespace rule, validate, editability, gate. A field the compiled artifact
+  marks `editable: false` can never be written.
+- The value is checked against the block's **newest live major** (the highest `active`, else the
+  highest `deprecated`, from the namespace configuration). Nothing pins a major to an entity. A
+  user patch is checked as merged over the stored value with cleared fields removed, so a
+  required field the patch does not name does not fail it, and an error on a key the patch did
+  not send is not reported. A closed block refuses each unknown key by name; an open block stores
+  it as a loose field.
+- Each version row stores `block_version`, the full `MAJOR.MINOR.PATCH` of the artifact it was
+  checked against, beside the value. The versions read returns it. A namespace with versioning
+  off keeps only the value and has no version row, so it records no stamp (a known limit).
+- A namespace whose block is not of scope `entity` is refused `422
+  METADATA_NAMESPACE_WRONG_SCOPE`. Nothing is stored.
 - The producing run's real mode is verified from the run record, not from the request. An
   unverified, test or draft run is forced to `candidate`, and `writeModeOverride` in the body is
   ignored. Verification failures fail closed to unverified.
 - The gate resolves a namespace's write mode from the Schema service (a short-lived cache of at most
-  60 seconds). An authoritative 404 means the namespace is ungoverned and the write is `direct`. Every
-  other failure (timeout, 5xx, authorization failure) forces `candidate`.
+  60 seconds; a 404 and a failure are not cached). A metadata write needs a block that can
+  validate it, and every namespace of the write is resolved before the first is written:
+  an authoritative 404 is refused `422 METADATA_NAMESPACE_NOT_GOVERNED`; a block with no usable
+  major (only drafts, or archived) is refused `422 METADATA_NAMESPACE_NO_USABLE_MAJOR`; any other
+  failure (timeout, 5xx, authorization failure, an unreadable body) is refused
+  `503 SCHEMA_UNAVAILABLE`. Nothing is stored on any of the three. The location and key art
+  routes follow the same rule (key art also drops the stored image). The write functions take
+  the resolver as a required argument: no code path answers `direct` for a namespace it could
+  not read.
+- A create governs the entity's TYPE, not the keys of its `metadata`, which is a flat map of
+  entity fields. `POST /entities`, the batch `create` operation, `face-resolve` and
+  `resolve people` accept a type with a live `ENTITYTYPE#` projection row; on a projection miss
+  they ask the Schema service for the config of the block `entity.<type>` and answer the same
+  422 or 503 as above, with the type's namespace in `field`. Nothing is written on a refusal. The
+  import (published catalog) and the person split (their source's type) do not repeat the check.
+- Promote and rollback read the namespace's `requireDistinctPromoter` first. When the config
+  cannot be read the route answers `503 SCHEMA_UNAVAILABLE` and the alias does not move; a
+  namespace with no block or no usable major answers the two 422 errors.
+- Metadata keys are stored and returned exactly as the writer sent them. A block field name has
+  to equal the key the writer sends.
 - Only a write that reaches `production` emits `EntityMetadataUpdated`. A move of an alias emits
   `MetadataAliasUpdated`.
 - Promote and rollback (`POST /entities/{id}/metadata/{namespace}/versions/{n}/promote` and `POST /entities/{id}/metadata/{namespace}/versions/{n}/rollback`) repoint the production
@@ -101,14 +130,12 @@ two forms.
   `GET /entities/{id}/metadata/{namespace}/diff` with `from` and `to` returns a diff document and needs a `write`, `promote` or
   `rollback` grant on the namespace, because the diff carries values.
 
-**Pinned namespaces fail closed.** The validator resolves each artifact through the shared Schema
+**Bound namespaces fail closed.** The validator resolves each artifact through the shared Schema
 client: SigV4-signed with `X-Source-Service: entity-service`, 8 seconds with one retry, with the status
-held 60 seconds and the body cached by content hash. For every patched namespace that the entity
-pins in its `schemas` bindings, an artifact that cannot be read refuses the write with 503
+held 60 seconds and the body cached by content hash. For every written namespace whose
+configuration names a block major, an artifact that cannot be read refuses the write with 503
 `SCHEMA_UNAVAILABLE`. That covers a 404, an unreachable or refusing Schema service, and a response
-without a `data` object. A namespace the entity does not pin needs no Schema call and is written
-`unvalidated`. Only the location route pins a binding itself, so metadata written to other
-namespaces is validated only where the entity row already carries the binding.
+without a `data` object.
 
 Metadata keys that no schema
 declares, such as those web-verified pipeline entities carry (`webSources`, `webSearchedAt`,
@@ -126,9 +153,11 @@ so the address, the point and the place provenance land in one version.
   found by name. The body's canonical name is `coordinates`.
 - A hand-edited address or a moved pin clears `placeId` and `placeProvider`, unless the patch
   asserts a place of its own (`domain/geo.py`).
-- The route pins the namespace on the entity (`schemas` binding, major 1) before the governed write.
-- The governed write validates the value it is given, `required` included, so the route adds each
-  required field the type declares and the patch lacks (the seeded location block requires `name`):
+- The block is read at the type's `resolvable_major` (projected onto the type row), the major the
+  namespace configuration resolves for the write. Nothing is pinned on the entity row.
+- The governed write validates the namespace value that results, `required` included. A new
+  namespace value has nothing stored to satisfy a required field, so the route adds each required
+  field the type declares and the patch lacks (the seeded location block requires `name`):
   unchanged from the namespace's current value, else from the entity's own attribute of that name.
   Fields the type locks (`editable: false`) are not added.
 - Pipeline authority, which skips the caller's write grant, needs a verified run and a `service`
@@ -223,6 +252,19 @@ an opaque `{redacted: true}` stub with its edges intact. Runs executed as tests 
 
 A traversal that reaches the vertex budget answers `truncated: true`.
 
+### How the cards draw a value
+
+An entity card formats a column from the catalog type and unit of its field. The entity type read
+carries `presentation.fieldFormats`, a map from field name to `{type, unit}`, and a column path is
+looked up by its last segment. A `bytes` field reads as a size on the card whatever it is called; a
+field the read does not type is shown as written. An enum value is drawn by the catalog's name for
+it (`valueNames` in the same map) in the reader's language, then in English, then as stored, for any
+enum field, so identity values such as `human_person` read as words without a rule keyed by the
+field name. A relationship attribute with no typed field is
+drawn as stored, by its runtime type only: a string of two years such as `1999-2003` is a short
+string, and only an ISO date, an array pair of ISO dates or two ISO dates in one string read as
+dates. See [schema blocks](../schema/blocks.md).
+
 ## Interfaces
 
 | Route | Permission |
@@ -241,7 +283,10 @@ A traversal that reaches the vertex budget answers `truncated: true`.
 | Code | HTTP | Meaning |
 |---|---|---|
 | `ENTITY_VALIDATION_FAILED` | 422 | A metadata patch fails the schema or editability. |
-| `SCHEMA_UNAVAILABLE` | 503 | A pinned namespace's contract cannot be read. |
+| `METADATA_NAMESPACE_NOT_GOVERNED` | 422 | No schema block claims the namespace of a metadata write. |
+| `METADATA_NAMESPACE_NO_USABLE_MAJOR` | 422 | The namespace's block has no active or deprecated major. |
+| `METADATA_NAMESPACE_WRONG_SCOPE` | 422 | The namespace's block is not of scope `entity`. |
+| `SCHEMA_UNAVAILABLE` | 503 | A namespace's configuration or a bound namespace's contract cannot be read. |
 | `ENTITY_TOO_LARGE` | 413 | A metadata version exceeds 256 KB, or the entity exceeds 32 namespaces. |
 
 ## Limits

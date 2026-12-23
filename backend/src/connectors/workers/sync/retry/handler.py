@@ -20,6 +20,8 @@ from aws_lambda_powertools import Logger
 from aws_lambda_powertools.utilities.typing import LambdaContext
 from infra import sync_failures
 
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message_batch
+
 logger = Logger()
 
 SYNC_JOB_TABLE = os.environ.get("SYNC_JOB_TABLE", "")
@@ -39,12 +41,11 @@ def _queue(keys: list[str], base: dict[str, Any]) -> list[str]:
     refused: list[str] = []
     for i in range(0, len(keys), 10):
         chunk = keys[i : i + 10]
-        resp = sqs.send_message_batch(
-            QueueUrl=SYNC_WORK_QUEUE_URL,
-            Entries=[
-                {"Id": str(n), "MessageBody": json.dumps({**base, "key": k, "retry": True})}
-                for n, k in enumerate(chunk)
-            ],
+        (resp,) = send_message_batch(
+            SYNC_WORK_QUEUE_URL,
+            [{"body": {**base, "key": k, "retry": True}} for k in chunk],
+            tenant_id=base.get("tenantId") or PLATFORM_TENANT,
+            client=sqs,
         )
         refused += [chunk[int(f["Id"])] for f in resp.get("Failed") or []]
     return refused

@@ -1,0 +1,23 @@
+{
+  "detail-type": "FgacDenial",
+  "source": "media-lake.audit",
+  "detail": {
+    "tenant_id": "t-acme",
+    "event_id": "evt-01J8Z4K2R9",
+    "timestamp": "2026-12-19T10:15:00Z",
+    "correlation_id": "corr-7f3a",
+    "performed_by": "service:audit",
+    "domain": "audit",
+    "action": "search",
+    "resource_scope": "activity-events-t-acme",
+    "outcome": "DENY",
+    "reason": "FGAC_DENY",
+    "x_extension_field": "unknown fields must be ignored, never rejected",
+    "activity": {
+      "actor": { "id": "service:audit", "type": "service", "label": "audit" },
+      "action": "denied",
+      "resource": { "type": "index", "id": "activity-events-t-acme" },
+      "severity": "error"
+    }
+  }
+}

@@ -10,6 +10,7 @@
 * [Event contract: BatchSettled](batch-settled.md) - Every run of a batch (an Asset Bin action) has reached a terminal state.
 * [Event contract: BlockArchived](block-archived.md) - A block lineage moved `deprecated -> archived`, which is terminal; no new majors may be drafted on it (SCHEMA-064).
 * [Event contract: BlockDeprecated](block-deprecated.md) - A block lineage moved `active -> deprecated`; no new majors may be drafted on it (SCHEMA-064), existing majors keep resolving.
+* [Event contract: BlockSettingsUpdated](block-settings-updated.md) - Emitted when a block's index flags, loose-blob switch or applies-to change in place, with the block's new `publish_seq`.
 * [Event contract: BlockVersionArchived](block-version-archived.md) - A major moved `deprecated -> archived`, which is terminal.
 * [Event contract: BlockVersionDeprecated](block-version-deprecated.md) - A major moved `active -> deprecated`.
 * [Event contract: BlockVersionPublished](block-version-published.md) - Emitted when a block major moves `draft -> active`.
@@ -27,7 +28,6 @@
 * [Event contract: NodeRunCompleted](node-run-completed.md) - Emitted by the node middleware when a middleware-wrapped node invocation finishes (succeeded, failed, or reused).
 * [Event contract: NodeRunStarted](node-run-started.md) - Emitted by the node middleware when a middleware-wrapped node invocation begins.
 * [Event contract: RepresentationRegistered](representation-registered.md) - Emitted by the Asset Service when a representation is registered — the first source_original at ingest, or any later derived variant (proxy/mezzanine/thumbnail) via POST /v1/assets/{id}/representations.
-* [Event contract: SchemaProfileUpdated](schema-profile-updated.md) - A schema profile was edited.
 * [Event contract: StorageTierBulkCompleted](storage-tier-bulk-completed.md) - Every item of a bulk placement request reached a terminal outcome (completed, already in class, refused, failed or stalled).
 * [Event contract: StorageTierChanged](storage-tier-changed.md) - A placement request completed: every current Location of the representation reports the target storage class.
 * [Event contract: StorageTierRequestFailed](storage-tier-request-failed.md) - A placement or retrieval request failed: the connector Worker reported an S3 error (AccessDenied, NoSuchKey, InvalidObjectState ...) or the sweep found nothing restoring past the estimated wait.

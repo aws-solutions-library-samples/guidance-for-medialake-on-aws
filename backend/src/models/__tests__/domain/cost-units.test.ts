@@ -30,7 +30,11 @@ import {
 } from '../../domain/cost-units.js';
 import type { ModelPricing } from '../../domain/models.js';
 
-const card = (extra: Partial<ModelPricing> = {}): ModelPricing => ({ currency: 'USD', ...extra });
+const card = (extra: Partial<ModelPricing> = {}): ModelPricing => ({
+    currency: 'USD',
+    region: '*',
+    ...extra,
+});
 
 describe('the unit table', () => {
     it('maps every unit to a rate field, a scale, and a rate group', () => {

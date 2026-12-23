@@ -58,8 +58,7 @@ export function frameRateAgreesWithCount(
   tolerance = 0.05
 ): boolean | undefined {
   const metadata = asset?.typeMetadata as
-    | { frameRate?: number; frameCount?: number; duration?: number }
-    | undefined;
+    { frameRate?: number; frameCount?: number; duration?: number } | undefined;
   const { frameRate, frameCount, duration } = metadata ?? {};
   if (!frameRate || !frameCount || !duration) return undefined;
   return Math.abs(frameCount / duration - frameRate) < tolerance;

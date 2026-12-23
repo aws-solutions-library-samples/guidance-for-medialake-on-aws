@@ -128,10 +128,6 @@ logger = logging.getLogger(__name__)
 #: parks the execution against a key nothing resumes.
 EVENT_SOURCE = MODELS_EVENT_SOURCE
 
-#: The prompt alias used when the configuration names none. ``latest`` because it is
-#: the only alias publishing maintains: nothing creates ``production``, so a default
-#: of ``production`` failed every import that relied on it (PROMPTS-003).
-_DEFAULT_ALIAS = "latest"
 _DEFAULT_PURPOSE = "proxy/viewing"
 
 
@@ -216,20 +212,37 @@ def _optional_number(config: dict[str, Any], key: str) -> float | None:
         ) from exc
 
 
-def _resolve_prompt_ref(config: dict[str, Any]) -> tuple[str, str]:
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
+
+
+def _resolve_prompt_ref(config: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
+    """``(prompt_id, promptRef, binding label)``: the id plus ONE of version, label, range."""
     prompt_cfg = config.get("prompt")
-    prompt_id = prompt_cfg.get("promptId") if isinstance(prompt_cfg, dict) else None
-    if not prompt_id:
+    if not isinstance(prompt_cfg, dict) or not prompt_cfg.get("promptId"):
         raise AnalyzeVideoConfigError("analyze-video: 'prompt' must reference a prompt by promptId")
-    alias = (prompt_cfg.get("alias") if isinstance(prompt_cfg, dict) else None) or _DEFAULT_ALIAS
-    return str(prompt_id), str(alias)
+    ref: dict[str, Any] = {"promptId": str(prompt_cfg["promptId"])}
+    for key in ("version", "label", "range"):
+        value = prompt_cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            break
+    else:
+        ref["range"] = _DEFAULT_RANGE
+    binding = str(ref.get("version") or ref.get("label") or ref.get("range"))
+    return ref["promptId"], ref, binding
 
 
-def _build_slots(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
-    raw = config.get("slots")
+def _build_variables(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    raw = config.get("variables")
     if isinstance(raw, dict) and raw:
         return {key: _interpolate(value, data) for key, value in raw.items()}
     return {}
+
+
+def _safety_metadata(config: dict[str, Any]) -> dict[str, Any]:
+    """The safety-checker setting rides with the call; the default sends nothing."""
+    return {"safetyChecker": False} if config.get("safetyChecker") is False else {}
 
 
 def _resolve_asset_id(config: dict[str, Any], data: dict[str, Any]) -> str:
@@ -776,6 +789,7 @@ def _submit_pass(
                 "instanceId": ctx.instance_id,
                 "pipelineId": ctx.pipeline_id,
                 "executionId": ctx.execution_id,
+                **_safety_metadata(config),
             },
             async_=True,
         )
@@ -803,14 +817,15 @@ def _job_failure(job: dict[str, Any]) -> tuple[str, str]:
 def _collect_passes(ctx: NodeContext, config: dict[str, Any], handle: dict[str, Any]) -> NodeOutput:
     """Read every pass, halving any Bedrock could not process, and merge them."""
     metadata = handle.get("metadata") if isinstance(handle.get("metadata"), dict) else {}
-    prompt_id = str(metadata.get("prompt_id") or "") or _resolve_prompt_ref(config)[0]
-    alias = str(metadata.get("alias") or _DEFAULT_ALIAS)
+    cfg_prompt_id, cfg_ref, _cfg_binding = _resolve_prompt_ref(config)
+    prompt_id = str(metadata.get("prompt_id") or "") or cfg_prompt_id
+    prompt_ref = metadata.get("prompt_ref") if isinstance(metadata.get("prompt_ref"), dict) else cfg_ref
     asset_id = str(metadata.get("asset_id") or "")
     representation_id = metadata.get("representation_id") or None
     prompt = {
         "type": "prompt_service",
-        "promptRef": {"promptId": prompt_id, "alias": alias},
-        "slots": metadata.get("slots") or {},
+        "promptRef": prompt_ref,
+        "variables": metadata.get("variables") or {},
     }
     overlap = _number(config.get("windowOverlapSeconds"))
     overlap = 30.0 if overlap is None else overlap
@@ -891,8 +906,8 @@ def _invoke_input(
     for key, wire in (
         ("analysisStartSec", "analysisStartSec"),
         ("analysisEndSec", "analysisEndSec"),
-        ("minSegmentDurationSec", "minSegmentDurationSec"),
-        ("maxSegmentDurationSec", "maxSegmentDurationSec"),
+        # minSegmentDurationSec / maxSegmentDurationSec are gone: a segmentation
+        # prompt carries its own segmentDuration.
         ("temperature", "temperature"),
     ):
         value = _optional_number(config, key)
@@ -904,6 +919,99 @@ def _invoke_input(
     if duration_seconds is not None and duration_seconds > 0:
         invoke_input["mediaDurationSec"] = duration_seconds
     return invoke_input
+
+
+def _time_source(config: dict[str, Any]) -> str:
+    """``video_model`` (default: Pegasus reads the video) or ``transcript_cues``."""
+    value = str(config.get("timeSource") or "video_model").strip()
+    if value not in ("video_model", "transcript_cues"):
+        raise AnalyzeVideoConfigError(
+            f"analyze-video: 'timeSource' must be video_model or transcript_cues, not '{value}'"
+        )
+    return value
+
+
+def _submit_transcript(
+    ctx: NodeContext,
+    config: dict[str, Any],
+    data: dict[str, Any],
+    prompt_id: str,
+    prompt_ref: dict[str, Any],
+    binding: str,
+    asset_id: str,
+) -> NodeOutput:
+    """The transcript method: the same definitions, read by a text model.
+
+    No video is sent. The prompt's instructions body carries the transcript cues and
+    chunk times as ordinary variables (``variables`` maps them from the upstream
+    transcript, see ``transcript-news-segment-metadata``), the Models Service runs the
+    configured TEXT model, and normalizes the answer to the same ``output.segments``
+    Pegasus produces, so ``_shape`` and every lane writer downstream are unchanged.
+    """
+    is_async = bool(config.get("async", True))
+    invoke_input: dict[str, Any] = {}
+    temperature = _optional_number(config, "temperature")
+    if temperature is not None:
+        invoke_input["temperature"] = temperature
+    max_tokens = _optional_number(config, "maxTokens")
+    if max_tokens is not None and max_tokens > 0:
+        invoke_input["maxTokens"] = int(max_tokens)
+    prompt = {
+        "type": "prompt_service",
+        "promptRef": prompt_ref,
+        "variables": _build_variables(config, data),
+    }
+    result = ctx.models.invoke(
+        model=config["model"],
+        input=invoke_input,
+        prompt=prompt,
+        metadata={
+            "nodeId": ctx.node_id,
+            "instanceId": ctx.instance_id,
+            "pipelineId": ctx.pipeline_id,
+            "executionId": ctx.execution_id,
+            **_safety_metadata(config),
+        },
+        async_=is_async,
+    )
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
+
+    job_id = str(result.get("jobId") or "").strip()
+    if is_async and job_id:
+        (ctx.logger or logger).info(
+            "analyze-video: transcript job queued",
+            extra={"job_id": job_id, "asset_id": asset_id, "prompt_id": prompt_id},
+        )
+        return NodeOutput(
+            data=models_job_handle(
+                result,
+                metadata={
+                    "prompt_id": prompt_id,
+                    "prompt_ref": prompt_ref,
+                    "binding": binding,
+                    "asset_id": asset_id,
+                    "representation_id": None,
+                },
+                asset_id=asset_id,
+                prompt_id=prompt_id,
+            )
+        )
+    if not result.get("output"):
+        raise RuntimeError(
+            "analyze-video: the Models Service returned neither a jobId nor an inline answer "
+            f"(keys: {sorted(result)})."
+        )
+    return NodeOutput(
+        data=_shape(
+            result,
+            config,
+            prompt_id=prompt_id,
+            asset_id=asset_id,
+            representation_id=None,
+            job_id=None,
+            is_async=False,
+        )
+    )
 
 
 def _media_duration(ctx: NodeContext, asset_id: str) -> float | None:
@@ -996,9 +1104,12 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if not config.get("model"):
         raise AnalyzeVideoConfigError("analyze-video: 'model' config field is required")
 
-    prompt_id, alias = _resolve_prompt_ref(config)
+    prompt_id, prompt_ref, binding = _resolve_prompt_ref(config)
     asset_id = _resolve_asset_id(config, data)
     is_async = bool(config.get("async", True))
+
+    if _time_source(config) == "transcript_cues":
+        return _submit_transcript(ctx, config, data, prompt_id, prompt_ref, binding, asset_id)
 
     parts = _parts_input(config)
     window = (
@@ -1044,11 +1155,11 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             or passes[0]["startSec"]
             or passes[0]["endSec"] is not None
         ):
-            slots = _build_slots(config, data)
+            variables = _build_variables(config, data)
             prompt = {
                 "type": "prompt_service",
-                "promptRef": {"promptId": prompt_id, "alias": alias},
-                "slots": slots,
+                "promptRef": prompt_ref,
+                "variables": variables,
             }
             for p in passes:
                 p["job_id"] = _submit_pass(ctx, config, prompt, p)
@@ -1062,10 +1173,11 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                     {"jobId": longest["job_id"]},
                     metadata={
                         "prompt_id": prompt_id,
-                        "alias": alias,
+                        "prompt_ref": prompt_ref,
+                        "binding": binding,
                         "asset_id": asset_id,
                         "representation_id": representation_id,
-                        "slots": slots,
+                        "variables": variables,
                         "passes": passes,
                     },
                     asset_id=asset_id,
@@ -1095,8 +1207,8 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     )
     prompt = {
         "type": "prompt_service",
-        "promptRef": {"promptId": prompt_id, "alias": alias},
-        "slots": _build_slots(config, data),
+        "promptRef": prompt_ref,
+        "variables": _build_variables(config, data),
     }
 
     result = ctx.models.invoke(
@@ -1109,10 +1221,11 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "instanceId": ctx.instance_id,
             "pipelineId": ctx.pipeline_id,
             "executionId": ctx.execution_id,
+            **_safety_metadata(config),
         },
         async_=is_async,
     )
-    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
 
     job_id = str(result.get("jobId") or "").strip()
     if is_async and job_id:
@@ -1126,7 +1239,8 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                 # Only `metadata` survives the pause; the collect phase needs these.
                 metadata={
                     "prompt_id": prompt_id,
-                    "alias": alias,
+                    "prompt_ref": prompt_ref,
+                    "binding": binding,
                     "asset_id": asset_id,
                     "representation_id": representation_id,
                 },

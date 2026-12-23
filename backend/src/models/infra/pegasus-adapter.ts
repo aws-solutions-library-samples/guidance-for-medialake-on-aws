@@ -29,7 +29,7 @@
 
 import { Logger } from '@aws-lambda-powertools/logger';
 import type { ProviderCredentials, ResolvedModel } from '../domain/models.js';
-import type { SegmentDefinition } from '../domain/prompt-ir.js';
+import type { PegasusSegmentDefinition as SegmentDefinition } from '../domain/prompt-ir.js';
 import {
     _resetTwelveLabsFetchFn,
     _setTwelveLabsFetchFn,
@@ -370,7 +370,7 @@ export async function buildAnalyzeBody(request: PegasusRequest): Promise<Record<
             segment_definitions: (request.segmentDefinitions ?? []).map((definition) => {
                 const timeRanges = definition.timeRanges
                     .map(toTimeRange)
-                    .filter((range): range is Record<string, number> => range !== null);
+                    .filter((range: Record<string, number> | null): range is Record<string, number> => range !== null);
                 return {
                     id: definition.name,
                     description: definition.prompt || definition.name,
@@ -634,6 +634,22 @@ export function normalizePegasusResponse(
         finishReason: typeof body.finish_reason === 'string' ? body.finish_reason : null,
         raw: body,
     };
+}
+
+/**
+ * A text model's answer to a `transcript_cues` segmentation prompt as normalized
+ * segments. The Prompt Service asks for the same
+ * `{definitionId: [{start_time, end_time, metadata}]}` shape a Pegasus answer has,
+ * with the transcript's cue timecodes as times, so one normalizer serves both
+ * methods. Takes the parsed structured object when enforcement produced one, else
+ * the raw text; null when the answer is not a segment map.
+ */
+export function transcriptSegmentsOf(answer: unknown): PegasusSegment[] | null {
+    if (typeof answer === 'string') return parseSegmentMap(answer);
+    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return null;
+    const values = Object.values(answer as Record<string, unknown>);
+    if (values.length === 0 || !values.every(Array.isArray)) return null;
+    return segmentsFromMap(answer as Record<string, unknown>);
 }
 
 /**

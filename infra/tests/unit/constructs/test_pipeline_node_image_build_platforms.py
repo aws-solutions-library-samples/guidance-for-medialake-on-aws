@@ -381,3 +381,45 @@ def _stack_props():
         resource_prefix="ml",
         repo_root_path=str(REPO_ROOT),
     )
+
+
+class TestPublishedParameters:
+    """The trigger checks exactly what the buildspec's pass 1 writes.
+
+    Pass 1 builds ``image_registry.py --emit --for-nodes``: the images a pipeline node
+    builds FROM. Model serving images (allin1, demucs, SAM, vLLM ...) are built later by
+    a runtime install, so their parameters stay on the placeholder after a deploy. Found
+    on a deployment: the check read every image and failed every update with "left its
+    outputs on the seeded placeholder" for images this build never builds.
+    """
+
+    @staticmethod
+    def _published(platform: str) -> set[str]:
+        app = App()
+        stack = Stack(app, "T", env={"account": "123456789012", "region": "us-east-1"})
+        build = PipelineNodeImageBuild(
+            stack,
+            "Build",
+            props=PipelineNodeImageBuildProps(
+                resource_prefix="ml",
+                environment="dev",
+                repository=ecr.Repository(stack, "Images", repository_name="ml-dev-pipeline-nodes"),
+                source_asset=s3_assets.Asset(stack, "Source", path=str(Path(__file__).parent)),
+                target_platform=platform,
+            ),
+        )
+        return set(build.published_parameter_names)
+
+    @pytest.mark.parametrize("platform", ["linux/arm64", "linux/amd64"])
+    def test_only_node_base_images_are_checked(self, platform) -> None:
+        registry = load_image_registry()
+        expected = {
+            f"/ml/dev/pipeline-images/{e.image_id}/{e.version}/image-uri"
+            for e in registry.node_base_entries(REPO_ROOT)
+            if e.platform == platform
+        }
+        assert self._published(platform) == expected
+
+    def test_model_serving_images_are_not_checked(self) -> None:
+        published = self._published("linux/amd64") | self._published("linux/arm64")
+        assert not [p for p in published if "/allin1-serving/" in p or "/demucs-serving/" in p]

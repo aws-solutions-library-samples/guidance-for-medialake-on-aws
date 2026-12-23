@@ -470,6 +470,28 @@ class TestIAM:
             },
         )
 
+    @pytest.mark.parametrize(
+        "sid", ["TemplatesApiArtifactsList", "TemplatesPublisherArtifactsList"]
+    )
+    def test_the_publish_paths_may_list_the_artifacts_bucket(self, app, env, sid):
+        """Publishing a new release checks the body key does not exist yet (HeadObject).
+
+        Without ``s3:ListBucket`` S3 answers that check for a missing key with 403, not
+        404, so every publish of a *new* release fails. Both publish paths need it: the
+        publisher worker and the API Lambda behind the IAM publish route. The deploy
+        seeder carries the same grant for the same reason.
+        """
+        template = _template(app, env)
+        statements = [
+            statement
+            for policy in template.find_resources("AWS::IAM::Policy").values()
+            for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+            if statement.get("Sid") == sid
+        ]
+        assert [s["Action"] for s in statements] == ["s3:ListBucket"]
+        # The bucket itself, never an object pattern: ListBucket is a bucket action.
+        assert "/" not in json.dumps(statements[0]["Resource"]).split(":::")[-1]
+
     def test_the_api_no_longer_holds_a_grant_on_the_pipelines_lambda(self, app, env):
         """The direct-invoke grant is gone with the shim.
 
@@ -643,7 +665,10 @@ class TestImportStateMachine:
         """
         states = _definition(_template(app, env), "ImportStateMachine")["States"]
 
-        assert states["PlanImport"]["Next"] == "ReactivateOrImport"
+        # The models are asked for first, on every path, then the mode decides.
+        assert states["PlanImport"]["Next"] == "EnsureModels"
+        assert states["EnsureModels"]["Next"] == "ReactivateOrImport"
+        assert states["EnsureModelsFailed"]["Next"] == "ReactivateOrImport"
         choice = states["ReactivateOrImport"]
         assert len(choice["Choices"]) == 1
         rule = choice["Choices"][0]
@@ -657,6 +682,49 @@ class TestImportStateMachine:
         # An ordinary import still reaches the park decision and then creation.
         assert choice["Default"] == "ParkedOrProceed"
         assert states["ParkedOrProceed"]["Default"] == "CreateLevelsInOrder"
+
+    def test_the_machine_waits_for_models_then_runs_a_second_pass(self, app, env):
+        """Activation leads to the model check only when the plan needs a model; the
+        check loops through a wait while a model is installing, then the second pass
+        runs the deferred updates, the held-back activations, and finalizes."""
+        states = _definition(_template(app, env), "ImportStateMachine")["States"]
+
+        assert states["ActivateEverythingCreated"]["Next"] == "PlanNeedsModels"
+        needs = states["PlanNeedsModels"]
+        assert needs["Choices"][0]["Variable"] == "$.models.has_models"
+        assert needs["Choices"][0]["Next"] == "CheckModels"
+        assert needs["Default"] == "FinalizeImport"
+        assert states["CheckModels"]["Next"] == "ModelsStillWaiting"
+        loop = states["ModelsStillWaiting"]
+        assert loop["Choices"][0] == {
+            "Variable": "$.models.waiting",
+            "BooleanEquals": True,
+            "Next": "WaitForModels",
+        }
+        assert loop["Default"] == "CreateDeferredLevelsInOrder"
+        assert states["WaitForModels"]["Seconds"] == 30
+        assert states["WaitForModels"]["Next"] == "CheckModels"
+        assert states["CreateDeferredLevelsInOrder"]["Next"] == "ActivateHeldBackLevelsInOrder"
+        assert states["ActivateHeldBackLevelsInOrder"]["Next"] == "FinalizeImport"
+        catcher = states["EnsureModels"]["Catch"][0]
+        assert catcher["ErrorEquals"] == ["TransientDestinationError"]
+        assert catcher["Next"] == "EnsureModelsFailed"
+
+    def test_the_model_pass_constants_match_the_backend(self):
+        """Cross-boundary: the wait interval and the second pass's mode string."""
+        import re
+        from pathlib import Path
+
+        from stacks import templates_service_stack as stack
+
+        # Read as text: the suite imports other domains' `domain` packages, so importing
+        # this one by its flat name would resolve to whichever came first.
+        src = Path(__file__).resolve().parents[3] / "backend" / "src" / "templates"
+        wait_text = (src / "domain" / "model_wait.py").read_text()
+        (interval,) = re.findall(r"^CHECK_INTERVAL_SECONDS = (\d+)$", wait_text, re.MULTILINE)
+        handler_text = (src / "workers" / "import_task" / "handler.py").read_text()
+        assert int(interval) == stack.MODEL_CHECK_INTERVAL_SECONDS
+        assert f'MODELS_PASS = "{stack.MODELS_PASS_MODE}"' in handler_text
 
     def test_the_reactivate_mode_string_matches_the_orchestrator(self, app, env):
         """A cross-boundary contract, so it is compared and not restated.
@@ -994,7 +1062,17 @@ class TestStateMachinePathsAreReal:
         supplied_by_map_parameters = {"level", "resource_logical_id"}
         # `expired` and `park_error` are written by the park-expiry branch's own
         # `result_path` / `add_catch`, so they are produced before anything reads them.
-        written_by_result_path = {"plan", "final", "error", "expired", "park_error"}
+        written_by_result_path = {
+            "plan",
+            "final",
+            "error",
+            "expired",
+            "park_error",
+            # The model steps' own results and the catch that records an unreachable
+            # Models Service.
+            "models",
+            "models_error",
+        }
         referenced = set(re.findall(r"\$\.([a-z_]+)", text))
         unexplained = (
             referenced - self.EXECUTION_INPUT - supplied_by_map_parameters - written_by_result_path

@@ -92,6 +92,11 @@ vi.mock('../../components/LegacyEntityDetail', () => ({
 
 import { EntityViewRoute } from '../EntityViewRoute';
 import { resetRelationshipSectionWarnings } from '../relationships/relationshipSectionModel';
+import {
+  markRelationshipRemoved,
+  resetRemovedRelationships,
+} from '../relationships/removedRelationships';
+import { recordLinkRemoval, resetRecentRemovals } from '../../api/recentlyRemoved';
 import { SKELETON_GRIDS, sectionSkeletonItemsHeight } from '../sectionSkeletons';
 import {
   ENTITY_ID,
@@ -103,7 +108,7 @@ import {
   summaryDoc,
 } from './viewFixtures';
 import type { ContextSummary } from '../../api';
-import type { ViewDefinitionBody, ViewSectionDefinition } from '../types';
+import type { ViewDefinitionBody, ViewSectionDefinition, ViewTableColumn } from '../types';
 
 // Fixtures
 
@@ -118,10 +123,13 @@ function rowDoc(
     status?: string;
     metadata?: Record<string, unknown>;
     createdBy?: string | null;
+    linkedBy?: { type: string; id: string; name: string; executionId: string } | null;
     createdAt?: string | null;
     entityId?: string;
     relationshipType?: string;
     thumbnail?: string | null;
+    /** Extra keys for the counterpart block: its type, its `fields`, its asset edge. */
+    counterpart?: Record<string, unknown>;
   } = {}
 ) {
   return {
@@ -139,10 +147,12 @@ function rowDoc(
       entityTypeId: 'person',
       tombstone: overrides.tombstone ?? false,
       ...(overrides.status ? { status: overrides.status } : {}),
+      ...(overrides.counterpart ?? {}),
     },
     metadata: overrides.metadata ?? {},
     createdAt: overrides.createdAt === undefined ? '2026-01-02T00:00:00Z' : overrides.createdAt,
     createdBy: overrides.createdBy === undefined ? 'user-1' : overrides.createdBy,
+    ...(overrides.linkedBy !== undefined ? { linkedBy: overrides.linkedBy } : {}),
   };
 }
 
@@ -1025,7 +1035,7 @@ describe('edge-metadata columns', () => {
     },
   });
 
-  it('renders the authored columns in the authored order, with a trailing provenance column', async () => {
+  it('renders the authored columns in the authored order, and no column nobody authored', async () => {
     route({
       definition: oneSection(withEdges),
       sections: {
@@ -1046,13 +1056,12 @@ describe('edge-metadata columns', () => {
       'Role',
       'Character',
       'Billing',
-      'VIEW_RENDERER.RELATIONSHIP_COLUMN_PROVENANCE',
     ]);
   });
 
   it('keeps a column whose field this row does not carry, and renders an em-dash', async () => {
     route({
-      definition: oneSection(withEdges),
+      definition: oneSection({ ...withEdges, hideEmptyFields: false }),
       sections: { outgoing: { rows: [rowDoc(1, { metadata: { role: 'Lead' } })] } },
     });
     renderRoute();
@@ -1068,7 +1077,7 @@ describe('edge-metadata columns', () => {
 
   it('never prints [object Object] for a value it cannot draw', async () => {
     route({
-      definition: oneSection(withEdges),
+      definition: oneSection({ ...withEdges, hideEmptyFields: false }),
       sections: {
         outgoing: { rows: [rowDoc(1, { metadata: { role: { nested: true }, character: 'Ada' } })] },
       },
@@ -1150,21 +1159,19 @@ describe('edge-metadata columns', () => {
       expect(cell.querySelector('.font-mono')).toBeNull();
     });
 
-    it('a range-named year pair renders as one mono cell holding both halves', async () => {
-      const cell = await renderCell('creditRange', '2024-2025');
-      const mono = cell.querySelector('.font-mono');
-      expect(mono).not.toBeNull();
-      // ONE element, both years, joined — not two cells and not a pill.
-      expect(mono?.textContent).toContain('2024');
-      expect(mono?.textContent).toContain('2025');
-    });
-
-    /** The same value under a name that does not read as a range stays a tag. */
-    it('the same year pair under a non-range field name stays a chip', async () => {
-      const cell = await renderCell('note', '2024-2025');
-      expect(cell.querySelector('.font-mono')).toBeNull();
-      expect(cell).toHaveTextContent('2024-2025');
-    });
+    /**
+     * Decision 16: a relationship attribute with no typed field is drawn as stored. A string
+     * of two years is a chip whatever the field is called, because no name or shape rule
+     * reads it as a range.
+     */
+    it.each(['creditRange', 'note'])(
+      'a year pair under the field name %s is a chip, not a range',
+      async (field) => {
+        const cell = await renderCell(field, '2024-2025');
+        expect(cell.querySelector('.font-mono')).toBeNull();
+        expect(cell).toHaveTextContent('2024-2025');
+      }
+    );
 
     /**
      * A DATE-ONLY edge value shows the day the payload stated.
@@ -1224,28 +1231,62 @@ describe('edge-metadata columns', () => {
 
 // The provenance column
 
-describe('the trailing provenance column', () => {
-  it('names who made the link and when', async () => {
+describe('the "linked" column', () => {
+  // Who made the link is a column an author asks for, not one every table carries.
+  const castTableWithLinked = () =>
+    castTable({
+      relationshipProfile: { relationshipType: CAST_TYPE, tableColumns: [{ source: 'linked' }] },
+    });
+
+  it('names who made the link and when, and never prints the actor id', async () => {
+    const PIPELINE_ID = '09f0a099-345c-4464-9a8f-d28b2c78262d';
     route({
-      definition: oneSection(castTable()),
-      sections: { outgoing: { rows: [rowDoc(1, { createdBy: 'ada@example.com' })] } },
+      definition: oneSection(castTableWithLinked()),
+      sections: {
+        outgoing: {
+          rows: [
+            rowDoc(1, {
+              createdBy: PIPELINE_ID,
+              linkedBy: {
+                type: 'pipeline',
+                id: PIPELINE_ID,
+                name: 'Live interviews',
+                executionId: 'exec-9',
+              },
+            }),
+          ],
+        },
+      },
     });
     renderRoute();
     await awaitRenderer();
 
-    await waitFor(() =>
-      expect(screen.getByTestId('relationship-provenance-rel-1')).toHaveTextContent(
-        'ada@example.com'
-      )
-    );
-    expect(screen.getByTestId('relationship-provenance-rel-1')).toHaveTextContent(
-      'VIEW_RENDERER.RELATIONSHIP_LINKED_ON'
-    );
+    const cell = await screen.findByTestId('relationship-provenance-rel-1');
+    await waitFor(() => expect(cell).toHaveTextContent('Live interviews'));
+    expect(cell).toHaveTextContent('ACTIVITY.ACTOR_PIPELINE');
+    expect(cell).toHaveTextContent('VIEW_RENDERER.RELATIONSHIP_LINKED_ON');
+    // The id is what this column used to print. It names nothing to a reader.
+    expect(cell.textContent).not.toContain(PIPELINE_ID);
+  });
+
+  it('does not print an id the read plane could not name', async () => {
+    // A row with no `linkedBy`: projected before the block existed. The id is most
+    // likely a pipeline's, and the directory does not know it as a person.
+    route({
+      definition: oneSection(castTableWithLinked()),
+      sections: { outgoing: { rows: [rowDoc(1, { createdBy: 'pipe-legacy-id' })] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const cell = await screen.findByTestId('relationship-provenance-rel-1');
+    await waitFor(() => expect(cell).toHaveTextContent('VIEW_RENDERER.METADATA_UNKNOWN_AUTHOR'));
+    expect(cell.textContent).not.toContain('pipe-legacy-id');
   });
 
   it('says the author is unknown rather than rendering a blank cell', async () => {
     route({
-      definition: oneSection(castTable()),
+      definition: oneSection(castTableWithLinked()),
       sections: { outgoing: { rows: [rowDoc(1, { createdBy: null })] } },
     });
     renderRoute();
@@ -1424,6 +1465,7 @@ describe('the cards renderer', () => {
       route({
         definition: oneSection({
           ...cards(renderer),
+          hideEmptyFields: false,
           relationshipProfile: {
             relationshipType: CAST_TYPE,
             renderer,
@@ -2024,5 +2066,530 @@ describe('the preview size that sized the skeleton is the size that is requested
 
     await waitFor(() => expect(screen.getAllByTestId(/^relationship-table-row-/)).toHaveLength(3));
     expect(paramsOf(sectionUrls()[0]).get('pageSize')).toBe('3');
+  });
+});
+
+// Empty columns and empty sections
+
+describe('hiding empty columns and empty sections', () => {
+  const edges = (overrides: Partial<ViewSectionDefinition> = {}) =>
+    castTable({
+      relationshipProfile: { relationshipType: CAST_TYPE, edgeFields: ['role', 'character'] },
+      ...overrides,
+    });
+
+  it('drops an edge column that no loaded row fills, keeping the authored order of the rest', async () => {
+    route({
+      definition: oneSection(edges()),
+      sections: {
+        outgoing: {
+          rows: [
+            rowDoc(1, { metadata: { role: 'Lead' } }),
+            rowDoc(2, { metadata: { role: 'Aide' } }),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('relationship-cell-rel-1-role')).toHaveTextContent('Lead')
+    );
+    expect(screen.queryByTestId('relationship-column-character')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('relationship-cell-rel-1-character')).not.toBeInTheDocument();
+  });
+
+  it('keeps an edge column when a single row has a value', async () => {
+    route({
+      definition: oneSection(edges()),
+      sections: {
+        outgoing: {
+          rows: [
+            rowDoc(1, { metadata: { role: 'Lead' } }),
+            rowDoc(2, { metadata: { role: 'Aide', character: 'Ada' } }),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('relationship-cell-rel-2-character')).toHaveTextContent('Ada')
+    );
+    expect(screen.getByTestId('relationship-cell-rel-1-character')).toHaveTextContent('\u2014');
+  });
+
+  it('keeps every authored column when the section turns hideEmptyFields off', async () => {
+    route({
+      definition: oneSection(edges({ hideEmptyFields: false })),
+      sections: { outgoing: { rows: [rowDoc(1, { metadata: { role: 'Lead' } })] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('relationship-column-character')).toBeInTheDocument()
+    );
+  });
+
+  it('takes a section with no rows off the page when hideWhenEmpty is on, and only then', async () => {
+    route({
+      definition: oneSection(edges({ hideWhenEmpty: true })),
+      sections: { outgoing: { rows: [], total: 0 } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByTestId('view-section-cast')).toHaveAttribute('hidden'));
+  });
+
+  it('drops a link the reader just removed, though the read plane still lists it', async () => {
+    resetRemovedRelationships();
+    route({
+      definition: oneSection(edges()),
+      sections: { outgoing: { rows: [rowDoc(1), rowDoc(2), rowDoc(3)], total: 3 } },
+      // The header count is the summary's, read from the same lagging projection.
+      summary: {
+        counts: {
+          relationships: [{ relationshipType: CAST_TYPE, direction: 'outgoing', count: 3 }],
+          assets: { total: 0, byType: [] },
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+    await waitFor(() => expect(screen.getByTestId('relationship-row-rel-2')).toBeInTheDocument());
+    expect(screen.getByTestId('relationship-count-cast')).toHaveTextContent('3');
+
+    // What the unlink button records: the row's id, and the count it lowers.
+    act(() => {
+      markRelationshipRemoved('rel-2');
+      recordLinkRemoval(ENTITY_ID, CAST_TYPE, 'outgoing', 3);
+    });
+
+    expect(screen.queryByTestId('relationship-row-rel-2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('relationship-row-rel-1')).toBeInTheDocument();
+    expect(screen.getByTestId('relationship-count-cast')).toHaveTextContent('2');
+    resetRemovedRelationships();
+    resetRecentRemovals();
+  });
+
+  it('keeps an empty section on the page by default', async () => {
+    route({
+      definition: oneSection(edges()),
+      sections: { outgoing: { rows: [], total: 0 } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByTestId('relationship-empty-cast')).toBeInTheDocument());
+    expect(screen.getByTestId('view-section-cast')).not.toHaveAttribute('hidden');
+  });
+});
+
+// Authored table columns (`relationshipProfile.tableColumns`)
+
+describe('authored table columns', () => {
+  const START: ViewTableColumn = {
+    source: 'target',
+    fields: ['startTime', 'startAt'],
+    label: 'Start',
+  };
+  const END: ViewTableColumn = { source: 'target', fields: ['endTime', 'endAt'], label: 'End' };
+  const LENGTH: ViewTableColumn = {
+    source: 'length',
+    fields: ['startTime', 'startAt'],
+    endFields: ['endTime', 'endAt'],
+  };
+  const appearances = (overrides: Partial<ViewSectionDefinition> = {}) =>
+    castTable({
+      relationshipProfile: {
+        relationshipType: CAST_TYPE,
+        tableColumns: [
+          { source: 'type' },
+          START,
+          END,
+          LENGTH,
+          { source: 'edge', fields: ['role'] },
+        ],
+      },
+      ...overrides,
+    });
+  const interview = (index: number, fields: Record<string, unknown>, extra = {}) =>
+    rowDoc(index, {
+      title: `Interview ${index}`,
+      counterpart: { entityTypeId: 'interview', fields, ...extra },
+    });
+  const headers = () =>
+    within(screen.getByTestId('relationship-table-cast'))
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+
+  it('asks the read for exactly the fields its columns name, once each', async () => {
+    route({ definition: oneSection(appearances()), sections: { outgoing: { rows: [] } } });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(sectionUrls().length).toBeGreaterThan(0));
+    expect(paramsOf(sectionUrls()[0]).get('targetFields')).toBe('startTime,startAt,endTime,endAt');
+  });
+
+  it('asks for no fields when no column reads the linked entity', async () => {
+    route({
+      definition: oneSection(
+        castTable({ relationshipProfile: { relationshipType: CAST_TYPE, edgeFields: ['role'] } })
+      ),
+      sections: { outgoing: { rows: [] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(sectionUrls().length).toBeGreaterThan(0));
+    expect(paramsOf(sectionUrls()[0]).has('targetFields')).toBe(false);
+  });
+
+  it('draws one start, end and length for a table that mixes types', async () => {
+    route({
+      definition: oneSection(appearances()),
+      sections: {
+        outgoing: {
+          rows: [
+            interview(1, { startTime: '00:40:48.512', endTime: '00:44:47.681' }),
+            rowDoc(2, {
+              title: 'Stocks rally',
+              counterpart: {
+                entityTypeId: 'story',
+                fields: { startAt: '2026-12-11T19:00:00Z', endAt: '2026-12-11T21:05:00Z' },
+              },
+              metadata: { role: 'guest' },
+            }),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('relationship-cell-rel-1-startTime')).toHaveTextContent('40:48')
+    );
+    expect(headers()).toEqual([
+      'VIEW_RENDERER.RELATIONSHIP_COLUMN_NAME',
+      'VIEW_RENDERER.RELATIONSHIP_COLUMN_TYPE',
+      'Start',
+      'End',
+      'VIEW_RENDERER.RELATIONSHIP_COLUMN_LENGTH',
+      'Role',
+    ]);
+    expect(screen.getByTestId('relationship-cell-rel-1-endTime')).toHaveTextContent('44:47');
+    // 3 minutes 59 seconds between two positions in one programme.
+    expect(screen.getByTestId('relationship-cell-rel-1-length').textContent).toMatch(/3.*59/);
+    // The story's start is an instant, in the same column: a date AND a time of day, so
+    // a story that starts and ends the same evening does not show one day twice. Its
+    // length is two hours five.
+    const storyStart = screen.getByTestId('relationship-cell-rel-2-startTime').textContent ?? '';
+    const storyEnd = screen.getByTestId('relationship-cell-rel-2-endTime').textContent ?? '';
+    expect(storyStart).toMatch(/2026/);
+    expect(storyStart).toMatch(/\d{1,2}:\d{2}/);
+    expect(storyEnd).not.toBe(storyStart);
+    expect(screen.getByTestId('relationship-cell-rel-2-length').textContent).toMatch(/2.*5/);
+    expect(screen.getByTestId('relationship-cell-rel-1-role')).toHaveTextContent('\u2014');
+    expect(screen.getByTestId('relationship-cell-rel-2-role')).toHaveTextContent('guest');
+  });
+
+  it('leaves the type column out while every loaded row is one type', async () => {
+    route({
+      definition: oneSection(appearances()),
+      sections: {
+        outgoing: {
+          rows: [
+            interview(1, { startTime: '00:01:00', endTime: '00:02:00' }),
+            interview(2, { startTime: '00:03:00', endTime: '00:04:00' }),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('relationship-cell-rel-1-startTime')).toBeInTheDocument()
+    );
+    expect(screen.queryByTestId('relationship-column-type')).not.toBeInTheDocument();
+    // Nor a column no row fills: neither row carries a role.
+    expect(screen.queryByTestId('relationship-column-role')).not.toBeInTheDocument();
+  });
+
+  it('keeps every authored column when hideEmptyFields is off', async () => {
+    route({
+      definition: oneSection(appearances({ hideEmptyFields: false })),
+      sections: { outgoing: { rows: [interview(1, {})] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByTestId('relationship-column-type')).toBeInTheDocument());
+    expect(screen.getByTestId('relationship-column-length')).toBeInTheDocument();
+    expect(screen.getByTestId('relationship-cell-rel-1-length')).toHaveTextContent('\u2014');
+  });
+
+  it('opens the programme at an interview start from the Start cell, not from under the name', async () => {
+    route({
+      definition: oneSection(appearances()),
+      sections: {
+        outgoing: {
+          rows: [
+            interview(
+              1,
+              { startTime: '00:40:48.512', endTime: '00:44:47.681' },
+              {
+                thumbnailAssetId: 'asset-9',
+                primaryAssetEdge: {
+                  relationshipType: 'contains-interview',
+                  startTime: '00:40:48.512',
+                  endTime: '00:44:47.681',
+                },
+              }
+            ),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const cell = await screen.findByTestId('relationship-cell-rel-1-startTime');
+    expect(within(cell).getByRole('link')).toHaveAttribute('href', '/assets/asset-9');
+    expect(screen.queryByTestId('relationship-interview-range-rel-1')).not.toBeInTheDocument();
+  });
+
+  it('keeps the range under the name on a table with no time column', async () => {
+    route({
+      definition: oneSection(
+        castTable({ relationshipProfile: { relationshipType: CAST_TYPE, edgeFields: ['role'] } })
+      ),
+      sections: {
+        outgoing: {
+          rows: [
+            interview(
+              1,
+              {},
+              {
+                thumbnailAssetId: 'asset-9',
+                primaryAssetEdge: {
+                  relationshipType: 'contains-interview',
+                  startTime: '00:40:48.512',
+                  endTime: '00:44:47.681',
+                },
+              }
+            ),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    expect(await screen.findByTestId('relationship-interview-range-rel-1')).toBeInTheDocument();
+  });
+
+  it('draws a column of mixed short and long values as text, never half as pills', async () => {
+    route({
+      definition: oneSection(appearances()),
+      sections: {
+        outgoing: {
+          rows: [
+            { ...interview(1, { startTime: '00:01:00' }), metadata: { role: 'host' } },
+            {
+              ...interview(2, { startTime: '00:02:00' }),
+              metadata: { role: 'partner and Democratic strategist' },
+            },
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const short = await screen.findByTestId('relationship-cell-rel-1-role');
+    const long = screen.getByTestId('relationship-cell-rel-2-role');
+    expect(short).toHaveTextContent('host');
+    // Same element shape in both cells: a pill in one and a sentence in the other is the
+    // same fact drawn two ways.
+    expect(short.firstElementChild?.className).toBe(long.firstElementChild?.className);
+  });
+
+  it('shows the whole name instead of cutting it at 22 characters', async () => {
+    route({
+      definition: oneSection(appearances()),
+      sections: {
+        outgoing: {
+          rows: [
+            rowDoc(1, { title: 'Democratic strategy with Kristen Hawn and the swing states' }),
+          ],
+        },
+      },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const link = await screen.findByTestId('relationship-row-rel-1');
+    expect(link.className).not.toContain('truncate');
+    expect(link.className).not.toContain('max-w-[22ch]');
+  });
+});
+
+// What a new reader tripped on: a time that did not look playable, a bare dash, three
+// columns off the edge of a phone, and one label said three times.
+
+describe('the table reads without its header row, and its time plays', () => {
+  const START: ViewTableColumn = { source: 'target', fields: ['startTime'], label: 'Start' };
+  const ROLE: ViewTableColumn = { source: 'edge', fields: ['role'], label: 'Role' };
+  const table = castTable({
+    hideEmptyFields: false,
+    relationshipProfile: { relationshipType: CAST_TYPE, tableColumns: [START, ROLE] },
+  });
+  const interviewRow = rowDoc(1, {
+    counterpart: {
+      entityTypeId: 'interview',
+      fields: { startTime: '00:40:48.512' },
+      thumbnailAssetId: 'asset-9',
+      primaryAssetEdge: { relationshipType: 'contains-interview', startTime: '00:40:48.512' },
+    },
+  });
+
+  it('puts each value’s header on its cell, and marks a cell with nothing to say', async () => {
+    route({ definition: oneSection(table), sections: { outgoing: { rows: [interviewRow] } } });
+    renderRoute();
+    await awaitRenderer();
+
+    // The narrow layout draws no header row: it shows `data-label` in front of the value
+    // and leaves a `data-absent` cell out.
+    const start = await screen.findByTestId('relationship-cell-rel-1-startTime');
+    expect(start).toHaveAttribute('data-label', 'Start');
+    expect(start).toHaveAttribute('data-absent', 'false');
+    const role = screen.getByTestId('relationship-cell-rel-1-role');
+    expect(role).toHaveAttribute('data-label', 'Role');
+    expect(role).toHaveAttribute('data-absent', 'true');
+  });
+
+  it('says in words what an empty cell means', async () => {
+    route({ definition: oneSection(table), sections: { outgoing: { rows: [interviewRow] } } });
+    renderRoute();
+    await awaitRenderer();
+
+    const role = await screen.findByTestId('relationship-cell-rel-1-role');
+    expect(role).toHaveTextContent('VIEW_RENDERER.RELATIONSHIP_VALUE_ABSENT');
+    expect(within(role).getByTitle('VIEW_RENDERER.RELATIONSHIP_VALUE_ABSENT')).toBeInTheDocument();
+  });
+
+  it('draws a start time as a link that says where it opens', async () => {
+    route({ definition: oneSection(table), sections: { outgoing: { rows: [interviewRow] } } });
+    renderRoute();
+    await awaitRenderer();
+
+    const link = within(await screen.findByTestId('relationship-cell-rel-1-startTime')).getByRole(
+      'link'
+    );
+    expect(link).toHaveAttribute('title', 'INTERVIEW_TIMING.OPEN_AT:40:48');
+    // Accent, like the name: as muted text it read as a number, not something to press.
+    expect(link.className).toContain('text-accent');
+    expect(link.querySelector('svg')).not.toBeNull();
+  });
+
+  it('draws the end time as text: there is nothing to play from where it is over', async () => {
+    const END: ViewTableColumn = { source: 'target', fields: ['endTime'], label: 'End' };
+    const timed = rowDoc(1, {
+      counterpart: {
+        entityTypeId: 'interview',
+        fields: { startTime: '00:40:48.512', endTime: '00:44:47.681' },
+        thumbnailAssetId: 'asset-9',
+        primaryAssetEdge: {
+          relationshipType: 'contains-interview',
+          startTime: '00:40:48.512',
+          endTime: '00:44:47.681',
+        },
+      },
+    });
+    route({
+      definition: oneSection(
+        castTable({
+          relationshipProfile: { relationshipType: CAST_TYPE, tableColumns: [START, END] },
+        })
+      ),
+      sections: { outgoing: { rows: [timed] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    const end = await screen.findByTestId('relationship-cell-rel-1-endTime');
+    expect(end).toHaveTextContent('44:47');
+    expect(within(end).queryByRole('link')).toBeNull();
+    expect(
+      within(screen.getByTestId('relationship-cell-rel-1-startTime')).getByRole('link')
+    ).toBeInTheDocument();
+  });
+});
+
+describe('a group with one member left on the page', () => {
+  const OTHER_TYPE = 'portrays';
+  const grouped = (): ViewDefinitionBody =>
+    body({
+      groups: [{ id: 'appearances', label: 'Appearances', chipLabel: 'Appearances' }],
+      sections: [
+        castTable({ placement: { group: 'appearances' } }),
+        {
+          id: 'portrays',
+          component: 'relationship-list',
+          label: 'Portrays',
+          hideWhenEmpty: true,
+          placement: { group: 'appearances' },
+          relationshipProfile: { relationshipType: OTHER_TYPE },
+        },
+      ],
+    });
+  const answer = (rowsByType: Record<string, unknown[]>) => (url: string) => {
+    const rows = rowsByType[paramsOf(url).get('relationshipType') ?? ''] ?? [];
+    return Promise.resolve({
+      data: { items: rows, pagination: { nextCursor: null, hasMore: false, pageSize: 25 } },
+      meta: { summary: { total: rows.length } },
+    });
+  };
+
+  it('does not draw the group label above the one heading it would repeat', async () => {
+    route({ definition: grouped(), sectionHandler: answer({ [CAST_TYPE]: [rowDoc(1)] }) });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('view-group-band-appearances')).toHaveAttribute(
+        'data-collapsed',
+        'true'
+      )
+    );
+    const band = screen.getByTestId('view-group-band-appearances');
+    // Off the screen, still in the tree: the jump chip's target and the group's name.
+    expect(band.className).toBe('sr-only');
+    expect(band).toHaveTextContent('Appearances');
+    expect(screen.getByTestId('view-group-appearances')).not.toHaveAttribute('hidden');
+  });
+
+  it('draws the label while two members are on the page', async () => {
+    route({
+      definition: grouped(),
+      sectionHandler: answer({
+        [CAST_TYPE]: [rowDoc(1)],
+        [OTHER_TYPE]: [rowDoc(2, { relationshipType: OTHER_TYPE })],
+      }),
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() => expect(screen.getByTestId('relationship-row-rel-1')).toBeInTheDocument());
+    const band = screen.getByTestId('view-group-band-appearances');
+    expect(band).toHaveAttribute('data-collapsed', 'false');
+    expect(band.className).not.toContain('sr-only');
   });
 });

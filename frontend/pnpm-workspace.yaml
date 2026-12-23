@@ -1,9 +1,10 @@
 # This file uses pnpm 11 settings syntax (allowBuilds, blockExoticSubdeps,
 # overrides here rather than in package.json), and pnpm 10 rejects it outright
 # with "packages field missing or empty". package.json therefore pins
-# packageManager to pnpm@11.12.0 so corepack resolves the right version per
+# packageManager to pnpm@11.13.1 so corepack resolves the right version per
 # directory — backend/src/shared-node pins pnpm@10.0.0, and CI activates that
-# one globally, which this workspace would otherwise inherit.
+# one globally, which this workspace would otherwise inherit. (11.12.0 was a
+# broken release that pnpm refuses to install.)
 
 allowBuilds:
   '@byomakase/omakase-player': true
@@ -72,8 +73,11 @@ overrides:
 # ObjectUnsubscribedError from inside RxJS (14 per rapid-search burst). It
 # also drops the forced hls.js `startPosition = 0` in
 # anchorTimelineAtFirstFragment, so a live TAMS load starts at the live edge
-# instead of fetching the window's first segment and then seeking. Re-port
-# on upgrade; src/shared/player/__tests__/omakasePatch.guard.test.ts fails
-# when the installed dist no longer carries it.
+# instead of fetching the window's first segment and then seeking. And the
+# hover-preview element creates its <img> only when a thumbnail URL arrives,
+# instead of writing <img src=""> into every player. Re-port on upgrade;
+# src/shared/player/__tests__/omakasePatch.guard.test.ts and
+# omakasePreviewThumbnail.guard.test.ts fail when the installed dist no
+# longer carries it.
 patchedDependencies:
   '@byomakase/omakase-player@1.3.1': patches/@byomakase__omakase-player@1.3.1.patch

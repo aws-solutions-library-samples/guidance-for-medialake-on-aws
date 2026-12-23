@@ -79,9 +79,13 @@ _TENANT_DETAIL_TYPES: tuple[str, ...] = (
     Tenants.TENANT_DELETION_REQUESTED,
 )
 
-#: The schema detail-type that can change a mapping. Deprecation and archive never do:
-#: an index only grows.
-_SCHEMA_DETAIL_TYPES: tuple[str, ...] = (SchemaService.EventTypes.BLOCK_VERSION_PUBLISHED,)
+#: The schema detail-types that can change a mapping: a publish, and an index setting changed in
+#: place (an index flag or the loose-blob switch). Deprecation and archive never do: an index
+#: only grows.
+_SCHEMA_DETAIL_TYPES: tuple[str, ...] = (
+    SchemaService.EventTypes.BLOCK_VERSION_PUBLISHED,
+    SchemaService.EventTypes.BLOCK_SETTINGS_UPDATED,
+)
 
 
 def baseline_fingerprint_inputs(family: str) -> tuple[Path, ...]:

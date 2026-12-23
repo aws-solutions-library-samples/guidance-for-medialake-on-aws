@@ -8,15 +8,13 @@ put_object calls.
 from __future__ import annotations
 
 import logging
-from types import SimpleNamespace
 import os
 import subprocess
-
-import pytest
-from node_middleware import NodeContext, NodeInput
+from types import SimpleNamespace
 
 import handler as h
-
+import pytest
+from node_middleware import NodeContext, NodeInput
 
 # ---------------------------------------------------------------------------
 # Fakes

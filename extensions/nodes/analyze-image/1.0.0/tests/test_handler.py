@@ -43,9 +43,10 @@ class FakeModels:
         input: dict[str, Any],
         mode: str,
         prompt: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self.invoke_calls.append(
-            {"model": model, "input": input, "mode": mode, "prompt": prompt},
+            {"model": model, "input": input, "mode": mode, "prompt": prompt, "metadata": metadata},
         )
         return self._response
 
@@ -135,7 +136,7 @@ def _make_ctx(
 ) -> NodeContext:
     config: dict[str, Any] = {
         "model": dict(_DIRECT_REF),
-        "prompt": {"promptId": "image-topic-summary", "alias": "production"},
+        "prompt": {"promptId": "image-topic-summary", "range": "^1"},
     }
     if config_overrides:
         config.update(config_overrides)
@@ -163,7 +164,7 @@ def _ok_response(
         "output": {"messages": [{"role": "assistant", "content": text}]},
         "provider": {"id": "bedrock", "modelId": "anthropic.claude-3-5-sonnet-20240620-v1:0"},
         "usage": {"inputTokens": 500, "outputTokens": 60},
-        "diagnostics": {"promptVersion": 1, "enforcementMode": "native_structured_output"},
+        "diagnostics": {"promptVersion": "1.0.0", "enforcementMode": "native_structured_output"},
     }
 
 
@@ -174,8 +175,12 @@ def _reset_s3_client():
     handler_module._s3_client = None
 
 
-def test_presigned_delivery_url_is_used_as_is() -> None:
-    """A resolver URL on the presigned plane is anonymously fetchable — keep it."""
+def test_an_asset_travels_as_a_reference_the_models_service_resolves() -> None:
+    """v3: the image variable is an asset reference, never a URL this node minted.
+
+    The Models Service resolves the representation the prompt's variable asks for,
+    so no cookie-gated or presigned URL is ever built here for an asset.
+    """
     signed = "https://bucket.s3.amazonaws.com/k?X-Amz-Signature=abc"
     assets = FakeAssets({"proxy/viewing": _subject(signed_url=signed, delivery="presigned")})
     models = FakeModels(_ok_response())
@@ -183,16 +188,18 @@ def test_presigned_delivery_url_is_used_as_is() -> None:
 
     handler.__wrapped__(ctx, NodeInput(data={"detail": {"asset_id": "asset-1"}}))
 
-    slots = models.invoke_calls[0]["prompt"]["slots"]
-    assert slots["image_url"] == signed
+    variables = models.invoke_calls[0]["prompt"]["variables"]
+    assert variables["image"] == {"assetId": "asset-1", "accepts": "proxy"}
+    assert models.invoke_calls[0]["prompt"]["promptRef"] == {
+        "promptId": "image-topic-summary",
+        "range": "^1",
+    }
+    assert "slots" not in models.invoke_calls[0]["prompt"]
 
 
-def test_cloudfront_delivery_is_swapped_for_a_presigned_url() -> None:
-    """A cookie-gated CloudFront URL 403s for the Models Service — presign the URI.
-
-    This is the exact failure found live: viewing_proxy resolved to
-    https://<cf-domain>/media/proxy/... and the models-api download got 403.
-    """
+def test_a_cloudfront_asset_is_not_presigned_here() -> None:
+    """The cookie-gated URL that 403'd the Models Service is no longer this node's
+    problem: an asset goes as a reference and the service resolves it itself."""
     fake_s3 = FakeS3Client()
     handler_module._s3_client = fake_s3
     assets = FakeAssets(
@@ -209,18 +216,8 @@ def test_cloudfront_delivery_is_swapped_for_a_presigned_url() -> None:
 
     handler.__wrapped__(ctx, NodeInput(data={"asset_id": "asset-1"}))
 
-    slots = models.invoke_calls[0]["prompt"]["slots"]
-    assert "X-Amz-Signature" in slots["image_url"]
-    assert fake_s3.calls == [
-        {
-            "method": "get_object",
-            "params": {
-                "Bucket": "content-bucket",
-                "Key": "tenants/t-1/assets/asset-1/proxy.webp",
-            },
-            "expires_in": handler_module._PRESIGN_EXPIRES_IN,
-        }
-    ]
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"] == {"assetId": "asset-1", "accepts": "proxy"}
+    assert fake_s3.calls == []
 
 
 def test_falls_back_through_purposes_until_immediate() -> None:
@@ -240,7 +237,7 @@ def test_falls_back_through_purposes_until_immediate() -> None:
 
     # ONE call carrying the whole ordered preference, not one probe per purpose.
     assert assets.resolve_calls == [["proxy/viewing", "source/original"]]
-    assert models.invoke_calls[0]["prompt"]["slots"]["image_url"] == signed
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"] == {"assetId": "asset-1", "accepts": "proxy"}
 
 
 def test_no_usable_representation_raises() -> None:
@@ -253,8 +250,8 @@ def test_no_usable_representation_raises() -> None:
     assert models.invoke_calls == []
 
 
-def test_image_slot_overrides_stale_upstream_key_and_uses_configured_name() -> None:
-    """The freshly resolved URL must always win over an upstream slot value."""
+def test_the_image_variable_overrides_a_stale_upstream_mapping() -> None:
+    """The freshly resolved image must always win over a mapped variable of the same name."""
     signed = "https://bucket.s3.amazonaws.com/k?X-Amz-Signature=abc"
     assets = FakeAssets({"proxy/viewing": _subject(signed_url=signed, delivery="presigned")})
     models = FakeModels(_ok_response())
@@ -262,8 +259,7 @@ def test_image_slot_overrides_stale_upstream_key_and_uses_configured_name() -> N
         models,
         assets,
         config_overrides={
-            "imageSlot": "picture",
-            "slots": {"picture": "{{stale.url}}", "note": "{{note}}"},
+            "variables": {"image": "{{stale.url}}", "note": "{{note}}"},
         },
     )
 
@@ -278,9 +274,9 @@ def test_image_slot_overrides_stale_upstream_key_and_uses_configured_name() -> N
         ),
     )
 
-    slots = models.invoke_calls[0]["prompt"]["slots"]
-    assert slots["picture"] == signed
-    assert slots["note"] == "check colors"
+    variables = models.invoke_calls[0]["prompt"]["variables"]
+    assert variables["image"] == {"assetId": "asset-1", "accepts": "proxy"}
+    assert variables["note"] == "check colors"
 
 
 def test_parses_fenced_json_and_surfaces_topics_and_summary() -> None:
@@ -302,7 +298,7 @@ def test_parses_fenced_json_and_surfaces_topics_and_summary() -> None:
     assert out.data["topics"] == ["sunset"]
     assert out.data["summary"] == "A sunset."
     assert out.data["analysis_text"] == text
-    assert out.data["prompt_diagnostics"]["promptVersion"] == 1
+    assert out.data["prompt_diagnostics"]["promptVersion"] == "1.0.0"
 
 
 def test_missing_prompt_or_model_config_raises() -> None:
@@ -350,8 +346,8 @@ def test_explicit_s3_image_uri_bypasses_asset_resolution() -> None:
             "expires_in": handler_module._PRESIGN_EXPIRES_IN,
         }
     ]
-    slots = models.invoke_calls[0]["prompt"]["slots"]
-    assert "X-Amz-Signature" in slots["image_url"]
+    slots = models.invoke_calls[0]["prompt"]["variables"]
+    assert "X-Amz-Signature" in slots["image"]
     assert out.data["image_source"] == "explicit_uri"
     # The UNSIGNED uri is what gets recorded — a presigned URL is a credential.
     assert out.data["image_uri"] == "s3://frames-bucket/frames/00008.40.jpg"
@@ -366,7 +362,7 @@ def test_explicit_https_image_uri_is_passed_through_unsigned() -> None:
 
     handler.__wrapped__(ctx, NodeInput(data={"asset_id": "asset-1"}))
 
-    assert models.invoke_calls[0]["prompt"]["slots"]["image_url"] == url
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"] == url
 
 
 def test_explicit_image_uri_needs_no_asset_id_at_all() -> None:
@@ -382,7 +378,7 @@ def test_explicit_image_uri_needs_no_asset_id_at_all() -> None:
     out = handler.__wrapped__(ctx, NodeInput(data={}))
 
     assert out.data["asset_id"] == ""
-    assert models.invoke_calls[0]["prompt"]["slots"]["image_url"]
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"]
 
 
 def test_explicit_image_uri_resolves_a_map_chunk_item_by_index() -> None:
@@ -433,7 +429,7 @@ def test_unresolvable_image_uri_reference_falls_back_to_asset_resolution() -> No
 
     assert assets.resolve_calls == [["proxy/viewing", "source/original"]]
     assert out.data["image_source"] == "asset_representation"
-    assert models.invoke_calls[0]["prompt"]["slots"]["image_url"] == signed
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"] == {"assetId": "asset-1", "accepts": "proxy"}
 
 
 def test_neither_image_uri_nor_asset_id_raises() -> None:
@@ -532,49 +528,22 @@ def test_handler_source_has_no_provider_sdk_imports() -> None:
         assert forbidden not in source.lower(), forbidden
 
 
-def test_delivery_is_judged_after_signing_not_before() -> None:
-    """The REAL shape: the accessor resolves UNSIGNED first (no ``delivery`` on the
-    component), and ``url()`` signs on first use, replacing the components with
-    ones that carry ``delivery: cloudfront``. Reading ``delivery`` before signing
-    saw ``None``, took the "not cloudfront" branch and handed the Models Service
-    the cookie-gated URL — every image pipeline on <prefix>-dev failed with a 403."""
-    from node_middleware.assets import ResolvedComponent, ResolvedSubject
-
-    fake_s3 = FakeS3Client()
-    handler_module._s3_client = fake_s3
-    unsigned = _subject(uri="s3://content-bucket/t/a/proxy.webp", signed_url=None, delivery=None)
-
-    def _signer():
-        return ResolvedSubject(
-            asset_id="asset-1",
-            representation_id="rep-1",
-            purpose="proxy/viewing",
-            purpose_requested=["proxy/viewing"],
-            structure="single_file",
-            primary_component_id="comp-1",
-            components=[
-                ResolvedComponent(
-                    component_id="comp-1",
-                    role="primary",
-                    kind="image",
-                    uri="s3://content-bucket/t/a/proxy.webp",
-                    signed_url="https://dxxxx.cloudfront.net/media/proxy/t/a/proxy.webp",
-                    delivery="cloudfront",
-                )
-            ],
-        )
-
-    unsigned._signer = _signer
-    unsigned._signed = False  # the fixture marks subjects 'already signed'; this one is not
+def test_an_unsigned_cloudfront_subject_still_goes_as_a_reference() -> None:
+    """The delivery plane of the resolver's URL no longer matters for an asset: the
+    node never ships that URL (the 403 on a test deployment came from doing so)."""
+    unsigned = _subject(
+        signed_url="https://dxxxx.cloudfront.net/media/proxy/t/a/proxy.webp",
+        uri="s3://content-bucket/t/a/proxy.webp",
+        delivery="cloudfront",
+    )
+    unsigned._signed = False
     assets = FakeAssets({"proxy/viewing": unsigned})
     models = FakeModels(_ok_response())
     ctx = _make_ctx(models, assets)
 
     handler.__wrapped__(ctx, NodeInput(data={"asset_id": "asset-1"}))
 
-    slots = models.invoke_calls[0]["prompt"]["slots"]
-    assert "X-Amz-Signature" in slots["image_url"], slots["image_url"]
-    assert "/media/proxy/" not in slots["image_url"]
+    assert models.invoke_calls[0]["prompt"]["variables"]["image"] == {"assetId": "asset-1", "accepts": "proxy"}
 
 
 def test_the_default_model_is_an_active_bedrock_model() -> None:
@@ -632,6 +601,34 @@ def test_the_manifest_defaults_reasoning_effort_to_low() -> None:
     effort = next(p for p in manifest["parameters"] if p["name"] == "reasoningEffort")
     assert effort["default"] == "low"
     assert [o["value"] for o in effort["options"]] == ["none", "low", "medium", "high"]
+
+
+def test_turning_the_safety_checker_off_rides_on_the_request_metadata() -> None:
+    """The setting travels with the call; the Models Service checks the permission."""
+    assets = FakeAssets({"proxy/viewing": _subject(signed_url="https://b/k?X-Amz-Signature=a", delivery="presigned")})
+    models = FakeModels(_ok_response())
+    ctx = _make_ctx(models, assets, config_overrides={"safetyChecker": False})
+
+    handler.__wrapped__(ctx, NodeInput(data={"asset_id": "asset-1"}))
+
+    assert models.invoke_calls[0]["metadata"] == {"safetyChecker": False}
+    # The default sends nothing: the service's default (on) applies.
+    models2 = FakeModels(_ok_response())
+    handler.__wrapped__(_make_ctx(models2, assets), NodeInput(data={"asset_id": "asset-1"}))
+    assert models2.invoke_calls[0]["metadata"] == {}
+
+
+def test_a_label_or_exact_version_binding_is_sent_as_is() -> None:
+    assets = FakeAssets({"proxy/viewing": _subject(signed_url="https://b/k?X-Amz-Signature=a", delivery="presigned")})
+    models = FakeModels(_ok_response())
+    ctx = _make_ctx(models, assets, config_overrides={"prompt": {"promptId": "p", "label": "production"}})
+    handler.__wrapped__(ctx, NodeInput(data={"asset_id": "asset-1"}))
+    assert models.invoke_calls[0]["prompt"]["promptRef"] == {"promptId": "p", "label": "production"}
+
+    models = FakeModels(_ok_response())
+    ctx = _make_ctx(models, assets, config_overrides={"prompt": {"promptId": "p", "version": "2.1.0"}})
+    handler.__wrapped__(ctx, NodeInput(data={"asset_id": "asset-1"}))
+    assert models.invoke_calls[0]["prompt"]["promptRef"] == {"promptId": "p", "version": "2.1.0"}
 
 
 # ---------------------------------------------------------------- 1.3.0 hedgeAfterSeconds

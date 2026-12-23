@@ -21,6 +21,16 @@ is deliberately simple and automatic-first:
   the automatic pick; automation only ever fills an ABSENT primary or repoints
   one whose asset was just unlinked, trashed, or purged.
 
+- **A person is never auto-assigned a primary.** The three automatic legs above
+  pick a linked asset nobody chose, which for most types is a fair stand-in
+  (an interview's own video) but for a person is a frame of whichever programme
+  they appear in: not a portrait. For the types in
+  :data:`HUMAN_CHOSEN_PRIMARY_TYPES` automation never fills an absent primary and
+  never promotes a replacement; when the chosen asset goes away the primary
+  clears. Only ``PUT /entities/{id}/primary-asset`` sets it. The detail header
+  then shows the chosen portrait, else the person's own stored face crop, else
+  initials.
+
 The selection itself is pure so it can be table-tested; the conditional writes
 that make it race-safe live in ``infra.repositories``.
 """
@@ -30,6 +40,14 @@ from __future__ import annotations
 from typing import Any
 
 from domain.relationships import ASSET_ENDPOINT_KIND
+
+#: Entity types whose primary asset is only ever set by a person. See the module docstring.
+HUMAN_CHOSEN_PRIMARY_TYPES = frozenset({"person"})
+
+
+def primary_is_human_chosen(entity_type_id: object) -> bool:
+    """Whether automation must leave this entity type's primary asset to a human."""
+    return str(entity_type_id or "") in HUMAN_CHOSEN_PRIMARY_TYPES
 
 
 def asset_link_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

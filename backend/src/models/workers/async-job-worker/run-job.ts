@@ -523,6 +523,10 @@ export async function runJob(
                     // however the submitter identified itself.
                     ...(payload.sourceService ? { sourceService: payload.sourceService } : {}),
                     ...(payload.callerContext ? { callerContext: payload.callerContext } : {}),
+                    // The prompt a generation route compiled at submission, so
+                    // a generated image is attributed to its prompt as an invoke is.
+                    ...generationPromptAttribution(payload.requestPayload),
+                    ...(result.droppedSettings?.length ? { droppedSettings: result.droppedSettings } : {}),
                     usage: result.usage ?? {},
                     cost: result.cost ?? { totalCost: null, currency: 'USD' },
                     latencyMs: result.latencyMs ?? 0,
@@ -656,4 +660,37 @@ export async function runJob(
         // failed.
         await announceJobFailure(identity, outcome);
     }
+}
+
+/**
+ * Prompt attribution a generation route stored on the request (`promptAttribution`,
+ * see `application/generation-prompt.ts`), as ledger-row fields. Empty for a job
+ * that did not name a prompt.
+ */
+function generationPromptAttribution(
+    requestPayload: unknown,
+): Pick<
+    Parameters<typeof writeInvocationRecord>[0],
+    'promptId' | 'promptVersion' | 'promptLabel' | 'promptRange' | 'contentDigest' | 'executionSource'
+> {
+    if (!requestPayload || typeof requestPayload !== 'object') return {};
+    const attribution = (requestPayload as { promptAttribution?: unknown }).promptAttribution;
+    if (!attribution || typeof attribution !== 'object') return {};
+    const a = attribution as {
+        promptId?: string;
+        promptVersion?: string | null;
+        promptLabel?: string | null;
+        promptRange?: string | null;
+        contentDigest?: string;
+        executionSource?: string;
+    };
+    if (!a.promptId) return {};
+    return {
+        promptId: a.promptId,
+        promptVersion: a.promptVersion ?? null,
+        promptLabel: a.promptLabel ?? null,
+        promptRange: a.promptRange ?? null,
+        ...(a.contentDigest ? { contentDigest: a.contentDigest } : {}),
+        ...(a.executionSource ? { executionSource: a.executionSource } : {}),
+    };
 }

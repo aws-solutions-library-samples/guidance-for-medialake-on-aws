@@ -20,7 +20,7 @@ describe('generationSnapshot', () => {
                 providerModelId: 'anthropic.claude-sonnet-4-5',
                 displayName: 'Claude Sonnet 4.5',
             },
-            prompt: { promptId: '01M3PP', version: 3, name: 'Lower Third Extraction', slug: 'lower-third' },
+            prompt: { promptId: '01M3PP', version: '3.0.0', name: 'Lower Third Extraction', slug: 'lower-third' },
             enforcementMode: 'json_schema',
         });
         expect(snap).toEqual({
@@ -35,7 +35,7 @@ describe('generationSnapshot', () => {
             prompt: {
                 kind: 'prompt',
                 id: '01M3PP',
-                version: 3,
+                version: '3.0.0',
                 coordinate: 'lower-third',
                 nameAtWrite: 'Lower Third Extraction',
             },
@@ -75,7 +75,7 @@ describe('attestation canonical bytes (frozen contract)', () => {
         expect(Object.keys(payload).sort()).toEqual(
             ['invocationId', 'invokedAt', 'providerId', 'providerModelId', 'tenantId'].sort(),
         );
-        expect(Buffer.from(canonicalAttestationBytes(payload)).toString()).toBe(
+        expect(Buffer.from(canonicalAttestationBytes({ ...payload })).toString()).toBe(
             '{"invocationId":"i","invokedAt":"x","providerId":"p","providerModelId":"m","tenantId":"t"}',
         );
     });

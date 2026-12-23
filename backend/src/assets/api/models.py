@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from domain.source_location import safe_locator
+from domain.technical import technical_formats
 from pydantic import Field, field_validator, model_serializer, model_validator
 
 from shared_utilities.models import BaseRequest, BaseResponse
@@ -46,6 +47,10 @@ class CreateCommentRequest(BaseRequest):
     parent_comment_id: str | None = None
     mentions: list[MentionTargetRequest] = Field(default_factory=list)
     subject: dict[str, Any] | None = None
+    #: Retry key: the same key, subject and author returns the first comment.
+    idempotency_key: str | None = Field(default=None, max_length=128)
+    #: Display label for the author ("Pipeline: <name>"). Service callers only.
+    author_label: str | None = Field(default=None, max_length=120)
 
 
 class UpdateCommentRequest(BaseRequest):
@@ -181,6 +186,10 @@ class RepresentationResponse(BaseResponse):
     #: ``active`` | ``removed`` (a removed source rendition is still shown).
     status: str | None = None
     technical: dict = Field(default_factory=dict)
+    #: ``{key: {type, unit}}`` for the top-level ``technical`` keys with a declared format
+    #: (``domain.technical.TECHNICAL_KEY_FORMATS``), so a screen formats a quantity by its
+    #: declared unit rather than by its name. A key with no declared format is absent.
+    technical_formats: dict = Field(default_factory=dict)
     #: Present on a source rendition only.
     source_rendition: SourceRenditionResponse | None = None
     size_bytes: int | None = None
@@ -213,6 +222,12 @@ class RepresentationResponse(BaseResponse):
         they would read back as strings."""
         return _plain(value)
 
+    @model_validator(mode="after")
+    def _declare_technical_formats(self):
+        """Fill ``technical_formats`` from the map just read: one place, never stored."""
+        self.technical_formats = technical_formats(self.technical)
+        return self
+
 
 class RelationshipResponse(BaseResponse):
     """A cross-asset relationship edge (ATTACHES_TO / GROUPED_WITH / DERIVED_FROM / …)."""
@@ -237,6 +252,9 @@ class AssetTreeResponse(BaseResponse):
     thumbnail_crop: dict | None = None
     effective_storage_class: str | None = None
     effective_storage_status: str | None = None
+    #: The file whose tags are the asset's global metadata (technical and embedded values).
+    #: Absent when the asset has no source file yet.
+    source_representation_id: str | None = None
     compliance_status: str | None = None
     projects: list[str] = Field(default_factory=list)
     metadata: dict = Field(default_factory=dict)
@@ -277,3 +295,5 @@ class ShareLinkResponse(BaseResponse):
     has_password: bool = False
     view_count: int = 0
     active: bool = True
+    #: The pipeline that made the link; ``None`` for a link a person made.
+    pipeline_id: str | None = None

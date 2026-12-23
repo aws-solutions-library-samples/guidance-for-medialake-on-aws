@@ -19,7 +19,7 @@
  * `EvidenceSection`, which lists every modality's rows.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import { AudioLines } from 'lucide-react';
 import { usePermission } from '@/authorization';
@@ -46,6 +46,7 @@ import {
   type PersonVoiceAppearance,
   type PersonVoiceCluster,
 } from '../api';
+import { SPEAKER_TURNS_NAMESPACE, speakerTurns } from '../model/voiceTurns';
 
 const cardClass = clsx(
   'surface-backdrop surface-noise border rounded-xl p-3',
@@ -54,9 +55,6 @@ const cardClass = clsx(
 
 const TIME_LINK =
   'rounded text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]';
-
-/** The lane a live hour's speaker turns are written to. */
-const SPEAKER_TURNS_NAMESPACE = 'audio.speaker-turns';
 
 /** The grants that satisfy `reviews.identity:decide` (the backend's resource matcher). */
 const IDENTITY_DECIDE_SCOPES = [
@@ -125,20 +123,6 @@ function byHour(appearances: PersonVoiceAppearance[]): HourAppearance[] {
   return [...hours.values()].sort((a, b) => ((a.heardAt ?? '') < (b.heardAt ?? '') ? 1 : -1));
 }
 
-/** The hour's turn rows spoken by one of these hour speakers, in time order. */
-function turnsOf(rows: SegmentItem[], speakers: HourAppearance['speakers']): SegmentItem[] {
-  const wanted = new Set(speakers.map((s) => `${s.assignmentId}/${s.hourSpeakerId}`));
-  return rows.filter((row) => {
-    const assignment = row.payload?.speakerAssignmentId;
-    const speaker = row.payload?.speaker;
-    return (
-      typeof assignment === 'string' &&
-      typeof speaker === 'string' &&
-      wanted.has(`${assignment}/${speaker}`)
-    );
-  });
-}
-
 /** One hour of a cluster: its name, source, turn count and a link to the turns' span. */
 function HourRow({ hour }: { hour: HourAppearance }) {
   const { t } = useI18n(['entities', 'common']);
@@ -150,7 +134,7 @@ function HourRow({ hour }: { hour: HourAppearance }) {
     autoFetchAll: true,
   });
   const loaded = lane.isSuccess && !lane.hasNextPage;
-  const turns = loaded ? turnsOf(segmentsFromPages(lane.data), hour.speakers) : [];
+  const turns = loaded ? speakerTurns(segmentsFromPages(lane.data), hour.speakers) : [];
   const first = turns[0];
   const last = turns.reduce<SegmentItem | undefined>(
     (latest, row) => (!latest || row.endMs > latest.endMs ? row : latest),

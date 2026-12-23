@@ -170,13 +170,13 @@ class TestParallelBranches:
         assert "cb__end" in _targets(choice)
         assert inner["x"]["Next"] == "cb__end"
 
-    def test_handlers_live_in_the_branch_of_their_node(self) -> None:
+    def test_no_node_has_a_fail_handler_state(self) -> None:
+        """A redrive restarts at the state that failed last, so a node's own state must be it."""
         asl = _compile(parallel=True)
-        top = asl["States"]
-        for nid in ("cb", "x", "mp", "tt"):
-            assert f"Handle_{nid}_Error" not in top
-        (tt_branch,) = [b for b in top["Wave_0"]["Branches"] if b["StartAt"] == "tt"]
-        assert "Handle_tt_Heartbeat" in tt_branch["States"]
+        names = [n for scope in _scopes(asl) for n in scope["States"]]
+        assert [n for n in names if n.startswith("Handle_")] == []
+        for branch in asl["States"]["Wave_0"]["Branches"]:
+            assert all("Catch" not in s for s in branch["States"].values())
 
     def test_map_items_chain_sits_inside_its_branch(self) -> None:
         asl = _compile(parallel=True)
@@ -253,10 +253,9 @@ class TestEndBranchOnFailure:
         assert catch["ResultPath"] == "$.nodes.x.error"
         handled = inner[catch["Next"]]
         assert handled["Next"] == "cb__end"
-        assert "Handle_x_Error" not in inner
-        # The Retry still runs first; the other steps keep failing the run.
+        # The Retry still runs first; the other steps keep failing the run at their own state.
         assert inner["x"]["Retry"]
-        assert inner["Handle_cb_Error"]["Type"] == "Fail"
+        assert "Catch" not in inner["cb"]
         assert wave["Next"] == "j"
         for scope in _scopes(asl):
             names = set(scope["States"])

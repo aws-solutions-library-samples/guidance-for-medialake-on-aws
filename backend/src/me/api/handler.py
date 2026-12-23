@@ -61,6 +61,7 @@ from routes import (  # noqa: E402, F401
     recent_assets,
     search_state,
     settings,
+    space_preferences,
 )
 
 

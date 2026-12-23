@@ -11,7 +11,8 @@
  * states until their stories land. Never fake data.
  */
 
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { DEGRADED_POLL_MS } from '@/shared/realtime';
 import { Files, Tags, Workflow, Network } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { TabbedSidePanel, type PanelTabDescriptor } from '@/shared/components/panel';
@@ -70,8 +71,17 @@ export const LeftObjectPanel = memo(function LeftObjectPanel({
 
   // Per-asset Pipelines lens (one run, two lenses — DR-5). Live updates via
   // the tenant executions channel; detail opens in a drawer.
-  const { data: assetExecutions = [] } = useAssetExecutions(asset.assetId);
-  useExecutionWebSocket();
+  const { data: assetExecutions = [], refetch: refetchAssetExecutions } = useAssetExecutions(
+    asset.assetId
+  );
+  // Degrades to polling while the socket is not delivering, as the other
+  // executions surfaces do (a private deployment has no reachable socket).
+  const executionsLive = useExecutionWebSocket();
+  useEffect(() => {
+    if (!executionsLive.refetching) return;
+    const id = setInterval(() => void refetchAssetExecutions(), DEGRADED_POLL_MS);
+    return () => clearInterval(id);
+  }, [executionsLive.refetching, refetchAssetExecutions]);
   const [openExecutionId, setOpenExecutionId] = useState<string | null>(null);
   // The rep the player resolved (▶ In player pill) — shares the playback cache.
   // A live source has no viewing proxy to resolve (it plays an HLS stream).

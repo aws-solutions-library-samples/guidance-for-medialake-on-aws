@@ -1,6 +1,7 @@
 """Teams domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -13,6 +14,13 @@ class TeamCreated:
     created_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "team",
+        "resource_id": "team_id",
+        "resource_label": "name",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -25,6 +33,12 @@ class TeamUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "team",
+        "resource_id": "team_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -36,6 +50,12 @@ class TeamDeleted:
     deleted_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "team",
+        "resource_id": "team_id",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -47,6 +67,12 @@ class TeamRestored:
     restored_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamRestored", init=False)
+    activity: ClassVar[dict] = {
+        "action": "restored",
+        "resource_type": "team",
+        "resource_id": "team_id",
+        "actor_id": "restored_by",
+    }
 
 
 @dataclass
@@ -59,6 +85,12 @@ class TeamMemberAdded:
     added_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamMemberAdded", init=False)
+    activity: ClassVar[dict] = {
+        "action": "added",
+        "resource_type": "team_member",
+        "resource_id": "user_id",
+        "actor_id": "added_by",
+    }
 
 
 @dataclass
@@ -71,6 +103,12 @@ class TeamMemberRemoved:
     removed_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamMemberRemoved", init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "team_member",
+        "resource_id": "user_id",
+        "actor_id": "removed_by",
+    }
 
 
 @dataclass
@@ -83,6 +121,12 @@ class TeamPermissionsUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TeamPermissionsUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "team_permissions",
+        "resource_id": "team_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -102,3 +146,9 @@ class TenantDataErased:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.teams", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

@@ -160,53 +160,60 @@ export function Root() {
     }
   }, []);
 
+  // Bumped by a retry; each value is one load. The first load starts with `loading` true and
+  // no error, a retry resets both before bumping.
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const loadConfig = useCallback(async () => {
-    const generation = bootstrapGenerationRef.current + 1;
-    bootstrapGenerationRef.current = generation;
     setLoading(true);
     setError(null);
-    let candidateProvider: IAuthProvider | null = null;
-
-    try {
-      // Cognito loads config from aws-exports.json (env fallback for local dev).
-      const awsConfig = await loadAwsConfig();
-      if (bootstrapGenerationRef.current !== generation) return;
-
-      candidateProvider = createAuthProvider(awsConfig);
-      logger.info('[Root] Using Cognito auth provider');
-
-      // Initialize the unified API client with auth provider.
-      setupApiClient(candidateProvider, awsConfig.API?.REST?.endpoint);
-      if (bootstrapGenerationRef.current !== generation) {
-        await destroyProvider(candidateProvider);
-        return;
-      }
-
-      activeProviderRef.current = candidateProvider;
-      setAuthProvider(candidateProvider);
-    } catch (err) {
-      if (candidateProvider && activeProviderRef.current !== candidateProvider) {
-        await destroyProvider(candidateProvider);
-      }
-      if (bootstrapGenerationRef.current !== generation) return;
-
-      const message = err instanceof Error ? err.message : 'Failed to load configuration';
-      setError(message);
-      logger.error('[Root] Failed to initialize auth', { error: err });
-    } finally {
-      if (bootstrapGenerationRef.current === generation) setLoading(false);
-    }
-  }, [destroyProvider]);
+    setLoadAttempt((attempt) => attempt + 1);
+  }, []);
 
   useEffect(() => {
-    void loadConfig();
+    const generation = bootstrapGenerationRef.current + 1;
+    bootstrapGenerationRef.current = generation;
+
+    void (async () => {
+      let candidateProvider: IAuthProvider | null = null;
+
+      try {
+        // Cognito loads config from aws-exports.json (env fallback for local dev).
+        const awsConfig = await loadAwsConfig();
+        if (bootstrapGenerationRef.current !== generation) return;
+
+        candidateProvider = createAuthProvider(awsConfig);
+        logger.info('[Root] Using Cognito auth provider');
+
+        // Initialize the unified API client with auth provider.
+        setupApiClient(candidateProvider, awsConfig.API?.REST?.endpoint);
+        if (bootstrapGenerationRef.current !== generation) {
+          await destroyProvider(candidateProvider);
+          return;
+        }
+
+        activeProviderRef.current = candidateProvider;
+        setAuthProvider(candidateProvider);
+      } catch (err) {
+        if (candidateProvider && activeProviderRef.current !== candidateProvider) {
+          await destroyProvider(candidateProvider);
+        }
+        if (bootstrapGenerationRef.current !== generation) return;
+
+        const message = err instanceof Error ? err.message : 'Failed to load configuration';
+        setError(message);
+        logger.error('[Root] Failed to initialize auth', { error: err });
+      } finally {
+        if (bootstrapGenerationRef.current === generation) setLoading(false);
+      }
+    })();
+
     return () => {
       bootstrapGenerationRef.current += 1;
       const provider = activeProviderRef.current;
       activeProviderRef.current = null;
       if (provider) void destroyProvider(provider);
     };
-  }, [destroyProvider, loadConfig]);
+  }, [destroyProvider, loadAttempt]);
 
   if (loading) {
     return <LoadingScreen />;

@@ -27,14 +27,14 @@ Contract summary:
 - **Terminology guard**: "resolvable types" / "mention targets" —
   NEVER "namespaces" (reserved for the metadata-versioning NAMESPACE record).
 
-**Asset family = intrinsic kernel PLUS mounted block fields.** The ``asset``
+**Asset family = intrinsic kernel PLUS block fields.** The ``asset``
 resource family's keys are ``_ASSET_INTRINSIC_KEYS`` — index-native columns that exist
 whatever any block declares — **plus one entry per resolved field**, derived exactly as
 entity and collection families already derive.
 
 This **deliberately reverses** the previous rule, which said the asset keys "must NOT
 change with schema flags". That rule produced a specific daily
-failure: a tenant who added ``sampleRate`` to a mounted block could filter and facet on
+failure: a tenant who added ``sampleRate`` to an asset block could filter and facet on
 it in search and could **not** write ``#asset:sampleRate:48000``. The mention grammar was
 the only surface in the product unable to see the tenant's own metadata.
 
@@ -73,7 +73,7 @@ __all__ = [
 
 @dataclass(frozen=True)
 class CapabilityField:
-    """One field's capability tuple, as a block major or a composition resolves it.
+    """One field's capability tuple, as a block major resolves it.
 
     The compiled artifact's ``x-medialake-capabilities`` entry, read by name. The search
     eligibility half of a key entry is derived from these flags (``_search_capability_entry``),
@@ -196,8 +196,8 @@ def _key_entry(rf: CapabilityField) -> dict[str, Any]:
     """Build a per-field capability entry for the ``keys`` map.
 
     Emits ``{match, editable, searchable, filterable, sortable, type}`` —
-    the capability tuple derived from the resolved artifact (composition +
-    tenant overrides respected, floors already applied by the resolver).
+    the capability tuple derived from the resolved artifact (block configs
+    respected, floors already applied by the resolver).
 
     No values. No enum ``allowedValues``. No defaults. Structural only.
     """
@@ -247,7 +247,7 @@ def _search_capability_entry(rf: CapabilityField) -> dict[str, Any]:
     # ``FieldDefinition._validate_search_capabilities``. A dataclass default of
     # False is indistinguishable from an explicit False, so deriving from the
     # spine is the only way both sites can agree. Narrowing a facet off a
-    # filterable field is a PROFILE decision, not a schema one.
+    # filterable field is a SEARCH PROFILE decision, not a schema one.
     return {
         "keywordEligible": keyword_eligible,
         "facetEligible": filterable,
@@ -290,7 +290,7 @@ def _build_entity_type_entry(
     - definition.name — the resolvable-type token used in the mention grammar
       (e.g. ``#person:…``).
     - definition.display_name / presentation.plural_display_name — labels.
-    - presentation.title_field — fallback to ``"name"``.
+    - the field that holds the title job (event key ``title_field``) — fallback to ``"name"``.
     - default_key_policy — ordered fallback key list.
     - schema_status — dropped upstream if ``archived``; ``deprecated`` flag
       surfaces here (projection consistency).
@@ -461,11 +461,11 @@ _ASSET_KEYS = _ASSET_INTRINSIC_KEYS
 def build_asset_family_keys(
     resolved_fields: list[CapabilityField] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """The asset family's ``keys`` map: intrinsic columns **plus** mounted block fields.
+    """The asset family's ``keys`` map: intrinsic columns **plus** block fields.
 
     **This deliberately breaks the rule the module docstring used to state** — that the
     asset keys "must NOT change with schema flags". That rule produced a specific,
-    daily failure: a tenant who added ``sampleRate`` to a mounted block could filter and
+    daily failure: a tenant who added ``sampleRate`` to an asset block could filter and
     facet on it in search, and could not write ``#asset:sampleRate:48000``. The mention
     grammar was the only surface in the product that could not see the tenant's own
     metadata. Divergence between *mention* and *search* was the design; being unable to
@@ -475,7 +475,7 @@ def build_asset_family_keys(
     intrinsic keys first, then one entry per resolved field.
 
     **Consumers must tolerate a growing key set.** That is the substantive contract
-    change and it is one-directional — keys appear as blocks are mounted, and a consumer
+    change and it is one-directional — keys appear as blocks are published, and a consumer
     that enumerates the five it remembers will silently ignore the rest rather than
     fail.
 
@@ -543,7 +543,7 @@ def _build_collection_family_entry() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Document composition
+# Document assembly
 # ---------------------------------------------------------------------------
 
 
@@ -587,11 +587,17 @@ def build_capabilities_document(
     *,
     system_tenant_id: str = "SYSTEM",
     include_dormant_collection: bool = True,
+    media_type: str | None = None,
+    purpose: str | None = None,
 ) -> dict[str, Any]:
     """Assemble the intrinsic capabilities document for one tenant.
 
     Pure function: reads through the ``port`` protocol only. No AWS imports,
     no side effects, no HTTP. Deterministic across calls with the same input.
+
+    ``media_type`` and ``purpose`` narrow the asset and representation families to the
+    blocks that apply to them (a block's ``applies_to`` setting). Without either, the
+    families are the union over every block, which is what the existing readers see.
 
     The output shape matches exactly:
         {
@@ -653,26 +659,33 @@ def build_capabilities_document(
 
     # Built-in resource families — always present.
     #
-    # The asset family's keys are intrinsic columns PLUS the tenant's mounted-block
-    # fields, which the route's adapter resolves by compiling the tenant's
-    # asset profiles. `resolve_asset_fields` is an OPTIONAL port method so a port that has
-    # no compositions to offer (a test double, an empty catalog) degrades the family to
-    # its intrinsic kernel rather than failing.
+    # The asset family's keys are intrinsic columns PLUS the fields of the asset blocks that
+    # apply (the route's adapter filters by each block's `applies_to`). `resolve_asset_fields`
+    # is an OPTIONAL port method so a port that has no blocks to offer (a test double, an
+    # empty catalog) degrades the family to its intrinsic kernel rather than failing.
     asset_fields: list[CapabilityField] = []
     resolve_asset = getattr(port, "resolve_asset_fields", None)
     if callable(resolve_asset):
         try:
-            asset_fields = list(resolve_asset(tenant_id))
+            asset_fields = list(
+                resolve_asset(tenant_id, media_type=media_type)
+                if media_type is not None
+                else resolve_asset(tenant_id)
+            )
         except Exception:  # pragma: no cover — same degradation rule as entity types
-            # One broken composition must not sink the whole document. The asset family
+            # One broken block must not sink the whole document. The asset family
             # falls back to its intrinsic kernel, which is always addressable.
             asset_fields = []
     resolvable["asset"] = _build_asset_family_entry(asset_fields)
     # The representation family: the fields of representation-scope blocks. Omitted when the
-    # tenant's profiles mount none, so a catalog without facets keeps the document's shape.
+    # tenant has no representation blocks, so a catalog without facets keeps the document's shape.
     resolve_representation = getattr(port, "resolve_representation_fields", None)
     if callable(resolve_representation):
-        representation_fields = list(resolve_representation(tenant_id))
+        representation_fields = list(
+            resolve_representation(tenant_id, media_type=media_type, purpose=purpose)
+            if media_type is not None or purpose is not None
+            else resolve_representation(tenant_id)
+        )
         if representation_fields:
             resolvable["representation"] = _build_representation_family_entry(representation_fields)
     if include_dormant_collection:

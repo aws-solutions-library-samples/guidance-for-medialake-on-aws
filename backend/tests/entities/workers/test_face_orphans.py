@@ -32,7 +32,7 @@ from infra import identity_repository as repo_module  # noqa: E402
 from infra.identity_repository import IdentityRepository  # noqa: E402
 from moto import mock_aws  # noqa: E402
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import seed_core
 
 TABLE = "test-entities-table"
@@ -90,7 +90,7 @@ def _attach(repo, entity_id, face_id, collection_id=INDEX):
         crop_key="k",
         attached_by={"principal": "pipeline-node"},
         authorized_by={"policy_ref": "faces/unattended-resolve@v1", "run_id": "run-1"},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -285,7 +285,7 @@ class TestTheSweepReconcilesOrphans:
 
     def test_a_deactivated_face_is_deleted_on_the_next_sweep_without_grace(self, repo, sweep):
         _attach(repo, "e-1", "f-1")
-        assert repo.deactivate_face(TENANT, "e-1", "f-1", ctx=test_ctx()) is True
+        assert repo.deactivate_face(TENANT, "e-1", "f-1", ctx=make_test_ctx()) is True
         fake = FakeRekognition({INDEX: {"f-1": "e-1"}})
         result = sweep(fake, now=datetime.now(UTC))
         assert fake.deleted == [(INDEX, "f-1")]

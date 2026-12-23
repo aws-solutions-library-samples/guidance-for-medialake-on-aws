@@ -6,6 +6,7 @@ export {
   useChatIsOpen,
   useChatViewVisible,
   useChatSessions,
+  useIsLocalOnly,
   useActiveSessionId,
   useChatMessages,
   useChatIsLoading,

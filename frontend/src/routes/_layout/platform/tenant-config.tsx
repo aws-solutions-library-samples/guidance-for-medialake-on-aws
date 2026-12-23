@@ -1,14 +1,14 @@
 /**
  * Platform → Tenant Defaults.
  *
- * A platform-admin surface for the default tenant feature catalog that new
- * tenants inherit. Reads and WRITES the platform-plane system settings
+ * A platform-admin surface for the default tenant settings that new tenants
+ * inherit. Reads and WRITES the platform-plane system settings
  * (`GET`/`PATCH /config/system`, gated `config:update`). The whole `/platform`
  * subtree is gated by the parent layout's platform-authority guard.
  *
- * Only the three real system-settings flags are editable here. `onboardingEnabled`
- * is NOT a system-settings flag (it lives in the system-onboarding record), so it
- * is intentionally absent from this surface.
+ * `apiKeysEnabled` is the one tenant setting. `semanticSearch` and
+ * `workflowCanvas` were removed: nothing read them, so their switches changed
+ * nothing. Onboarding has its own record and its own surface.
  */
 
 import { createFileRoute } from '@tanstack/react-router';
@@ -21,27 +21,31 @@ export const Route = createFileRoute('/_layout/platform/tenant-config')({
   component: TenantConfigPage,
 });
 
-// The real, toggleable tenant feature catalog (mirrors the system-settings
-// feature flags — aiTagging/videoTranscription were removed as they are
-// workflows, not features). onboardingEnabled is intentionally excluded: it is
-// not a system-settings flag (it lives in the system-onboarding record), so a
-// toggle here would be a no-op that always reads off.
-const FEATURE_KEYS = ['semanticSearch', 'workflowCanvas', 'apiKeys'] as const;
-type FeatureKey = (typeof FEATURE_KEYS)[number];
+// The toggleable tenant settings (mirrors the system settings' tenant defaults).
+// Listed explicitly, never derived from the response: a stored record can still
+// return removed members, and those must not grow a switch.
+const SETTING_KEYS = [
+  'apiKeysEnabled',
+  // Reference libraries: off by default; a tenant opts in.
+  'voiceLibrary',
+  'characterLibrary',
+  'styleLibrary',
+] as const;
+type SettingKey = (typeof SETTING_KEYS)[number];
 
 function TenantConfigPage() {
   const { t } = useI18n(['settings', 'common']);
   const { data: settings, isLoading, isError } = useSystemSettings();
   const updateSettings = useUpdateSystemSettings();
 
-  const features = settings?.featureFlags;
-  // A failed or empty read must not render as "every feature is off" with live
+  const defaults = settings?.tenantDefaults;
+  // A failed or empty read must not render as "every setting is off" with live
   // switches: an admin would be toggling against a state the server never
   // reported, and the first write would look like it flipped something back.
-  const flagsUnavailable = !features;
+  const defaultsUnavailable = !defaults;
 
-  const handleToggle = (key: FeatureKey, next: boolean) => {
-    updateSettings.mutate({ featureFlags: { [key]: next } });
+  const handleToggle = (key: SettingKey, next: boolean) => {
+    updateSettings.mutate({ tenantDefaults: { [key]: next } });
   };
 
   return (
@@ -54,31 +58,31 @@ function TenantConfigPage() {
         </div>
       </div>
 
-      {/* Default feature catalog — editable */}
+      {/* Default tenant settings — editable */}
       <Surface variant="card">
         <Surface.Header>
-          <h2 className="text-sm font-medium text-text">{t('TENANT_CONFIG.FEATURES_TITLE')}</h2>
+          <h2 className="text-sm font-medium text-text">{t('TENANT_CONFIG.SETTINGS_TITLE')}</h2>
         </Surface.Header>
         <Surface.Body>
-          <p className="text-xs text-text-secondary mb-3">{t('TENANT_CONFIG.FEATURES_HELP')}</p>
+          <p className="text-xs text-text-secondary mb-3">{t('TENANT_CONFIG.SETTINGS_HELP')}</p>
           {isLoading ? (
             <p className="text-sm text-text-secondary">{t('common:STATUS.LOADING')}</p>
-          ) : isError || flagsUnavailable ? (
+          ) : isError || defaultsUnavailable ? (
             <p className="rounded-md bg-status-warning-bg px-3 py-2 text-sm text-status-warning-text">
-              {t('TENANT_CONFIG.FLAGS_UNAVAILABLE')}
+              {t('TENANT_CONFIG.SETTINGS_UNAVAILABLE')}
             </p>
           ) : (
             <ul className="space-y-2">
-              {FEATURE_KEYS.map((key) => {
-                const enabled = features?.[key] ?? false;
+              {SETTING_KEYS.map((key) => {
+                const enabled = defaults?.[key] ?? false;
                 return (
                   <li key={key} className="flex items-center justify-between py-1">
-                    <span className="text-sm text-text">{t(`TENANTS.${featureI18nKey(key)}`)}</span>
+                    <span className="text-sm text-text">{t(`TENANTS.${settingI18nKey(key)}`)}</span>
                     <Switch
                       isSelected={enabled}
                       isDisabled={updateSettings.isPending}
                       onChange={(next) => handleToggle(key, next)}
-                      aria-label={t(`TENANTS.${featureI18nKey(key)}`)}
+                      aria-label={t(`TENANTS.${settingI18nKey(key)}`)}
                     />
                   </li>
                 );
@@ -91,12 +95,13 @@ function TenantConfigPage() {
   );
 }
 
-/** Map a feature flag key to its existing TENANTS.* i18n label key. */
-function featureI18nKey(key: FeatureKey): string {
-  const map: Record<FeatureKey, string> = {
-    semanticSearch: 'SEMANTIC_SEARCH',
-    workflowCanvas: 'WORKFLOW_CANVAS',
-    apiKeys: 'API_KEYS',
+/** Map a tenant setting key to its existing TENANTS.* i18n label key. */
+function settingI18nKey(key: SettingKey): string {
+  const map: Record<SettingKey, string> = {
+    apiKeysEnabled: 'API_KEYS',
+    voiceLibrary: 'VOICE_LIBRARY',
+    characterLibrary: 'CHARACTER_LIBRARY',
+    styleLibrary: 'STYLE_LIBRARY',
   };
   return map[key] ?? key;
 }

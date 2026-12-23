@@ -62,10 +62,15 @@ _add("auth/workers/collection_access")
 _add("auth/workers/tenant_erasure")
 _add("auth/custom_authorizer")
 _add("notifications", module="collection_grants_bridge_handler")
+_add("webhooks/api", layer="webhooks")
+_add("webhooks/ingress", layer="webhooks")
+_add("webhooks/workers/events", layer="webhooks")
+# Bundled whole (``entry="backend/src/mcp_oauth_front"``) and deployed as ``api.handler.handler``.
+_add("mcp_oauth_front", module="api.handler")
 
 _FIRST_PARTY = {
     "workers", "api", "collections", "search", "entities", "auth", "assets", "notifications",
-    "pipelines", "custom_authorizer", "backend", "routes", "tests",
+    "pipelines", "custom_authorizer", "backend", "routes", "tests", "webhooks", "mcp_oauth_front",
 }  # fmt: skip
 
 _PROBE = r"""
@@ -102,7 +107,8 @@ def _opt_python(tmp: pathlib.Path, layer: str | None) -> pathlib.Path:
 def test_handler_imports_under_the_packaged_layout(root: str, tmp_path: pathlib.Path) -> None:
     module, layer = _HANDLERS[root]
     asset = SRC / root
-    assert (asset / f"{module}.py").is_file(), f"handler moved: {asset}/{module}.py"
+    handler_file = asset / (module.replace(".", "/") + ".py")
+    assert handler_file.is_file(), f"handler moved: {handler_file}"
     opt = _opt_python(tmp_path, layer)
     proc = subprocess.run(
         [sys.executable, "-c", _PROBE, str(asset), str(opt), str(REPO), module],

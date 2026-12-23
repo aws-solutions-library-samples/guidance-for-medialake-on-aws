@@ -144,6 +144,8 @@ import {
   Shirt,
   Scissors,
   Theater,
+  Lock,
+  Unlink,
 } from 'lucide-react';
 
 /**
@@ -334,7 +336,6 @@ const ICON_MAP: Record<string, LucideIcon> = {
   // other's spelling. Keep both — dropping either sends one caller back to the Box fallback.
   mic: Mic,
   'git-merge': GitMerge,
-  // select-interview — picks ONE interview out of an upstream analysis.
   'list-filter': ListFilter,
   // transcribe-window — transcribes a named time range rather than a whole asset, so
   // the affordance is a selected span of text, not a microphone. `mic` above is the
@@ -500,6 +501,10 @@ const ICON_MAP: Record<string, LucideIcon> = {
   // guard-partition-output — refuses a placeholder transcript partition before it is
   // analysed, so the node is a guard on the flow, not a check mark on a result.
   shield: Shield,
+  // place-asset-hold (a hold locks the asset) and remove-asset-relationship (an edge
+  // removed). Both are lucide's own names.
+  lock: Lock,
+  unlink: Unlink,
 };
 
 /**

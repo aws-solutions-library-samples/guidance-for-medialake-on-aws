@@ -14,6 +14,8 @@ import boto3
 import pytest
 from moto import mock_aws
 
+from tests.assets.domain.metadata_fakes import AcceptingValidator
+
 TABLE = "test-assets-table"
 T, A = "t1", "a1"
 PK = f"TENANT#{T}#ASSET#{A}"
@@ -30,10 +32,10 @@ class _NonVersioned:
 
 
 class _Unvalidated:
-    def validate(self, applied_schemas, patch):  # noqa: ARG002
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
         from domain.models import ComplianceStatus
 
-        return ComplianceStatus.UNVALIDATED, []
+        return ComplianceStatus.UNVALIDATED, [], {}
 
 
 @pytest.fixture
@@ -89,6 +91,7 @@ def _system_write(repo, namespace, value, resolver=None):
         value=value,
         principal="system",
         write_mode_resolver=resolver or _Direct(),
+        validator=AcceptingValidator(),
     )
 
 
@@ -226,22 +229,3 @@ def test_a_promote_does_not_clear_a_candidate_it_never_read(repo):
     alias = repo.get_meta_alias(T, A, "dc")
     assert (alias["production"], alias["candidate"]) == (1, 3)
     assert _mirror(repo)["dc"] == {"title": "v1"}
-
-
-def test_a_migration_does_not_revert_another_namespace(repo):
-    from domain.metadata_service import record_migration_namespace_write
-
-    stale = repo.find_meta_core(T, A)
-    _system_write(repo, "technical", {"format": "MPEG-4"})
-
-    record_migration_namespace_write(
-        _StaleCore(repo, stale),
-        tenant_id=T,
-        asset_id=A,
-        namespace="dc",
-        value={"title": "migrated"},
-        principal="u1",
-        migration_id="m1",
-    )
-
-    assert _mirror(repo) == {"technical": {"format": "MPEG-4"}, "dc": {"title": "migrated"}}

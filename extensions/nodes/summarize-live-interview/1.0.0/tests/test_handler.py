@@ -25,7 +25,7 @@ MODEL = {
     "providerModelId": "anthropic.claude-sonnet-5-5",
     "region": "us-east-1",
 }
-PROMPT = {"promptId": "prm-summary", "alias": "latest"}
+PROMPT = {"promptId": "prm-summary", "range": "^1"}
 MINT = "live-interview:hour-1:4"
 
 REQUEST: dict[str, Any] = {
@@ -252,8 +252,8 @@ def test_an_accepted_first_answer_fills_the_actions_and_is_recorded_once(clock):
     call = models.invocations[0]
     assert call["async_"] is True and call["mode"] == "chat"
     assert call["input"] == {"maxTokens": 16000, "reasoning": {"effort": "medium"}}
-    assert call["prompt"]["promptRef"] == {"promptId": "prm-summary", "alias": "latest"}
-    transcript = json.loads(call["prompt"]["slots"]["transcript"])
+    assert call["prompt"]["promptRef"] == {"promptId": "prm-summary", "range": "^1"}
+    transcript = json.loads(call["prompt"]["variables"]["transcript"])
     assert [c["text"] for c in transcript] == ["The deficit will halve by 2027."]  # break cut out
 
     result = _summarize(out)["result"]

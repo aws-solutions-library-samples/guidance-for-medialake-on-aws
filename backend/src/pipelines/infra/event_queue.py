@@ -19,6 +19,8 @@ from typing import Any
 
 from aws_lambda_powertools import Logger
 
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message_batch
+
 logger = Logger(child=True)
 
 _QUEUE_URL_ENV = "PLAYBACK_EVENTS_QUEUE_URL"
@@ -61,24 +63,32 @@ def send_canonical_events(
         return 0
 
     sqs = sqs_client or _get_sqs()
+    # Each message is stamped with its own event's tenant, so the batches are per tenant.
+    by_tenant: dict[str, list[dict[str, Any]]] = {}
+    for event in events:
+        by_tenant.setdefault(event.get("tenant_id") or PLATFORM_TENANT, []).append(event)
     sent = 0
-    for start in range(0, len(events), 10):
-        chunk = events[start : start + 10]
-        entries = [
-            {"Id": str(i), "MessageBody": json.dumps(event, default=str)}
-            for i, event in enumerate(chunk)
-        ]
-        try:
-            resp = sqs.send_message_batch(QueueUrl=url, Entries=entries)
-        except Exception:
-            logger.exception("Canonical-event enqueue failed", extra={"count": len(chunk)})
-            if raise_on_failure:
-                raise
-            continue
-        failed = resp.get("Failed", [])
-        sent += len(chunk) - len(failed)
-        if failed:
-            logger.error("Canonical-event enqueue partial failure", extra={"failed": len(failed)})
-            if raise_on_failure:
-                raise RuntimeError(f"Failed to enqueue {len(failed)} canonical events")
+    for tenant_id, tenant_events in by_tenant.items():
+        for start in range(0, len(tenant_events), 10):
+            chunk = tenant_events[start : start + 10]
+            try:
+                (resp,) = send_message_batch(
+                    url,
+                    [{"body": json.dumps(event, default=str)} for event in chunk],
+                    tenant_id=tenant_id,
+                    client=sqs,
+                )
+            except Exception:
+                logger.exception("Canonical-event enqueue failed", extra={"count": len(chunk)})
+                if raise_on_failure:
+                    raise
+                continue
+            failed = resp.get("Failed", [])
+            sent += len(chunk) - len(failed)
+            if failed:
+                logger.error(
+                    "Canonical-event enqueue partial failure", extra={"failed": len(failed)}
+                )
+                if raise_on_failure:
+                    raise RuntimeError(f"Failed to enqueue {len(failed)} canonical events")
     return sent

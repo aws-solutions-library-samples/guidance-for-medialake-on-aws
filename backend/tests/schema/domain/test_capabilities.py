@@ -579,15 +579,22 @@ class TestResolverRoutesParity:
     def test_domain_mirror_matches_authoritative_infra_constants(self) -> None:
         """The schema-domain resolver-routes mirror must equal the CDK
         constants source of truth — byte-for-byte."""
+        # Load the CDK source file by path to prove parity. Not ``from constants...``: the
+        # bare ``constants`` name does not resolve from the schema test path, which made
+        # this test skip every time. The file has no imports beyond ``__future__``.
+        import importlib.util
+        from pathlib import Path
+
         from infra.constants import RESOLVER_ROUTES as DOMAIN_ROUTES
 
-        # Import the infra source directly to prove parity.
-        try:
-            from constants._services.schema import SchemaService  # type: ignore
-        except Exception:
-            import pytest
-
-            pytest.skip("infra constants not importable from schema tests")
+        source = (
+            Path(__file__).resolve().parents[4] / "infra" / "constants" / "_services" / "schema.py"
+        )
+        spec = importlib.util.spec_from_file_location("_cdk_schema_constants", source)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        SchemaService = module.SchemaService
 
         infra_routes = SchemaService.ResolverRoutes.ROUTES  # type: ignore[attr-defined]
         assert infra_routes == DOMAIN_ROUTES, (

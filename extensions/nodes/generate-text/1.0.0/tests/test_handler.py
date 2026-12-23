@@ -14,9 +14,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from node_middleware import NodeContext, NodeInput
-
 from handler import handler
+from node_middleware import NodeContext, NodeInput
 
 
 class FakeModels:
@@ -33,9 +32,10 @@ class FakeModels:
         input: dict[str, Any],
         mode: str,
         prompt: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self.invoke_calls.append(
-            {"model": model, "input": input, "mode": mode, "prompt": prompt},
+            {"model": model, "input": input, "mode": mode, "prompt": prompt, "metadata": metadata},
         )
         return self._response
 
@@ -52,8 +52,8 @@ def _make_ctx(
 ) -> NodeContext:
     config: dict[str, Any] = {
         "model": dict(_DIRECT_REF),
-        "prompt": {"promptId": "p_writer", "alias": "production"},
-        "slots": {"topic": "{{brief.topic}}", "tone": "formal"},
+        "prompt": {"promptId": "p_writer", "range": "^1"},
+        "variables": {"topic": "{{brief.topic}}", "tone": "formal"},
     }
     if config_overrides:
         config.update(config_overrides)
@@ -98,10 +98,10 @@ def test_invokes_with_prompt_id_and_returns_text() -> None:
     assert call["model"] == _DIRECT_REF
     assert call["prompt"]["promptRef"] == {
         "promptId": "p_writer",
-        "alias": "production",
+        "range": "^1",
     }
-    assert call["prompt"]["slots"]["topic"] == "launch announcement"
-    assert call["prompt"]["slots"]["tone"] == "formal"
+    assert call["prompt"]["variables"]["topic"] == "launch announcement"
+    assert call["prompt"]["variables"]["tone"] == "formal"
 
     assert out.data["text"] == "Here is the drafted copy."
     assert out.data["prompt_id"] == "p_writer"
@@ -110,22 +110,23 @@ def test_invokes_with_prompt_id_and_returns_text() -> None:
 
 def test_no_slots_passes_upstream_data_through() -> None:
     models = FakeModels(_ok_response())
-    ctx = _make_ctx(models, config_overrides={"slots": {}})
+    ctx = _make_ctx(models, config_overrides={"variables": {}})
 
     payload = {"instruction": "rewrite", "draft": "old text"}
     handler.__wrapped__(ctx, NodeInput(data=payload))
 
-    assert models.invoke_calls[0]["prompt"]["slots"] == payload
+    assert models.invoke_calls[0]["prompt"]["variables"] == payload
 
 
-def test_never_sends_the_v1_variables_key() -> None:
-    """``PromptRefSchema`` is ``.strict()``: ``variables`` is a 422, not a drop."""
+def test_never_sends_the_v2_slots_key() -> None:
+    """``PromptRefSchema`` is ``.strict()``: ``slots`` is a 422, not a drop (v3 is ``variables``)."""
     models = FakeModels(_ok_response())
     ctx = _make_ctx(models)
 
     handler.__wrapped__(ctx, NodeInput(data={"brief": {"topic": "x"}}))
 
-    assert "variables" not in models.invoke_calls[0]["prompt"]
+    assert "slots" not in models.invoke_calls[0]["prompt"]
+    assert set(models.invoke_calls[0]["prompt"]) == {"type", "promptRef", "variables"}
 
 
 def test_sends_no_messages_so_the_prompt_owns_every_turn() -> None:
@@ -147,7 +148,7 @@ def test_surfaces_prompt_attribution_diagnostics() -> None:
     response = _ok_response()
     response["diagnostics"] = {
         "promptId": "p_writer",
-        "promptVersion": 7,
+        "promptVersion": "7.0.0",
         "enforcementMode": "prompt_instructed",
         "enforcementRequested": "native_structured_output",
         "enforcementDegraded": True,
@@ -160,7 +161,7 @@ def test_surfaces_prompt_attribution_diagnostics() -> None:
     out = handler.__wrapped__(ctx, NodeInput(data={}))
 
     assert out.data["prompt_diagnostics"] == {
-        "promptVersion": 7,
+        "promptVersion": "7.0.0",
         "enforcementMode": "prompt_instructed",
         "enforcementRequested": "native_structured_output",
         "enforcementDegraded": True,
@@ -185,7 +186,7 @@ def test_missing_model_raises() -> None:
 
 def test_missing_prompt_id_raises() -> None:
     models = FakeModels(_ok_response())
-    ctx = _make_ctx(models, config_overrides={"prompt": {"alias": "production"}})
+    ctx = _make_ctx(models, config_overrides={"prompt": {"range": "^1"}})
 
     with pytest.raises(ValueError, match="promptId"):
         handler.__wrapped__(ctx, NodeInput(data={}))

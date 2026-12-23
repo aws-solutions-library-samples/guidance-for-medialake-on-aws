@@ -23,6 +23,10 @@
     "fullName"
   ],
   "presentation": {
-    "titleField": "fullName"
+    "fieldDisplay": [
+      { "name": "fullName", "show": "card", "job": "title" },
+      { "name": "reviewRole", "show": "card" },
+      { "name": "squadNumber", "show": "card" }
+    ]
   }
 }

@@ -1011,6 +1011,30 @@ describe('the count line', () => {
     await waitFor(() => expect(screen.getByTestId('asset-count-assets')).toHaveTextContent('4'));
   });
 
+  it('names the kind under a chip, so the line is not a second total', async () => {
+    route({
+      definition: oneSection(gallery()),
+      summary: assetCounts(24, [{ assetType: 'video', count: 4 }]),
+      rows: [rowDoc(1)],
+      byAssetType: { video: { rows: [rowDoc(9, { assetType: 'video' })] } },
+    });
+    renderRoute();
+    await awaitRenderer();
+    await waitFor(() =>
+      expect(screen.getByTestId('asset-count-assets')).not.toHaveTextContent('ASSET_COUNT_VIDEO')
+    );
+    await userEvent.click(screen.getByTestId('asset-chip-assets-video'));
+    await waitFor(() =>
+      expect(screen.getByTestId('asset-count-assets')).toHaveTextContent(
+        'VIEW_RENDERER.ASSET_COUNT_VIDEO:4'
+      )
+    );
+    await userEvent.click(screen.getByTestId('asset-chip-assets-all'));
+    await waitFor(() =>
+      expect(screen.getByTestId('asset-count-assets')).not.toHaveTextContent('ASSET_COUNT_VIDEO')
+    );
+  });
+
   it('goes COUNTLESS under a saved filter, because nothing can produce that number', async () => {
     route({
       definition: oneSection(
@@ -2095,7 +2119,7 @@ describe('the asset table', () => {
    * header row as the reader pages through appearances.
    */
   it('renders exactly Name / Type / Role / At / Linked as column headers, in that order', async () => {
-    route({ definition: oneSection(table()), rows: [rowDoc(1)] });
+    route({ definition: oneSection(table({ hideEmptyFields: false })), rows: [rowDoc(1)] });
     renderRoute();
     await awaitRenderer();
 
@@ -2303,5 +2327,60 @@ describe('asset-gallery tiles arm on hover, not on arrival', () => {
   it('sizes from the shared ladder, so tiles cannot balloon past the cards', () => {
     expect(SKELETON_GRIDS.assetGallery.maxColumns).toBe(8);
     expect(SKELETON_GRIDS.assetGallery.className).toContain('@min-[2200px]:grid-cols-8');
+  });
+});
+
+describe('hiding empty columns and empty sections', () => {
+  const headerNames = async () =>
+    (await waitFor(() => screen.getAllByRole('columnheader'))).map((header) => header.textContent);
+
+  it('drops the At column when no loaded row has an offset', async () => {
+    route({ definition: oneSection(table()), rows: [rowDoc(1), rowDoc(2)] });
+    renderRoute();
+    await awaitRenderer();
+
+    expect(await headerNames()).toEqual([
+      'VIEW_RENDERER.ASSET_COLUMN_NAME',
+      'VIEW_RENDERER.ASSET_COLUMN_TYPE',
+      'VIEW_RENDERER.ASSET_COLUMN_ROLE',
+      'VIEW_RENDERER.ASSET_COLUMN_LINKED',
+    ]);
+    expect(screen.queryByTestId('asset-row-at-rel-1')).not.toBeInTheDocument();
+  });
+
+  it('keeps the At column when one row has an offset', async () => {
+    route({
+      definition: oneSection(table()),
+      rows: [rowDoc(1), rowDoc(2, { metadata: { startTime: '00:05:34.182' } })],
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    expect(await headerNames()).toContain('VIEW_RENDERER.ASSET_COLUMN_AT');
+    expect(screen.getByTestId('asset-row-at-rel-1')).toHaveTextContent('\u2014');
+  });
+
+  it('drops Role and Linked when no row has either', async () => {
+    route({
+      definition: oneSection(table()),
+      rows: [rowDoc(1, { relationshipType: '', createdAt: null })],
+    });
+    renderRoute();
+    await awaitRenderer();
+
+    expect(await headerNames()).toEqual([
+      'VIEW_RENDERER.ASSET_COLUMN_NAME',
+      'VIEW_RENDERER.ASSET_COLUMN_TYPE',
+    ]);
+  });
+
+  it('takes an asset section with no assets off the page when hideWhenEmpty is on', async () => {
+    route({ definition: oneSection(table({ hideWhenEmpty: true })), rows: [] });
+    renderRoute();
+    await awaitRenderer();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('view-section-assets')).toHaveAttribute('hidden')
+    );
   });
 });

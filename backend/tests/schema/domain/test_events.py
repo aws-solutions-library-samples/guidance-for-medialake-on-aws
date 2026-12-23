@@ -13,14 +13,12 @@ from dataclasses import asdict
 import pytest
 from domain.events import (
     EVENT_SOURCE,
-    PATH_REMOVAL_REQUESTED,
     BlockArchived,
     BlockDeprecated,
     BlockPresentationUpdated,
     BlockVersionArchived,
     BlockVersionDeprecated,
     BlockVersionPublished,
-    PathRemovalRequested,
 )
 
 _EVENTS = [
@@ -30,7 +28,6 @@ _EVENTS = [
     BlockDeprecated,
     BlockArchived,
     BlockPresentationUpdated,
-    PathRemovalRequested,
 ]
 
 
@@ -48,8 +45,10 @@ class TestDetailTypes:
     def test_the_detail_type_is_the_class_name(self, event_cls) -> None:
         assert event_cls().detail_type == event_cls.__name__
 
-    def test_path_removal_requested_detail_type(self) -> None:
-        assert PATH_REMOVAL_REQUESTED == "PathRemovalRequested"
+    def test_path_removal_requested_is_gone(self) -> None:
+        import domain.events as events_module
+
+        assert not hasattr(events_module, "PathRemovalRequested")
 
 
 class TestSnakeCaseDetails:
@@ -63,25 +62,13 @@ class TestSnakeCaseDetails:
             assert " " not in key, f"Key '{key}' contains spaces"
 
 
-class TestPathRemovalRequestedShape:
-    def test_it_carries_the_plan_and_the_idempotency_key(self) -> None:
-        event = PathRemovalRequested(
-            tenant_id="t-1",
-            profile_id="prf-1",
-            mount_id="mnt-1",
-            block_id="blk-1",
-            major=2,
-            profile_revision=7,
-            removed_paths=[{"path": "editorial.dateline", "disposition": "removed"}],
-            reindex_required=False,
-        )
-        detail = asdict(event)
-        assert detail["profile_revision"] == 7
-        assert detail["removed_paths"] == [{"path": "editorial.dateline", "disposition": "removed"}]
-        assert detail["reindex_required"] is False
+class TestPublishedEventCarriesAppliesTo:
+    def test_it_defaults_to_empty_meaning_the_block_defines_its_type(self) -> None:
+        assert BlockVersionPublished().applies_to == []
 
-    def test_it_is_ordered_per_profile(self) -> None:
-        assert PathRemovalRequested.event_group_by == "profile_id"
+    def test_it_carries_the_types_an_extension_names(self) -> None:
+        event = BlockVersionPublished(scope="entity", applies_to=["person"])
+        assert asdict(event)["applies_to"] == ["person"]
 
 
 class TestProhibitedEvents:

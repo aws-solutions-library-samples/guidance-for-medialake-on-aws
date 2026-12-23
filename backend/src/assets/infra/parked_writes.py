@@ -30,6 +30,7 @@ from aws_lambda_powertools import Logger
 
 from shared_utilities import parked_writes as shared
 from shared_utilities.content_mapping import Family
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message
 from shared_utilities.tenant_index import ParkOutcome, is_index_not_found
 
 __all__ = ["PARKED_QUEUE_ENV", "on_write_failure", "reset", "unwrap"]
@@ -97,7 +98,9 @@ def on_write_failure(
         tenant=tenant_id,
         family=Family.ASSETS,
         row=None,
-        send=lambda payload: _client().send_message(QueueUrl=url, MessageBody=payload),
+        send=lambda payload: send_message(
+            url, payload, tenant_id=tenant_id or PLATFORM_TENANT, client=_client()
+        ),
         previous=previous,
         metrics=metrics,
     )

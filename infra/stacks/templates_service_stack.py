@@ -14,6 +14,7 @@ owns its DynamoDB table (DataPlaneStack owns only shared stateful resources).
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
 from aws_cdk import aws_dynamodb as dynamodb
@@ -42,6 +43,14 @@ from constructs.core.role_import import import_same_account_role
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
 from constructs.data.tables import DynamoDBTable, DynamoDBTableProps, GSIConfig
 from constructs.edge.rest_api import BaseApiGateway
+
+#: How often the import machine checks a model it is waiting for. Must equal
+#: ``CHECK_INTERVAL_SECONDS`` in ``backend/src/templates/domain/model_wait.py``; the
+#: wait limit itself is enforced by the task, which counts from its first check.
+MODEL_CHECK_INTERVAL_SECONDS = 30
+#: The ``mode`` of the pass after the model wait. Must equal ``MODELS_PASS`` in the import
+#: task handler; a mismatch would make that pass act on every row.
+MODELS_PASS_MODE = "models"
 
 
 @dataclass
@@ -404,6 +413,8 @@ class TemplatesServiceStack(Stack):
                 ],
             )
         )
+        # The IAM publish route writes release bodies through the same existence check.
+        fn.function.add_to_role_policy(self._artifacts_list_statement("TemplatesApiArtifactsList"))
         # EventBridge publish
         fn.function.add_to_role_policy(
             iam.PolicyStatement(
@@ -451,6 +462,20 @@ class TemplatesServiceStack(Stack):
         )
         return fn
 
+    def _artifacts_list_statement(self, sid: str) -> iam.PolicyStatement:
+        """``s3:ListBucket`` on the artifacts bucket, for a role that publishes releases.
+
+        Publishing a release body first checks that its key does not exist yet
+        (``HeadObject``, the immutability check). Without ``ListBucket`` S3 answers that
+        check for a missing key with 403 rather than 404, so every publish of a new
+        release fails. The deploy seeder carries the same grant for the same reason.
+        """
+        return iam.PolicyStatement(
+            sid=sid,
+            actions=["s3:ListBucket"],
+            resources=[f"arn:aws:s3:::{self._infra_bucket_name}"],
+        )
+
     def _create_publisher_worker(self):
         """Create the Templates Publisher worker Lambda."""
         fn = self._factory.worker_function(
@@ -479,6 +504,9 @@ class TemplatesServiceStack(Stack):
                     f"arn:aws:s3:::{self._infra_bucket_name}/{TemplatesService.ARTIFACTS_PREFIX}*"
                 ],
             )
+        )
+        fn.function.add_to_role_policy(
+            self._artifacts_list_statement("TemplatesPublisherArtifactsList")
         )
         # EventBridge publish
         fn.function.add_to_role_policy(
@@ -885,7 +913,7 @@ class TemplatesServiceStack(Stack):
             removal_policy=self._props.removal_policy,
         )
 
-        task_retry = {
+        task_retry: dict[str, Any] = {
             "errors": [
                 "TransientDeleteError",
                 "Lambda.ServiceException",
@@ -1028,7 +1056,7 @@ class TemplatesServiceStack(Stack):
             removal_policy=self._props.removal_policy,
         )
 
-        task_retry = {
+        task_retry: dict[str, Any] = {
             "errors": [
                 "Lambda.ServiceException",
                 "Lambda.AWSLambdaException",
@@ -1062,7 +1090,7 @@ class TemplatesServiceStack(Stack):
         # sequentially inside one 10-minute Lambda, so buying more retry time by
         # raising the poll timeout would multiply the worst case across every
         # entry. 93s leaves ~147s for the real work of the entry that retried.
-        destination_retry = {
+        destination_retry: dict[str, Any] = {
             "errors": ["TransientDestinationError"],
             "interval": Duration.seconds(3),
             "max_attempts": 5,
@@ -1304,7 +1332,118 @@ class TemplatesServiceStack(Stack):
             result_path="$.park_error",
         )
 
-        definition = plan.next(
+        # -- self-hosted models --------------------------------------------------
+        # Asked for right after the plan, before anything is created, so a model
+        # installs while the levels run. A resource that needs a model still being
+        # installed is created and held off; after activation the machine checks every
+        # CHECK_INTERVAL_SECONDS until no model is waiting (the task ends the wait at
+        # WAIT_LIMIT_SECONDS), then a second pass in `models` mode runs only the rows
+        # held back: deferred upgrades first, then the held-back activations. A job
+        # whose plan needs no model skips the loop and the second pass.
+        def models_task(construct_id: str, action: str) -> tasks.LambdaInvoke:
+            return tasks.LambdaInvoke(
+                self,
+                construct_id,
+                lambda_function=self._import_task.function,
+                payload=sfn.TaskInput.from_object(
+                    {
+                        "action": action,
+                        "job_id": sfn.JsonPath.string_at("$.job_id"),
+                        "tenant_id": sfn.JsonPath.string_at("$.tenant_id"),
+                    }
+                ),
+                payload_response_only=True,
+                result_path="$.models",
+            )
+
+        ensure_models = models_task("EnsureModels", "ensure_models")
+        ensure_models.add_retry(**destination_retry)
+        ensure_models.add_retry(**task_retry)
+        ensure_models_failed = models_task("EnsureModelsFailed", "ensure_models_failed")
+        ensure_models_failed.add_retry(**task_retry)
+        ensure_models.add_catch(
+            ensure_models_failed,
+            errors=["TransientDestinationError"],
+            result_path="$.models_error",
+        )
+        check_models = models_task("CheckModels", "check_models")
+        check_models.add_retry(**task_retry)
+
+        def second_pass_map(construct_id: str, action: str) -> sfn.Map:
+            task = tasks.LambdaInvoke(
+                self,
+                f"{construct_id}Resource",
+                lambda_function=self._import_task.function,
+                payload=sfn.TaskInput.from_object(
+                    {
+                        "action": action,
+                        "job_id": sfn.JsonPath.string_at("$.job_id"),
+                        "tenant_id": sfn.JsonPath.string_at("$.tenant_id"),
+                        "resource_logical_id": sfn.JsonPath.string_at("$.resource_logical_id"),
+                        "mode": MODELS_PASS_MODE,
+                    }
+                ),
+                payload_response_only=True,
+            )
+            task.add_retry(**destination_retry)
+            task.add_retry(**task_retry)
+            task.add_catch(
+                sfn.Pass(self, f"{construct_id}FailureRecorded"),
+                errors=["States.ALL"],
+                result_path="$.error",
+            )
+            level = sfn.Map(
+                self,
+                f"{construct_id}Level",
+                items_path="$.level",
+                max_concurrency=10,
+                parameters={
+                    "job_id": sfn.JsonPath.string_at("$.job_id"),
+                    "tenant_id": sfn.JsonPath.string_at("$.tenant_id"),
+                    "resource_logical_id": sfn.JsonPath.string_at("$$.Map.Item.Value"),
+                },
+                result_path=sfn.JsonPath.DISCARD,
+            )
+            level.item_processor(task)
+            levels_map = sfn.Map(
+                self,
+                f"{construct_id}LevelsInOrder",
+                items_path="$.plan.levels",
+                max_concurrency=1,
+                parameters={
+                    "job_id": sfn.JsonPath.string_at("$.job_id"),
+                    "tenant_id": sfn.JsonPath.string_at("$.tenant_id"),
+                    "level": sfn.JsonPath.object_at("$$.Map.Item.Value"),
+                },
+                result_path=sfn.JsonPath.DISCARD,
+            )
+            levels_map.item_processor(level)
+            return levels_map
+
+        deferred_updates = second_pass_map("CreateDeferred", "create")
+        held_activations = second_pass_map("ActivateHeldBack", "activate")
+        deferred_updates.next(held_activations).next(finalize)
+
+        wait_for_models = sfn.Wait(
+            self,
+            "WaitForModels",
+            time=sfn.WaitTime.duration(Duration.seconds(MODEL_CHECK_INTERVAL_SECONDS)),
+        )
+        still_waiting = (
+            sfn.Choice(self, "ModelsStillWaiting")
+            .when(sfn.Condition.boolean_equals("$.models.waiting", True), wait_for_models)
+            .otherwise(deferred_updates)
+        )
+        wait_for_models.next(check_models)
+        check_models.next(still_waiting)
+        after_activation = (
+            sfn.Choice(self, "PlanNeedsModels")
+            .when(sfn.Condition.boolean_equals("$.models.has_models", True), check_models)
+            .otherwise(finalize)
+        )
+
+        definition = plan.next(ensure_models)
+        route = (
             sfn.Choice(self, "ReactivateOrImport")
             .when(
                 # An **activation-only** run: reactivation re-attempts activation of
@@ -1339,7 +1478,9 @@ class TemplatesServiceStack(Stack):
                 .otherwise(levels)
             )
         )
-        levels.next(activate_all).next(finalize)
+        ensure_models.next(route)
+        ensure_models_failed.next(route)
+        levels.next(activate_all).next(after_activation)
 
         return sfn.StateMachine(
             self,

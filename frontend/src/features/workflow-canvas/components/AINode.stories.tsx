@@ -145,7 +145,7 @@ export const DataTransformation: Story = {
       name: 'DataTransformation',
       category: 'data_transformation',
       label: 'Extract Metadata',
-      nodeId: 'image-metadata-extract',
+      nodeId: 'image-metadata',
       icon: 'shuffle',
       inputs: [io('image', 'Image', 'image')],
       outputs: [io('metadata', 'Metadata', 'json')],

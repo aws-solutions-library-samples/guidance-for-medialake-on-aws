@@ -52,18 +52,16 @@ export function InviteAcceptPage() {
   const { t } = useI18n(['settings', 'common']);
   const navigate = useNavigate();
   const acceptInvitation = useAcceptInvitation();
-  const [branch, setBranch] = useState<Branch>('accepting');
+  const [token] = useState(() => new URLSearchParams(window.location.search).get('token'));
+  // No token in the link: nothing to accept.
+  const [branch, setBranch] = useState<Branch>(token ? 'accepting' : 'invalid');
   const attempted = useRef(false);
 
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
 
-    const token = new URLSearchParams(window.location.search).get('token');
-    if (!token) {
-      setBranch('invalid');
-      return;
-    }
+    if (!token) return;
     acceptInvitation
       .mutateAsync(token)
       .then(() => setBranch('success'))

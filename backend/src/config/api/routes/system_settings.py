@@ -47,12 +47,12 @@ def get_system_settings():
 @app.patch("/config/system")
 @tracer.capture_method
 def update_system_settings():
-    """Update platform system settings — the tenant-default feature catalog.
+    """Update platform system settings — the tenant defaults catalog.
 
     Platform-plane edit. The handler requires ``platform.config:update`` (the
     edge sets no permission for this route): this writes the shared
     default record every new tenant inherits, so the coarse config capability
-    alone is not sufficient authority. Merges the supplied feature-flag toggles
+    alone is not sufficient authority. Merges the supplied tenant defaults
     and returns the full, updated settings so the client can render authoritative
     state without a follow-up read.
     """
@@ -61,11 +61,12 @@ def update_system_settings():
     request = parse_request_body(app, UpdateSystemSettingsRequest)
 
     changes: dict = {}
-    if request.featureFlags is not None:
-        changes["feature_flags"] = {
-            "semantic_search": request.featureFlags.semanticSearch,
-            "workflow_canvas": request.featureFlags.workflowCanvas,
-            "api_keys": request.featureFlags.apiKeys,
+    if request.tenantDefaults is not None:
+        changes["tenant_defaults"] = {
+            "api_keys_enabled": request.tenantDefaults.apiKeysEnabled,
+            "voice_library": request.tenantDefaults.voiceLibrary,
+            "character_library": request.tenantDefaults.characterLibrary,
+            "style_library": request.tenantDefaults.styleLibrary,
         }
 
     actor = getattr(ctx, "user_id", None) or getattr(ctx, "username", None)

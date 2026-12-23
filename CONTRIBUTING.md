@@ -85,6 +85,11 @@ BREAKING CHANGE: <what breaks> — <what to do instead>      (one line; only whe
 The pull request title follows the same format and describes the change as a whole, in terms a
 user or operator would recognise. Fill in the pull request template.
 
+The title becomes a line in the changelog and the release notes, so write it for someone who has
+never seen your branch: say what changed, with no ticket labels (`T1.1`), planning phases, branch
+names or internal tool names. Titles that are not a Conventional Commit, and `test` and `style`
+changes, are left out of the release notes. See `docs/releases/README.md`.
+
 ## How your pull request is merged
 
 Media Lake is developed in a separate source repository, and every release replaces the

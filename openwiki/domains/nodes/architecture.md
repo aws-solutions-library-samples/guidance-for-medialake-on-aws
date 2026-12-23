@@ -28,7 +28,7 @@ sources:
 provenance:
   extracted:
   - '31 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '11 event class(es) defined in domain/events.py; 3 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '10 event class(es) defined in domain/events.py; 3 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: direct_publish_event_class, publish_event(variable).'
   - 'DynamoDB table_name values declared in the service stack: NodesConst.NODES_TABLE, self._nodes_table.table_name.'
   - '2 worker directory/directories with handler.py.'
@@ -118,7 +118,7 @@ Every section from here to the end of the page is derived from the code by
 
 ## Events
 
-Defined in `domain/events.py` (11): `NodeCreated`, `NodeUpdated`, `NodeDeprecated`, `NodePresetCreated`, `NodePresetUpdated`, `NodePresetVersionPublished`, `NodePresetDeprecated`, `NodePresetDeleted`, `NodeDeleted`, `BlockCreated`, `BlockDeleted`.
+Defined in `domain/events.py` (10): `NodeCreated`, `NodeUpdated`, `NodePresetCreated`, `NodePresetUpdated`, `NodePresetVersionPublished`, `NodePresetDeprecated`, `NodePresetDeleted`, `NodeDeleted`, `BlockCreated`, `BlockDeleted`.
 
 Confirmed emitted via direct `publish_event(Class(...))` (3): `NodeCreated`, `NodeDeleted`, `NodeUpdated`.
 

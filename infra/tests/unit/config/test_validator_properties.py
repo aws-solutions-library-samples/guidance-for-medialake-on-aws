@@ -5,6 +5,9 @@ including multiple error reporting and error message completeness.
 
 """
 
+import json
+from pathlib import Path
+
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -37,69 +40,20 @@ def create_valid_deploy_config(env_name: str = "dev") -> dict:
 
 def create_valid_merged_config() -> dict:
     """Create a minimal valid merged configuration."""
-    return {
-        "deployment": {
-            "name": "medialake",
-            "prefix": "ml",
-            "resource_prefix": "medialake",
-            "short_prefix": "ml-",
-            "environment": "dev",
-            "enable_encryption": True,
-            "enable_versioning": True,
-            "enable_cloudtrail": True,
-        },
-        "infrastructure": {
-            "opensearch": {
-                "engine_version": "3.3",
-                "node_count": 2,
-                "node_type": "t3.medium.elasticsearch",
-                "volume_size_gb": 100,
-            },
-            "rds": {
-                "engine": "postgres",
-                "engine_version": "15.3",
-                "allocated_storage": 100,
-                "backup_retention_days": 7,
-            },
-            "lambda": {
-                "memory_mb": 256,
-                "timeout_seconds": 60,
-            },
-        },
-        "audit": {
-            "cloudtrail_retention_days": 90,
-            "cloudwatch_logs_retention_days": 30,
-            "s3_access_logs_retention_days": 90,
-        },
-        "pipelines": {
-            "ingestion": {
-                "batch_size": 100,
-                "parallelism": 4,
-                "timeout_seconds": 300,
-            },
-            "processing": {
-                "batch_size": 50,
-                "parallelism": 2,
-                "timeout_seconds": 600,
-            },
-        },
-        "agents": {
-            "metadata_extraction": {
-                "model_version": "v1.0",
-                "confidence_threshold": 0.8,
-            },
-            "analysis": {
-                "model_version": "v1.0",
-            },
-        },
-        "cognito": {
-            "initial_user": {
-                "first_name": "Test",
-                "last_name": "User",
-                "email": "test@example.com",
-            }
-        },
+    # Start from the shipped base-config.json: it is the one config the current
+    # schema accepts, so this helper cannot drift from the models.
+    config = json.loads(
+        (Path(__file__).parents[3] / "base-config.json").read_text(encoding="utf-8")
+    )
+    config["deployment"]["environment"] = "dev"
+    config["cognito"] = {
+        "initial_user": {
+            "first_name": "Test",
+            "last_name": "User",
+            "email": "test@example.com",
+        }
     }
+    return config
 
 
 # =============================================================================
@@ -123,8 +77,8 @@ class TestMultipleErrorReporting:
         # Config missing multiple required fields
         invalid_config = {
             "deployment": {
-                "name": "test",
-                # Missing: prefix, environment
+                "enable_encryption": True,
+                # Missing: resource_prefix, environment
             },
             # Missing: infrastructure, audit, pipelines, agents, cognito
         }
@@ -141,9 +95,9 @@ class TestMultipleErrorReporting:
 
         config = create_valid_merged_config()
         # Introduce multiple invalid values
-        config["infrastructure"]["opensearch"]["node_count"] = 0  # Must be >= 1
-        config["infrastructure"]["rds"]["backup_retention_days"] = 100  # Must be <= 35
-        config["infrastructure"]["lambda"]["memory_mb"] = 50  # Must be >= 128
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0  # Must be >= 1
+        config["infrastructure"]["opensearch"]["volume_size_gb"] = 0  # Must be >= 10
+        config["infrastructure"]["lambda"]["default_memory_mb"] = 50  # Must be >= 128
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -159,7 +113,7 @@ class TestMultipleErrorReporting:
         # Remove a required field
         del config["audit"]
         # Add invalid value
-        config["infrastructure"]["opensearch"]["node_count"] = -1
+        config["infrastructure"]["opensearch"]["data_node_count"] = -1
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -179,10 +133,10 @@ class TestMultipleErrorReporting:
 
         # Introduce exactly num_invalid_fields errors
         invalid_values = [
-            ("infrastructure.opensearch.node_count", 0),  # Must be >= 1
-            ("infrastructure.rds.backup_retention_days", 100),  # Must be <= 35
-            ("infrastructure.lambda.memory_mb", 50),  # Must be >= 128
-            ("infrastructure.lambda.timeout_seconds", 0),  # Must be >= 1
+            ("infrastructure.opensearch.data_node_count", 0),  # Must be >= 1
+            ("infrastructure.opensearch.volume_size_gb", 0),  # Must be >= 10
+            ("infrastructure.lambda.default_memory_mb", 50),  # Must be >= 128
+            ("infrastructure.lambda.default_timeout_seconds", 0),  # Must be >= 1
             ("audit.cloudtrail_retention_days", -1),  # Must be >= 0
         ]
 
@@ -248,7 +202,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = 0
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -266,7 +220,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = 0
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -279,7 +233,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = 0
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -292,7 +246,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = 0
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0
 
         try:
             validator.validate_merged_config(config)
@@ -323,7 +277,7 @@ class TestErrorMessageCompleteness:
         from config.models.merged_models import MergedConfig
 
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = 0
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0
 
         try:
             MergedConfig.model_validate(config)
@@ -338,7 +292,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        del config["deployment"]["name"]
+        del config["deployment"]["resource_prefix"]
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -354,7 +308,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = "not-a-number"
+        config["infrastructure"]["opensearch"]["data_node_count"] = "not-a-number"
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -369,7 +323,7 @@ class TestErrorMessageCompleteness:
         validator = ConfigValidator()
 
         config = create_valid_merged_config()
-        config["infrastructure"]["lambda"]["memory_mb"] = 50  # Below minimum of 128
+        config["infrastructure"]["lambda"]["default_memory_mb"] = 50  # Below minimum of 128
 
         with pytest.raises(ValidationError) as exc_info:
             validator.validate_merged_config(config)
@@ -420,8 +374,8 @@ class TestConfigValidator:
 
         result = validator.validate_merged_config(config)
 
-        assert result.deployment.name == "medialake"
-        assert result.infrastructure.opensearch.node_count == 2
+        assert result.deployment.resource_prefix == "ml2"
+        assert result.infrastructure.opensearch.data_node_count == 1
 
     def test_validate_environment_exists_success(self):
         """Existing environment passes validation."""
@@ -455,7 +409,7 @@ class TestConfigValidator:
         """collect_all_errors returns error list for invalid config."""
         validator = ConfigValidator()
         config = create_valid_merged_config()
-        config["infrastructure"]["opensearch"]["node_count"] = 0
+        config["infrastructure"]["opensearch"]["data_node_count"] = 0
 
         errors = validator.collect_all_errors(config, model_type="merged")
 

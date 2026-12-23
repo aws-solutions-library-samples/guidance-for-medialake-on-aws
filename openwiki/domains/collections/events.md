@@ -107,6 +107,14 @@ The diagram shows how a row change becomes events on the bus.
 
 The contracts are `contracts/events/collection-created.schema.json` and its siblings, one per event.
 
+Every event above except `CollectionAccessChanged` and `CollectionRuleStateChanged` (derived
+facts, not acts) carries an `activity` block for the Activity log, attached by `classify` through
+`with_activity` and `ACTIVITY_BY_TYPE` (`backend/src/collections/domain/events.py`). The resource
+is the collection, labelled with its name at the moment of the change (the grant events use their
+own `collection_name`). The actor is the writer the row or event names (`performed_by`,
+`granted_by`, `revoked_by`, `added_by` or `removed_by`); the relay has no request context, so the
+actor has no display name. `CollectionPurged` has no actor.
+
 Notes on specific events:
 
 - `CollectionAccessChanged.grants` holds `users`, `teams` and `tenant`, each keyed by grantee id

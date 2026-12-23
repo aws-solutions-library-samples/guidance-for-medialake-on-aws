@@ -40,7 +40,7 @@ SERVICE = "agents"
 #: An MCP server target forwards only this header.
 TARGET_HEADERS = ["Idempotency-Key"]
 _READY_WAIT_SECONDS = 20
-_SECRET_JSON_KEY = "value"
+_SECRET_JSON_KEY = "value"  # lambda-security: not-a-secret (the JSON key a secret is read from)
 #: AgentCore target ids are 10 alphanumerics; a name is s-{serverKey}.
 _TARGET_ID = re.compile(r"[0-9a-zA-Z]{10}")
 

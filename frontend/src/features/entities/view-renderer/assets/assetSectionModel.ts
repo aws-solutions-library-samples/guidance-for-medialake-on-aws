@@ -920,3 +920,28 @@ export const DEFAULT_SECTION_DENSITY = 'compact' as const;
 export function densityOf(section: ViewSectionDefinition): 'compact' | 'comfortable' {
   return section.style?.density === 'comfortable' ? 'comfortable' : DEFAULT_SECTION_DENSITY;
 }
+
+/** Which of the asset table's optional columns the page draws. */
+export interface AssetTableColumns {
+  role: boolean;
+  at: boolean;
+  linked: boolean;
+}
+
+/**
+ * The optional asset-table columns to draw. Name and Type always draw (a title and a type
+ * token are never "no value"). Role, At and Linked drop when no loaded row has a value for
+ * them. With `hideEmpty` off, or no rows loaded, all three draw: there is nothing to judge,
+ * and the header should not jump when rows arrive.
+ */
+export function populatedAssetColumns(
+  rows: readonly AssetSectionRow[],
+  hideEmpty: boolean
+): AssetTableColumns {
+  if (!hideEmpty || rows.length === 0) return { role: true, at: true, linked: true };
+  return {
+    role: rows.some((row) => Boolean(row.relationshipType)),
+    at: rows.some((row) => assetStartSeconds(row) !== null),
+    linked: rows.some((row) => Boolean(row.createdAt)),
+  };
+}

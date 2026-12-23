@@ -559,6 +559,218 @@ class TestTombstones:
         assert doc["target_display"]["title"] == "Jane"  # snapshot retained
 
 
+def _reconciled(
+    family: str,
+    *,
+    state: str = "active",
+    tenant_id: str = _TENANT_ID,
+    trigger: str | None = "platform-publish",
+) -> dict:
+    detail = {
+        "tenant_id": tenant_id,
+        "family": family,
+        "state": state,
+        "revision": 4,
+        "paths_added": [],
+        "paths_ready": [],
+        "flagged_paths": {},
+    }
+    if trigger is not None:
+        detail["trigger"] = trigger
+    return _envelope("ContentIndexReconciled", detail, "media-lake.indexes")
+
+
+class TestBlockSettingsUpdated:
+    """An index flag turned on in place can add a filterable asset field."""
+
+    def _event(self, scope: str, tenant_id: str = _TENANT_ID) -> dict:
+        return _envelope(
+            "BlockSettingsUpdated",
+            {
+                "tenant_id": tenant_id,
+                "block_id": "blk-1",
+                "namespace": "acme.editorial",
+                "scope": scope,
+                "publish_seq": 5,
+                "changed": ["indexing"],
+            },
+            "media-lake.schema",
+        )
+
+    def test_an_asset_block_refreshes_the_tenants_asset_predicates(
+        self, mock_repository, mock_gateway, mock_capabilities, mock_assets, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        mock_capabilities.fetch_capabilities_document.return_value = {
+            "resolvableTypes": {"asset": {"keys": {"title": {"filterable": True}}}}
+        }
+        mock_gateway.iter_distinct_ids.return_value = iter(["a-1"])
+        mock_assets.fetch_link_snapshot.return_value = _snapshot("a-1", predicates={"title": "t"})
+
+        result = handler(_make_sqs_event([self._event("asset")]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        mock_repository.upsert_asset_predicate_fields.assert_called_once_with(
+            _TENANT_ID, fields=["title"], source="capabilities"
+        )
+
+    @pytest.mark.parametrize("scope", ["entity", "relationship", "collection", "representation"])
+    def test_other_scopes_change_nothing_this_projector_keeps(
+        self, scope, mock_repository, mock_gateway, mock_capabilities, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        result = handler(_make_sqs_event([self._event(scope)]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        mock_capabilities.fetch_capabilities_document.assert_not_called()
+        mock_repository.upsert_asset_predicate_fields.assert_not_called()
+
+
+class TestContentIndexReconciled:
+    """The tenant-scoped signal that follows a SYSTEM block publish.
+
+    A SYSTEM publish names the reserved partition and is skipped above, so a tenant's asset
+    predicates and relationship display values are refreshed when its own index is reconciled.
+    """
+
+    def test_assets_family_refreshes_the_tenants_asset_predicates(
+        self, mock_repository, mock_gateway, mock_capabilities, mock_assets, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        mock_capabilities.fetch_capabilities_document.return_value = {
+            "resolvableTypes": {"asset": {"keys": {"title": {"filterable": True}}}}
+        }
+        mock_gateway.iter_distinct_ids.return_value = iter(["a-1"])
+        mock_assets.fetch_link_snapshot.return_value = _snapshot("a-1", predicates={"title": "t"})
+
+        result = handler(_make_sqs_event([_reconciled("assets")]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        mock_capabilities.fetch_capabilities_document.assert_called_once_with(_TENANT_ID)
+        mock_repository.upsert_asset_predicate_fields.assert_called_once_with(
+            _TENANT_ID, fields=["title"], source="capabilities"
+        )
+        mock_gateway.update_asset_source.assert_called_once()
+
+    def test_entities_family_redisplays_every_type_of_the_tenant(
+        self, mock_repository, mock_gateway, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        tenant_type = {**_person_type_row(), "entity_type_id": "person"}
+        platform_type = {"entity_type_id": "place", "title_field": "label"}
+        mock_repository.list_entity_types.side_effect = lambda partition: (
+            [tenant_type] if partition == _TENANT_ID else [platform_type]
+        )
+        mock_gateway.iter_distinct_ids.side_effect = lambda *a, **k: iter([])
+
+        result = handler(_make_sqs_event([_reconciled("entities")]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        swept = {
+            call.args[2]["term"]["source_type"]
+            for call in mock_gateway.iter_distinct_ids.call_args_list
+            if call.args[1] == "source_id"
+        }
+        assert swept == {"person", "place"}
+
+    def test_a_type_shadowed_by_the_tenant_is_swept_once(
+        self, mock_repository, mock_gateway, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        mock_repository.list_entity_types.side_effect = lambda partition: [_person_type_row()]
+        mock_gateway.iter_distinct_ids.side_effect = lambda *a, **k: iter([])
+
+        handler(_make_sqs_event([_reconciled("entities")]), lambda_context)
+
+        sources = [
+            c for c in mock_gateway.iter_distinct_ids.call_args_list if c.args[1] == "source_id"
+        ]
+        assert len(sources) == 1
+
+    def test_a_reconcile_sweep_is_not_skipped_by_the_presentation_watermark(
+        self, mock_repository, mock_gateway, lambda_context
+    ):
+        """The event has no timestamp, so there is nothing to order it against.
+
+        A watermark newer than anything the reconcile could carry must not skip it, and the
+        reconcile must not move the watermark either.
+        """
+        from workers.project_read_plane.handler import handler
+
+        mock_repository.list_entity_types.side_effect = lambda partition: (
+            [_person_type_row()] if partition == _TENANT_ID else []
+        )
+        mock_repository.display_sweep_watermark.return_value = "2999-01-01T00:00:00+00:00"
+        mock_gateway.iter_distinct_ids.side_effect = lambda *a, **k: iter([])
+
+        handler(_make_sqs_event([_reconciled("entities")]), lambda_context)
+
+        assert mock_gateway.iter_distinct_ids.called
+        mock_repository.advance_display_sweep_watermark.assert_not_called()
+
+    @pytest.mark.parametrize("family", ["assets", "entities"])
+    @pytest.mark.parametrize(
+        "trigger", ["sweep", "publish", "lifecycle", "deploy", "event", "", None]
+    )
+    def test_a_run_that_does_not_follow_a_platform_publish_is_ignored(
+        self, family, trigger, mock_repository, mock_gateway, mock_capabilities, lambda_context
+    ):
+        """The event is also emitted by the 15-minute sweep for every tenant; only the
+        platform-publish fan-out needs the sweeps, and an event with no trigger names none."""
+        from workers.project_read_plane.handler import handler
+
+        result = handler(_make_sqs_event([_reconciled(family, trigger=trigger)]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        mock_gateway.iter_distinct_ids.assert_not_called()
+        mock_repository.list_entity_types.assert_not_called()
+        mock_capabilities.fetch_capabilities_document.assert_not_called()
+
+    @pytest.mark.parametrize("family", ["vectors", "documents", ""])
+    def test_another_family_is_ignored(
+        self, family, mock_repository, mock_gateway, mock_capabilities, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        result = handler(_make_sqs_event([_reconciled(family)]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        mock_gateway.iter_distinct_ids.assert_not_called()
+        mock_repository.list_entity_types.assert_not_called()
+        mock_capabilities.fetch_capabilities_document.assert_not_called()
+
+    @pytest.mark.parametrize("family", ["assets", "entities"])
+    @pytest.mark.parametrize("state", ["pending-schemas", "refused-capacity"])
+    def test_a_run_that_mapped_nothing_is_ignored(
+        self, family, state, mock_repository, mock_gateway, mock_capabilities, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        result = handler(_make_sqs_event([_reconciled(family, state=state)]), lambda_context)
+
+        assert result["batchItemFailures"] == []
+        mock_gateway.iter_distinct_ids.assert_not_called()
+        mock_capabilities.fetch_capabilities_document.assert_not_called()
+
+    def test_a_publish_of_the_platform_partition_is_still_skipped(
+        self, mock_repository, mock_gateway, mock_capabilities, lambda_context
+    ):
+        from workers.project_read_plane.handler import handler
+
+        detail = {"tenant_id": "SYSTEM", "block_id": "blk-seeded", "scope": "asset"}
+        handler(
+            _make_sqs_event([_envelope("BlockVersionPublished", detail, "media-lake.schema")]),
+            lambda_context,
+        )
+
+        mock_capabilities.fetch_capabilities_document.assert_not_called()
+
+
 class TestBlockVersionPublished:
     def test_scope_entity_redisplays_entities_of_type(
         self, mock_repository, mock_gateway, lambda_context

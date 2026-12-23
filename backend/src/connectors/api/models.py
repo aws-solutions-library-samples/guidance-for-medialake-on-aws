@@ -88,17 +88,11 @@ class CreateConnectorRequest(BaseRequest):
     connectorType: str = Field(..., pattern=_CONNECTOR_TYPE_PATTERN)
     config: dict[str, Any] = Field(default_factory=dict)
     #: Platform-owned version policy beside the declared settings (asset versions): how many source versions of each asset the catalog keeps, and whether a
-    #: sync records an object's older S3 versions as history. S3 connectors only.
+    #: sync records an object's older S3 versions as history. Connectors with S3 storage
+    #: only: the create route asks ``declaration.version_policy_refusal`` with the type's
+    #: declaration, which this model does not have.
     versionRetention: VersionRetention | None = Field(default=None)
     importHistory: bool | None = Field(default=None)
-
-    @model_validator(mode="after")
-    def _version_policy_is_s3_only(self) -> "CreateConnectorRequest":
-        if self.connectorType != "s3" and (
-            self.versionRetention is not None or self.importHistory is not None
-        ):
-            raise ValueError("versionRetention and importHistory apply to S3 connectors only")
-        return self
 
 
 class TieringSettingsPatch(BaseRequest):
@@ -199,6 +193,15 @@ class ConnectorSummary(BaseResponse):
     #: ``startedAt``, ``updatedAt`` and, once ``failed``, ``error {code, message}``.
     #: Absent on a record that never had a run.
     provisioning: dict[str, Any] | None = None
+    #: The bucket Media Lake made for a connector that copies into one: ``{name, region?}``.
+    #: Absent until the provisioning run has made it, and for a connector without one.
+    landingBucket: dict[str, str] | None = None
+    #: Where the files come from: ``{provider, bucket?, account?}``, resolved from the
+    #: settings when the connector was created or changed. Absent for a type with none.
+    sourceStorage: dict[str, str] | None = None
+    #: When the first ``copy`` sync started. The web app shows Start copy while it is unset;
+    #: a ``count`` sync never sets it.
+    firstCopyStartedAt: str | None = None
 
 
 class ConnectorDetail(ConnectorSummary):
@@ -265,6 +268,8 @@ class SyncHistoryEntry(BaseResponse):
     # Denormalized at trigger time (ctx.email); absent on older rows and on
     # system/scheduled syncs — readers fall back to the actor id.
     triggeredByEmail: str | None = None
+    #: ``count`` or ``copy``; absent on rows written before sync modes.
+    mode: Literal["count", "copy"] | None = None
 
 
 class SyncJobStatus(BaseResponse):
@@ -584,9 +589,13 @@ class ConnectorTypeEntry(BaseResponse):
     #: The declared defaults applied to nothing: what the service fills in.
     defaults: dict[str, Any] = Field(default_factory=dict)
     sourceDefaults: dict[str, Any] = Field(default_factory=dict)
-    #: A copying type's two target settings (`connector`, `prefix`) and the connector types
-    #: that may receive the copies (`targetTypes`); absent for a type that copies nothing.
-    copyTarget: dict[str, Any] | None = None
+    #: The published worker that registers a copying type's files in a bucket Media Lake
+    #: makes for each connector (``{ingest: {connector, version}}``); else absent.
+    landingBucket: dict[str, Any] | None = None
+    #: Where the type's files come from (``{provider, bucket?, account?}``); else absent.
+    sourceStorage: dict[str, Any] | None = None
+    #: The customer-side setup the type needs before a connector works; else absent.
+    setup: dict[str, Any] | None = None
 
 
 class ConnectorTypeCatalogResponse(BaseResponse):

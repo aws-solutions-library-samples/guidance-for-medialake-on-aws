@@ -6,10 +6,12 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-const perm = vi.hoisted(() => ({ manage: false }));
+const perm = vi.hoisted(() => ({ manage: false, editAssets: false }));
 vi.mock('@/authorization', () => ({
   usePermission: () => ({
-    can: (a: string, s: string) => a === 'manage' && s === 'Review' && perm.manage,
+    can: (a: string, s: string) =>
+      (a === 'manage' && s === 'Review' && perm.manage) ||
+      (a === 'update' && s === 'Asset' && perm.editAssets),
   }),
 }));
 vi.mock('@tanstack/react-router', () => ({
@@ -81,6 +83,59 @@ describe('QueueSidebar', () => {
     );
     expect(screen.getByText('No members yet')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('lists duplicate assets with the queues for someone who can edit assets', async () => {
+    perm.editAssets = true;
+    const onOpen = vi.fn();
+    try {
+      render(
+        <QueueSidebar
+          queues={[queue()]}
+          filters={[]}
+          selection={{ kind: 'filter', id: 'my-reviews' }}
+          onSelect={noop}
+          duplicates={{ count: 7, onOpen }}
+        />
+      );
+      const entry = screen.getByRole('button', { name: /Duplicate assets/ });
+      expect(entry).toHaveTextContent('7');
+      await userEvent.click(entry);
+      expect(onOpen).toHaveBeenCalledTimes(1);
+    } finally {
+      perm.editAssets = false;
+    }
+  });
+
+  it('hides duplicate assets from someone who cannot open that page', () => {
+    render(
+      <QueueSidebar
+        queues={[queue()]}
+        filters={[]}
+        selection={{ kind: 'filter', id: 'my-reviews' }}
+        onSelect={noop}
+        duplicates={{ count: 7, onOpen: noop }}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /Duplicate assets/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a dash while the duplicate count is unknown', () => {
+    perm.editAssets = true;
+    try {
+      render(
+        <QueueSidebar
+          queues={[]}
+          filters={[]}
+          selection={{ kind: 'filter', id: 'my-reviews' }}
+          onSelect={noop}
+          duplicates={{ count: null, onOpen: noop }}
+        />
+      );
+      expect(screen.getByRole('button', { name: /Duplicate assets/ })).toHaveTextContent('—');
+    } finally {
+      perm.editAssets = false;
+    }
   });
 
   it('tells someone in no queue that an admin adds them', () => {

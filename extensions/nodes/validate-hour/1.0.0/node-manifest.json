@@ -189,7 +189,7 @@
       "required": false,
       "default": {
         "promptId": "",
-        "alias": "production"
+        "range": "^1"
       },
       "face": false,
       "value_schema": {
@@ -199,21 +199,20 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
-        },
-        "required": [
-          "promptId"
-        ],
-        "filledSlots": [
-          "transcript",
-          "chunk_start_time",
-          "chunk_end_time",
-          "total_duration",
-          "transcript_duration"
-        ]
+        }
       },
       "source": "prompts-service"
     },
@@ -455,5 +454,32 @@
     "interview",
     "validation",
     "report"
+  ],
+  "supplied_variables": [
+    {
+      "name": "transcript",
+      "type": "text",
+      "description": "Filled by the node from its own input (transcript)."
+    },
+    {
+      "name": "chunk_start_time",
+      "type": "text",
+      "description": "Filled by the node from its own input (chunk_start_time)."
+    },
+    {
+      "name": "chunk_end_time",
+      "type": "text",
+      "description": "Filled by the node from its own input (chunk_end_time)."
+    },
+    {
+      "name": "total_duration",
+      "type": "text",
+      "description": "Filled by the node from its own input (total_duration)."
+    },
+    {
+      "name": "transcript_duration",
+      "type": "text",
+      "description": "Filled by the node from its own input (transcript_duration)."
+    }
   ]
 }

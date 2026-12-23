@@ -184,6 +184,52 @@ class TestWorker:
         assert out == {"batchItemFailures": []}
         assert repo.get("t1", "c-1") is None
 
+    def test_an_event_with_source_storage_projects_both_roots(self, worker, repo, lambda_context):
+        source = {"provider": "azure-blob", "bucket": "raw", "account": "acmestore"}
+        out = worker.handler(
+            _sqs(
+                _event("ConnectorCreated", rev=1, source_storage=source),
+                _event("ConnectorDeleted", rev=2, source_storage=source, mode="keep_assets"),
+            ),
+            lambda_context,
+        )
+        assert out == {"batchItemFailures": []}
+        landing, origin = repo.get("t1", "c-1"), repo.get("t1", "source:c-1")
+        assert landing.locator.bucket == "acme" and landing.ingest_state.value == "deleted"
+        assert origin.locator.provider == "azure-blob" and origin.locator.bucket == "raw"
+        assert origin.locator.account_id == "acmestore"
+        assert origin.ingest_state.value == "deleted" and not origin.accepts_intake
+        assert origin.readable and origin.config_rev == 2
+
+    def test_source_storage_without_storage_projects_the_source_root(
+        self, worker, repo, lambda_context
+    ):
+        out = worker.handler(
+            _sqs(_event("ConnectorCreated", storage=None, source_storage={"provider": "box"})),
+            lambda_context,
+        )
+        assert out == {"batchItemFailures": []}
+        assert repo.get("t1", "c-1") is None
+        assert repo.get("t1", "source:c-1").locator.provider == "box"
+
+    def test_a_source_prefixed_connector_id_is_rejected(self, worker, repo, lambda_context):
+        out = worker.handler(
+            _sqs(_event("ConnectorCreated", connector_id="source:c-1")), lambda_context
+        )
+        assert out == {"batchItemFailures": []}
+        assert repo.get("t1", "source:c-1") is None
+
+    def test_apply_event_reports_one_outcome_per_root(self, worker):
+        assert worker.apply_event(*_event(source_storage={"provider": "gcs"})) == [
+            "created",
+            "created",
+        ]
+        assert worker.apply_event(*_event(source_storage={"provider": "gcs"})) == [
+            "stale",
+            "stale",
+        ]
+        assert worker.apply_event(*_event(storage=None)) == ["no_storage"]
+
     def test_malformed_messages_are_acknowledged(self, worker, lambda_context):
         event = _sqs(_event("ConnectorCreated", config_rev=0))
         event["Records"].append({"messageId": "bad", "body": "{not json"})

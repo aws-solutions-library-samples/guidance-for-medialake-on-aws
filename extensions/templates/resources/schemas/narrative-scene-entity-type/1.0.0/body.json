@@ -48,11 +48,21 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "sceneNumber", "show": "card" },
+      { "name": "slugline", "show": "card", "job": "subtitle" },
+      { "name": "intExt", "show": "card" },
+      { "name": "timeOfDay", "show": "card" },
+      { "name": "sceneName", "show": "card" },
+      { "name": "synopsis", "show": "card" },
+      { "name": "pageRef", "show": "card" },
+      { "name": "externalIds", "show": "card" }
+    ],
     "icon": "scroll-text",
     "color": "violet",
     "pluralDisplayName": "Narrative scenes",
-    "titleField": "name",
-    "subtitleField": "slugline",
     "listColumns": [
       "sceneNumber",
       "name",

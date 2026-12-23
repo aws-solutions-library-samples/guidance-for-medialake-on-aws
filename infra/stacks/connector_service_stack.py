@@ -27,7 +27,7 @@ from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_sns_subscriptions as sns_subs
 from aws_cdk import aws_ssm as ssm
 
-from config.models.yaml_models import ConnectorSyncConfig
+from config.models.yaml_models import ConnectorsConfig, ConnectorSyncConfig
 from constants import (
     ArtifactsBucket,
     CloudWatch,
@@ -58,6 +58,12 @@ from constructs.core import (
     import_observability,
 )
 from constructs.core.boundary_template import render_boundary_document
+from constructs.core.private_access import (
+    RUNTIME_VPC_CREATOR_ACTIONS,
+    private_api_vpc_config,
+    private_deployment,
+    runtime_network_environment,
+)
 from constructs.core.s3_grants import outside_platform_buckets
 from constructs.data.app_bus import AppBusTarget, app_bus_rule
 from constructs.data.buffered_subscription import BufferedSubscription, BufferedSubscriptionProps
@@ -89,6 +95,9 @@ class ConnectorServiceStackProps:
     #: deploy-config ``connector_sync``: the per-sync intake reservation and how
     #: fast the shared consumer feeds the backlog downstream.
     connector_sync: ConnectorSyncConfig = field(default_factory=ConnectorSyncConfig)
+    #: deploy-config ``connectors``: ``outbound_identity_federation`` (default off) turns on
+    #: AWS outbound identity federation for the account and gives the API its issuer address.
+    connectors: ConnectorsConfig = field(default_factory=ConnectorsConfig)
     #: ``AssetVersionsConfig.lambda_env()``: the version retention default connectors
     #: inherit.
     asset_versions_env: dict[str, str] = field(default_factory=dict)
@@ -808,6 +817,9 @@ class ConnectorServiceStack(Stack):
             props=ScheduledLambdaProps(
                 function_name="connector-liveness-probe",
                 entry="backend/src/connectors/workers/liveness_probe",
+                vpc_config=private_api_vpc_config(
+                    self, resource_prefix=props.resource_prefix, environment=props.environment
+                ),
                 environment=props.environment,
                 metrics_namespace="MediaLake",
                 resource_prefix=props.resource_prefix,
@@ -1414,6 +1426,15 @@ class ConnectorServiceStack(Stack):
         connectors_api_env = {
             # The version retention default a connector inherits.
             **props.asset_versions_env,
+            # NOT here, on purpose: the landing bucket key, the outbound OIDC issuer and the
+            # template repository and ref (ConnectorService.LANDING_BUCKET_KMS_KEY_ENV and
+            # the three names beside it). This environment is at Lambda's 4 KB limit; the
+            # service reads the first two from SSM and has defaults for the others.
+            # network.private_deployment: where the per-connector functions join the VPC
+            # (empty while the API is public).
+            **runtime_network_environment(
+                self, resource_prefix=props.resource_prefix, environment=props.environment
+            ),
             "CONNECTORS_TABLE": self._tables.connectors_table.table_name,
             # Every same-account connector role must carry this boundary; IAM
             # refuses the API's role writes otherwise (backend provisioner.py).
@@ -1692,6 +1713,17 @@ class ConnectorServiceStack(Stack):
                 ],
             )
         )
+        # network.private_deployment: the per-connector functions are created in the VPC
+        # (``connectors_api_env`` carries where), and Lambda checks the subnets and
+        # security groups with the creator's own rights.
+        if private_deployment(resource_prefix=props.resource_prefix, environment=props.environment):
+            self._api_lambda.function.add_to_role_policy(
+                iam.PolicyStatement(
+                    actions=list(RUNTIME_VPC_CREATOR_ACTIONS),
+                    # EC2 Describe actions do not support resource-level scoping.
+                    resources=["*"],
+                )
+            )
         self._api_lambda.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=[
@@ -1792,6 +1824,15 @@ class ConnectorServiceStack(Stack):
                     "s3:PutLifecycleConfiguration",
                 ],
                 sid="ConnectorBucketsOutsidePlatform",
+            )
+        )
+        # A landing bucket is made (and unmade, when a create fails) by the provisioner,
+        # under its own name pattern only: no other bucket gets these.
+        self._api_lambda.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="LandingBucketProvisioning",
+                actions=list(ConnectorService.LANDING_BUCKET_ACTIONS),
+                resources=[f"arn:aws:s3:::{connector_resource_prefix}-*"],
             )
         )
         # The managed intake connector's bucket: browse and read it, and let the
@@ -1990,6 +2031,29 @@ class ConnectorServiceStack(Stack):
                 ],
             )
         )
+        # Two facts of the deployment the service reads from SSM, because this function's
+        # environment has no room for them (backend/src/connectors/infra/deployment_facts.py):
+        # the key a landing bucket is encrypted with (the core key, the uploads bucket's
+        # own) and the outbound OIDC issuer address. The provisioning worker runs as this
+        # same role. The issuer parameter exists only when
+        # connectors.outbound_identity_federation is on; the grant is here either way, so
+        # turning the feature on later changes no role.
+        parameter_arn = f"arn:aws:ssm:{self.region}:{self.account}:parameter"
+        self._api_lambda.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ConnectorDeploymentFacts",
+                actions=["ssm:GetParameter"],
+                resources=[
+                    parameter_arn
+                    + SSMPaths.core_kms_key_arn(props.resource_prefix, props.environment),
+                    parameter_arn
+                    + ConnectorService.SSMPaths.outbound_oidc_issuer(
+                        props.resource_prefix, props.environment
+                    ),
+                ],
+            )
+        )
+        self._outbound_identity_federation(props)
 
         # Asynchronous provisioning worker.
         #
@@ -2434,6 +2498,98 @@ class ConnectorServiceStack(Stack):
     def grant_invoke_provisioning(self, grantee: iam.IGrantable) -> None:
         """Let a grantee fire connector provisioning asynchronously."""
         self._provisioning_worker.function.grant_invoke(grantee)
+
+    def _outbound_identity_federation(self, props: ConnectorServiceStackProps) -> None:
+        """Turn on AWS outbound identity federation and publish the issuer address.
+
+        Off by default (``connectors.outbound_identity_federation``): nothing is created,
+        the issuer parameter does not exist, and a connector type that needs the issuer
+        shows its setup as unavailable.
+
+        On: a custom resource turns the feature on for the account (idempotent, and a no-op
+        when it is already on) and reads the issuer address, which is written to
+        ``ConnectorService.SSMPaths.outbound_oidc_issuer`` for the connectors API to read
+        (a parameter, not an environment variable: the API function's environment is at
+        Lambda's 4 KB limit). The feature is account-wide and
+        other things may rely on it, so the resource never turns it off, on delete or on
+        rollback, and its role may not (``custom_resources/outbound_identity_federation``).
+        The role holds exactly the two IAM actions it calls. Neither action takes a resource
+        or a condition, hence ``*``.
+        """
+        if not props.connectors.outbound_identity_federation:
+            return
+
+        from aws_cdk import CustomResource
+        from aws_cdk import aws_lambda as lambda_
+
+        from constructs.compute.custom_resource_provider import (
+            CustomResourceProvider,
+            CustomResourceProviderProps,
+        )
+
+        function_name = f"{props.resource_prefix}-{props.environment}-outbound-identity"
+        log_group = logs.LogGroup(
+            self,
+            "OutboundIdentityLogGroup",
+            log_group_name=f"/aws/lambda/{function_name}",
+            retention=CloudWatch.days_to_retention(CloudWatch.DEFAULT_RETENTION_DAYS),
+            removal_policy=RemovalPolicy.DESTROY,
+        )
+        fn = lambda_.Function(
+            self,
+            "OutboundIdentityFn",
+            function_name=function_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="handler.handler",
+            code=lambda_.Code.from_asset(
+                str(
+                    Path(__file__).parent.parent
+                    / "custom_resources"
+                    / "outbound_identity_federation"
+                )
+            ),
+            timeout=Duration.minutes(1),
+            memory_size=LambdaConstants.Memory.API_LIGHT,
+            description="Turns on AWS outbound identity federation and reads the issuer address",
+            log_group=log_group,
+        )
+        fn.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="OutboundIdentityFederation",
+                actions=[
+                    "iam:EnableOutboundWebIdentityFederation",
+                    "iam:GetOutboundWebIdentityFederationInfo",
+                ],
+                resources=["*"],
+            )
+        )
+        provider = CustomResourceProvider(
+            self,
+            "OutboundIdentityProvider",
+            props=CustomResourceProviderProps(handler=fn, removal_policy=RemovalPolicy.DESTROY),
+        )
+        resource = CustomResource(
+            self,
+            "OutboundIdentity",
+            service_token=provider.service_token,
+            properties={
+                # Bump to ask again (CloudFormation re-invokes a custom resource only when a
+                # property changes).
+                "Revision": "1",
+            },
+        )
+        # Deleting this resource (stack delete, rollback) does nothing in the account: the
+        # handler's Delete branch leaves the feature on.
+        ssm.StringParameter(
+            self,
+            "OutboundOidcIssuerParam",
+            parameter_name=ConnectorService.SSMPaths.outbound_oidc_issuer(
+                props.resource_prefix, props.environment
+            ),
+            string_value=resource.get_att_string("IssuerUrl"),
+            description="AWS outbound identity federation issuer address, for connector setup",
+        )
 
     def _create_api_deployment(self) -> None:
         """Trigger an API Gateway deployment with retry + jitter."""

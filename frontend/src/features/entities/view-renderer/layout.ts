@@ -50,11 +50,14 @@
 import { logger } from '@/utils/logger';
 import type {
   ViewArrangement,
+  ViewColumns,
   ViewDefinitionBody,
   ViewGroup,
   ViewGroupPlacement,
   ViewPlacement,
   ViewSectionDefinition,
+  ViewSpan,
+  ViewZone,
 } from './types';
 
 /** One group and its visible members, in definition order. */
@@ -85,10 +88,31 @@ export interface LayoutPartition {
   ungrouped: ViewSectionDefinition[];
 }
 
-/** A row of a stacked band's zone grid. See {@link zoneRows}. */
+/**
+ * A row of a region's zone grid. See {@link zoneRows}.
+ *
+ * `zones` carries `c` only under `three`, so a two-column region's rows have exactly the
+ * shape they had before presets existed.
+ */
 export type ZoneRow =
   | { kind: 'full'; sections: ViewSectionDefinition[] }
-  | { kind: 'zones'; a: ViewSectionDefinition[]; b: ViewSectionDefinition[] };
+  | {
+      kind: 'zones';
+      a: ViewSectionDefinition[];
+      b: ViewSectionDefinition[];
+      c?: ViewSectionDefinition[];
+    }
+  | {
+      kind: 'span';
+      /** The section that spans two of the three columns. */
+      section: ViewSectionDefinition;
+      /** The column it starts at: 1 (columns 1-2) or 2 (columns 2-3). */
+      start: 1 | 2;
+      /** The zone of the one column left free in this row. */
+      freeZone: 'a' | 'c';
+      /** The sections that follow in `freeZone`, until the next full or partial section. */
+      rest: ViewSectionDefinition[];
+    };
 
 /**
  * The arrangement to render, defaulted here.
@@ -166,18 +190,67 @@ export function groupOf(section: ViewSectionDefinition): string | null {
 }
 
 /**
- * The zone a section sits in. Zone `a` is the default — the left column, which is
- * also where the builder's A→B migration parks everything on first switch.
- *
- * Meaningful only in `stacked`; in `rail` a band stacks its members full-width.
+ * The column presets a region can have, and the zones each one draws. `two` is the layout
+ * that existed before presets did, so it is also what an absent `columns` means.
  */
-export function zoneOf(section: ViewSectionDefinition): 'a' | 'b' {
+export const COLUMN_PRESETS: readonly ViewColumns[] = [
+  'one',
+  'two',
+  'three',
+  'wide-left',
+  'wide-right',
+];
+
+const PRESET_ZONES: Record<ViewColumns, readonly ViewZone[]> = {
+  one: ['a'],
+  two: ['a', 'b'],
+  three: ['a', 'b', 'c'],
+  'wide-left': ['a', 'b'],
+  'wide-right': ['a', 'b'],
+};
+
+/** A region's preset, defaulted here (the contract's `default` is an unapplied annotation). */
+export function columnsOf(columns: ViewColumns | null | undefined): ViewColumns {
+  return columns != null && columns in PRESET_ZONES ? columns : 'two';
+}
+
+/** The zones a preset draws, in column order. */
+export function zonesOf(columns: ViewColumns): readonly ViewZone[] {
+  return PRESET_ZONES[columns];
+}
+
+/** How many columns a preset draws. */
+export function columnCount(columns: ViewColumns): ViewSpan {
+  return PRESET_ZONES[columns].length as ViewSpan;
+}
+
+/**
+ * The zone a section STATES. Zone `a` is the default — the left column, which is also where
+ * the builder's A→B migration parks everything on first switch.
+ *
+ * What the section actually DRAWS in is {@link effectiveZone}: the region's preset decides.
+ */
+export function zoneOf(section: ViewSectionDefinition): ViewZone {
   const placement = section.placement as ViewGroupPlacement | undefined;
   return placement?.zone ?? 'a';
 }
 
 /**
- * A section's column span.
+ * The zone a section is drawn in under `columns`.
+ *
+ * A zone the preset does not have falls back to the LAST zone it does have (`c` under `two`
+ * draws in `b`; `b` and `c` under `one` draw in the single column). The stated zone is kept
+ * in the document, so switching the preset back restores the authored placement, and the
+ * semantic validator reports the mismatch (ENTITYVIEW-048) instead of dropping anything.
+ */
+export function effectiveZone(section: ViewSectionDefinition, columns: ViewColumns): ViewZone {
+  const zones = PRESET_ZONES[columns];
+  const stated = zoneOf(section);
+  return zones.includes(stated) ? stated : zones[zones.length - 1];
+}
+
+/**
+ * A section's STATED column span.
  *
  * **`placement.span` wins over `style.span`.** Both exist in the contract, and
  * the inspector puts the control in both its Layout group and its Style tab, so a
@@ -186,9 +259,42 @@ export function zoneOf(section: ViewSectionDefinition): 'a' | 'b' {
  * the more specific statement. The builder should author exactly one (placement)
  * so the tiebreak never matters in practice — recorded rather than assumed.
  */
-export function spanOf(section: ViewSectionDefinition): 1 | 2 {
+export function spanOf(section: ViewSectionDefinition): ViewSpan {
   const placement = section.placement as ViewGroupPlacement | undefined;
   return placement?.span ?? section.style?.span ?? 1;
+}
+
+/** The span a section is drawn at under `columns`: the stated span, clamped to the count. */
+export function effectiveSpan(section: ViewSectionDefinition, columns: ViewColumns): ViewSpan {
+  return Math.min(spanOf(section), columnCount(columns)) as ViewSpan;
+}
+
+/**
+ * Whether a section's PLACEMENT states a zone or a span. `style.span` is deliberately not
+ * counted: a `rail` view ignored it before presets existed, so reading it now would change
+ * how such a design lays out.
+ */
+function statesZoneOrSpan(section: ViewSectionDefinition): boolean {
+  const placement = section.placement as ViewGroupPlacement | undefined;
+  return placement?.zone !== undefined || placement?.span !== undefined;
+}
+
+/**
+ * The preset a region is laid out with.
+ *
+ * `stacked` is exactly what it always was: the stated preset, else `two`. A `rail` view's
+ * content region had no zones at all, so it keeps ONE full-width column unless the author
+ * opted in, by setting a preset or by giving any section in the region a zone or span.
+ * That is what lets every design written before presets existed draw identically.
+ */
+export function resolveRegionColumns(
+  sections: readonly ViewSectionDefinition[],
+  columns: ViewColumns | null | undefined,
+  arrangement: ViewArrangement
+): ViewColumns {
+  if (columns != null) return columnsOf(columns);
+  if (arrangement === 'rail' && !sections.some(statesZoneOrSpan)) return 'one';
+  return 'two';
 }
 
 /**
@@ -286,42 +392,77 @@ export function shouldRenderJumpBar(bands: readonly SectionBand[]): boolean {
 }
 
 /**
- * Split a stacked flow into grid rows, honouring `span`.
+ * Split a region's flow into grid rows, honouring zones and spans.
  *
- * A two-column zone grid cannot contain a card that spans both columns without
- * either coupling the two columns' row heights or reordering the composition. So
- * the flow is segmented instead: consecutive span-1 sections form a `zones` row
- * (their own two-column grid), and a span-2 section breaks the flow into a
- * `full` row. Definition order survives across the segmentation, which is the
- * property that actually matters.
+ * A zone grid cannot contain a card that spans several columns without either coupling the
+ * columns' row heights or reordering the composition. So the flow is segmented instead:
+ * consecutive narrow sections form a `zones` row (their own grid, one independent stack per
+ * zone), and a section that spans columns breaks the flow. Definition order survives
+ * across the segmentation, which is the property that actually matters.
  *
- * A `zones` row whose `b` column is empty is the zone collapse: zones carry
- * no chrome of their own, so reflowing to a single column *is* "collapses
- * entirely and renders no chrome". Callers read `b.length === 0`.
+ * - A **full-width** section (span ≥ the preset's column count; every section under `one`)
+ *   becomes a `full` row, and consecutive ones share it. This is today's `span: 2`.
+ * - A **partial** span exists only under `three` (`span: 2`) and becomes a `span` row: the
+ *   section sits at its start column (zone `a` → columns 1-2, `b` → columns 2-3, `c`
+ *   clamps to `a`'s start) and the ONE remaining column of that row is `freeZone`. The
+ *   sections that follow IN `freeZone`, up to the next full or partial section, fill that
+ *   free column (`rest`); sections that follow in the spanned zones start a new `zones`
+ *   row below. So the free column is never left blank while the flow below it waits, and
+ *   the DOM order stays: the spanning section, its free column, then the next row.
+ *
+ * A `zones` row carries `a` and `b` (and `c` under `three`). A zone left empty — or whose
+ * sections are all hidden — is the zone collapse: zones carry no chrome of their own, so
+ * reflowing to fewer columns *is* "collapses entirely and renders no chrome". Callers read
+ * the stacks.
+ *
+ * `columns` defaults to `two`, and for a design with zones `a`/`b` and spans `1`/`2` the
+ * output is identical to what this function returned before presets existed.
  */
-export function zoneRows(sections: readonly ViewSectionDefinition[]): ZoneRow[] {
+export function zoneRows(
+  sections: readonly ViewSectionDefinition[],
+  columns: ViewColumns = 'two'
+): ZoneRow[] {
+  const count = columnCount(columns);
   const rows: ZoneRow[] = [];
-  let a: ViewSectionDefinition[] = [];
-  let b: ViewSectionDefinition[] = [];
+  const stacks: Record<ViewZone, ViewSectionDefinition[]> = { a: [], b: [], c: [] };
+  let open: Extract<ZoneRow, { kind: 'span' }> | null = null;
 
   const flushZones = () => {
-    if (a.length === 0 && b.length === 0) return;
-    rows.push({ kind: 'zones', a, b });
-    a = [];
-    b = [];
+    if (stacks.a.length === 0 && stacks.b.length === 0 && stacks.c.length === 0) return;
+    rows.push(
+      columns === 'three'
+        ? { kind: 'zones', a: stacks.a, b: stacks.b, c: stacks.c }
+        : { kind: 'zones', a: stacks.a, b: stacks.b }
+    );
+    stacks.a = [];
+    stacks.b = [];
+    stacks.c = [];
   };
 
   for (const section of sections) {
-    if (spanOf(section) === 2) {
+    const span = effectiveSpan(section, columns);
+    const zone = effectiveZone(section, columns);
+
+    if (span >= count) {
       flushZones();
+      open = null;
       const last = rows[rows.length - 1];
       // Consecutive full-width sections share one row container.
       if (last && last.kind === 'full') last.sections.push(section);
       else rows.push({ kind: 'full', sections: [section] });
       continue;
     }
-    if (zoneOf(section) === 'b') b.push(section);
-    else a.push(section);
+
+    if (span > 1) {
+      flushZones();
+      const start: 1 | 2 = zone === 'b' ? 2 : 1;
+      open = { kind: 'span', section, start, freeZone: start === 1 ? 'c' : 'a', rest: [] };
+      rows.push(open);
+      continue;
+    }
+
+    if (open !== null && zone === open.freeZone) open.rest.push(section);
+    else stacks[zone].push(section);
   }
   flushZones();
 

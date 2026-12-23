@@ -20,6 +20,7 @@ import {
 } from '../../../application/execute-invocation.js';
 import type { InvokeRequest } from '../../../api/models.js';
 import type { CallerAttribution } from '../../../domain/events.js';
+import type { RequestContext as DomainRequestContext } from '../../../domain/models.js';
 import type { HydratedJobPayload } from '../../../infra/sqs-client.js';
 
 const logger = new Logger({ serviceName: 'invoke-processor' });
@@ -28,6 +29,8 @@ const logger = new Logger({ serviceName: 'invoke-processor' });
 interface StoredInvokeRequest {
     request: InvokeRequest;
     caller?: CallerAttribution;
+    /** The person to forward on the compile and why the model runs. */
+    context?: Pick<DomainRequestContext, 'onBehalfOf' | 'executionSource'>;
 }
 
 export async function processInvoke(
@@ -58,6 +61,7 @@ export async function processInvoke(
             userId: payload.userId,
             // The job id is the correlation handle once the HTTP request is gone.
             correlationId: payload.jobId,
+            ...(stored.context ?? {}),
         },
         // Restored from the record: `X-Source-Service` and `callerContext` were
         // read at submission and are unreachable from here, so without persisting

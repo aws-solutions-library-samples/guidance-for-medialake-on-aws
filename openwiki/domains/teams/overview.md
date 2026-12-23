@@ -279,7 +279,6 @@ and direct grants, and counts only active memberships and active teams.
 | `PERMISSIONS_TABLE_NAME` | API environment | The permissions table, read for the last-administrator rule. |
 | `EVENT_BUS_NAME` | API and worker environment | The bus that receives team events and the erasure acknowledgement. The Lambda factory injects it. |
 | `PLATFORM_API_BASE_URL` | API environment | The base URL of the platform API, from which the service calls the Users API. |
-| `AGENTS_INTERCEPTOR_ROLE_NAME` | API environment | When non-empty, the `agents-interceptor` principal may call `POST /teams/keep-existing`. The stack sets it to `{prefix}-{environment}-agents-gateway-interceptor`. |
 
 The service defines no block in the deployment configuration (`infra/config/models/yaml_models.py`).
 The default tenant's `default_teams` setting belongs to the Auth service and is not read by Teams.

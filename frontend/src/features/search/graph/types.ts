@@ -81,8 +81,7 @@ export interface GraphSet {
 
 export interface GraphSearchPlan {
   entities: ({ as: string; type?: string } & (
-    | { name: string; includeSimilar?: boolean }
-    | { ids: string[] }
+    { name: string; includeSimilar?: boolean } | { ids: string[] }
   ))[];
   hops?: unknown[];
   assets?: { withAll?: string[]; withAny?: string[] };

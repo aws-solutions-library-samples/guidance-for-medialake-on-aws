@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Turns assets and asset segments (a collection's items, a lane's rows
+  or a list) into an ordered clip list: each clip's name, source range, reel, file and
+  start timecode, laid end to end. Entities, regions, pages and whole assets of unknown
+  duration are listed as skipped with the reason, never guessed.

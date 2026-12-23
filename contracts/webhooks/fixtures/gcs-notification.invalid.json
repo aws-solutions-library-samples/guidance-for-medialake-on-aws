@@ -1,0 +1,117 @@
+{
+  "description": "Messages the Google contract refuses, each with the rule it breaks.",
+  "examples": [
+    {
+      "name": "version_2",
+      "why": "v is 1",
+      "message": {
+        "v": 2,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "customer-media-bucket", "name": "a.mov", "generation": "5", "messageId": "1" }
+      }
+    },
+    {
+      "name": "box_kind",
+      "why": "kind is gcs.notification",
+      "message": {
+        "v": 1,
+        "kind": "box.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "customer-media-bucket", "name": "a.mov", "generation": "5", "messageId": "1" }
+      }
+    },
+    {
+      "name": "unknown_event_type",
+      "why": "eventType is one of the four Cloud Storage types",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_EXPLODE", "bucket": "customer-media-bucket", "name": "a.mov", "generation": "5", "messageId": "1" }
+      }
+    },
+    {
+      "name": "name_with_newline",
+      "why": "name has no control characters",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "customer-media-bucket", "name": "a\nb.mov", "generation": "5", "messageId": "1" }
+      }
+    },
+    {
+      "name": "empty_name",
+      "why": "name is at least one character",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "customer-media-bucket", "name": "", "generation": "5", "messageId": "1" }
+      }
+    },
+    {
+      "name": "generation_not_digits",
+      "why": "generation is digits",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "customer-media-bucket", "name": "a.mov", "generation": "12a", "messageId": "1" }
+      }
+    },
+    {
+      "name": "bucket_with_a_path",
+      "why": "bucket is a bucket name",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "../x", "name": "a.mov", "generation": "5", "messageId": "1" }
+      }
+    },
+    {
+      "name": "missing_message_id",
+      "why": "messageId is required: it is the dedupe key",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "OBJECT_FINALIZE", "bucket": "customer-media-bucket", "name": "a.mov", "generation": "5" }
+      }
+    }
+  ]
+}

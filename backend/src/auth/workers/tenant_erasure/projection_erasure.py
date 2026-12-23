@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
@@ -63,6 +63,12 @@ class TenantDataErased:
     erasure_contract_version: str = ERASURE_CONTRACT_VERSION
     source: str = field(default=EventSources.AUTH, init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 def valid_tenant_id(tenant_id: Any) -> bool:

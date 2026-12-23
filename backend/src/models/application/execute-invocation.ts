@@ -54,8 +54,12 @@ import {
 import {
     fetchableMediaUrl,
     flattenIrToPrompt,
+    pegasusInlineToken,
     mimeTypeForUrl,
+    resolveIrMedia,
     translateIrToCoreMessages,
+    type ResolvedIr,
+    type ResolvedMediaPart,
 } from '../domain/ir-translator.js';
 import type {
     Message,
@@ -64,12 +68,24 @@ import type {
     UsageUnit,
 } from '../domain/models.js';
 import { needsNoStoredCredential } from '../domain/models.js';
-import type { CompileResult } from '../domain/prompt-ir.js';
+import {
+    defaultAcceptsFor,
+    toPegasusDefinitions,
+    type CompileResult,
+    type IrMediaPart,
+    type PegasusSegmentDefinition,
+    isTextPart,
+    type IrPart,
+} from '../domain/prompt-ir.js';
+import { mergeSettings } from '../domain/prompt-fit.js';
+import { resolveLibraryResource } from './library-resources.js';
 import {
     snapshotCompiledPrompt,
     type CompiledPromptSnapshot,
 } from '../domain/prompt-snapshot.js';
-import { validateModelPolicy } from '../domain/policy-checker.js';
+import { ForbiddenError, validateModelPolicy } from '../domain/policy-checker.js';
+import { permissionGranted } from '../domain/authorization.js';
+import { offloadIfOversized } from './payload-offload.js';
 import { getModelPolicy, getProvider } from '../infra/catalog-repository.js';
 import { buildSchemaInstruction, executeWithContract } from '../infra/contract-executor.js';
 import { publishEvent } from '../infra/event-publisher.js';
@@ -81,6 +97,7 @@ import { toErrorOutcome } from './error-outcome.js';
 import type { ProviderInvocationHandle } from '../infra/invocation-repository.js';
 import {
     analysisModeOf,
+    transcriptSegmentsOf,
     getPegasusTask,
     invokePegasus,
     PegasusError,
@@ -124,8 +141,10 @@ const logger = new Logger({ serviceName: 'models-invoke' });
 /** Prompt attribution carried onto the record and the event. */
 interface PromptAttribution {
     promptId?: string;
-    promptVersion?: number;
-    promptAlias?: string | null;
+    /** The semantic version compiled; `null` for a draft run. */
+    promptVersion?: string | null;
+    promptLabel?: string | null;
+    promptRange?: string | null;
     /** Display name and slug at compile time — snapshotted onto the generation block. */
     promptName?: string;
     promptSlug?: string;
@@ -134,16 +153,87 @@ interface PromptAttribution {
     /**
      * What was actually sent to the provider, for the reader who asks "which
      * prompt produced this value?" and means the text, not the id. Recompiling the
-     * version later cannot answer that: an alias moves, slots are filled from the
-     * asset at run time, and PII policy may have removed some of them.
-     *
-     * Post-redaction and credential-stripped — see `snapshotCompiledPrompt`.
+     * version later cannot answer that: a label moves and variables are filled from
+     * the asset at run time. Credential-stripped — see `snapshotCompiledPrompt`.
      */
     compiledPrompt?: CompiledPromptSnapshot;
-    /** Slots the prompt was rendered with. Names only, never values. */
-    promptSlotNames?: string[];
-    /** Slots whose values PII policy removed before rendering. */
-    redactedSlots?: string[];
+    /** The variable values the run used — asset references, never bytes. */
+    promptVariables?: Record<string, unknown>;
+    /** `sha256:` digest of the compiled content; the draft digest for a test run. */
+    contentDigest?: string;
+    /** Why the model ran. */
+    executionSource?: string;
+    /** Adaptations the fit check made for this model. */
+    adaptations?: { kind: string; message: string; field?: string }[];
+    /** Neutral settings the model does not take and were dropped. */
+    droppedSettings?: string[];
+    /** `false` when the caller turned the provider's safety checker off. */
+    safetyChecker?: boolean;
+    /** `s3://bucket/key` of the offloaded snapshot and variables. */
+    payloadRef?: string;
+    /** The snapshot did not fit and no payload bucket was configured. */
+    payloadTruncated?: boolean;
+}
+
+/**
+ * Resolve the IR's media parts to provider-fetchable URLs.
+ *
+ * An asset reference is resolved through the Assets service with the representation
+ * its purpose asks for unless the part names `accepts`; a URL passes through;
+ * a reference-library part has no URL here (the generation translator maps it).
+ */
+async function resolveCompiledMedia(compiled: CompileResult, tenantId: string): Promise<ResolvedIr> {
+    return resolveIrMedia(compiled.ir, async (part: IrMediaPart) => {
+        if (part.ref?.kind === 'url' && part.ref.url) return part.ref.url;
+        if (part.ref?.kind === 'asset' && part.ref.assetId) {
+            const accepts = part.ref.accepts ?? defaultAcceptsFor(part.purpose);
+            return resolveAssetUrl({
+                assetId: part.ref.assetId,
+                mediaType: part.type === 'file' ? 'document' : part.type,
+                accepts: accepts === 'original' ? ['source/original'] : undefined,
+                tenantId,
+            });
+        }
+        return null;
+    });
+}
+
+/**
+ * Fill each `library` media part's `resourceId` from the prepared resource for this
+ * provider, on both the compiled IR and its resolved copy (the translators read the
+ * resolved one), and name what is missing. A library whose provider holds no resource
+ * kind (a voice library on a chat model) resolves to nothing and is not missing: its
+ * samples are the media.
+ */
+async function resolveLibraryParts(
+    irs: { messages: { parts: (IrPart | ResolvedMediaPart)[] }[] }[],
+    providerId: string,
+    ctx: Pick<DomainRequestContext, 'tenantId' | 'onBehalfOf'>,
+): Promise<{ missing: string[] }> {
+    const missing = new Set<string>();
+    const resolvedIds = new Map<string, string>();
+    for (const ir of irs) {
+        for (const message of ir.messages) {
+            for (const part of message.parts) {
+                if (isTextPart(part) || !part.library || part.resourceId) continue;
+                const collectionId = part.library.collectionId;
+                let resourceId = resolvedIds.get(collectionId);
+                if (resourceId === undefined) {
+                    const resolved = await resolveLibraryResource({ collectionId, providerId, ctx });
+                    if ('resourceId' in resolved) {
+                        resourceId = resolved.resourceId;
+                        resolvedIds.set(collectionId, resourceId);
+                    } else {
+                        if (resolved.missing) missing.add(resolved.missing);
+                        resolvedIds.set(collectionId, '');
+                        resourceId = '';
+                    }
+                }
+                if (resourceId) part.resourceId = resourceId;
+            }
+        }
+    }
+    return { missing: [...missing] };
 }
 
 /** What the caller must supply to run an invocation. */
@@ -365,15 +455,32 @@ async function executeInvocationInner(
     args: ExecuteInvocationArgs,
     seen: ResolutionSeen,
 ): Promise<InvocationSuccess> {
-    const { request, ctx, caller, invocationId, mode } = args;
+    const { ctx, caller, invocationId, mode } = args;
+    // `let`: the prompt's recommended settings are merged into the request.
+    let request = args.request;
     const startTime = args.startTime ?? Date.now();
 
     const modelRef = coerceModelReference(request.model);
     const refLabel = modelReferenceLabel(modelRef);
+    // Turning the provider's safety checker off is a separate capability,
+    // checked here so every path (sync, queued, every mode) refuses the same way.
+    const safetyOff = request.metadata?.safetyChecker === false;
+    if (safetyOff && !permissionGranted(ctx.onBehalfOf?.permissions ?? [], 'models:disable_safety')) {
+        throw new ForbiddenError(
+            'SAFETY_CHECKER_REQUIRED',
+            "Turning the safety checker off needs the 'models:disable_safety' permission.",
+        );
+    }
+
     const domainCtx: DomainRequestContext = {
         tenantId: ctx.tenantId,
         userId: ctx.userId,
         correlationId: ctx.correlationId,
+        // Route conditions on `tags` match against the request's tags;
+        // without them every tagged route was rejected.
+        ...(request.metadata?.tags?.length ? { tags: request.metadata.tags } : {}),
+        ...(ctx.onBehalfOf ? { onBehalfOf: ctx.onBehalfOf } : {}),
+        ...(ctx.executionSource ? { executionSource: ctx.executionSource } : {}),
     };
 
     {
@@ -422,41 +529,40 @@ async function executeInvocationInner(
 
         // Compile the prompt into its IR, if one was referenced.
         //
-        // The WHOLE compile result is kept, not just its messages: the gates run
-        // on `capabilityRequirements`, the translator on `ir`, and the contract
-        // executor on `outputContract`/`resolvedOutputSchema`.
+        // The WHOLE compile result is kept, not just its messages: the gates and the
+        // fit check run on `needs`, `output` and `settings`, the translator on `ir`,
+        // and the Pegasus path on `segmentation`. Media parts are resolved to URLs
+        // HERE, inside executeInvocation, so a queued job mints them at dequeue.
         let compiled: CompileResult | null = null;
-        let promptAttribution: PromptAttribution = {};
+        let resolvedIr: ResolvedIr | null = null;
+        let pegasusDefinitions: PegasusSegmentDefinition[] | undefined;
+        let promptAttribution: PromptAttribution = safetyOff ? { safetyChecker: false } : {};
         if (request.prompt?.type === 'prompt_service') {
-            compiled = await resolvePrompt(request.prompt, ctx.tenantId);
+            compiled = await resolvePrompt(request.prompt, {
+                tenantId: ctx.tenantId,
+                onBehalfOf: ctx.onBehalfOf,
+            });
+            resolvedIr = await resolveCompiledMedia(compiled, ctx.tenantId);
+            pegasusDefinitions =
+                compiled.segmentation && compiled.segmentation.timeSource === 'video_model'
+                    ? toPegasusDefinitions(compiled.segmentation)
+                    : undefined;
             promptAttribution = {
+                ...promptAttribution,
                 promptId: compiled.promptId,
                 promptVersion: compiled.version,
-                promptAlias: compiled.alias ?? null,
+                promptLabel: compiled.label ?? null,
+                promptRange: compiled.range ?? null,
                 promptName: compiled.name,
                 promptSlug: compiled.slug,
-                // The rendered prompt itself, so the value this invocation writes
-                // can be traced back to the text that asked for it.
-                // Under segment_definition_array the definitions are the request and
-                // the messages are not sent, so the snapshot records what actually went.
-                compiledPrompt: snapshotCompiledPrompt(
-                    compiled.ir,
-                    undefined,
-                    compiled.outputContract?.enforcementMode === 'segment_definition_array'
-                        ? compiled.outputContract.segmentDefinitions
-                        : undefined,
-                ),
-                promptSlotNames: Object.keys(request.prompt.slots ?? {}).sort(),
-                redactedSlots: compiled.redactedSlots,
+                // The rendered prompt itself, so the value this invocation writes can
+                // be traced back to the text that asked for it. Under segmentation the
+                // definitions are the request, so the snapshot records those too.
+                compiledPrompt: snapshotCompiledPrompt(resolvedIr, compiled.estimatedTokens, pegasusDefinitions),
+                promptVariables: request.prompt.variables ?? {},
+                contentDigest: compiled.contentDigest,
+                executionSource: ctx.executionSource ?? (compiled.draft ? 'test' : undefined),
             };
-            if (compiled.redactedSlots.length > 0) {
-                // Logged at info, and the slot NAMES only — never their values,
-                // which are exactly the PII the redaction removed.
-                logger.info('Prompt slots were redacted by PII policy', {
-                    promptId: compiled.promptId,
-                    redactedSlots: compiled.redactedSlots,
-                });
-            }
         }
 
         // Async-only modes, refused before anything else is resolved.
@@ -614,14 +720,49 @@ async function executeInvocationInner(
         const profile = buildDestinationProfile(resolvedModel);
         let gates: GateOutcome | null = null;
         if (compiled) {
-            gates = applyGates(compiled, resolvedModel, providerCredentials);
+            // Reference-library parts: a `library` part needs the
+            // collection's prepared resource on THIS provider. Resolved here, after the
+            // model is known, into `resourceId` on the IR; a missing or failed resource is a
+            // `cannot_run` with "prepare … first", the same reason the fit check reports.
+            const libraries = await resolveLibraryParts(
+                resolvedIr ? [compiled.ir, resolvedIr] : [compiled.ir],
+                resolvedModel.providerId,
+                ctx,
+            );
+            gates = applyGates(compiled, resolvedModel, providerCredentials, {
+                ...(libraries.missing.length ? { missingLibraryResources: libraries.missing } : {}),
+            });
             promptAttribution.enforcementApplied = gates.enforcement?.mode;
-            promptAttribution.passCount = compiled.outputContract?.passCount;
-            if (gates.warnings.length > 0) {
-                logger.warn('Destination does not fully match prompt preferences', {
-                    warnings: gates.warnings,
+            promptAttribution.passCount = compiled.needs.passCount || undefined;
+            promptAttribution.adaptations = gates.fit.adaptations.map((a) => ({
+                kind: a.kind,
+                message: a.message,
+                ...(a.field ? { field: a.field } : {}),
+            }));
+            promptAttribution.droppedSettings = gates.fit.droppedSettings;
+            if (gates.fit.adaptations.some((a) => a.shown)) {
+                logger.info('Prompt adapted to the destination', {
+                    adaptations: gates.fit.adaptations.filter((a) => a.shown).map((a) => a.message),
                 });
             }
+            // Prompt defaults ← caller values: the caller's temperature and
+            // maxTokens win; the prompt's fill in what the caller left unset.
+            const merged = mergeSettings(gates.fit.settings, {
+                temperature: request.input.temperature,
+                maxTokens: request.input.maxTokens,
+            });
+            request = {
+                ...request,
+                input: {
+                    ...request.input,
+                    ...(merged.temperature !== undefined && merged.temperature !== null
+                        ? { temperature: merged.temperature }
+                        : {}),
+                    ...(merged.maxTokens !== undefined && merged.maxTokens !== null
+                        ? { maxTokens: merged.maxTokens }
+                        : {}),
+                },
+            };
         }
 
         // Audio transcription short-circuit.
@@ -841,6 +982,8 @@ async function executeInvocationInner(
                 resolvedModel,
                 providerCredentials,
                 compiled,
+                resolvedIr,
+                pegasusDefinitions,
                 gates,
                 aliasId,
                 routeIndex,
@@ -873,16 +1016,17 @@ async function executeInvocationInner(
         // compiled: honouring both would let a caller append arbitrary text to a
         // governed prompt and bypass its slot validation entirely.
         let messages: ModelMessage[];
-        if (compiled) {
+        if (compiled && resolvedIr) {
             const schemaInstruction =
                 gates?.enforcement &&
                 (gates.enforcement.mode === 'prompt_instructed' ||
                     gates.enforcement.mode === 'post_hoc_validate') &&
-                compiled.resolvedOutputSchema
-                    ? buildSchemaInstruction(compiled.resolvedOutputSchema)
+                compiled.output?.resolvedSchema
+                    ? buildSchemaInstruction(compiled.output.resolvedSchema)
                     : undefined;
-            messages = translateIrToCoreMessages(compiled.ir, profile, {
+            messages = translateIrToCoreMessages(resolvedIr, profile, {
                 appendSystemInstruction: schemaInstruction,
+                useCacheBoundaries: gates?.fit.useCacheBoundaries ?? false,
             });
             if (request.input.messages?.length) {
                 logger.warn('input.messages ignored because a prompt reference was supplied', {
@@ -906,18 +1050,9 @@ async function executeInvocationInner(
 
         // Tool definitions.
         //
-        // A compiled prompt's tools come from the Prompt Service, so they are
-        // versioned with the prompt rather than supplied per call. Request tools
-        // apply only to ad-hoc invocations.
-        const tools: ToolSet | undefined = compiled
-            ? buildToolSet(
-                  compiled.toolDefinitions.map((t) => ({
-                      name: t.name,
-                      description: t.description,
-                      argumentsSchema: t.inputSchema,
-                  })),
-              )
-            : buildToolSet(request.input.tools ?? []);
+        // Tools belong to agents and nodes, not prompts: the
+        // caller supplies them whether or not a prompt was compiled.
+        const tools: ToolSet | undefined = buildToolSet(request.input.tools ?? []);
 
         // Invoke via AI SDK generateText (or raw for image-process)
         if (request.mode === 'image-process') {
@@ -1079,7 +1214,7 @@ async function executeInvocationInner(
         // the contract executor, which picks the mechanism (constrained decoding,
         // forced tool, prompt instruction + validation) the enforcement mode
         // requires. Without one it is a plain generateText.
-        const schema = compiled?.resolvedOutputSchema ?? null;
+        const schema = compiled?.output?.resolvedSchema ?? null;
         const enforcement = gates?.enforcement ?? null;
 
         let text: string;
@@ -1098,8 +1233,7 @@ async function executeInvocationInner(
                 messages,
                 schema,
                 enforcement,
-                // Non-null: `gates.enforcement` is only set when a contract exists.
-                contract: compiled!.outputContract!,
+                strict: compiled?.output?.strict ?? false,
                 tools,
                 toolChoice: request.input.toolChoice,
                 temperature: contractReasoning.temperature,
@@ -1187,6 +1321,15 @@ async function executeInvocationInner(
         const outputMessages: Message[] = text ? [{ role: 'assistant' as const, content: text }] : [];
 
         const generation = generationOf(invocationId, resolvedModel, promptAttribution);
+        // A transcript-method segmentation prompt: the text model answered the
+        // same `{definition: [{start_time, end_time, metadata}]}` map Pegasus does, so
+        // the segments are normalized here and the `analyze-video` node reads one
+        // shape whichever time source ran. Prose stays text, nothing is lost.
+        const transcriptSegments =
+            compiled?.segmentation?.timeSource === 'transcript_cues'
+                ? transcriptSegmentsOf(structuredObject ?? text)
+                : null;
+
         const response = {
             output: {
                 messages: outputMessages,
@@ -1195,6 +1338,7 @@ async function executeInvocationInner(
                 // the text rather than replacing it so a caller can see what the
                 // model actually said even when validation failed.
                 ...(structuredObject !== null ? { object: structuredObject } : {}),
+                ...(transcriptSegments ? { segments: transcriptSegments } : {}),
             },
             usage,
             cost,
@@ -1216,8 +1360,7 @@ async function executeInvocationInner(
                     ? {
                           promptId: compiled.promptId,
                           promptVersion: compiled.version,
-                          estimatedPromptTokens: compiled.ir.estimatedTokens,
-                          redactedSlots: compiled.redactedSlots,
+                          estimatedPromptTokens: compiled.estimatedTokens,
                       }
                     : {}),
                 ...(enforcement
@@ -1233,7 +1376,10 @@ async function executeInvocationInner(
                 // decide. Silently returning it as if it conformed would be the
                 // real failure.
                 ...(violations.length > 0 ? { schemaViolations: violations } : {}),
-                ...(gates?.warnings.length ? { capabilityWarnings: gates.warnings } : {}),
+                ...(gates?.fit.adaptations.some((a) => a.shown)
+                    ? { adaptations: gates.fit.adaptations.filter((a) => a.shown) }
+                    : {}),
+                ...(gates?.fit.warnings.length ? { fitWarnings: gates.fit.warnings } : {}),
             },
         };
 
@@ -1530,15 +1676,15 @@ function generationOf(
     return generationSnapshot({
         invocationId,
         model: resolvedModel,
-        prompt:
-            prompt.promptId && prompt.promptVersion !== undefined
-                ? {
-                      promptId: prompt.promptId,
-                      version: prompt.promptVersion,
-                      name: prompt.promptName,
-                      slug: prompt.promptSlug,
-                  }
-                : null,
+        prompt: prompt.promptId
+            ? {
+                  promptId: prompt.promptId,
+                  // A draft run has no version; the snapshot records it as such.
+                  version: prompt.promptVersion ?? 'draft',
+                  name: prompt.promptName,
+                  slug: prompt.promptSlug,
+              }
+            : null,
         enforcementMode: prompt.enforcementApplied ?? null,
     });
 }
@@ -1576,7 +1722,20 @@ async function recordInvocation(args: {
     generation: GenerationSnapshot;
 }): Promise<void> {
     const executedAt = new Date().toISOString();
-    const { resolvedModel, prompt, caller, generation } = args;
+    const { resolvedModel, caller, generation } = args;
+    // The full snapshot and variables, inline when they fit the event budget,
+    // otherwise in the runtime-data bucket (`prompts/`) with `payloadRef` on both the record and the event.
+    let prompt = args.prompt;
+    try {
+        prompt = await offloadIfOversized(args.prompt, {
+            tenantId: args.tenantId,
+            invocationId: args.invocationId,
+        });
+    } catch (err) {
+        logger.error('Failed to offload the execution payload; recording the hash only', { error: String(err) });
+        const { compiledPrompt: _c, promptVariables: _v, ...rest } = args.prompt;
+        prompt = { ...rest, payloadTruncated: true };
+    }
 
     await Promise.allSettled([
         writeInvocationRecord({
@@ -1687,6 +1846,8 @@ async function invokeVideoAnalysis(args: {
     resolvedModel: Parameters<typeof buildDestinationProfile>[0];
     providerCredentials: { apiKey?: string; endpoint?: string } | undefined;
     compiled: CompileResult | null;
+    resolvedIr: ResolvedIr | null;
+    pegasusDefinitions: PegasusSegmentDefinition[] | undefined;
     gates: GateOutcome | null;
     aliasId: string | null;
     routeIndex: number | null;
@@ -1704,6 +1865,8 @@ async function invokeVideoAnalysis(args: {
         resolvedModel,
         providerCredentials,
         compiled,
+        resolvedIr,
+        pegasusDefinitions,
         gates,
         aliasId,
         routeIndex,
@@ -1715,14 +1878,16 @@ async function invokeVideoAnalysis(args: {
     const mediaSources: PegasusMediaSource[] = [];
     let prompt: string | undefined;
 
-    if (compiled) {
-        const flattened = flattenIrToPrompt(compiled.ir);
+    if (compiled && resolvedIr) {
+        // `<@name>` is spliced where the author placed the reference image.
+        const flattened = flattenIrToPrompt(resolvedIr, pegasusInlineToken);
         prompt = flattened.prompt;
         for (const media of flattened.media) {
+            if (!media.url) continue;
             mediaSources.push({
-                // An unnamed source still needs a name for Pegasus to accept it;
-                // `main` is the conventional label for the asset under analysis.
-                name: media.entityName ?? 'main',
+                // A reference image keeps its variable name so a definition's
+                // `<@name>` resolves; the asset under analysis is `main`.
+                name: media.purpose === 'reference' && media.name ? media.name : 'main',
                 url: media.url,
                 type: media.mediaClass === 'video' ? 'video' : 'image',
             });
@@ -1754,23 +1919,23 @@ async function invokeVideoAnalysis(args: {
     // Under `segment_definition_array` the definitions replace the prompt
     // entirely: sending both is the mode conflict the adapter rejects.
     const useSegmentDefinitions =
-        gates?.enforcement?.mode === 'segment_definition_array' &&
-        (compiled?.outputContract?.segmentDefinitions.length ?? 0) > 0;
+        gates?.enforcement?.mode === 'segment_definition_array' && (pegasusDefinitions?.length ?? 0) > 0;
 
     const pegasusRequest: PegasusRequest = {
         model: resolvedModel as PegasusRequest['model'],
         credentials: providerCredentials ?? {},
-        ...(useSegmentDefinitions
-            ? { segmentDefinitions: compiled?.outputContract?.segmentDefinitions }
-            : { prompt }),
+        ...(useSegmentDefinitions ? { segmentDefinitions: pegasusDefinitions } : { prompt }),
         mediaSources,
         videoId: request.input.videoId,
         maxTokens: request.input.maxTokens,
         temperature: request.input.temperature,
         startTime: request.input.analysisStartSec,
         endTime: request.input.analysisEndSec,
-        minSegmentDuration: request.input.minSegmentDurationSec,
-        maxSegmentDuration: request.input.maxSegmentDurationSec,
+        // The segment duration lives on the prompt; a caller value still wins.
+        minSegmentDuration:
+            request.input.minSegmentDurationSec ?? compiled?.segmentation?.segmentDuration?.min ?? undefined,
+        maxSegmentDuration:
+            request.input.maxSegmentDurationSec ?? compiled?.segmentation?.segmentDuration?.max ?? undefined,
     };
 
     // Three transports share everything above and below this point: the TwelveLabs

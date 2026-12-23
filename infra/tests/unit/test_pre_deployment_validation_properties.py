@@ -351,20 +351,19 @@ class TestSelfExclusionOfOwnLogGroups:
         resource_prefix: str,
         environment: str,
     ):
-        """Protected set contains the two self-owned Lambda log groups."""
-        from validation.cleanup.handler import get_protected_log_groups
+        """Both self-owned validation Lambda log groups are preserved, for any prefix."""
+        from validation.cleanup.handler import should_preserve
 
         with patch.dict(
             os.environ,
             {"RESOURCE_PREFIX": resource_prefix, "ENVIRONMENT": environment},
         ):
-            protected = get_protected_log_groups()
             base = f"{resource_prefix}-{environment}"
-            # The Step Function log group uses a CloudFormation-generated name,
-            # so it is no longer protected by explicit name.
-            assert f"/aws/vendedlogs/states/{base}-validation" not in protected
-            assert f"/aws/lambda/{base}-validation-cleanup" in protected
-            assert f"/aws/lambda/{base}-validation-handler" in protected
+            for name in (
+                f"/aws/lambda/{base}-validation-cleanup",
+                f"/aws/lambda/{base}-validation-handler",
+            ):
+                assert should_preserve(name) == (True, "validation-stack-owned")
 
     def test_protected_log_groups_are_never_deleted(self):
         """cleanup_log_groups skips protected log groups."""
@@ -395,7 +394,7 @@ class TestSelfExclusionOfOwnLogGroups:
                     "validation.cleanup.handler.delete_log_group",
                     return_value=(True, None),
                 ) as mock_delete:
-                    result = cleanup_log_groups("mlake-dev", protected)
+                    result = cleanup_log_groups("mlake-dev")
 
                     deleted_names = {call[0][1] for call in mock_delete.call_args_list}
                     # No protected group should ever be deleted

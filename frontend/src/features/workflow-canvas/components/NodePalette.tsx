@@ -51,16 +51,10 @@ const CATEGORY_ICONS: Record<NodeCategory, string> = {
   review: 'check-circle',
   entities: 'users',
   asset_operations: 'database',
+  collections: 'folder',
   third_party_integration: 'plug',
   flow: 'workflow',
 };
-
-// Placeholder (not-yet-executable) node ids — shown in the palette for
-// discoverability but not draggable onto the canvas because they have no
-// runtime artifact (manifest artifact_path: null). `agent-workflow` is the
-// reserved multi-step-agent shell; `agent-task` is NOT here (its agentcore
-// runtime shipped and it runs end-to-end).
-const PLACEHOLDER_NODE_IDS = new Set<string>(['agent-workflow']);
 
 // NodePalette
 
@@ -340,46 +334,20 @@ const NodeItem = memo(({ node, onDragStart, density }: NodeItemProps) => {
 
   const versionLabel = node.latestVersion || '—';
 
-  // Placeholder nodes are visible in the palette (for discoverability) but NOT
-  // placeable on the canvas — they have no runtime artifact yet. Gate on the
-  // specific placeholder node ids, NOT on execution_pattern: the agentcore
-  // runtime shipped, so agent-task is fully executable and placeable. Only the
-  // reserved `agent-workflow` shell remains a placeholder (artifact_path: null).
-  const isPlaceable = !PLACEHOLDER_NODE_IDS.has(node.nodeId);
-
   return (
     <>
       {/* Rich hover card: description, typed ports,
           version, preset availability. Reachable by keyboard focus too —
           RAC TooltipTrigger opens on focus as well as hover. */}
-      <Tooltip
-        delay={500}
-        placement="left"
-        content={
-          isPlaceable ? (
-            <NodePaletteHoverCard node={node} />
-          ) : (
-            <div className="max-w-xs p-1">
-              <p className="font-medium text-text">{shown.displayTitle}</p>
-              {(shown.summary || shown.description) && (
-                <p className="text-xs text-text-secondary">{shown.summary || shown.description}</p>
-              )}
-              <p className="text-xs text-text-secondary italic">{t('CANVAS.NODE_COMING_SOON')}</p>
-            </div>
-          )
-        }
-      >
+      <Tooltip delay={500} placement="left" content={<NodePaletteHoverCard node={node} />}>
         <div
-          draggable={isPlaceable}
-          onDragStart={isPlaceable ? (e) => onDragStart(e, node) : undefined}
-          aria-disabled={!isPlaceable}
-          tabIndex={isPlaceable ? 0 : undefined}
+          draggable
+          onDragStart={(e) => onDragStart(e, node)}
+          tabIndex={0}
           className={clsx(
             'group flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]',
-            isPlaceable
-              ? 'cursor-grab hover:bg-[var(--surface-bg-hover)] active:cursor-grabbing'
-              : 'cursor-not-allowed opacity-50',
+            'cursor-grab hover:bg-[var(--surface-bg-hover)] active:cursor-grabbing',
             density === 'grid' && 'min-w-0'
           )}
         >
@@ -393,46 +361,37 @@ const NodeItem = memo(({ node, onDragStart, density }: NodeItemProps) => {
             {shown.displayTitle}
           </span>
           {/* Grid density is compact: the version chip lives in the hover card. */}
-          {density === 'list' &&
-            (isPlaceable ? (
-              <Chip
-                size="sm"
-                variant={node.deprecated ? 'warning' : 'default'}
-                aria-label={t('CANVAS.NODE_VERSION_LATEST', { version: versionLabel })}
-              >
-                {versionLabel}
-              </Chip>
-            ) : (
-              <Chip size="sm" variant="default" aria-label={t('CANVAS.NODE_COMING_SOON')}>
-                {t('CANVAS.NODE_COMING_SOON')}
-              </Chip>
-            ))}
-          {isPlaceable && (
-            <button
-              ref={triggerRef}
-              type="button"
-              onClick={openPicker}
-              onMouseDown={(e) => e.stopPropagation()}
-              draggable={false}
-              aria-label={t('CANVAS.NODE_VERSION_PICKER_OPEN', { title: shown.displayTitle })}
-              aria-haspopup="dialog"
-              aria-expanded={pickerOpen}
-              className="p-0.5 rounded hover:bg-[var(--surface-bg-hover)] text-text-secondary focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:outline-none"
+          {density === 'list' && (
+            <Chip
+              size="sm"
+              variant={node.deprecated ? 'warning' : 'default'}
+              aria-label={t('CANVAS.NODE_VERSION_LATEST', { version: versionLabel })}
             >
-              <History className="w-3.5 h-3.5" />
-            </button>
+              {versionLabel}
+            </Chip>
           )}
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={openPicker}
+            onMouseDown={(e) => e.stopPropagation()}
+            draggable={false}
+            aria-label={t('CANVAS.NODE_VERSION_PICKER_OPEN', { title: shown.displayTitle })}
+            aria-haspopup="dialog"
+            aria-expanded={pickerOpen}
+            className="p-0.5 rounded hover:bg-[var(--surface-bg-hover)] text-text-secondary focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] focus-visible:outline-none"
+          >
+            <History className="w-3.5 h-3.5" />
+          </button>
         </div>
       </Tooltip>
 
-      {isPlaceable && (
-        <NodeVersionPicker
-          node={node}
-          isOpen={pickerOpen}
-          onClose={closePicker}
-          anchorRect={anchorRect}
-        />
-      )}
+      <NodeVersionPicker
+        node={node}
+        isOpen={pickerOpen}
+        onClose={closePicker}
+        anchorRect={anchorRect}
+      />
     </>
   );
 });

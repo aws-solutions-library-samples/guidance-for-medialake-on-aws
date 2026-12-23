@@ -64,7 +64,8 @@ only the bridges and `POST /notifications/send` do. Where an event has a schema,
 | `TenantDataErased` | The tenant erasure worker has deleted a deleted tenant's notification rows. Detail: `tenant_id`, `domain` (`notifications`), `items_deleted`, `erasure_contract_version`. | `tenant-data-erased` |
 | `RealtimePublishRequested` | A delivery reaches the push step. | Channel `notifications:user:{userId}`, message type `notification`, and a payload with `type`, `notification` and `channels`. | The WebSocket transport defines the envelope; see [WebSocket transport events](../websocket_transport/events.md). |
 
-The class `NotificationCreated` exists in `domain/events.py`, and no code publishes it.
+The service publishes no event when a notification is queued. The unused `NotificationCreated` class
+was deleted.
 
 The Audit service indexes the events of the source `media-lake.notifications`; see
 [Audit](../audit/overview.md).

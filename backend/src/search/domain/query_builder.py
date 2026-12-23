@@ -287,30 +287,26 @@ def _resolve_keyword_fields(
         resolved.append((physical, weight))
 
     # The spine is the `copy_to` target of the fields beside it, so listing it AND its
-    # own sources in one clause counts every title term twice — a relevance change with
-    # no visible cause. A profile that binds ONLY the spine is a different thing and is
-    # explicitly supported: that is the unweighted form of the same BM25F model.
+    # own sources in one clause counts every title term twice. When named fields are
+    # present the spine therefore leaves the weighted list and is searched by its own
+    # low-weight clause instead (see `_with_spine`). A profile that binds ONLY the spine
+    # is the unweighted form of the same BM25F model and is left alone.
     others = [pair for pair in resolved if pair[0] != spine]
-    if spine is not None and others and len(others) != len(resolved):
-        plan.add_degradation(
-            Degradation(
-                kind=DegradationKind.FIELD_NOT_ENABLED,
-                reason="spineWeightedAlongsideItsSources",
-                field_id=SPINE_FIELD_ID,
-                feature="keyword",
-                detail=(
-                    "the combined text field was dropped from term scoring: it already "
-                    "contains every field listed beside it, so keeping both would count "
-                    "each term twice"
-                ),
-                user_visible=True,
-            )
-        )
+    if spine is not None and others:
         resolved = others
     return resolved
 
 
-def _term_clause(words: list[str], fields: list[str], operator: str) -> dict[str, Any]:
+#: Weight of the combined text field against the named fields. Query-level, because the
+#: per-field weight inside ``combined_fields`` cannot go below 1.0. A document that
+#: matches a named field also matches the spine (``copy_to``), so it scores both clauses
+#: and always outranks one that only the spine holds, such as a loose value.
+_SPINE_BOOST = 0.2
+
+
+def _term_clause(
+    words: list[str], fields: list[str], operator: str, spine: str | None = None
+) -> dict[str, Any]:
     """One ``combined_fields`` clause for every bare term in a group — BM25F.
 
     ONE clause for the whole group rather than one per term, because that is what
@@ -324,11 +320,31 @@ def _term_clause(words: list[str], fields: list[str], operator: str) -> dict[str
     support it, and an AUTO-fuzzy match on a pooled transcript corpus matched far more
     than the user typed.
     """
-    return {
+    named = {
         "combined_fields": {
             "query": " ".join(words),
             "fields": fields,
             "operator": "or" if operator == "or" else "and",
+        }
+    }
+    if spine is None or fields == [spine]:
+        return named
+    # The same words against the combined text, at a low weight: a plain word finds what
+    # a quoted phrase already finds (a loose value, a tenant's own searchable field).
+    return {
+        "bool": {
+            "should": [
+                named,
+                {
+                    "combined_fields": {
+                        "query": " ".join(words),
+                        "fields": [spine],
+                        "operator": "or" if operator == "or" else "and",
+                        "boost": _SPINE_BOOST,
+                    }
+                },
+            ],
+            "minimum_should_match": 1,
         }
     }
 
@@ -338,7 +354,9 @@ def _term_clause(words: list[str], fields: list[str], operator: str) -> dict[str
 _PREFIX_BOOST = 0.5
 
 
-def _typeahead_clause(words: list[str], fields: list[str], operator: str) -> dict[str, Any]:
+def _typeahead_clause(
+    words: list[str], fields: list[str], operator: str, spine: str | None = None
+) -> dict[str, Any]:
     """The whole-word match OR the same words with the LAST one read as a prefix.
 
     ``bool_prefix`` analyses the text like ``match`` and turns the final term into a prefix
@@ -349,7 +367,7 @@ def _typeahead_clause(words: list[str], fields: list[str], operator: str) -> dic
     return {
         "bool": {
             "should": [
-                _term_clause(words, fields, operator),
+                _term_clause(words, fields, operator, spine),
                 {
                     "multi_match": {
                         "query": query,
@@ -505,9 +523,9 @@ def _keyword_clauses(
         last_group = group is parsed.groups[-1]
         if words:
             must.append(
-                _typeahead_clause(words, fields, group.operator)
+                _typeahead_clause(words, fields, group.operator, spine)
                 if prefix_last_term and last_group
-                else _term_clause(words, fields, group.operator)
+                else _term_clause(words, fields, group.operator, spine)
             )
         must.extend(_filename_clause(w, fields, prefix_last_term and last_group) for w in fragments)
         for term in group.terms:
@@ -516,7 +534,7 @@ def _keyword_clauses(
             elif term.negated:
                 # Each exclusion stays its own clause: `must_not` over a group of terms
                 # means "not all of them", which excludes far less than intended.
-                clause = _term_clause([term.text], fields, "and")
+                clause = _term_clause([term.text], fields, "and", spine)
             else:
                 continue  # already folded into the one term clause above
             (must_not if term.negated else must).append(clause)

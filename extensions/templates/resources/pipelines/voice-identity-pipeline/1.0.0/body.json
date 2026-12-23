@@ -109,7 +109,7 @@
       "configuration": {
         "prompt": {
           "promptId": "speaker-name-extraction-prompt",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -118,7 +118,7 @@
           "region": "us-east-1"
         },
         "maxTokens": 4096,
-        "slots": {}
+        "variables": {}
       },
       "retryPolicy": null,
       "version": "1.0.0"

@@ -41,6 +41,7 @@ __all__ = [
     "adopt_resource",
     "consumer_for",
     "installation_key_of",
+    "installation_models",
     "land_created",
     "land_upgraded",
     "plan_row",
@@ -458,46 +459,28 @@ class TransientReleaseError(Exception):
 # ---------------------------------------------------------------------------
 
 
-def ensure_model_requirements(destinations: Any, job: ImportJob, actor: Any) -> list[dict] | None:
-    """Install every model the job's release requires and is not met. Never raises.
+def installation_models(job: ImportJob) -> list[dict] | None:
+    """What the job's model requests ended with, for the installation record.
 
-    The requirements come from the frozen plan (``model_requirements``), so the job acts
-    on exactly what the user was shown. Each is sent to the Models Service, which installs
-    the newest shipped release in range unless an installation in range exists or is on
-    its way, so a re-run, a retry or a second package needing the same model installs
-    nothing more. Returns the outcome per model for the installation ledger, or ``None``
-    when the release declares none (the record keeps what it had).
+    The job asks for its models before it creates anything and waits for them
+    (``domain.model_wait``); finalize only records the outcome. ``None`` when the plan
+    needs no model, so the record keeps what it had.
     """
-    rows = (job.run_parameters.plan or {}).get("model_requirements") or []
-    wanted = [
-        (str(r.get("model_id") or ""), str(r.get("version_range") or ""))
-        for r in rows
-        if isinstance(r, dict)
-    ]
-    wanted = [(m, v) for m, v in wanted if m and v]
-    if not wanted:
+    states = job.model_states or {}
+    if not states:
         return None
-    ensure = getattr(destinations, "ensure_runtime_model", None)
-    outcomes: list[dict] = []
-    for model_id, version_range in sorted(set(wanted)):
-        try:
-            outcome = (
-                ensure(actor=actor, model_id=model_id, version_range=version_range)
-                if ensure is not None
-                else {"action": "failed", "error": "no Models Service client"}
-            )
-        except Exception as exc:  # noqa: BLE001 — a model never fails a landed install
-            logger.exception("Model requirement failed", extra={"model_id": model_id})
-            outcome = {"action": "failed", "error": type(exc).__name__}
-        outcomes.append({"model_id": model_id, "version_range": version_range, **dict(outcome)})
-    logger.info(
-        "Model requirements ensured",
-        extra={
-            "job_id": job.job_id,
-            "outcomes": {o["model_id"]: o.get("action") for o in outcomes},
-        },
-    )
-    return outcomes
+    return [
+        {
+            "model_id": model_id,
+            "version_range": row.get("version_range"),
+            "state": row.get("state"),
+            "action": row.get("action"),
+            "version": row.get("version"),
+            "installation_id": row.get("installation_id"),
+            "reason": row.get("reason"),
+        }
+        for model_id, row in sorted(states.items())
+    ]
 
 
 def write_installation(

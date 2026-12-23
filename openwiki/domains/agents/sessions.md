@@ -66,6 +66,8 @@ all messages in one page.
 A part body up to 64 KiB stays in the record. A larger body is stored in the run store and the
 part keeps a reference.
 
+The Agents Space reads each chat's status from `GET /agents/runs?pageSize=100&kind=chat` and takes the newest run per chat (`extensions/spaces/agents/1.0.0/src/sessionStatus.ts`), because that route has no session filter. When a user deletes a chat in the Agents Space, the Space also deletes that chat's preference item `tabs:<sessionId>`; see [me](../me/overview.md). With no chat chosen the Agents Space shows a start box; its first message starts a conversation through `startConversation` (`extensions/spaces/agents/1.0.0/src/index.tsx`). A first message that was not sent stays in that box, marked as not sent, for the same user and tenant only; signing out or another user signing in drops it.
+
 ### Model choice
 
 `GET /agents/sessions/{sessionId}/options` returns the model options and the server options:

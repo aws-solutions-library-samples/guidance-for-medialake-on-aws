@@ -314,21 +314,29 @@ def test_there_are_package_entries_to_check() -> None:
     assert len(_ENTRIES) >= 20, len(_ENTRIES)
 
 
-@pytest.mark.parametrize("exempt", sorted(SUPERSEDED_AND_BROKEN), ids=str)
-def test_an_exempt_entry_still_exists(exempt: tuple[str, str, str]) -> None:
-    """An exemption naming an entry that is gone is dead weight, not coverage."""
-    assert any((pkg, ver, lid) == exempt for pkg, ver, lid, _, _ in _ENTRIES), (
-        f"{exempt} is exempted but no such package entry exists"
-    )
+def test_an_exempt_entry_still_exists() -> None:
+    """An exemption naming an entry that is gone is dead weight, not coverage.
+
+    Looped, not parametrized: the exemption dict is legitimately empty, and an empty
+    parameter set made pytest skip the test.
+    """
+    for exempt in sorted(SUPERSEDED_AND_BROKEN):
+        assert any((pkg, ver, lid) == exempt for pkg, ver, lid, _, _ in _ENTRIES), (
+            f"{exempt} is exempted but no such package entry exists"
+        )
 
 
-@pytest.mark.parametrize("exempt", sorted(SUPERSEDED_AND_BROKEN), ids=str)
-def test_an_exempt_entry_is_still_broken(exempt: tuple[str, str, str]) -> None:
+def test_an_exempt_entry_is_still_broken() -> None:
     """When an exempt entry starts passing, this fails and forces its removal.
 
     Without it the ceiling only ever grows: an entry fixed by some unrelated change would
     sit here claiming a defect that no longer exists.
     """
+    for exempt in sorted(SUPERSEDED_AND_BROKEN):
+        _assert_exempt_entry_is_still_broken(exempt)
+
+
+def _assert_exempt_entry_is_still_broken(exempt: tuple[str, str, str]) -> None:
     entry = next(e for pkg, ver, lid, e, _ in _ENTRIES if (pkg, ver, lid) == exempt)
     declared = next(d for pkg, ver, lid, _, d in _ENTRIES if (pkg, ver, lid) == exempt)
     targets = {

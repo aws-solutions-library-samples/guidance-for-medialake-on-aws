@@ -11,14 +11,7 @@ import { clsx } from 'clsx';
 // Types
 
 export type SurfaceVariant =
-  | 'card'
-  | 'raised'
-  | 'panel'
-  | 'modal'
-  | 'overlay'
-  | 'tooltip'
-  | 'dropdown'
-  | 'input';
+  'card' | 'raised' | 'panel' | 'modal' | 'overlay' | 'tooltip' | 'dropdown' | 'input';
 
 export interface SurfaceOptions {
   hover?: boolean;

@@ -1,27 +1,26 @@
 /**
  * BoxOverview: the Box connector's own overview, under the health band.
  *
- * What the Box worker holds for this connector (`GET /connectors/{id}/stats`): how many
- * files it tracks and in which state, the bytes copied, the change check and the last full
- * walk. Beside them: the Box account it signs in as, where the copies go, the sync, and
- * the files whose copy failed. Chosen by the connector type's page (`model/typePages`).
+ * Box's own sections, shown below the shared copies overview (`CopiesOverview`, which has
+ * the copied, waiting and failed counts, the data copied, the landing bucket and the
+ * source). What the Box worker holds for this connector (`GET /connectors/{id}/stats`):
+ * how many files it tracks, the change check, the webhooks and the last full walk. Beside
+ * them: the Box account it signs in as, the sync, and the files whose copy failed. Chosen
+ * by the connector type's page (`model/typePages`).
  */
 import { useState, type ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { AlertTriangle, FolderOpen, RefreshCw } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { PermissionGate } from '@/authorization';
 import { Button, Spinner, Surface, toast } from '@/shared/components/ui/primitives';
 import { IntegrationSignInState } from '@/shared/components/integrations/IntegrationSignInState';
-import { formatRelativeTime } from '@/features/asset-detail/utils/metadata-formatters';
-import { formatBytes } from '@/features/downloads/utils/format';
-import { useConnector } from '../../api';
 import { useConnectorStats, useRetryAssetUpdates } from '../../api/stats';
 import { parseBoxStats } from '../../model/boxStats';
 import { durationParts } from '../sources/sourceStats';
 import type { Connector, SyncHistoryEntry } from '../../types';
 import { SyncFailures } from '../SyncFailures';
+import { When } from '../When';
 
 export interface BoxOverviewProps {
   connector: Connector;
@@ -70,12 +69,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function When({ iso, empty }: { iso: string | null; empty: string }) {
-  const ms = iso ? Date.parse(iso) : NaN;
-  if (Number.isNaN(ms)) return <span className="text-text-secondary">{empty}</span>;
-  return <span title={new Date(ms).toLocaleString()}>{formatRelativeTime(ms)}</span>;
-}
-
 export function BoxOverview({
   connector,
   syncHistory,
@@ -86,9 +79,6 @@ export function BoxOverview({
   const { t } = useI18n(['settings', 'common']);
   const { data, isLoading, isError, refetch } = useConnectorStats(connector.connectorId);
   const stats = parseBoxStats(data);
-  const destinationId =
-    stats?.destination.connectorId || String(connector.config?.destinationConnectorId ?? '');
-  const { data: destination } = useConnector(destinationId);
   const integrationId = String(connector.config?.integrationId ?? '');
   const retryAssetUpdates = useRetryAssetUpdates(connector.connectorId);
   // After a run that left more to do, the button offers to run again.
@@ -148,23 +138,6 @@ export function BoxOverview({
               hint={stats.files.exact ? undefined : t('CONNECTORS.BOX.OVERVIEW.AT_LEAST')}
             />
             <Tile
-              testId="box-files-copied"
-              label={t('CONNECTORS.BOX.OVERVIEW.COPIED')}
-              value={count(stats.files.copied)}
-            />
-            <Tile
-              testId="box-files-copying"
-              label={t('CONNECTORS.BOX.OVERVIEW.COPYING')}
-              value={count(stats.files.copying)}
-              hint={t('CONNECTORS.BOX.OVERVIEW.OPEN_COPIES', { count: stats.openCopies })}
-            />
-            <Tile
-              testId="box-files-failed"
-              label={t('CONNECTORS.BOX.OVERVIEW.FAILED')}
-              value={count(stats.files.failed)}
-              tone={stats.files.failed > 0 ? 'error' : 'neutral'}
-            />
-            <Tile
               testId="box-files-removed"
               label={t('CONNECTORS.BOX.OVERVIEW.REMOVED_AT_SOURCE')}
               value={count(stats.files.removedAtSource)}
@@ -204,11 +177,6 @@ export function BoxOverview({
                 )}
               </Surface>
             )}
-            <Tile
-              testId="box-bytes-copied"
-              label={t('CONNECTORS.BOX.OVERVIEW.BYTES_COPIED')}
-              value={formatBytes(stats.files.bytesCopied)}
-            />
             <Tile
               testId="box-watched-folders"
               label={t('CONNECTORS.BOX.OVERVIEW.WATCHED_FOLDERS')}
@@ -328,32 +296,6 @@ export function BoxOverview({
                   )}
                 </p>
               )}
-            </Surface>
-
-            <Surface variant="raised" className="space-y-2 p-4" data-testid="box-destination">
-              <h3 className="text-sm font-medium text-text">
-                {t('CONNECTORS.BOX.OVERVIEW.DESTINATION')}
-              </h3>
-              <Row label={t('CONNECTORS.BOX.OVERVIEW.TARGET_CONNECTOR')}>
-                {destinationId ? (
-                  <Link
-                    to="/settings/connectors/$connectorId"
-                    params={{ connectorId: destinationId }}
-                    className="text-primary hover:underline"
-                    data-testid="box-destination-link"
-                  >
-                    {destination?.name ?? destinationId}
-                  </Link>
-                ) : (
-                  none
-                )}
-              </Row>
-              <Row label={t('CONNECTORS.BOX.OVERVIEW.BUCKET')}>
-                <span className="font-mono text-xs">{stats.destination.bucket || none}</span>
-              </Row>
-              <Row label={t('CONNECTORS.BOX.OVERVIEW.PATH')}>
-                <span className="font-mono text-xs">{stats.destination.prefix || none}</span>
-              </Row>
             </Surface>
           </div>
         </>

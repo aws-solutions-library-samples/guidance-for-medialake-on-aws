@@ -1,0 +1,14 @@
+api_version: medialake.release/v1
+released_at: 2026-12-20
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  The story's summary was drawn twice: in the header, which shows the story's description in
+  full, and again in a Summary card. The story's description is its summary, so the card is
+  gone and the header alone shows it.
+
+  Key people, Key organizations, Topics, Places and Proposals hide themselves when the story
+  has nothing there, instead of drawing an empty box. Parts and the relationship graph stay
+  drawn. Nothing else about the page changes.

@@ -219,13 +219,14 @@ class TestEveryDestinationCallIsGatedAndCeilinged:
             # The SEED hop — a block is a container, so its fields land in a second create call
             # and that call needs its own grant. Under V1 this route did not exist and the
             # ceiling had nothing to cover here.
-            ("POST", "schemas/blocks/rid/versions", "schemas:create"),
+            ("POST", "schemas/blocks/rid/draft", "schemas:create"),
+            ("DELETE", "schemas/blocks/rid/draft", "schemas:update"),
             # Activation publishes the seeded first major. Removal is deprecate — the Schema
             # service has no DELETE. These now map to their OWN actions
             # rather than both to `schemas:update`: V1 covered them with a
             # `schemas/*/*/...` wildcard, and deleting it revealed that publish and deprecate
             # are distinct lifecycle transitions the table already named separately.
-            ("POST", "schemas/blocks/rid/versions/1/publish", "schemas:publish"),
+            ("POST", "schemas/blocks/rid/draft/publish", "schemas:publish"),
             ("POST", "schemas/blocks/rid/versions/1/deprecate", "schemas:deprecate"),
             ("POST", "schemas/blocks/rid/versions/2/deprecate", "schemas:deprecate"),
             ("GET", "schemas/blocks/rid", "schemas:read"),
@@ -272,56 +273,12 @@ class TestEveryDestinationCallIsGatedAndCeilinged:
         # every removal would fail while looking like a destination error.
         assert spec.delete_body is None
 
-    def test_the_schema_activate_path_publishes_the_major_the_service_mints(self) -> None:
-        """The activation path hardcodes the block's first MAJOR into a URL.
-
-        Sound, because a V2 block's first major is derived and not caller-influenceable: the
-        create-version route computes ``block.latest_major + 1`` and a freshly created block has
-        ``latest_major = 0``. But it is an assumption about another domain baked into a string,
-        so the value is read from that domain's own record rather than restated here — if the
-        counter ever starts somewhere else this fails instead of every schema activation
-        404-ing in production.
-
-        The retired schema model read an initial-version constant and checked that schema
-        creation used it rather than a literal. Blocks need no such pairing: there is no
-        constant to drift from, because the major is DERIVED from the counter — so
-        what is asserted instead is that the derivation's starting point is what the URL assumes.
-
-        Read via AST rather than imported because this suite aliases bare ``domain`` to
-        ``templates.domain``, so the schema package cannot be imported here.
-        """
-        import ast
-
+    def test_the_schema_activate_path_names_no_number(self) -> None:
+        """The schema service picks the bump at publish, so the template publishes the draft
+        and names no version. A number baked into the URL would aim at a row the service
+        may not write."""
         from templates.infra.destinations import DESTINATION_SPECS
 
-        records = (
-            Path(__file__).resolve().parents[3] / "src" / "schema" / "domain" / "records.py"
-        ).read_text(encoding="utf-8")
-
-        initial_major = None
-        for node in ast.walk(ast.parse(records)):
-            if isinstance(node, ast.AnnAssign):
-                target = node.target
-                if (
-                    isinstance(target, ast.Name)
-                    and target.id == "latest_major"
-                    and isinstance(node.value, ast.Constant)
-                ):
-                    initial_major = node.value.value
-                    break
-
-        assert initial_major is not None, (
-            "could not read `latest_major`'s initial value from the Block record"
-        )
-        first_major = initial_major + 1
-        assert f"/versions/{first_major}/publish" in (
-            DESTINATION_SPECS["schemas"].activate_path or ""
-        ), (
-            f"a new block starts at latest_major={initial_major}, so its first major is "
-            f"{first_major}, but the schemas activate_path publishes a different one — every "
-            "imported schema would 404 on activation"
-        )
-        assert "1.0.0" not in (DESTINATION_SPECS["schemas"].activate_path or ""), (
-            "the activate path carries a DOTTED version. V2 majors are integers; a dotted one "
-            "implies a resolution step that does not exist and the route 404s."
-        )
+        path = DESTINATION_SPECS["schemas"].activate_path or ""
+        assert path == "/schemas/blocks/{runtime_id}/draft/publish"
+        assert "/versions/" not in path

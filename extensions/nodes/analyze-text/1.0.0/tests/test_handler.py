@@ -105,8 +105,8 @@ def _make_ctx(
 ) -> NodeContext:
     config: dict[str, Any] = {
         "model": dict(_DIRECT_REF),
-        "prompt": {"promptId": "p_summarizer", "alias": "production"},
-        "slots": {"content": "{{article.body}}", "max_words": 200},
+        "prompt": {"promptId": "p_summarizer", "range": "^1"},
+        "variables": {"content": "{{article.body}}", "max_words": 200},
     }
     if config_overrides:
         config.update(config_overrides)
@@ -133,7 +133,7 @@ def _ok_response(text: str = "A concise summary.") -> dict[str, Any]:
         "provider": {"id": "bedrock", "modelId": "anthropic.claude-3-5-sonnet"},
         "usage": {"inputTokens": 120, "outputTokens": 42},
         "diagnostics": {
-            "promptVersion": 3,
+            "promptVersion": "1.3.0",
             "enforcementMode": "native_structured_output",
         },
     }
@@ -170,7 +170,7 @@ class TestInlineIsUnchanged:
                 # The Models service identifies every call; the SDK records a
                 # contribution only for an identified call (keyed on invocationId).
                 "diagnostics": {
-                    "promptVersion": 3,
+                    "promptVersion": "1.3.0",
                     "enforcementMode": "prompt_instructed",
                     "invocationId": "inv-1",
                 },
@@ -182,8 +182,9 @@ class TestInlineIsUnchanged:
         assert c["invocationId"] == "inv-1"
         assert c["model"]["coordinate"] == "bedrock/anthropic.claude-3-haiku"
         assert c["prompt"]["id"] == "p_summarizer"
-        assert c["prompt"]["version"] == 3
-        assert c["promptAlias"] == "production"
+        assert c["prompt"]["version"] == "1.3.0"
+        # The binding the node ran under (a range here), recorded where the alias used to be.
+        assert c["promptAlias"] == "^1"
         assert c["enforcementMode"] == "prompt_instructed"
 
     def test_an_unidentified_call_records_no_contribution(self):
@@ -192,18 +193,18 @@ class TestInlineIsUnchanged:
             {
                 "output": {"messages": [{"role": "assistant", "content": "ok"}]},
                 "provider": {"id": "bedrock", "modelId": "anthropic.claude-3-haiku"},
-                "diagnostics": {"promptVersion": 3},
+                "diagnostics": {"promptVersion": "1.3.0"},
             }
         )
         ctx = _make_ctx(models)
         handler.__wrapped__(ctx, NodeInput(data={"article": {"body": "text"}}))
         assert ctx.model_invocations == []
 
-    def test_slots_are_interpolated_against_upstream_data(self):
+    def test_variables_are_interpolated_against_upstream_data(self):
         models = FakeModels(_ok_response())
         _run(_make_ctx(models), {"article": {"body": "Some text."}})
 
-        slots = models.invoke_calls[0]["prompt"]["slots"]
+        slots = models.invoke_calls[0]["prompt"]["variables"]
         assert slots == {"content": "Some text.", "max_words": 200}
 
     def test_a_slot_that_is_exactly_one_reference_keeps_a_list_or_object_typed(self):
@@ -211,7 +212,7 @@ class TestInlineIsUnchanged:
 
         The Prompt Service refuses a string on an ``array`` slot and ``{{#each}}``
         iterates only a real list, so ``"{{upstream.segments}}"`` must deliver the
-        list itself — as the passthrough (empty ``slots``) path always did.
+        list itself — as the passthrough (empty ``variables``) path always did.
         """
         models = FakeModels(_ok_response())
         segments = [{"speaker": "A", "text": "hi"}, {"speaker": "B", "text": "hello"}]
@@ -219,7 +220,7 @@ class TestInlineIsUnchanged:
             _make_ctx(
                 models,
                 config_overrides={
-                    "slots": {
+                    "variables": {
                         "segments": "{{upstream.segments}}",
                         "meta": " {{ upstream.meta }} ",
                         "count": "{{upstream.count}}",
@@ -229,7 +230,7 @@ class TestInlineIsUnchanged:
             {"upstream": {"segments": segments, "meta": {"lang": "en"}, "count": 2}},
         )
 
-        slots = models.invoke_calls[0]["prompt"]["slots"]
+        slots = models.invoke_calls[0]["prompt"]["variables"]
         assert slots["segments"] == segments
         assert slots["meta"] == {"lang": "en"}
         # Scalars keep rendering to text exactly as before.
@@ -238,18 +239,18 @@ class TestInlineIsUnchanged:
     def test_a_list_embedded_in_longer_text_is_written_as_json_not_repr(self):
         models = FakeModels(_ok_response())
         _run(
-            _make_ctx(models, config_overrides={"slots": {"content": "Tags: {{upstream.tags}}"}}),
+            _make_ctx(models, config_overrides={"variables": {"content": "Tags: {{upstream.tags}}"}}),
             {"upstream": {"tags": ["news", "sport"]}},
         )
-        assert models.invoke_calls[0]["prompt"]["slots"]["content"] == 'Tags: ["news", "sport"]'
+        assert models.invoke_calls[0]["prompt"]["variables"]["content"] == 'Tags: ["news", "sport"]'
 
     def test_an_unresolved_whole_reference_is_an_empty_string(self):
         models = FakeModels(_ok_response())
         _run(
-            _make_ctx(models, config_overrides={"slots": {"content": "{{upstream.missing}}"}}),
+            _make_ctx(models, config_overrides={"variables": {"content": "{{upstream.missing}}"}}),
             {"upstream": {}},
         )
-        assert models.invoke_calls[0]["prompt"]["slots"]["content"] == ""
+        assert models.invoke_calls[0]["prompt"]["variables"]["content"] == ""
 
     def test_a_missing_model_is_refused(self):
         with pytest.raises(ValueError, match="'model' config field is required"):
@@ -257,7 +258,7 @@ class TestInlineIsUnchanged:
 
     def test_a_prompt_without_an_id_is_refused(self):
         with pytest.raises(ValueError, match="promptId"):
-            _run(_make_ctx(FakeModels(), config_overrides={"prompt": {"alias": "production"}}))
+            _run(_make_ctx(FakeModels(), config_overrides={"prompt": {"label": "production"}}))
 
 
 # ---------------------------------------------------------------------------

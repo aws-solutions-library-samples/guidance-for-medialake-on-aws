@@ -44,8 +44,16 @@ class TestRoutePermissionsTable:
             ("PUT", "me/active-tenant"),
             ("GET", "me/account"),
             ("POST", "me/account/change-password"),
+            # The member's own tenant's on/off settings: no tenant id in the route, the
+            # handler answers for the ACTIVE tenant from the authorizer-built context.
+            ("GET", "tenants/member-settings"),
             # Self-service search state (saved searches, history, preferences)
             # — same SelfAccessPolicyV2 shape; handlers scope to ctx.user_id.
+            # Per-user, per-Space preference items; handlers scope to ctx.tenant_id and user.
+            ("GET", "me/spaces/*/prefs"),
+            ("GET", "me/spaces/*/prefs/*"),
+            ("PUT", "me/spaces/*/prefs/*"),
+            ("DELETE", "me/spaces/*/prefs/*"),
             ("GET", "me/saved-searches"),
             ("POST", "me/saved-searches"),
             ("DELETE", "me/saved-searches/*"),
@@ -66,9 +74,17 @@ class TestRoutePermissionsTable:
             ("POST", "config/onboarding/reset"),
             # Caller-tenant onboarding policy: read by every shell on load.
             ("GET", "config/onboarding/tenant"),
+            # Caller-tenant feature policy (library flags, cost confirmation; R9.2):
+            # a flag is for the tenant's users, so every user may read it.
+            ("GET", "config/policy"),
             # Tenant-default catalog write — gated in-code on
             # platform.config:update; config:update (every tenant admin) is not enough.
             ("PATCH", "config/system"),
+            # Release flags: OFREP read for every caller; the admin list and write
+            # are gated in-code on platform.config:update.
+            ("POST", "config/ofrep/v1/evaluate/flags"),
+            ("GET", "config/release-flags"),
+            ("PATCH", "config/release-flags"),
             # Media session — self-service, strictly tenant-scoped in-handler
             # (mints the caller's OWN tenant CloudFront cookies / signed URL only).
             ("POST", "media/access-session"),
@@ -354,9 +370,13 @@ class TestGetRequiredPermission:
 
     # --- Deep wildcard matches ---
 
-    def test_deep_wildcard_prompt_version_deprecate(self):
-        result = get_required_permission("POST", "prompts/p-1/versions/3/deprecate")
+    def test_deep_wildcard_prompt_label_write(self):
+        result = get_required_permission("PUT", "prompts/p-1/labels/production")
         assert result == "prompts:publish"
+
+    def test_version_deprecate_is_gone(self):
+        """Prompts v3 removed deprecation."""
+        assert get_required_permission("POST", "prompts/p-1/versions/3/deprecate") == "NOT_FOUND"
 
     # --- Not found ---
 
@@ -438,11 +458,24 @@ class TestGetRequiredPermission:
         # Sending a notification to OTHERS is NOT self-service.
         assert get_required_permission("POST", "notifications/send") == "notifications:send"
 
-    def test_audit_list(self):
-        assert get_required_permission("GET", "audit") == "activity:list"
+    def test_activity_list(self):
+        assert get_required_permission("GET", "activity") == "activity:list"
 
-    def test_audit_read(self):
-        assert get_required_permission("GET", "audit/evt-1") == "activity:read"
+    def test_activity_read(self):
+        assert get_required_permission("GET", "activity/evt-1") == "activity:read"
+
+    def test_activity_facets_is_a_list_capability(self):
+        # Exact row: must not fall through to the `activity/*` read wildcard.
+        assert get_required_permission("GET", "activity/facets") == "activity:list"
+
+    def test_activity_export_is_its_own_verb(self):
+        # Handing someone the list is not the same decision as handing them a
+        # 50k-row file of it.
+        assert get_required_permission("POST", "activity/export") == "activity:export"
+        assert get_required_permission("GET", "activity/export/job-1") == "activity:export"
+
+    def test_the_old_audit_mount_is_gone(self):
+        assert get_required_permission("GET", "audit") == "NOT_FOUND"
 
     def test_config_read(self):
         assert get_required_permission("GET", "config") == "config:read"
@@ -542,6 +575,16 @@ class TestTenantPlatformRoutes:
         result = get_required_permission("GET", "tenants/displays")
         assert result == "tenants.display:read"
 
+    def test_member_settings_is_its_own_permissionless_entry_not_the_tenant_wildcard(self):
+        # ``tenants/member-settings`` is two segments, exactly like ``tenants/{id}``. It must
+        # resolve to its own ``None`` entry; falling through to ``tenants/*`` would put every
+        # member's call on ``platform.tenants:read`` and 403 it.
+        assert get_required_permission("GET", "tenants/member-settings") is None
+        assert get_required_permission("GET", "tenants/acme") == "platform.tenants:read"
+        # Only GET is open: no other method resolves to the permission-less entry.
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            assert get_required_permission(method, "tenants/member-settings") is not None
+
     def test_the_display_capability_reaches_nothing_else(self):
         # The other half of the narrowing: no OTHER tenants route may resolve to the
         # display capability, or the scoping above would be decorative.
@@ -585,6 +628,11 @@ class TestTenantPlatformRoutes:
 
     def test_update_limits(self):
         assert get_required_permission("PATCH", "tenants/acme/limits") == "platform.tenants:update"
+        # The settings write (renamed from ``features``); the old path is no route at all.
+        assert (
+            get_required_permission("PATCH", "tenants/acme/settings") == "platform.tenants:update"
+        )
+        assert get_required_permission("PATCH", "tenants/acme/features") == "NOT_FOUND"
 
     def test_list_members(self):
         # Dual-path: membership is TENANT-scoped at the edge (a tenant
@@ -642,12 +690,18 @@ class TestTenantPlatformRoutes:
             # by ``collections-service`` instead of the config table.
             ("GET", "tenants/*/settings"): "tenants.settings:read",
         }
+        # The fourth, enumerated the same way and the only permission-less tenant route: the
+        # signed-in member's read of their OWN tenant's on/off settings (no id in the route).
+        permissionless_exceptions = {("GET", "tenants/member-settings")}
 
         tenant_routes = {
             (m, p): scope for (m, p), scope in ROUTE_PERMISSIONS.items() if p.startswith("tenants")
         }
         assert tenant_routes, "expected tenant routes in the table"
         for (method, path), scope in tenant_routes.items():
+            if (method, path) in permissionless_exceptions:
+                assert scope is None
+                continue
             assert scope is not None, f"{method} {path} must require a permission"
             if (method, path) in display_exceptions:
                 assert scope == display_exceptions[(method, path)], (
@@ -718,7 +772,7 @@ class TestDelegationRouteMatching:
     # collide with a literal route segment elsewhere in the table.
     ALL_CAPABILITIES = [
         "branding",  # collides with tenants/*/branding
-        "features",  # collides with tenants/*/features
+        "features",  # the delegation capability name; no tenant route uses it since the rename
         "limits",  # collides with tenants/*/limits
         "connectors",  # collides with the connectors resource root
         "bucket_infrastructure",
@@ -763,10 +817,9 @@ class TestWildcardMatcher:
     """The segment-wise matcher: multi-wildcard support + specificity rules."""
 
     def test_two_wildcards_deep_route(self):
-        # prompts/*/versions/*/deprecate needs TWO wildcards in non-adjacent slots.
-        assert (
-            get_required_permission("POST", "prompts/p-1/versions/3/deprecate") == "prompts:publish"
-        )
+        # pipelines/*/executions/*/steps/*/logs needs wildcards in non-adjacent slots.
+        assert get_required_permission("GET", "prompts/p-1/executions/e-9") == "prompts:read"
+        assert get_required_permission("GET", "prompts/p-1/versions/1.2.0") == "prompts:read"
 
     def test_literal_beats_wildcard_at_same_length(self):
         # entities/types (0 wildcards) must beat entities/* (1 wildcard).
@@ -1095,6 +1148,19 @@ class TestLiveSourceRoutes:
 
         assert "assets.source-facts" in RESOURCES
 
+    def test_removing_a_representation_has_its_own_capability(self):
+        from permissions import ACTIONS, RESOURCES
+
+        assert get_required_permission("POST", "assets/a-1/representations/r-1/remove") == (
+            "assets.representations:remove"
+        )
+        assert "assets.representations" in RESOURCES
+        assert "remove" in ACTIONS
+        # Not the ordinary update route a representation write rides.
+        assert get_required_permission("POST", "assets/a-1/representations/r-1/components") == (
+            "assets:update"
+        )
+
     def test_a_worker_sync_report_is_service_only_and_a_source_sync_is_a_sync(self):
         from permissions import RESOURCES
         from route_permissions import ROUTE_ALTERNATIVE_PERMISSIONS
@@ -1211,6 +1277,59 @@ class TestSyncFailureRoutes:
             get_required_permission("POST", "connectors/c/sync/j/failures/retry")
             == "connectors:sync"
         )
+
+
+class TestConnectorSetupRoutes:
+    def test_reading_the_setup_is_a_connector_read(self):
+        assert get_required_permission("GET", "connectors/c/setup") == "connectors:read"
+
+    def test_checking_the_setup_is_a_connector_update(self):
+        assert get_required_permission("POST", "connectors/c/setup/check") == "connectors:update"
+
+    def test_the_setup_template_download_is_a_connector_read(self):
+        assert get_required_permission("GET", "connectors/c/setup/template") == "connectors:read"
+
+    def test_the_setup_template_has_no_write_route(self):
+        assert get_required_permission("POST", "connectors/c/setup/template") == "NOT_FOUND"
+        assert get_required_permission("PUT", "connectors/c/setup/template") == "NOT_FOUND"
+
+    def test_a_write_method_on_the_setup_view_is_not_a_route(self):
+        assert get_required_permission("POST", "connectors/c/setup") == "NOT_FOUND"
+        assert get_required_permission("PUT", "connectors/c/setup/check") == "NOT_FOUND"
+
+    def test_the_check_is_not_a_read_permission(self):
+        assert get_required_permission("POST", "connectors/c/setup/check") != "connectors:read"
+
+    def test_making_a_setup_key_is_a_connector_update(self):
+        assert get_required_permission("POST", "connectors/c/setup/secret") == "connectors:update"
+
+    def test_making_a_setup_key_is_not_a_read_or_a_sync(self):
+        required = get_required_permission("POST", "connectors/c/setup/secret")
+        assert required not in ("connectors:read", "connectors:sync", None)
+
+    def test_the_setup_secret_has_no_other_method(self):
+        for method in ("GET", "PUT", "PATCH", "DELETE"):
+            found = get_required_permission(method, "connectors/c/setup/secret")
+            assert found == "NOT_FOUND", method
+
+    def test_a_deeper_path_below_the_secret_is_not_a_route(self):
+        assert get_required_permission("POST", "connectors/c/setup/secret/x") == "NOT_FOUND"
+
+    def test_a_caller_with_connectors_update_is_allowed_to_make_a_setup_key(self):
+        from permissions import permission_granted
+
+        required = get_required_permission("POST", "connectors/c/setup/secret")
+        assert permission_granted({"connectors:update"}, required)
+        assert permission_granted({"connectors:*"}, required)
+
+    def test_a_caller_with_only_read_or_sync_is_denied_a_setup_key(self):
+        from permissions import permission_granted
+
+        required = get_required_permission("POST", "connectors/c/setup/secret")
+        assert not permission_granted({"connectors:read"}, required)
+        assert not permission_granted({"connectors:sync", "connectors:read"}, required)
+        assert not permission_granted({"assets:update"}, required)
+        assert not permission_granted(set(), required)
 
 
 def test_retrying_given_up_asset_updates_needs_the_sync_permission():

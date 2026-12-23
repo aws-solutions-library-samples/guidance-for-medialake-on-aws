@@ -108,3 +108,22 @@ describe('resolving an actor', () => {
     expect(screen.getByText('user-789')).toBeInTheDocument();
   });
 });
+
+describe('an actor who cannot be named', () => {
+  it('shows the caller-supplied label and keeps the id as the tooltip', () => {
+    render(<ActorLabel actorId="user-789" unresolvedLabel="Another user" />);
+    const label = screen.getByText('Another user');
+    expect(label).toHaveAttribute('title', 'user-789');
+    expect(screen.queryByText('user-789')).not.toBeInTheDocument();
+  });
+
+  it('still says "You" for the signed-in user when a fallback label is given', () => {
+    render(<ActorLabel actorId="user-me" unresolvedLabel="Another user" />);
+    expect(screen.getByText('You')).toBeInTheDocument();
+  });
+
+  it('prefers a resolved name over the fallback label', () => {
+    render(<ActorLabel actorId="user-789" resolvedLabel="Ada" unresolvedLabel="Another user" />);
+    expect(screen.getByText('Ada')).toBeInTheDocument();
+  });
+});

@@ -198,44 +198,31 @@ class _Edge:
 
 
 class TestCloudFrontInputs:
-    def test_config_wins(self):
+    def test_config_is_the_input(self):
         env = _env(
             cloudfront={
                 "waf": {"web_acl_arn": GLOBAL_ACL},
                 "custom_domain": {"domain_name": "a.example.com", "certificate_arn": CERT},
             }
         )
-        inputs = resolve_cloudfront_inputs(_Edge(env), {}.get, environment_count=2)
+        inputs = resolve_cloudfront_inputs(_Edge(env), {}.get)
         assert inputs.domain_name == "a.example.com" and inputs.web_acl_arn == GLOBAL_ACL
-        assert inputs.legacy_keys_used == ()
 
-    def test_legacy_context_single_env(self):
-        ctx = {
-            "custom_domain_name": "b.example.com",
-            "certificate_arn": CERT,
-            "web_acl_arn": GLOBAL_ACL,
-        }
-        inputs = resolve_cloudfront_inputs(_Edge(_env()), ctx.get, environment_count=1)
-        assert inputs.domain_name == "b.example.com" and inputs.web_acl_arn == GLOBAL_ACL
-        assert set(inputs.legacy_keys_used) == {
-            "custom_domain_name",
-            "certificate_arn",
-            "web_acl_arn",
-        }
+    def test_no_config_means_no_domain_and_no_acl(self):
+        inputs = resolve_cloudfront_inputs(_Edge(_env()), {}.get)
+        assert inputs.custom_domain is None and inputs.web_acl_arn is None
 
-    def test_legacy_context_refused_for_many_envs(self):
-        with pytest.raises(ConfigurationError, match="every environment"):
-            resolve_cloudfront_inputs(
-                _Edge(_env()), {"web_acl_arn": GLOBAL_ACL}.get, environment_count=2
-            )
-
-    def test_legacy_context_validated(self):
-        with pytest.raises(ConfigurationError):
-            resolve_cloudfront_inputs(
-                _Edge(_env()),
-                {
-                    "custom_domain_name": "b.example.com",
-                    "certificate_arn": CERT.replace("us-east-1", "eu-west-1"),
-                }.get,
-                environment_count=1,
-            )
+    @pytest.mark.parametrize(
+        ("key", "replacement"),
+        [
+            ("custom_domain_name", "cloudfront.custom_domain.domain_name"),
+            ("hosted_zone_id", "cloudfront.custom_domain.hosted_zone_id"),
+            ("hosted_zone_name", "cloudfront.custom_domain.hosted_zone_name"),
+            ("certificate_arn", "cloudfront.custom_domain.certificate_arn"),
+            ("web_acl_arn", "cloudfront.waf.web_acl_arn"),
+        ],
+    )
+    def test_removed_context_key_fails_the_synth(self, key, replacement):
+        with pytest.raises(ConfigurationError, match="no longer configure CloudFront") as exc:
+            resolve_cloudfront_inputs(_Edge(_env()), {key: "x"}.get)
+        assert replacement in str(exc.value.suggestion)

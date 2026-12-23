@@ -31,10 +31,10 @@
       "pattern": "^[A-Za-z0-9._:@+=-]{1,256}$",
       "description": "The source system's id for the version of the file that was copied."
     },
-    "medialake-copy-sha1": {
+    "medialake-copy-checksum": {
       "type": "string",
-      "pattern": "^[0-9a-f]{40}$",
-      "description": "The SHA-1 the source system reported for that version, lower-case hex. Omitted when the source reports none."
+      "pattern": "^(sha1:[0-9a-f]{40}|md5:[0-9a-f]{32}|crc32c:[0-9a-f]{8})$",
+      "description": "The checksum the source system reported for that version, as {algorithm}:{value}. Algorithm is sha1 (40 lower-case hex), md5 (32 lower-case hex) or crc32c (the 8 lower-case hex characters of the big-endian value). Omitted when the source reports none."
     }
   },
   "additionalProperties": {

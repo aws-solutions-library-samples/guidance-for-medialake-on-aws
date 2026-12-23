@@ -14,6 +14,12 @@ class ConnectorCreated:
     created_by: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -26,6 +32,12 @@ class ConnectorUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -37,6 +49,12 @@ class ConnectorDeleted:
     deleted_by: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -55,6 +73,12 @@ class ConnectorHealthChanged:
     changed_at: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorHealthChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "health_changed",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -67,6 +91,12 @@ class ConnectorSyncStarted:
     initiated_by: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorSyncStarted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "sync_started",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "actor_id": "initiated_by",
+    }
 
 
 @dataclass
@@ -79,6 +109,11 @@ class ConnectorSyncCompleted:
     items_synced: int = 0
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorSyncCompleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "sync_completed",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+    }
 
 
 @dataclass
@@ -91,6 +126,12 @@ class ConnectorSyncFailed:
     error: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorSyncFailed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "sync_failed",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -103,6 +144,12 @@ class ConnectorSyncCancelled:
     cancelled_by: str = ""
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="ConnectorSyncCancelled", init=False)
+    activity: ClassVar[dict] = {
+        "action": "sync_cancelled",
+        "resource_type": "connector",
+        "resource_id": "connector_id",
+        "actor_id": "cancelled_by",
+    }
 
 
 @dataclass
@@ -125,3 +172,9 @@ class TenantDataErased:
     event_group_by: ClassVar[str | None] = "tenant_id"
     source: str = field(default="media-lake.connectors", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

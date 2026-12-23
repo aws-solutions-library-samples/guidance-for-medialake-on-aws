@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-12
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First version: Console as a Space. It stands for the root routes, which the shell frames and
+  gates; the Space's own address, /s/console/, sends the user to /.

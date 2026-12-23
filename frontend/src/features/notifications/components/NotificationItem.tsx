@@ -19,6 +19,7 @@ import {
   Archive,
   FolderOpen,
   KeyRound,
+  Workflow,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { formatDate } from '@/shared/utils';
@@ -45,6 +46,7 @@ const NOTIFICATION_ICONS: Record<NotificationType, React.ElementType> = {
   download_restore_started: Archive,
   collection_granted: FolderOpen,
   integration_authorization_lost: KeyRound,
+  pipeline_message: Workflow,
 };
 
 /**
@@ -66,6 +68,7 @@ const NOTIFICATION_COLORS: Record<NotificationType, string> = {
   download_restore_started: 'text-status-warning-text',
   collection_granted: 'text-accent',
   integration_authorization_lost: 'text-status-warning-text',
+  pipeline_message: 'text-primary',
 };
 
 /**

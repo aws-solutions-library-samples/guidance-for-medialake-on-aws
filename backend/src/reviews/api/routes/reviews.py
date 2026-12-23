@@ -43,6 +43,7 @@ from domain.events import (
     ReviewReleased,
 )
 from domain.identity import (
+    PROPOSAL_GROUPS,
     IdentityMergePayload,
     IdentityNamingPayload,
     ProposalKind,
@@ -51,15 +52,18 @@ from domain.identity import (
 from domain.models import (
     DEFAULT_CLAIM_LEASE_MINUTES,
     CreatedByType,
+    FilterAssignee,
     Priority,
     ReviewAsset,
     ReviewMode,
+    ReviewStatus,
     RowState,
     TimeoutAction,
 )
 from domain.services import CreateReviewCommand, create_review, timeout_for
 from domain.state_machine import is_terminal
 from domain.system_queues import ensure_system_queue
+from domain.system_types import IDENTITY_TYPE_ID
 from infra import search_gateway, sfn_callback
 from routes import identity as identity_routes
 
@@ -83,6 +87,32 @@ from shared_utilities import (
 from shared_utilities.pagination import parse_page_size
 
 logger = Logger(child=True)
+
+#: The ``include`` value that asks the identity listing for its family counts.
+INCLUDE_PROPOSAL_GROUPS = "proposalGroups"
+
+#: The listing's ``assignee`` values: the caller's open reviews, or the open reviews
+#: nobody holds. Both are the saved filter's assignee rules (open statuses only).
+ASSIGNEE_ME = FilterAssignee.ME.value
+ASSIGNEE_UNASSIGNED = FilterAssignee.UNASSIGNED.value
+LIST_ASSIGNEES: tuple[str, ...] = (ASSIGNEE_ME, ASSIGNEE_UNASSIGNED)
+
+
+def _list_statuses(raw: str | None) -> list[str]:
+    """The listing's ``status``: one status or a comma-separated list of them.
+
+    A closed set, so an unknown status is a validation error rather than an empty page.
+    """
+    statuses = [s.strip() for s in (raw or "").split(",") if s.strip()]
+    known = {s.value for s in ReviewStatus}
+    unknown = [s for s in statuses if s not in known]
+    if unknown:
+        raise ReviewValidationError(
+            f"status {unknown[0]!r} is not one of {', '.join(sorted(known))}",
+            field="status",
+        )
+    return statuses
+
 
 PERM_CREATE = "reviews:create"
 PERM_READ = "reviews:read"
@@ -262,14 +292,30 @@ def list_reviews() -> Any:
             f"{', '.join(k.value for k in ProposalKind)}",
             field="proposalKind",
         )
+    proposal_group = params.get("proposalGroup")
+    if proposal_group and proposal_group not in PROPOSAL_GROUPS:
+        raise ReviewValidationError(
+            f"proposalGroup {proposal_group!r} is not one of {', '.join(PROPOSAL_GROUPS)}",
+            field="proposalGroup",
+        )
+    assignee = params.get("assignee") or None
+    if assignee and assignee not in LIST_ASSIGNEES:
+        raise ReviewValidationError(
+            f"assignee {assignee!r} is not one of {', '.join(LIST_ASSIGNEES)}",
+            field="assignee",
+        )
     request_filters = {
-        "status": params.get("status"),
+        "statuses": _list_statuses(params.get("status")),
+        # `me` is the caller, resolved here so the gateway never reads the context for it.
+        "assignee_user": ctx.user_id if assignee == ASSIGNEE_ME else None,
+        "unassigned": assignee == ASSIGNEE_UNASSIGNED,
         "type_id": params.get("type") or params.get("typeId"),
         "priority": params.get("priority"),
         "asset_id": params.get("assetId") or params.get("asset_id"),
         "requested_by": resolved_requested_by,
         "queue_id": params.get("queueId") or params.get("queue_id"),
         "proposal_kind": proposal_kind or None,
+        "proposal_group": proposal_group or None,
     }
     page_size = parse_page_size(params, "pageSize", "page_size", default=20, maximum=100)
     repo = deps.get_repository()
@@ -292,12 +338,28 @@ def list_reviews() -> Any:
             )
         except Exception as exc:  # SearchUnavailableError — summary is advisory
             logger.warning("List summary unavailable", extra={"error": str(exc)})
+    # meta.proposalGroups for the identity listing (the family chips): same source and
+    # scope as the listing, advisory on outage. Only when asked for
+    # (`include=proposalGroups`): it is one more aggregation, and a reader paging the
+    # list does not need it again on every page.
+    extra_meta: dict[str, Any] | None = None
+    wants_groups = INCLUDE_PROPOSAL_GROUPS in (params.get("include") or "").split(",")
+    if wants_groups and request_filters["type_id"] == IDENTITY_TYPE_ID:
+        try:
+            extra_meta = {
+                "proposal_groups": search_gateway.proposal_group_counts(
+                    ctx, member_queue_ids=member_queues, request_filters=request_filters
+                )
+            }
+        except Exception as exc:  # SearchUnavailableError — the counts are advisory
+            logger.warning("Proposal group counts unavailable", extra={"error": str(exc)})
     return paginated_response(
         service.with_review_id(result["items"]),
         next_cursor=result.get("next_cursor"),
         page_size=page_size,
         preserve_keys=frozenset({"subject_states", "timeRange"}),
         summary=summary,
+        extra_meta=extra_meta,
     )
 
 

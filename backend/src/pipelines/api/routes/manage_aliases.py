@@ -26,6 +26,11 @@ from domain.promotion import (
     versions_behind,
 )
 from infra.authorization import authorize
+
+try:
+    from routes._run_as import require_run_as_authority
+except ImportError:  # pragma: no cover — direct-module import path in tests
+    from ._run_as import require_run_as_authority
 from infra.repositories import PipelineRepository
 from pydantic import Field
 
@@ -137,6 +142,8 @@ def register_alias_routes(app: APIGatewayRestResolver) -> None:
         # PROMOTE surface — requires a ``promote`` grant. Enforced on the
         # OPERATION so API-direct calls hit the same wall as the UI.
         authorize("promote", pipeline)
+        # Repointing an alias chooses which saved version runs, with the run-as's access.
+        require_run_as_authority(ctx, pipeline, "promote a version of this pipeline")
 
         if body.version > pipeline.current_version:
             from aws_lambda_powertools.event_handler.exceptions import BadRequestError

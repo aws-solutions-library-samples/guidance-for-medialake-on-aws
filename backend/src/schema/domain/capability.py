@@ -52,11 +52,11 @@ ALLOWED_MATCH_STRATEGIES: frozenset[str] = frozenset({"exact", "prefix", "alias"
 # ---------------------------------------------------------------------------
 # The first release search-capability vocabularies
 # ---------------------------------------------------------------------------
-# Schema declares the ceiling; a profile narrows it. Nothing here grants a
+# Schema declares the ceiling; a search profile narrows it. Nothing here grants a
 # query clause — only an activated projection binding does.
 ALLOWED_KEYWORD_ELIGIBLE: frozenset[str] = frozenset({"none", "exactOnly", "fullText"})
 ALLOWED_RESULT_RETURN_ELIGIBLE: frozenset[str] = frozenset({"always", "authorizedOnly", "never"})
-#: Operators a profile may expose. Deliberately small and typed — no raw DSL.
+#: Operators a search profile may expose. Deliberately small and typed — no raw DSL.
 ALLOWED_OPERATORS: frozenset[str] = frozenset(
     {"equals", "notEquals", "containsAny", "containsAll", "gte", "lte", "between", "exists"}
 )
@@ -258,14 +258,12 @@ class RungCapabilityRefused(SchemaValidationError):
             why = (
                 "A flat_object compares ASCII, so a range would match wrong rows and a "
                 "facet would return empty buckets — both silently. Promote the field to "
-                "the bound rung to enable these (one admin action; it adds a typed "
-                "sibling path and reindexes the namespace)."
+                "the bound rung to enable these."
             )
         elif rung == RUNG_RESIDUAL:
             why = (
                 "A residual field is stored but not indexed at all, so nothing about it "
-                "is queryable. Declare it on the block to move it to the bound rung — "
-                "promotion does not apply, because there is no slot to promote from."
+                "is queryable. Declare it on the block to move it to the bound rung."
             )
         else:
             why = f"Rung {rung!r} does not support it."
@@ -298,19 +296,18 @@ def capabilities_for_rung(rung: str) -> dict[str, bool]:
     return dict(_RUNG_CEILINGS.get(rung, _RUNG_CEILINGS[RUNG_RESIDUAL]))
 
 
-def rung_for_field_type(field_type: str, *, is_extension_slot_key: bool = False) -> str:
+def rung_for_field_type(field_type: str) -> str:
     """Which rung a field of ``field_type`` sits on by default.
 
     ``openMap`` is the flat rung by definition — that is what the type *means*, and
     it is the author-facing name for the open region that compiles to
-    ``flat_object``. A key living **inside** an extension slot is also flat, because
-    the slot itself is the single mapping entry.
+    ``flat_object``.
 
     Everything else is bound: a declared typed field gets a typed mapping.
     ``residual`` is never a default — it is what a field becomes when a tenant
     stores something the schema does not declare, which is not an authoring choice.
     """
-    if is_extension_slot_key or field_type == "openMap":
+    if field_type == "openMap":
         return RUNG_FLAT
     return RUNG_BOUND
 

@@ -32,7 +32,12 @@ from domain.errors import (
     SelfReviewForbiddenError,
     TimeoutExpiredError,
 )
-from domain.events import ReviewSubjectDecided, decision_submitted_event
+from domain.events import (
+    ReviewSubjectDecided,
+    changes_requested_event,
+    decision_submitted_event,
+    review_origin,
+)
 from domain.models import (
     ACCEPTED_DECISION_VERBS,
     IDEMPOTENCY_TTL_SECONDS,
@@ -127,7 +132,8 @@ def _replay_or_conflict(review_id: str) -> Any:
     # before delivering its callback or creating its ChangeRequest.
     _redrive_callback_if_needed(repo, review_id)
     response = _recover_change_request_if_needed(repo, ctx, cached)
-    return json_response(response or {}, convert_case=False)
+    payload = response or {}
+    return json_response(payload, convert_case=False)
 
 
 def _submit_decision(review_id: str) -> Any:
@@ -732,6 +738,7 @@ def _subject_event(review, subject, body, subject_decision, ctx, finalized: bool
         revision_cycle=review.revision_cycle,
         asset_id=subject.ref.asset_id,
         finalized=finalized,
+        **review_origin(review),
     )
 
 
@@ -813,16 +820,11 @@ def _finalize(
     # loop (notifications, portals) can react without filtering the
     # consolidated decision event.
     if decision.verb == DecisionVerb.REQUEST_CHANGES:
-        from domain.events import ReviewChangesRequested
-
         deps.EventPublisher().publish(
-            ReviewChangesRequested(
-                review_id=review.review_id,
+            changes_requested_event(
+                review,
                 decided_by=ctx.user_id,
                 notes=decision.notes,
-                revision_cycle=review.revision_cycle,
-                title=review.title,
-                requested_by=review.created_by,
                 change_request_ids=change_request_ids,
             )
         )

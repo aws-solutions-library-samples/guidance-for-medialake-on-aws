@@ -19,9 +19,9 @@
  *
  * ## Why this is not "just use the factories"
  *
- * `createResourceHooks` and `createNestedResourceHooks` already do cursors
+ * `createResourceHooks` already does cursors
  * correctly (`getNextPageParam` off `pagination.nextCursor`), and a hook that fits
- * a factory should use one. But both constrain `TEntity extends BaseEntity` — an
+ * the factory should use it. But it constrains `TEntity extends BaseEntity` — an
  * `id`-bearing record with CRUD and optimistic-update machinery attached. Plenty
  * of list payloads are not that shape: a relationship EDGE is keyed by
  * `relationshipId`, a section row is a projection with no identity of its own.

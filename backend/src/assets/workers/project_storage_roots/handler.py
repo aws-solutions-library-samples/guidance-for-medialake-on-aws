@@ -38,28 +38,32 @@ def _metric(name: str) -> None:
 
 
 @tracer.capture_method
-def apply_event(detail_type: str, detail: dict[str, Any]) -> str:
-    """Apply one lifecycle event; returns the outcome (see ``Projection.outcome``)."""
-    applied = apply_lifecycle(_repository, detail_type, detail)
-    if applied.locator_kept:
-        # The connectors domain refuses storage changes; reaching here means a bug there.
-        logger.error(
-            "Connector event tried to change a root's immutable storage; kept the original",
-            extra={"root_id": detail.get("connector_id"), "config_rev": detail.get("config_rev")},
-        )
-        _metric("RootLocatorChangeRefused")
-    if applied.written and applied.root is not None:
-        logger.info(
-            "Storage root projected",
-            extra={
-                "root_id": applied.root.root_id,
-                "tenant_id": applied.root.tenant_id,
-                "config_rev": applied.root.config_rev,
-                "ingest_state": applied.root.ingest_state.value,
-                "outcome": applied.outcome,
-            },
-        )
-    return applied.outcome
+def apply_event(detail_type: str, detail: dict[str, Any]) -> list[str]:
+    """Apply one lifecycle event; returns one outcome per root it describes (see
+    ``Projection.outcome``), or ``["no_storage"]`` when it describes none."""
+    outcomes: list[str] = []
+    for applied in apply_lifecycle(_repository, detail_type, detail):
+        root_id = applied.root.root_id if applied.root else detail.get("connector_id")
+        if applied.locator_kept:
+            # The connectors domain refuses storage changes; reaching here means a bug there.
+            logger.error(
+                "Connector event tried to change a root's immutable storage; kept the original",
+                extra={"root_id": root_id, "config_rev": detail.get("config_rev")},
+            )
+            _metric("RootLocatorChangeRefused")
+        if applied.written and applied.root is not None:
+            logger.info(
+                "Storage root projected",
+                extra={
+                    "root_id": applied.root.root_id,
+                    "tenant_id": applied.root.tenant_id,
+                    "config_rev": applied.root.config_rev,
+                    "ingest_state": applied.root.ingest_state.value,
+                    "outcome": applied.outcome,
+                },
+            )
+        outcomes.append(applied.outcome)
+    return outcomes or ["no_storage"]
 
 
 @background_middleware(logger, tracer, metrics)
@@ -75,7 +79,7 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
             continue
         detail_type = str(body.get("detail-type") or "")
         try:
-            outcome = apply_event(detail_type, body.get("detail") or {})
+            outcomes = apply_event(detail_type, body.get("detail") or {})
         except RootEventRejected as exc:
             logger.error(
                 "Connector event rejected by the root projection",
@@ -87,5 +91,6 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
             logger.exception("Root projection failed", extra={"message_id": message_id})
             failures.append({"itemIdentifier": message_id})
             continue
-        _metric(f"RootProjection_{outcome}")
+        for outcome in outcomes:
+            _metric(f"RootProjection_{outcome}")
     return {"batchItemFailures": failures}

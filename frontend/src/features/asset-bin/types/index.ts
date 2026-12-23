@@ -70,13 +70,7 @@ export interface FavoriteWorkflow {
 
 /** Trigger form field types supported by the generated form. */
 export type TriggerFormFieldType =
-  | 'text'
-  | 'select'
-  | 'multiselect'
-  | 'number'
-  | 'json'
-  | 'textarea'
-  | 'boolean';
+  'text' | 'select' | 'multiselect' | 'number' | 'json' | 'textarea' | 'boolean';
 
 /** A single field of a pipeline's trigger-form declaration. */
 export interface TriggerFormField {
@@ -110,6 +104,11 @@ export interface RunnablePipeline {
   /** M — number of requested subjects. */
   totalSubjects: number;
   triggerForm: TriggerFormField[];
+  /**
+   * The pipeline holds a step that changes collections. A run you start acts
+   * as you there, so it can change any collection you can.
+   */
+  changesCollections?: boolean;
 }
 
 /** Response data of POST pipelines/runnable. */

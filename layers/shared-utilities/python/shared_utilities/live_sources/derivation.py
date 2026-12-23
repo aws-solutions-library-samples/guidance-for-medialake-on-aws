@@ -4,8 +4,10 @@ A rule is data on the source (its connector's per-source settings); the connecto
 worker applies it as the head advances, registering each cut through ``POST /assets``
 (``derivedFrom``) and reporting each cut's media timeline. Rules are an open set by
 ``method``; ``interval`` is the one built here: cuts of ``every_seconds`` from
-``anchor_seconds`` past each day boundary of the source's own timeline (so hourly cuts
-start on the hour when the timeline is epoch-based, whatever the store).
+``anchor_seconds`` past each UTC midnight. Midnight is found through the source's clock
+(``live_sources.clock``: a TAI store's media time is 37 s ahead of UTC, and a connector
+may declare an offset), so an hourly cut starts when a wall clock reads ``:00`` and its
+label names that hour. A source with no wall clock is cut on its own media time.
 
 The rule id is deterministic from the rule's parameters (``interval-3600-0``), so the
 derived asset identity ``(source, ruleId, start)`` survives a connector re-creation and
@@ -25,6 +27,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+
+from shared_utilities.live_sources.clock import wall_delta_ns
 
 NANOS = 1_000_000_000
 DAY_NS = 86_400 * NANOS
@@ -109,6 +113,10 @@ class Rule:
     method: str
     every_ns: int
     anchor_ns: int
+    #: ``wall = media + wall_delta_ns`` for the source's clock: where UTC midnight falls
+    #: on the source's timeline. Not part of the rule id (a rule is the same rule on
+    #: every store).
+    wall_delta_ns: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,8 +143,11 @@ def _whole(value: Any, name: str, bounds: tuple[int, int], default: int) -> int:
     return out
 
 
-def rules_from(config: Mapping[str, Any] | None) -> list[Rule]:
-    """The rules a source's settings declare (``[]`` for ``none``)."""
+def rules_from(
+    config: Mapping[str, Any] | None, *, clock: Mapping[str, Any] | None = None
+) -> list[Rule]:
+    """The rules a source's settings declare (``[]`` for ``none``), cut on ``clock``:
+    the source's ``{kind, offsetSeconds}``, so the anchor counts from UTC midnight."""
     config = config or {}
     method = str(config.get("derivationMethod") or METHOD_NONE)
     if method == METHOD_NONE:
@@ -155,6 +166,7 @@ def rules_from(config: Mapping[str, Any] | None) -> list[Rule]:
             method=METHOD_INTERVAL,
             every_ns=every * NANOS,
             anchor_ns=anchor * NANOS,
+            wall_delta_ns=wall_delta_ns(clock),
         )
     ]
 
@@ -174,14 +186,19 @@ def _cut_containing(rule: Rule, position: int) -> tuple[int, int]:
     cut of the day short, and the next day starts a fresh series from its anchor. So a
     rule's cuts never overlap and every day is anchored the same way, which is what lets
     placement stop at the first claim starting at or before a window.
+
+    The day is the UTC day: the arithmetic runs on wall time (``position +
+    wall_delta_ns``) and the answer is put back on the source's own timeline.
     """
-    day = (position // DAY_NS) * DAY_NS
+    wall = position + rule.wall_delta_ns
+    day = (wall // DAY_NS) * DAY_NS
     origin = day + rule.anchor_ns
-    if position < origin:
+    if wall < origin:
         origin -= DAY_NS
-    k = (position - origin) // rule.every_ns
+    k = (wall - origin) // rule.every_ns
     start = origin + k * rule.every_ns
-    return start, min(start + rule.every_ns, origin + DAY_NS)
+    end = min(start + rule.every_ns, origin + DAY_NS)
+    return start - rule.wall_delta_ns, end - rule.wall_delta_ns
 
 
 def _cut_after(rule: Rule, cut_end: int) -> tuple[int, int]:
@@ -321,9 +338,10 @@ def range_label(derived: DerivedRange) -> str:
 
 
 def cut_label(cut: Cut) -> str:
-    """A human label for the cut, from its position read as an epoch time (UTC)."""
-    start = datetime.fromtimestamp(cut.start // NANOS, tz=UTC)
-    end = datetime.fromtimestamp(cut.end // NANOS, tz=UTC)
+    """A human label for the cut: its wall time in UTC, read through the rule's clock."""
+    delta = cut.rule.wall_delta_ns
+    start = datetime.fromtimestamp((cut.start + delta) // NANOS, tz=UTC)
+    end = datetime.fromtimestamp((cut.end + delta) // NANOS, tz=UTC)
     if cut.rule.every_ns % DAY_NS == 0:
         return start.strftime("%Y-%m-%d")
     return f"{start.strftime('%Y-%m-%d %H:%M')}-{end.strftime('%H:%M')} UTC"

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** Generate evidence-only OKF event contract docs from enforceable JSON Schema keywords. */
-const fs=require('fs'),path=require('path');
-const REPO=path.resolve(__dirname,'../..'),DIR=path.join(REPO,'contracts/events'),OUT=path.join(REPO,'openwiki/contracts'),TODAY='2026-09-02';
-const reg=require(path.join(REPO,'contracts/consumers.json')),byEvent={};
+import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
+const REPO=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),DIR=path.join(REPO,'contracts/events'),OUT=path.join(REPO,'openwiki/contracts'),TODAY='2026-09-02';
+const reg=JSON.parse(fs.readFileSync(path.join(REPO,'contracts/consumers.json'),'utf8')),byEvent={};
 for(const c of reg.consumers)for(const e of ((c.consumes||{}).events||[]))(byEvent[e]||=[]).push(c.id);
 const q=JSON.stringify;let count=0;
 for(const file of fs.readdirSync(DIR).filter(f=>f.endsWith('.schema.json')&&f!=='common.defs.schema.json').sort()){

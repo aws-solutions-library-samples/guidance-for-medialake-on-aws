@@ -2,5 +2,5 @@
   "medialake-copy-source-system": "Box System",
   "medialake-copy-connector-id": "11111111-1111-4111-8111-111111111111",
   "medialake-copy-file-id": "1234567890",
-  "medialake-copy-sha1": "DA39A3EE"
+  "medialake-copy-checksum": "sha1:DA39A3EE"
 }

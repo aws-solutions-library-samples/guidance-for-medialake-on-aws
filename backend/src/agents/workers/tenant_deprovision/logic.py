@@ -82,8 +82,14 @@ def tenant_id_from_trigger(event: dict[str, Any]) -> str:
 
 
 def build_erased_event(tenant_id: str, counts: dict[str, int]) -> dict[str, Any]:
-    """Build the single ``TenantDataErased(domain="agents")`` ack."""
-    return {
+    """Build the single ``TenantDataErased(domain="agents")`` ack.
+
+    Carries the canonical erasure activity (critical, the erased tenant) like every
+    other domain's ack, so one tenant deletion lists as one kind of row per domain.
+    """
+    from shared_utilities.tenant_erasure import erasure_ack_activity
+
+    event = {
         "detail-type": ERASED_DETAIL_TYPE,
         "source": EVENT_SOURCE,
         "detail": {
@@ -97,6 +103,8 @@ def build_erased_event(tenant_id: str, counts: dict[str, int]) -> dict[str, Any]
             "memory_records_deleted": counts.get("memory", 0),
         },
     }
+    event["detail"]["activity"] = erasure_ack_activity(event["detail"])
+    return event
 
 
 def erase_tenant(tenant_id: str, *, eraser: EraserPort) -> ErasureResult:

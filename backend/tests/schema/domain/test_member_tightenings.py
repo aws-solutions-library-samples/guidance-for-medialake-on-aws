@@ -123,13 +123,3 @@ def test_an_honest_narrowing_passes():
         BlockFieldReference(field_id=_OPEN, name="storyType", tightenings={"enum": ["report"]}),
     ]
     validate_member_tightenings(refs, FIELDS)
-
-
-def test_a_mount_cannot_re_admit_a_value_the_block_member_closed_out():
-    """A mount enum is a meet with the member's vocabulary, not an overlay."""
-    from domain.path_resolver import _apply_tightenings
-
-    member = {"enum": ["report", "live_shot", "analysis"]}
-    assert _apply_tightenings(member, {"enum": ["live_shot", "sports"]}) == {"enum": ["live_shot"]}
-    # On an open field the mount's own list is the vocabulary.
-    assert _apply_tightenings({}, {"enum": ["a", "b"]}) == {"enum": ["a", "b"]}

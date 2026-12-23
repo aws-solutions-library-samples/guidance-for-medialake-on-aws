@@ -174,9 +174,8 @@ export function useHeaderModel(
   // stuffed into `thumbnail` would read as authored art to all three.
   //
   // Costs nothing on a page that does not need it. Both queries are disabled unless the
-  // entity is a person with no resolved art, and on a person page the governance panels
-  // have already issued these same two reads — identical query keys, so React Query
-  // serves them from one entry and the pinned page-open read set is unchanged.
+  // entity is a person with no resolved art. The faces read shares its query key with the
+  // Identity tab's face panel, so opening that tab is served from the same cache entry.
   const wantsFaceArt = thumbnail === null && art.kind === 'image' && slug === 'person';
   const { data: faces } = useEntityFaces(wantsFaceArt ? entity?.id : undefined);
   const faceCropKey = wantsFaceArt ? (faces?.items?.[0]?.cropKey ?? '') : '';

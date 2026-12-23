@@ -77,7 +77,8 @@ the `by-parent` index. The index projects every attribute, so the service decide
 that child's own grants and `inherit` switch. A child the caller cannot read is left out. When
 filtering empties a page the service reads up to four further pages before it returns, so a page
 can hold fewer rows than `limit` and still carry a `cursor`. `limit` defaults to 50 and is at most
-100.
+100. With `includeDeleted` it also lists the deleted children the caller may recover, and answers
+for a deleted parent the caller may recover (see [listing](listing.md)).
 
 `GET /collections/{id}/ancestors` returns the ancestors the caller can read, root first. An
 ancestor the caller cannot read is left out and never named.
@@ -183,7 +184,7 @@ collection not found for a caller who is not a tenant admin.
 
 `PATCH /collections/{id}` takes `expectedVersion` and any of `name`, `description` and
 `metadata`. It needs the `editor` level and an active collection. A rename updates `nameKey`.
-Metadata is validated against the block major the collection holds, never a newer one.
+Metadata is validated against the newest live major of the type's block.
 
 ## Interfaces
 

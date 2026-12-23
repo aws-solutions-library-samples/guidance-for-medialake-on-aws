@@ -129,9 +129,7 @@ const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})/;
  *
  * **Reuses `classifyEdgeValue`'s date arm rather than writing a second date
  * heuristic**, as intended: that module already handles full ISO dates and
- * datetimes, and the field name is passed as `''` deliberately so its
- * range-NAMED-field arm (`readsAsRange`) cannot fire — a range is not a point on this
- * scale.
+ * datetimes.
  *
  * What is REFUSED, and why each refusal is right rather than lazy:
  *
@@ -151,9 +149,7 @@ const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})/;
  */
 export function classifyTimeValue(value: string | null | undefined): TimeValue | null {
   if (typeof value !== 'string') return null;
-  // `''` as the field name: `classifyEdgeValue` consults the NAME only for its
-  // range-named-field arm, and a range is not a point here.
-  const cell = classifyEdgeValue('', value);
+  const cell = classifyEdgeValue(value);
   if (cell.kind !== 'date') return null;
   const iso = cell.parts[0];
   const timestamp = Date.parse(iso);

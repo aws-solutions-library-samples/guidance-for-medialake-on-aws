@@ -6,7 +6,12 @@ import { usePermission } from '@/authorization';
 import { Tabs, TabList, Tab, TabPanel } from '@/shared/components/ui/primitives';
 import { OrgThemeSettings, ThemeGallery, ModeToggles } from '@/features/theme-management';
 
+type AppearanceTab = 'themes' | 'branding';
+
 export const Route = createFileRoute('/_layout/settings/appearance')({
+  validateSearch: (search: Record<string, unknown>): { tab?: AppearanceTab } => ({
+    tab: search.tab === 'branding' || search.tab === 'themes' ? search.tab : undefined,
+  }),
   component: AppearanceSettingsPage,
 });
 
@@ -14,7 +19,8 @@ function AppearanceSettingsPage() {
   const { t } = useI18n('settings');
   const { can } = usePermission();
   const isAdmin = can('manage', 'Setting');
-  const [tab, setTab] = useState('themes');
+  const { tab: initialTab } = Route.useSearch();
+  const [tab, setTab] = useState<string>(initialTab ?? 'themes');
 
   return (
     <motion.div

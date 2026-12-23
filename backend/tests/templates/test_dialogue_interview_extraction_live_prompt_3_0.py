@@ -33,11 +33,14 @@ def _manifest(version: str = "1.0.0") -> dict:
 
 
 def _schema(version: str = "1.0.0") -> dict:
-    return _load(version)["draft"]["outputContract"]["jsonSchema"]
+    return _load(version)["draft"]["output"]["schema"]
 
 
-def _segments(version: str = "1.0.0") -> dict[str, dict]:
-    return {s["segmentId"]: s for s in _load(version)["draft"]["segments"]}
+def _parts(version: str = "1.0.0") -> dict[str, str]:
+    """The body's system turn and user turn (the body switches role with ``{{role}}``)."""
+    body = _load(version)["draft"]["body"]
+    system, _, user = body.partition('{{role "user"}}')
+    return {"system": system.replace('{{role "system"}}', "", 1), "task": user}
 
 
 def _story(**overrides: object) -> dict:
@@ -245,36 +248,29 @@ def test_every_participant_has_a_side() -> None:
 # --------------------------------------------------------------------------- the segments
 
 
-def test_open_stories_is_a_slot_in_the_uncached_task_segment() -> None:
-    slots = {s["name"]: s for s in _load()["draft"]["slots"]}
-    assert slots["open_stories"]["required"] is False
-    segments = _segments()
-    assert segments["task"]["cacheable"] is False
-    assert "{{open_stories}}" in segments["task"]["templateBody"]
-    assert "{{open_stories}}" not in segments["system"]["templateBody"]
+def test_open_stories_is_a_variable_in_the_user_turn() -> None:
+    variables = {v["name"]: v for v in _load()["draft"]["variables"]}
+    assert variables["open_stories"]["required"] is False
+    assert _load()["draft"]["body"].count("{{role") == 2
+    parts = _parts()
+    assert "{{open_stories}}" in parts["task"]
+    assert "{{open_stories}}" not in parts["system"]
     # Next to the settled segments, the other per-call fact.
-    task = segments["task"]["templateBody"]
+    task = parts["task"]
     assert task.index("{{settled_segments}}") < task.index("{{open_stories}}")
     assert task.index("{{open_stories}}") < task.index("{{hour_speakers}}")
 
 
-def test_every_slot_is_declared_and_referenced() -> None:
-    declared = {s["name"] for s in _load()["draft"]["slots"]}
-    referenced = set(
-        re.findall(r"\{\{(\w+)\}\}", "\n".join(s["templateBody"] for s in _segments().values()))
-    )
+def test_every_variable_is_declared_and_referenced() -> None:
+    declared = {v["name"] for v in _load()["draft"]["variables"]}
+    referenced = set(re.findall(r"\{\{(\w+)\}\}", _load()["draft"]["body"])) - {"outputSchema"}
     assert referenced == declared
-    assert declared == {s["name"] for s in _load("1.0.0")["draft"]["slots"]} | {"open_stories"}
 
 
 def test_the_story_rules_say_the_four_things() -> None:
-    rules = _segments()["system"]["templateBody"]
+    rules = _parts()["system"]
     rules = rules[rules.index(_RULES_HEADING) : rules.index(_CLOSING)]
     assert "Continue only a story listed in open_stories or introduced earlier" in rules
     assert "prefer new" in rules
     assert "anchor_return" in rules
     assert "hosts are never key people" in rules
-
-
-def test_the_other_segments_are_unchanged() -> None:
-    assert _segments()["shape"] == _segments("1.0.0")["shape"]

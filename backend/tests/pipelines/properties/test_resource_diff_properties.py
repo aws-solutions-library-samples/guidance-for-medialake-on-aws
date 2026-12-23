@@ -41,7 +41,7 @@ _node_type = st.sampled_from(
     [
         "send-email",
         "image-generation",
-        "image-metadata-extract",
+        "image-metadata",
         "image-dzi-tiles",
         "conditional-branch",
     ]

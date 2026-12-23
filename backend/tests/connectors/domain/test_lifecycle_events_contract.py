@@ -42,6 +42,23 @@ _RECORD = {
 }
 
 
+#: A connector that copies from another storage system into a landing bucket.
+_LANDING = {
+    "connector_id": "11111111-4b5c-4d6e-8f70-123456789abc",
+    "tenant_id": "tenant-1",
+    "config_rev": 2,
+    "connector_type": "gcs",
+    "name": "from the cloud",
+    "status": "active",
+    "ownership": "customer",
+    "lambda_function_name": "fn",
+    "landing_bucket_name": "ml2-dev-connector-11111111-xabcdef0",
+    "landing_bucket_region": "us-east-1",
+    "config": {"sourceBucket": "their-bucket", "projectId": "proj"},
+    "source_storage": {"provider": "gcs", "bucket": "their-bucket", "account": "proj"},
+}
+
+
 def _errors(entry) -> list[str]:
     from jsonschema import Draft202012Validator
     from referencing import Registry, Resource
@@ -80,6 +97,15 @@ def _errors(entry) -> list[str]:
             {**_RECORD, "connector_type": "tams", "config": {}},
             None,
         ),
+        (le.CREATED, _LANDING, None),
+        (le.UPDATED, {**_LANDING, "status": "awaiting_setup"}, {"updated_fields": ["status"]}),
+        (le.UPDATED, {**_LANDING, "connector_type": "azure-blob"}, {"updated_fields": ["name"]}),
+        (le.UPDATED, {**_LANDING, "connector_type": "box"}, {"updated_fields": ["name"]}),
+        (
+            le.UPDATED,
+            {k: v for k, v in _LANDING.items() if k != "source_storage"},
+            {"updated_fields": ["name"]},
+        ),
     ],
 )
 def test_every_lifecycle_event_conforms(detail_type, record, extra):
@@ -87,6 +113,54 @@ def test_every_lifecycle_event_conforms(detail_type, record, extra):
     assert _errors(entry) == []
     detail = json.loads(entry.event.detail_json)
     assert "secret-ish" not in json.dumps(detail)
+
+
+def _errors_after(mutate) -> list[str]:
+    """The schema errors of a landing connector's event after ``mutate`` changed its detail."""
+    from types import SimpleNamespace
+
+    entry = connector_outbox.record(
+        le.UPDATED, _LANDING, performed_by="u1", extra={"updated_fields": ["name"]}
+    )
+    detail = json.loads(entry.event.detail_json)
+    mutate(detail)
+    event = SimpleNamespace(
+        detail_type=entry.event.detail_type,
+        source=entry.event.source,
+        detail_json=json.dumps(detail),
+    )
+    return _errors(SimpleNamespace(event=event))
+
+
+class TestLandingContract:
+    def test_the_unchanged_event_conforms(self):
+        assert _errors_after(lambda d: None) == []
+
+    def test_the_event_carries_both_storages(self):
+        detail = json.loads(
+            connector_outbox.record(le.UPDATED, _LANDING, performed_by="u1").event.detail_json
+        )
+        assert detail["storage"]["ownership"] == "landing"
+        assert detail["source_storage"]["provider"] == "gcs"
+
+    def test_an_unknown_ownership_is_refused(self):
+        assert _errors_after(lambda d: d["storage"].update(ownership="shared"))
+
+    def test_an_unknown_source_provider_is_refused(self):
+        assert _errors_after(lambda d: d["source_storage"].update(provider="ftp"))
+        assert _errors_after(lambda d: d["source_storage"].update(provider="s3"))
+
+    def test_a_source_without_a_provider_is_refused(self):
+        assert _errors_after(lambda d: d["source_storage"].pop("provider"))
+
+    def test_an_empty_source_bucket_is_refused(self):
+        assert _errors_after(lambda d: d["source_storage"].update(bucket=""))
+
+    def test_an_unknown_connector_type_is_refused(self):
+        assert _errors_after(lambda d: d.update(connector_type="ftp"))
+
+    def test_a_source_storage_is_optional(self):
+        assert _errors_after(lambda d: d.pop("source_storage")) == []
 
 
 class TestStorageRootSnapshot:

@@ -93,19 +93,13 @@ class TestDynamoDBTable:
             },
         )
 
-    def test_five_gsis_created(self, template):
+    def test_assets_table_has_one_overloaded_gsi1(self, template):
+        """v2 four-axis model: the assets table carries exactly one GSI (GSI1)."""
         template.has_resource_properties(
             "AWS::DynamoDB::GlobalTable",
             {
-                "GlobalSecondaryIndexes": Match.array_with(
-                    [
-                        Match.object_like({"IndexName": "GSI1"}),
-                        Match.object_like({"IndexName": "GSI2"}),
-                        Match.object_like({"IndexName": "GSI3"}),
-                        Match.object_like({"IndexName": "GSI4"}),
-                        Match.object_like({"IndexName": "GSI5"}),
-                    ]
-                ),
+                "TableName": "mlake-dev-assets",
+                "GlobalSecondaryIndexes": [Match.object_like({"IndexName": "GSI1"})],
             },
         )
 
@@ -326,7 +320,7 @@ class TestEventBridgeRules:
                 "EventPattern": Match.object_like(
                     {
                         "source": ["media-lake.schema"],
-                        "detail-type": ["BlockVersionPublished"],
+                        "detail-type": ["BlockVersionPublished", "BlockSettingsUpdated"],
                     }
                 ),
             },
@@ -400,7 +394,7 @@ class TestLambdaFunctions:
         )
         assert not [lid for lid in fns if "ProjectSchemaPointers" in lid]
 
-    def test_the_eligibility_rule_names_the_block_publish_only(self, template):
+    def test_the_eligibility_rule_names_the_block_publish_and_settings_only(self, template):
         rules = template.find_resources("AWS::Events::Rule")
         patterns = [
             r["Properties"]["EventPattern"]
@@ -408,7 +402,7 @@ class TestLambdaFunctions:
             if "NamespaceEligibilityEventsRule" in lid
         ]
         assert patterns, "Expected the namespace eligibility rule"
-        assert patterns[0]["detail-type"] == ["BlockVersionPublished"]
+        assert patterns[0]["detail-type"] == ["BlockVersionPublished", "BlockSettingsUpdated"]
 
     def test_sqs_event_source_mappings_exist(self, template):
         """At least 2 SQS event source mappings exist (connector-deleted + index-assets)."""
@@ -770,6 +764,51 @@ class TestIndexAssetsAnnouncesDocuments:
         assert any("events:PutEvents" in _json.dumps(s.get("Action")) for s in statements)
 
 
+class TestApplyEmbeddedMetadataFillsNamedFields:
+    """The tag worker reads the per-file blocks and announces the source file's values."""
+
+    @staticmethod
+    def _statements(template) -> list:
+        import json as _json
+
+        (worker,) = [
+            res
+            for res in template.find_resources("AWS::Lambda::Function").values()
+            if "applyembeddedmetadatafn" in str(res.get("Properties", {}).get("FunctionName", ""))
+        ]
+        role = _json.dumps(worker["Properties"]["Role"])
+        statements = []
+        for res in template.find_resources("AWS::IAM::Policy").values():
+            roles = res["Properties"].get("Roles", [])
+            if roles and all(_json.dumps(r) in role or str(r.get("Ref")) in role for r in roles):
+                statements += res["Properties"]["PolicyDocument"]["Statement"]
+        return statements
+
+    def test_it_may_put_events_on_the_app_bus(self, template):
+        import json as _json
+
+        assert any(
+            "events:PutEvents" in _json.dumps(s.get("Action")) for s in self._statements(template)
+        )
+
+    def test_it_may_read_the_block_list_and_artifacts_and_nothing_else_on_the_api(self, template):
+        import json as _json
+
+        invokes = [
+            _json.dumps(s["Resource"])
+            for s in self._statements(template)
+            if "execute-api:Invoke" in _json.dumps(s.get("Action"))
+        ]
+        assert invokes, "the worker cannot reach the schema routes"
+        text = " ".join(invokes)
+        assert "GET/v1/schemas/blocks" in text
+        assert "POST" not in text and "PUT" not in text
+
+    def test_it_knows_the_gateway_base_url(self, template):
+        env = _function_env(template, "Persists extracted embedded standards blocks")
+        assert "PLATFORM_API_BASE_URL" in env, sorted(env)
+
+
 # ---------------------------------------------------------------------------
 # Transactional outbox (assets redesign Unit A)
 # ---------------------------------------------------------------------------
@@ -921,3 +960,68 @@ def test_the_assets_api_can_presign_intake_and_managed_bytes(template):
     )
     assert "-uploads-" in text
     assert "-media-assets-" not in text
+
+
+class TestRemovedRepresentationFiles:
+    """A removed representation's files are deleted by the trash purge worker from a queue."""
+
+    @staticmethod
+    def _purge_fn_id(template):
+        (lid,) = [
+            lid
+            for lid, fn in template.find_resources("AWS::Lambda::Function").items()
+            if "Trash Purge Worker" in fn["Properties"].get("Description", "")
+        ]
+        return lid
+
+    def test_the_removal_event_reaches_a_managed_queue(self, template):
+        import json as _json
+
+        rules = [
+            r["Properties"]
+            for r in template.find_resources("AWS::Events::Rule").values()
+            if r["Properties"].get("EventPattern", {}).get("detail-type")
+            == ["RepresentationRemoved"]
+            and r["Properties"]["EventPattern"].get("source") == ["media-lake.assets"]
+        ]
+        assert len(rules) == 1
+        assert "RemovedRepresentationFiles" in _json.dumps(rules[0]["Targets"])
+
+    def test_the_queue_has_a_dead_letter_queue(self, template):
+        queues = [
+            q["Properties"]
+            for lid, q in template.find_resources("AWS::SQS::Queue").items()
+            if lid.startswith("RemovedRepresentationFiles") and "RedrivePolicy" in q["Properties"]
+        ]
+        assert len(queues) == 1
+        assert queues[0]["RedrivePolicy"]["maxReceiveCount"] >= 1
+
+    def test_only_the_trash_purge_worker_consumes_it(self, template):
+
+        mappings = [
+            m["Properties"]
+            for m in template.find_resources("AWS::Lambda::EventSourceMapping").values()
+            if str(m["Properties"].get("EventSourceArn", {}).get("Fn::GetAtt", [""])[0]).startswith(
+                "RemovedRepresentationFilesQueue"
+            )
+        ]
+        assert len(mappings) == 1
+        assert mappings[0]["FunctionName"]["Ref"] == self._purge_fn_id(template)
+        assert mappings[0]["FunctionResponseTypes"] == ["ReportBatchItemFailures"]
+
+    def test_the_assets_api_role_may_not_delete_under_the_asset_layout_by_policy_name(
+        self, template
+    ):
+        """The delete belongs to the worker: the API has no statement of the worker's."""
+        import json as _json
+
+        api_roles = {
+            fn["Properties"]["Role"]["Fn::GetAtt"][0]
+            for fn in template.find_resources("AWS::Lambda::Function").values()
+            if "AssetsApi" in _json.dumps(fn["Properties"].get("Role", {}))
+        }
+        for res in template.find_resources("AWS::IAM::Policy").values():
+            roles = {r.get("Ref") for r in res["Properties"].get("Roles", [])}
+            if roles & api_roles:
+                sids = {s.get("Sid") for s in res["Properties"]["PolicyDocument"]["Statement"]}
+                assert "DeletePurgedAssetDerivedFiles" not in sids

@@ -21,15 +21,9 @@ proves who it is with ``X-ML-Identity-Proof`` (a presigned
 5. narrows the ceiling to an on-behalf-of actor, as before. (The AgentCore Gateway
    no longer calls as a service: ``GatewayClientStrategy`` owns that path.)
 
-A header-only caller — no proof — is refused on every service route once the
-deployment ENFORCES (``CONFIG#SERVICE_IDENTITY`` / ``ENFORCEMENT`` in the auth
-table, ``mode = enforcing``). The service-identity migration that runs at the end
-of a deploy writes that record after it has moved every runtime-pinned caller
-(pipeline nodes and triggers, connector Workers) onto the proof; until then a
-proof-less call takes the pre-proof header path and is logged and counted
-(``LegacyServiceCalls``) so the migration can be seen converging. A call that DOES
-carry a proof is always verified and bound, in either mode — an invalid proof is
-never retried on the header path.
+A header-only caller — no proof — is refused on every service route, in every
+deployment: ``X-Source-Service`` is not an identity and nothing stored or configured
+makes it one. A proof is always verified and bound, and an invalid proof is refused.
 
 Only services seeded with ``allowOnBehalfOf`` may name a human actor, and a
 tenant-scoped runtime role (pipeline node, trigger, connector Worker) never may.
@@ -81,7 +75,6 @@ import boto3
 from aws_lambda_powertools import Logger
 
 from caller_binding import CallerBinding, CallerBindingResolver
-from enforcement import EnforcementMode
 from identity_proof import (
     IDENTITY_PROOF_HEADER,
     IdentityProofVerifier,
@@ -96,8 +89,22 @@ from models import (
     ServiceIdentity,
 )
 from permissions import permission_granted
+from pipeline_actor import (
+    EXECUTION_ID_HEADER,
+    PipelineActor,
+    default_execution_lookup,
+    default_run_as_lookup,
+    default_user_teams,
+    is_collections_route,
+    resolve_pipeline_actor,
+)
 from strategies.base import BaseAuthStrategy
-from strategies.gateway_client_strategy import DependencyError, _default_lookup
+from strategies.gateway_client_strategy import (
+    DependencyError,
+    _default_lookup,
+    _default_member_role,
+    _default_read,
+)
 
 logger = Logger(child=True)
 
@@ -344,12 +351,16 @@ class IAMStrategy(BaseAuthStrategy):
         *,
         verifier: IdentityProofVerifier | None = None,
         bindings: CallerBindingResolver | None = None,
-        mode: EnforcementMode | None = None,
+        execution_lookup=None,
+        run_as_lookup=None,
+        member_role=None,
+        user_teams=None,
+        access_read=None,
     ):
         """Initialize IAM strategy. Makes no network call.
 
         Two proofs are checked, each by its own verifier: the signed identity
-        (``X-ML-Identity-Proof``; ``verifier``, ``bindings`` and ``mode``) that binds
+        (``X-ML-Identity-Proof``; ``verifier`` and ``bindings``) that binds
         every service caller by its role's tags, and the caller proof
         (``X-ML-Caller-Proof``, see ``_prove_caller``) that additionally pins the
         role of ``agents-run-contract``, ``agents-api`` and ``pipeline-node``.
@@ -362,6 +373,14 @@ class IAMStrategy(BaseAuthStrategy):
         """
         super().__init__(AuthStrategy.IAM)
         self._run_lookup = run_lookup or _default_lookup
+        # A pipeline node's actor on a collections route (``pipeline_actor``): the run's
+        # record, the pipeline's own run-as, and the acting person's or team's live
+        # membership, teams and permissions. None of them is cached.
+        self._execution_lookup = execution_lookup or default_execution_lookup
+        self._run_as_lookup = run_as_lookup or default_run_as_lookup
+        self._member_role = member_role or _default_member_role
+        self._user_teams = user_teams or default_user_teams
+        self._access_read = access_read or _default_read
         self._proof_verifier = proof_verifier or _default_verifier
         self._role_param = role_param or _default_role_param
         self._metric = metric or _default_metric
@@ -385,7 +404,6 @@ class IAMStrategy(BaseAuthStrategy):
         self.auth_table_name = os.environ.get("AUTH_TABLE_NAME", "")
         self._verifier = verifier or IdentityProofVerifier()
         self._bindings = bindings
-        self._mode: EnforcementMode | None = mode
 
         if not self.auth_table_name:
             logger.warning("AUTH_TABLE_NAME not set in environment variables")
@@ -423,17 +441,11 @@ class IAMStrategy(BaseAuthStrategy):
         """
         request_context = kwargs.get("request_context") or {}
         caller = self._verified_caller(headers, request_context)
-        legacy = caller is None
-        if legacy:
-            caller, binding = self._legacy_caller(headers)
-        else:
-            binding = self._bind(caller, headers, request_context)
+        binding = self._bind(caller, headers, request_context)
         service_id = self._select_service_id(headers, binding)
 
         logger.info(
-            "Legacy service caller admitted (unverified)"
-            if legacy
-            else "Signed service identity verified",
+            "Signed service identity verified",
             extra={
                 "caller_arn": caller.arn,
                 "role_name": caller.role_name,
@@ -447,9 +459,7 @@ class IAMStrategy(BaseAuthStrategy):
         # The caller proof (X-ML-Caller-Proof) pins the role of the services it
         # binds, on top of the signed identity's tag binding.
         proven = self._prove_caller(headers, service_id, method_arn)
-        if proven is not None and legacy:
-            caller = caller_from_arn(proven.arn)
-        elif proven is not None and (proven.account, proven.role_name) != (
+        if proven is not None and (proven.account, proven.role_name) != (
             caller.account_id,
             caller.role_name,
         ):
@@ -493,8 +503,32 @@ class IAMStrategy(BaseAuthStrategy):
         # headers: it carries its own OAuth token and GatewayClientStrategy takes
         # the actor from the run. No header names a user here.
 
+        # A pipeline node on a collections route acts as the person who started its run,
+        # as its run-as, or as itself. Resolved from the run's record and the pipeline's
+        # own row, never from a header naming a person (those were refused just above).
+        pipeline_actor = self._pipeline_actor(headers, binding, service_id, tenant_id, method_arn)
+        if pipeline_actor is not None and not pipeline_actor.is_service:
+            actor_teams = list(pipeline_actor.teams)
+            if pipeline_actor.user_id:
+                on_behalf_of = {
+                    "user_id": pipeline_actor.user_id,
+                    "permissions": list(pipeline_actor.permissions),
+                    "teams": list(pipeline_actor.teams),
+                    # Never relayed: a pipeline is not a tenant admin of Collections, even
+                    # when the person it acts as is one.
+                    "admin": False,
+                }
+
         effective_permissions = service_identity.allowed_actions
-        if on_behalf_of is not None and intersect_with_actor:
+        if pipeline_actor is not None and not pipeline_actor.is_service:
+            # The ceiling narrowed to what the actor (a person or a run-as team) holds.
+            actor_permissions = set(pipeline_actor.permissions)
+            effective_permissions = [
+                a
+                for a in service_identity.allowed_actions
+                if permission_granted(actor_permissions, a)
+            ]
+        elif on_behalf_of is not None and intersect_with_actor:
             # The service's allowed_actions is a CEILING, never a grant: the
             # effective set is the intersection with the actor's own
             # permissions, so an automated call can never exceed what that user
@@ -579,8 +613,62 @@ class IAMStrategy(BaseAuthStrategy):
                 "gateway_actor": gateway_actor,
                 # Whether a caller proof named the signing role.
                 "caller_proven": proven is not None,
+                # Who a pipeline node's collections call acts as (``pipeline_actor``);
+                # None on every other call.
+                "pipeline_actor": (
+                    {
+                        "kind": pipeline_actor.kind,
+                        "user_id": pipeline_actor.user_id,
+                        "team_id": pipeline_actor.team_id,
+                        "source": pipeline_actor.source,
+                    }
+                    if pipeline_actor is not None
+                    else None
+                ),
             },
         )
+
+    def _pipeline_actor(
+        self,
+        headers: dict[str, str],
+        binding: CallerBinding,
+        service_id: str,
+        tenant_id: str,
+        method_arn: str,
+    ) -> PipelineActor | None:
+        """The actor of a pipeline node's collections call, or None for any other call.
+
+        The pipeline comes from the caller's own role tags, which the signed identity
+        proof verified before this runs: no caller reaches here without one.
+        """
+        if (
+            service_id != PIPELINE_NODE_SERVICE
+            or not binding.tenant_scoped
+            or not binding.pipeline_id
+        ):
+            return None
+        _, path = _method_and_path(method_arn)
+        if not is_collections_route(path):
+            return None
+        actor = resolve_pipeline_actor(
+            tenant_id=tenant_id,
+            pipeline_id=binding.pipeline_id,
+            execution_id=(self._get_header(headers, EXECUTION_ID_HEADER) or "").strip(),
+            execution_lookup=self._execution_lookup,
+            run_as_lookup=self._run_as_lookup,
+            member_role=self._member_role,
+            user_teams=self._user_teams,
+            read=self._access_read,
+        )
+        logger.info(
+            "Pipeline actor resolved",
+            extra={
+                "caller_pipeline_id": binding.pipeline_id,
+                "actor_kind": actor.kind,
+                "actor_source": actor.source,
+            },
+        )
+        return actor
 
     # ------------------------------------------------------------------
     # Caller proof
@@ -729,13 +817,10 @@ class IAMStrategy(BaseAuthStrategy):
     # deployment-authored platform-scope content; both are service-write-only.
     RESERVED_TENANT_IDS = frozenset({"system", "platform"})
 
-    def _verified_caller(
-        self, headers: dict[str, str], request_context: dict
-    ) -> VerifiedCaller | None:
+    def _verified_caller(self, headers: dict[str, str], request_context: dict) -> VerifiedCaller:
         """The caller's role, as STS (or API Gateway, on an AWS_IAM method) reported it.
 
-        ``None`` only for a proof-less call while the deployment is still migrating
-        (see :meth:`_legacy_caller`); once it enforces, a missing proof is refused.
+        A call with no proof is refused: ``X-Source-Service`` is not an identity.
         """
         identity = request_context.get("identity") or {}
         user_arn = identity.get("userArn")
@@ -744,8 +829,6 @@ class IAMStrategy(BaseAuthStrategy):
             return caller_from_arn(str(user_arn))
         proof = self._get_header(headers, IDENTITY_PROOF_HEADER)
         if not proof:
-            if not self._enforcement().enforcing():
-                return None
             raise InvalidSignatureError(
                 "Service calls must carry a signed identity "
                 f"({IDENTITY_PROOF_HEADER}); X-Source-Service is not an identity"
@@ -773,60 +856,6 @@ class IAMStrategy(BaseAuthStrategy):
         return self._binding_resolver().resolve_satellite(
             caller, tenant_id=self._get_header(headers, "X-Tenant-ID") or ""
         )
-
-    def _legacy_caller(self, headers: dict[str, str]) -> tuple[VerifiedCaller, CallerBinding]:
-        """The pre-proof header path, only while the deployment migrates (see module doc).
-
-        Exactly the authority a proof-less call had before signed identity: the
-        service named by ``X-Source-Service``, in the tenant ``X-Tenant-ID`` names.
-        Logged and counted per service so the migration's convergence is visible.
-        """
-        requested = self._normalize_service_id(
-            (self._get_header(headers, "X-Source-Service") or "").strip()
-        )
-        if not requested:
-            raise InvalidSignatureError(
-                "Unable to resolve service caller identity "
-                "(no identity proof and no X-Source-Service header)"
-            )
-        logger.warning(
-            "LEGACY_SERVICE_CALL — proof-less service call accepted while migrating",
-            extra={"service_id": requested},
-        )
-        self._emit_legacy_metric(requested)
-        caller = VerifiedCaller(account_id="", arn="", role_name="", session_name="")
-        return caller, CallerBinding(role_name="", service_ids=(requested,))
-
-    @staticmethod
-    def _emit_legacy_metric(service_id: str) -> None:
-        """One EMF datapoint: ``MediaLake/Authorizer`` ``LegacyServiceCalls`` by service."""
-        import json
-        import time
-
-        print(
-            json.dumps(
-                {
-                    "_aws": {
-                        "Timestamp": int(time.time() * 1000),
-                        "CloudWatchMetrics": [
-                            {
-                                "Namespace": "MediaLake/Authorizer",
-                                "Dimensions": [["ServiceId"]],
-                                "Metrics": [{"Name": "LegacyServiceCalls", "Unit": "Count"}],
-                            }
-                        ],
-                    },
-                    "ServiceId": service_id,
-                    "LegacyServiceCalls": 1,
-                }
-            )
-        )
-
-    def _enforcement(self) -> EnforcementMode:
-        if self._mode is None:
-            table = self.dynamodb.Table(self.auth_table_name) if self.auth_table_name else None
-            self._mode = EnforcementMode(table)
-        return self._mode
 
     def _binding_resolver(self) -> CallerBindingResolver:
         if self._bindings is None:

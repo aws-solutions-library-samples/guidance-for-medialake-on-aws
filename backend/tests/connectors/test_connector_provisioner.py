@@ -9,6 +9,7 @@ and no shared-Lambda fallback. The Harness has a single Tier-1 SQS DLQ (no Tier-
 Worker has no Lambda ``DeadLetterConfig`` (it never fires for SQS event-source mappings).
 """
 
+import fnmatch
 import json
 import os
 from unittest.mock import MagicMock, patch
@@ -1031,9 +1032,8 @@ def test_the_boundary_allows_every_grant_a_connector_role_gets(
 @pytest.mark.parametrize("cmk", [False, True])
 @pytest.mark.parametrize("integrations", [0, 2])
 @pytest.mark.parametrize("functions", [False, True])
-@pytest.mark.parametrize("copies", [False, True])
 def test_the_boundary_allows_every_grant_a_poll_connector_role_gets(
-    monkeypatch, region, webhook, publish, delete_rows, cmk, integrations, functions, copies
+    monkeypatch, region, webhook, publish, delete_rows, cmk, integrations, functions
 ):
     """The poll-shape document fits the boundary too, every optional grant included."""
     from tests._support.iam_policy_subset import assert_allowed
@@ -1059,8 +1059,6 @@ def test_the_boundary_allows_every_grant_a_poll_connector_role_gets(
         event_bus_name=EVENT_BUS if publish else "",
         published_detail_types=("TamsSourceIdle",) if publish else (),
         function_queue_arns=[f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-fn-copy"] if functions else (),
-        copy_bucket="media" if copies else "",
-        copy_prefix="in/box/abcd1234/" if copies else "",
     )
     assert_allowed(_connector_boundary(), json.loads(document)["Statement"])
 
@@ -1073,6 +1071,205 @@ def test_the_boundary_check_catches_a_grant_outside_it(monkeypatch):
         _connector_boundary(),
         [{"Effect": "Allow", "Action": "iam:PutRolePolicy", "Resource": "*"}],
     )
+
+
+@pytest.mark.parametrize("region", ["us-east-1", "eu-west-1"])
+@pytest.mark.parametrize("hooks", [False, True])
+@pytest.mark.parametrize("publish", [False, True])
+@pytest.mark.parametrize("functions", [False, True])
+@pytest.mark.parametrize("asset_api", [False, True])
+@pytest.mark.parametrize("human_review", [False, True])
+@pytest.mark.parametrize("checksum", [False, True])
+def test_the_boundary_allows_every_grant_a_landing_connector_role_gets(
+    monkeypatch, region, hooks, publish, functions, asset_api, human_review, checksum
+):
+    """The landing policy fits the deployed boundary, every optional grant included, and
+    the landing bucket's name is outside the platform bucket patterns that cap it."""
+    from connectors.domain.role_policies import (
+        LandingWorkerGrants,
+        PollWorkerGrants,
+        QueueWorkerGrants,
+    )
+    from tests._support.iam_policy_subset import assert_allowed
+
+    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    prov = ConnectorProvisioner(region=region, account_id=ACCOUNT)
+    base = prov._names.base(CONNECTOR_ID)
+    bucket = prov._names.landing_bucket(CONNECTOR_ID, account_id=ACCOUNT, region=region)
+    grants = LandingWorkerGrants(
+        queue=QueueWorkerGrants(
+            bucket_name=bucket,
+            queue_arn=f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-ingestion",
+            dlq_t1_arn=f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-dlq",
+            event_bus_name=EVENT_BUS,
+            asset_api_execute_arn=(
+                f"arn:aws:execute-api:us-east-1:{ACCOUNT}:restid/v1/*/assets*" if asset_api else ""
+            ),
+            human_review_table_arn=(
+                f"arn:aws:dynamodb:us-east-1:{ACCOUNT}:table/{HUMAN_REVIEW_TABLE}"
+                if human_review
+                else ""
+            ),
+            checksum_compute_queue_arn=CHECKSUM_QUEUE_ARN if checksum else "",
+        ),
+        poll=PollWorkerGrants(
+            tenant_id=TENANT_ID,
+            state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
+            connectors_table=f"{STEM}-connectors",
+            function_name=prov._names.poll_lambda(CONNECTOR_ID),
+            execute_api_arns=(f"arn:aws:execute-api:us-east-1:{ACCOUNT}:restid/v1/*/assets*",),
+            hooks_queue_arn=f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-hooks.fifo" if hooks else "",
+            webhook_key_secret_name=(
+                f"{STEM}/{TENANT_ID}/connector/{CONNECTOR_ID}/webhook-key" if hooks else ""
+            ),
+            event_bus_name=EVENT_BUS if publish else "",
+            published_detail_types=("SomeEvent",) if publish else (),
+            function_queue_arns=(
+                (f"arn:aws:sqs:{region}:{ACCOUNT}:{base}-fn-copy",) if functions else ()
+            ),
+        ),
+    )
+    document = prov._landing_role_policy_document(CONNECTOR_ID, grants)
+    assert_allowed(_connector_boundary(), json.loads(document)["Statement"])
+
+
+def test_the_landing_bucket_name_matches_no_platform_bucket_pattern():
+    """Platform wildcards exclude ``{prefix}-{env}-{name}-{account7}-*``; a landing bucket
+    must stay outside them, or the Assets service, pipelines and nodes could not read it."""
+    prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
+    bucket = prov._names.landing_bucket(CONNECTOR_ID, account_id=ACCOUNT, region="us-east-1")
+    arn = f"arn:aws:s3:::{bucket}"
+    for pattern in [*PLATFORM_PATTERNS, f"arn:aws:s3:::ml-dev-*-{ACCOUNT[:7]}-*"]:
+        assert not fnmatch.fnmatchcase(arn, pattern), pattern
+        assert not fnmatch.fnmatchcase(f"{arn}/key", pattern), pattern
+
+
+AZURE_AUDIENCE = "api://AzureADTokenExchange"
+
+
+def _token_statement(condition=None, *, audience=AZURE_AUDIENCE):
+    """An inline ``sts:GetWebIdentityToken`` grant; ``condition`` replaces the default one."""
+    statement = {
+        "Effect": "Allow",
+        "Action": ["sts:GetWebIdentityToken"],
+        "Resource": ["*"],
+    }
+    if condition is None:
+        condition = {
+            "ForAllValues:StringEquals": {"sts:IdentityTokenAudience": [audience]},
+            "Null": {"sts:IdentityTokenAudience": "false"},
+        }
+    if condition:
+        statement["Condition"] = condition
+    return statement
+
+
+def test_the_boundary_has_one_web_identity_token_statement_for_the_azure_audience_only():
+    """``sts:GetWebIdentityToken`` is in the boundary for one audience and nothing else in sts.
+
+    The audience key is multivalued: ``ForAllValues`` holds every requested audience to the
+    one allowed, and ``Null: false`` requires an audience to be named.
+    """
+    statements = _connector_boundary()["Statement"]
+    sts = [s for s in statements if any(a.startswith("sts:") for a in s["Action"])]
+
+    assert len(sts) == 1
+    assert sts[0]["Effect"] == "Allow"
+    assert sts[0]["Action"] == ["sts:GetWebIdentityToken"]
+    assert sts[0]["Condition"] == {
+        "ForAllValues:StringEquals": {"sts:IdentityTokenAudience": [AZURE_AUDIENCE]},
+        "Null": {"sts:IdentityTokenAudience": "false"},
+    }
+
+
+def test_the_boundary_caps_the_token_grant_that_tests_only_one_requested_audience():
+    """A plain ``StringEquals`` on the multivalued key is not the boundary's test."""
+    from tests._support.iam_policy_subset import uncovered
+
+    plain = {"StringEquals": {"sts:IdentityTokenAudience": [AZURE_AUDIENCE]}}
+    assert uncovered(_connector_boundary(), [_token_statement(condition=plain)])
+
+
+def test_the_boundary_caps_the_token_grant_that_does_not_require_an_audience():
+    """``ForAllValues`` alone passes a request that names no audience."""
+    from tests._support.iam_policy_subset import uncovered
+
+    no_null = {"ForAllValues:StringEquals": {"sts:IdentityTokenAudience": [AZURE_AUDIENCE]}}
+    assert uncovered(_connector_boundary(), [_token_statement(condition=no_null)])
+
+
+def test_the_boundary_allows_the_token_grant_with_the_azure_audience():
+    from tests._support.iam_policy_subset import assert_allowed
+
+    assert_allowed(_connector_boundary(), [_token_statement()])
+
+
+def test_the_boundary_allows_the_token_grant_the_landing_policy_builds():
+    from types import SimpleNamespace
+
+    from connectors.domain import role_policies
+    from tests._support.iam_policy_subset import assert_allowed
+
+    statements = role_policies._web_identity_token(
+        None, SimpleNamespace(token_audience=AZURE_AUDIENCE)
+    )
+
+    assert len(statements) == 1
+    assert_allowed(_connector_boundary(), statements)
+
+
+@pytest.mark.parametrize(
+    "audience",
+    ["api://other", "api://AzureADTokenExchange2", "api://azureadtokenexchange", "*", "api://*"],
+)
+def test_the_boundary_caps_the_token_grant_for_any_other_audience(audience):
+    from tests._support.iam_policy_subset import uncovered
+
+    assert uncovered(_connector_boundary(), [_token_statement(audience=audience)])
+
+
+def test_the_boundary_caps_the_token_grant_with_no_audience_condition():
+    from tests._support.iam_policy_subset import uncovered
+
+    assert uncovered(_connector_boundary(), [_token_statement(condition={})])
+
+
+def test_the_boundary_caps_the_token_grant_with_a_condition_on_something_else():
+    from tests._support.iam_policy_subset import uncovered
+
+    other = {"StringEquals": {"sts:SigningAlgorithm": "RS256"}}
+    assert uncovered(_connector_boundary(), [_token_statement(condition=other)])
+
+
+@pytest.mark.parametrize(
+    "action", ["sts:AssumeRole", "sts:GetCallerIdentity", "sts:TagGetWebIdentityToken", "sts:*"]
+)
+def test_the_boundary_allows_no_other_sts_action(action):
+    from tests._support.iam_policy_subset import uncovered
+
+    statement = {**_token_statement(), "Action": [action]}
+    assert uncovered(_connector_boundary(), [statement])
+
+
+def test_the_boundary_caps_a_landing_role_that_asks_for_more_than_the_landing_grants(monkeypatch):
+    """The boundary is not a blank cheque on connector buckets: a bucket-level write the
+    landing policy never asks for is capped."""
+    from tests._support.iam_policy_subset import uncovered
+
+    prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
+    bucket = prov._names.landing_bucket(CONNECTOR_ID, account_id=ACCOUNT, region="us-east-1")
+    for action in ("s3:DeleteBucket", "s3:PutBucketPolicy", "s3:PutBucketVersioning"):
+        assert uncovered(
+            _connector_boundary(),
+            [
+                {
+                    "Effect": "Allow",
+                    "Action": action,
+                    "Resource": [f"arn:aws:s3:::{bucket}"],
+                }
+            ],
+        ), action
 
 
 def _policy(prov, bucket_name, **overrides):
@@ -1170,42 +1367,42 @@ class TestGeneratedPolicyStaysOffPlatformBuckets:
         assert uncovered(_connector_boundary(), [statement])
 
 
-def test_a_copying_poll_role_writes_under_its_own_path_only(monkeypatch):
-    """A copying type's worker writes, reads back and cleans up under its own path of
-    the target bucket, and asks KMS through S3 only. Without a target: no S3 at all."""
+def test_a_poll_role_has_no_s3_access_and_no_copy_target_rule(monkeypatch):
+    """The poll-shape worker role has no S3 statement at all: the copy target rule
+    (``CopyTargetWrites``, ``CopyTargetKmsViaS3``) is gone. A copying type is a landing
+    connector, whose one role writes the landing bucket only (``test_role_policies_landing``)."""
     monkeypatch.setenv("RESOURCE_PREFIX", "ml")
     monkeypatch.setenv("ENVIRONMENT", "dev")
     prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
-
-    def statements(**copy):
-        document = prov._poll_role_policy_document(
+    document = prov._poll_role_policy_document(
+        CONNECTOR_ID,
+        tenant_id=TENANT_ID,
+        state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
+        connectors_table=f"{STEM}-connectors",
+        function_name=prov._names.poll_lambda(CONNECTOR_ID),
+        integration_ids=[],
+        execute_api_arns=[],
+    )
+    statements = {s["Sid"]: s for s in json.loads(document)["Statement"]}
+    assert not [s for s in statements.values() if any(a.startswith("s3:") for a in s["Action"])]
+    assert not {"CopyTargetWrites", "CopyTargetKmsViaS3"} & set(statements)
+    with pytest.raises(TypeError):
+        prov._poll_role_policy_document(
             CONNECTOR_ID,
             tenant_id=TENANT_ID,
-            state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
-            connectors_table=f"{STEM}-connectors",
-            function_name=prov._names.poll_lambda(CONNECTOR_ID),
+            state_pk="pk",
+            connectors_table="t",
+            function_name="f",
             integration_ids=[],
             execute_api_arns=[],
-            **copy,
+            copy_bucket="media",
+            copy_prefix="in/",
         )
-        return {s["Sid"]: s for s in json.loads(document)["Statement"]}
-
-    plain = statements()
-    assert not [s for s in plain.values() if any(a.startswith("s3:") for a in s["Action"])]
-    copying = statements(copy_bucket="media", copy_prefix="in/box/abcd1234/")
-    writes = copying["CopyTargetWrites"]
-    assert writes["Resource"] == "arn:aws:s3:::media/in/box/abcd1234/*"
-    assert "s3:DeleteObjectVersion" in writes["Action"]
-    assert "s3:DeleteObject" not in writes["Action"]
-    kms = copying["CopyTargetKmsViaS3"]
-    assert kms["Condition"] == {"StringLike": {"kms:ViaService": "s3.*.amazonaws.com"}}
-    assert set(kms["Action"]) == {"kms:GenerateDataKey", "kms:Decrypt"}
 
 
-@pytest.mark.parametrize("copies", [False, True])
-def test_the_boundary_allows_a_box_role_in_webhook_mode(monkeypatch, copies):
+def test_the_boundary_allows_a_poll_role_with_signing_keys_on_its_integration(monkeypatch):
     """A type whose signing keys are on its integration has the hooks queue and no key
-    secret; its role (the integration's secret, the copy target, the hooks queue) fits."""
+    secret; its role (the integration's secret, the hooks queue) fits."""
     from tests._support.iam_policy_subset import assert_allowed
 
     monkeypatch.setenv("RESOURCE_PREFIX", "ml")
@@ -1224,33 +1421,8 @@ def test_the_boundary_allows_a_box_role_in_webhook_mode(monkeypatch, copies):
         hooks_queue_arn=f"arn:aws:sqs:us-east-1:{ACCOUNT}:{base}-hooks.fifo",
         webhook_key_secret_name="",
         function_queue_arns=[f"arn:aws:sqs:us-east-1:{ACCOUNT}:{base}-fn-copy"],
-        copy_bucket="media" if copies else "",
-        copy_prefix="in/box/abcd1234/" if copies else "",
     )
     statements = json.loads(document)["Statement"]
     sids = {s["Sid"] for s in statements}
     assert "HooksQueue" in sids and not sids & {"WebhookKey", "WebhookKeyGenerate"}
     assert_allowed(_connector_boundary(), statements)
-
-
-def test_the_boundary_allows_copying_into_the_managed_intake_shared_root(monkeypatch):
-    """A copying connector whose target is the managed intake connector writes under
-    ``shared/{tenant}/`` (``domain.copy_target``), which the boundary's managed intake
-    statement covers, including the version delete of a copy that failed its check."""
-    from tests._support.iam_policy_subset import assert_allowed
-
-    monkeypatch.setenv("RESOURCE_PREFIX", "ml")
-    monkeypatch.setenv("ENVIRONMENT", "dev")
-    prov = ConnectorProvisioner(region="us-east-1", account_id=ACCOUNT)
-    document = prov._poll_role_policy_document(
-        CONNECTOR_ID,
-        tenant_id=TENANT_ID,
-        state_pk=f"TENANT#{TENANT_ID}#CONNECTOR#{CONNECTOR_ID}",
-        connectors_table=f"{STEM}-connectors",
-        function_name=prov._names.poll_lambda(CONNECTOR_ID),
-        integration_ids=[],
-        execute_api_arns=[],
-        copy_bucket=MANAGED_BUCKET,
-        copy_prefix=f"shared/{TENANT_ID}/box/abcd1234/",
-    )
-    assert_allowed(_connector_boundary(), json.loads(document)["Statement"])

@@ -573,9 +573,11 @@ export type SegmentVersionState = 'production' | 'candidate' | 'open' | string;
 /**
  * What became of a lane version (the lane's own record, finer than `state`):
  * `production` — applied; `pending` — held for review; `open` — an assembly still
- * writing it; `rejected` — dropped without being applied.
+ * writing it; `rejected` — dropped without being applied; `failed` — a write that stopped
+ * before it finished (`failedReason` says why) and was undone.
  */
-export type SegmentVersionOutcome = 'production' | 'pending' | 'open' | 'rejected' | string;
+export type SegmentVersionOutcome =
+  'production' | 'pending' | 'open' | 'rejected' | 'failed' | string;
 
 /** How a version came to be: a window append, a range replace, an edit, a restore, a revert. */
 export type SegmentVersionKind = 'append' | 'replace' | 'edit' | 'restore' | 'revert' | string;
@@ -611,6 +613,8 @@ export interface SegmentVersionRecord {
   /** When a gate held the version (pending list only). */
   heldAt?: string | null;
   rejectedAt?: string | null;
+  /** Why a `failed` version failed. */
+  failedReason?: string | null;
   /**
    * The ONE provenance stamp of the lane version — the version is the unit of
    * authorship; rows reference it. Every name on it is the name as it was when the

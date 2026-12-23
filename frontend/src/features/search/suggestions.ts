@@ -60,13 +60,7 @@ const ZERO_STATE_MIN_OCCURRENCES = 2;
 
 /** The kinds of row, which must never look or behave alike. */
 export type SuggestionKind =
-  | 'recent'
-  | 'completion'
-  | 'command'
-  | 'value'
-  | 'facetField'
-  | 'entityType'
-  | 'entity';
+  'recent' | 'completion' | 'command' | 'value' | 'facetField' | 'entityType' | 'entity';
 
 export interface SuggestionRow {
   kind: SuggestionKind;

@@ -38,6 +38,8 @@ export interface ParameterBoxContext {
   ownInstanceId?: string;
   ownNodeType?: string;
   upstream?: UpstreamNode[];
+  /** Variables the node fills itself; the prompt variables field never asks for them. */
+  suppliedVariables?: string[];
   /** The display name of the step with an alias. */
   stepLabel: (alias: string) => string | undefined;
 }
@@ -165,6 +167,7 @@ function ParameterBoxImpl({
       ownInstanceId={context.ownInstanceId}
       ownNodeType={context.ownNodeType}
       upstream={context.upstream}
+      suppliedVariables={context.suppliedVariables}
       t={rawT}
       renderLabel={false}
       describedBy={describedBy}

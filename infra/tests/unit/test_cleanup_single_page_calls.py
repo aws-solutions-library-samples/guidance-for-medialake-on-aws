@@ -217,3 +217,226 @@ def test_vpc_absent_returns_none():
     res = [{"ResourceType": "AWS::S3::Bucket", "PhysicalResourceId": "b"}]
     ns = _namespace("ForceDeleteStacksFunction", _Cfn(res))
     assert ns["find_vpc_id_in_stack"]("stack") is None
+
+
+# --- S3 ListBuckets -------------------------------------------------------------------
+# ListBuckets returns a ContinuationToken when the account holds more buckets than one
+# page. Every sweep that walks the account's buckets must follow it.
+
+
+class _S3:
+    """``list_buckets`` pages by ContinuationToken; everything else records the bucket."""
+
+    def __init__(self, names):
+        self.names = names
+        self.calls = 0
+        self.deleted: list[str] = []
+
+    def list_buckets(self, ContinuationToken=None, **kw):
+        self.calls += 1
+        start = int(ContinuationToken or 0)
+        out = {"Buckets": [{"Name": n} for n in self.names[start : start + PAGE]]}
+        if start + PAGE < len(self.names):
+            out["ContinuationToken"] = str(start + PAGE)
+        return out
+
+    # cleanup_s3_buckets
+    def delete_bucket_policy(self, Bucket):
+        pass
+
+    def delete_bucket(self, Bucket):
+        self.deleted.append(Bucket)
+
+    # cleanup_s3_inventory_configs
+    def list_bucket_inventory_configurations(self, Bucket, **kw):
+        return {"InventoryConfigurationList": [{"Id": "m2v-inv"}], "IsTruncated": False}
+
+    def delete_bucket_inventory_configuration(self, Bucket, Id):
+        self.deleted.append(Bucket)
+
+    # cleanup_s3_lifecycle_rules
+    def get_bucket_lifecycle_configuration(self, Bucket):
+        return {"Rules": [{"ID": "m2v-tier-archive"}]}
+
+    def delete_bucket_lifecycle(self, Bucket):
+        self.deleted.append(Bucket)
+
+
+class _S3Resource:
+    class _Bucket:
+        class _All:
+            def all(self):
+                return types.SimpleNamespace(delete=lambda: None)
+
+        object_versions = _All()
+        objects = _All()
+
+    def Bucket(self, name):  # noqa: N802 - boto3 resource API
+        return self._Bucket()
+
+
+_BUCKETS = [f"m2v-b{i}" for i in range(8)]
+
+
+def _s3_ns(client):
+    ns = _cleanup_ns(client, "s3")
+    ns["make_resource"] = lambda svc: _S3Resource()
+    return ns
+
+
+def test_s3_buckets_on_later_pages_are_deleted():
+    client = _S3(list(_BUCKETS))
+    cleaned, errors = _s3_ns(client)["cleanup_s3_buckets"]("m2v")
+    assert not errors
+    assert sorted(client.deleted) == sorted(_BUCKETS)
+    assert client.calls == 3  # 8 buckets, 3 per page
+
+
+def test_s3_inventory_configs_on_buckets_from_later_pages_are_deleted():
+    client = _S3(list(_BUCKETS))
+    cleaned, errors = _s3_ns(client)["cleanup_s3_inventory_configs"]("m2v")
+    assert not errors
+    assert sorted(client.deleted) == sorted(_BUCKETS)
+
+
+def test_s3_lifecycle_rules_on_buckets_from_later_pages_are_deleted():
+    client = _S3(list(_BUCKETS))
+    cleaned, errors = _s3_ns(client)["cleanup_s3_lifecycle_rules"]("m2v")
+    assert not errors
+    assert sorted(client.deleted) == sorted(_BUCKETS)
+
+
+# --- CloudFront OAC, policy and function lists ------------------------------------------
+# These CloudFront lists page with Marker / <List>.NextMarker and have no boto3 paginator
+# the sweep can rely on, so the sweep must drive the marker itself.
+
+_CF_LISTS = {
+    # op: (list key, item builder, delete op)
+    "list_origin_access_controls": (
+        "OriginAccessControlList",
+        lambda i: {"Id": f"oac{i}", "Name": f"m2v-oac{i}"},
+        "delete_origin_access_control",
+    ),
+    "list_cache_policies": (
+        "CachePolicyList",
+        lambda i: {"CachePolicy": {"Id": f"cp{i}", "CachePolicyConfig": {"Name": f"m2v-cp{i}"}}},
+        "delete_cache_policy",
+    ),
+    "list_origin_request_policies": (
+        "OriginRequestPolicyList",
+        lambda i: {
+            "OriginRequestPolicy": {
+                "Id": f"orp{i}",
+                "OriginRequestPolicyConfig": {"Name": f"m2v-orp{i}"},
+            }
+        },
+        "delete_origin_request_policy",
+    ),
+    "list_response_headers_policies": (
+        "ResponseHeadersPolicyList",
+        lambda i: {
+            "ResponseHeadersPolicy": {
+                "Id": f"rhp{i}",
+                "ResponseHeadersPolicyConfig": {"Name": f"m2v-rhp{i}"},
+            }
+        },
+        "delete_response_headers_policy",
+    ),
+    "list_functions": (
+        "FunctionList",
+        lambda i: {"Name": f"m2v-fn{i}"},
+        "delete_function",
+    ),
+}
+_CF_COUNT = 7
+
+
+class _CloudFront:
+    def __init__(self):
+        self.deleted: dict[str, list] = {op: [] for op in _CF_LISTS}
+        self.calls: dict[str, int] = dict.fromkeys(_CF_LISTS, 0)
+        for op, (key, build, delete_op) in _CF_LISTS.items():
+            setattr(self, op, self._lister(op, key, build))
+            setattr(self, delete_op, self._deleter(op))
+
+    def _lister(self, op, key, build):
+        def call(Marker=None, **kw):
+            self.calls[op] += 1
+            start = int(Marker or 0)
+            items = [build(i) for i in range(start, min(start + PAGE, _CF_COUNT))]
+            body = {"Items": items, "Quantity": len(items)}
+            if start + PAGE < _CF_COUNT:
+                body["NextMarker"] = str(start + PAGE)
+            return {key: body}
+
+        return call
+
+    def _deleter(self, op):
+        def call(IfMatch, Id=None, Name=None):
+            self.deleted[op].append(Id or Name)
+
+        return call
+
+    def get_paginator(self, name):
+        class _P:
+            def paginate(self, **kw):
+                yield {}
+
+        return _P()
+
+    def __getattr__(self, name):
+        if name.startswith(("get_", "describe_")):
+            return lambda **kw: {"ETag": "e"}
+        raise AttributeError(name)
+
+
+def test_cloudfront_items_on_later_pages_are_deleted():
+    client = _CloudFront()
+    cleaned, errors = _cleanup_ns(client, "cloudfront")["cleanup_cloudfront"]("m2v")
+    assert not errors
+    for op in _CF_LISTS:
+        assert len(client.deleted[op]) == _CF_COUNT, op
+        assert client.calls[op] == 3, op  # 7 items, 3 per page
+
+
+# --- Neptune DescribeDBInstances ---------------------------------------------------------
+
+
+class _NeptuneInstances:
+    """``describe_db_instances`` returns page one; the paginator walks every page."""
+
+    def __init__(self, instances):
+        self.instances = instances
+        self.deleted: list[str] = []
+
+    def describe_db_instances(self, **kw):
+        return {"DBInstances": self.instances[:PAGE], "Marker": "more"}
+
+    def get_paginator(self, name):
+        outer = self
+
+        class _P:
+            def paginate(self, **kw):
+                if name == "describe_db_instances":
+                    assert kw["Filters"] == [{"Name": "db-cluster-id", "Values": ["m2v-graph"]}]
+                    yield from _pages(outer.instances, "DBInstances")
+                else:
+                    yield {}
+
+        return _P()
+
+    def delete_db_instance(self, DBInstanceIdentifier):
+        self.deleted.append(DBInstanceIdentifier)
+
+
+def test_neptune_instances_on_later_pages_are_deleted():
+    instances = [{"DBInstanceIdentifier": f"m2v-i{i}"} for i in range(7)]
+    client = _NeptuneInstances(instances)
+    ns = _cleanup_ns(client, "neptune")
+    ns["_neptune_client"] = lambda: client
+    rounds = iter([{"m2v-graph"}])
+    ns["list_neptune_clusters"] = lambda prefix: next(rounds, set())
+    ns["has_time_budget"] = lambda ctx: False
+    cleaned, errors = ns["cleanup_neptune_clusters"]("m2v")
+    assert not errors
+    assert sorted(client.deleted) == sorted(f"m2v-i{i}" for i in range(7))

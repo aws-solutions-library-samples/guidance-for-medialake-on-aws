@@ -43,7 +43,10 @@ def fetch_link_snapshot(
     path = f"{quote(asset_id, safe='')}/link-snapshot"
     url = service_url(ServicePaths.ASSETS, path)
     if names:
-        url = f"{url}?fields={quote(names, safe=',')}"
+        # The comma is encoded too: SigV4 signs the query as it is written, AWS
+        # checks it with every reserved character encoded, and a bare comma made
+        # a private API answer 403 INVALID_SIGNATURE. The route reads the decoded value.
+        url = f"{url}?fields={quote(names, safe='')}"
     try:
         response = signed_request(
             "GET",

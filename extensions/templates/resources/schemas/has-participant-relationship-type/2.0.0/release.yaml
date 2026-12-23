@@ -1,0 +1,15 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: breaking
+breaking: true
+supersedes: 1.0.0
+notes: |
+  Breaking: the `participantRole` edge field is removed. A page that binds it must bind
+  `role` instead (Person and Event Entity Views 1.1.0 do).
+
+  The participant's role is a free-text edge field named `role`, replacing the
+  `participantRole` enum (interviewee, interviewer, panellist, host, guest). The enum
+  could only name five roles and no pipeline wrote it, so every link carried an empty
+  column. `role` is the same field the organization links use, so a participant's stated
+  role ("Managing director", "Senior correspondent") fits on the edge as extracted.

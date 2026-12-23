@@ -530,6 +530,8 @@ describe('preview sizes', () => {
       'table',
       'cards',
       'chips',
+      'tiles',
+      'segments',
       'map-linked-cards',
       // The story page's two list renderers (StoryPartsList, StoryProposalsSection).
       'parts',
@@ -596,42 +598,32 @@ describe('edgeColumns', () => {
 
 describe('classifyEdgeValue', () => {
   it('reads a full ISO date and datetime as a date', () => {
-    expect(classifyEdgeValue('airDate', '2026-03-01')).toEqual({
+    expect(classifyEdgeValue('2026-03-01')).toEqual({
       kind: 'date',
       parts: ['2026-03-01'],
     });
-    expect(classifyEdgeValue('airDate', '2026-03-01T12:30:00Z').kind).toBe('date');
+    expect(classifyEdgeValue('2026-03-01T12:30:00Z').kind).toBe('date');
   });
 
   it('reads an array PAIR of ISO dates as a range', () => {
-    expect(classifyEdgeValue('contract', ['2026-01-01', '2026-06-30'])).toEqual({
+    expect(classifyEdgeValue(['2026-01-01', '2026-06-30'])).toEqual({
       kind: 'date-range',
       parts: ['2026-01-01', '2026-06-30'],
     });
   });
 
   it('reads two ISO dates inside one string as a range', () => {
-    expect(classifyEdgeValue('contract', '2026-01-01 — 2026-06-30')).toEqual({
+    expect(classifyEdgeValue('2026-01-01 — 2026-06-30')).toEqual({
       kind: 'date-range',
       parts: ['2026-01-01', '2026-06-30'],
     });
   });
 
-  it('reads a year pair as a range when the FIELD NAME reads as one', () => {
-    expect(classifyEdgeValue('creditRange', '2024–2025')).toEqual({
-      kind: 'date-range',
-      parts: ['2024', '2025'],
-    });
-    // The same value under a name that does not read as a range stays a tag —
-    // which is what makes the field-name arm observable rather than decorative.
-    expect(classifyEdgeValue('note', '2024–2025').kind).toBe('tag');
-  });
-
   /**
-   * Both spellings of the dash, because an author types the one on the keyboard.
-   * `"2024-2025"` used to render as a `tag` pill while `"2024–2025"` rendered as
-   * mono dates — the same fact drawn two different ways depending on which
-   * character was reachable.
+   * Decision 16: no shape rule and no name rule. A relationship attribute with no typed field
+   * is drawn as stored, by its runtime type, so a string of two years is a short string like
+   * any other. `1999-2003` is not a range, and neither is `2024–2025` under a name that used
+   * to read as one. Only the ISO date shapes above are read as dates.
    */
   it.each([
     ['an en dash', '2024–2025'],
@@ -641,62 +633,21 @@ describe('classifyEdgeValue', () => {
     ['a double hyphen', '2024--2025'],
     ['a slash', '2024/2025'],
     ['the word to', '2024 to 2025'],
-  ])('reads a year pair joined by %s as a range', (_label, value) => {
-    expect(classifyEdgeValue('creditRange', value)).toEqual({
-      kind: 'date-range',
-      parts: ['2024', '2025'],
-    });
+    ['a hyphenated pair of years that is not a range', '1999-2003'],
+  ])('draws a year pair joined by %s as a short string', (_label, value) => {
+    expect(classifyEdgeValue(value)).toEqual({ kind: 'tag', parts: [value] });
   });
 
-  /**
-   * The hyphen is safe because both halves still have to be a bare year or a full
-   * ISO date. A hyphenated word under a range-named field is not a date range.
-   */
-  it.each([
-    ['co-star', 'co-star'],
-    ['first-unit', 'first-unit'],
-    ['three hyphenated years', '2024-2025-2026'],
-  ])('keeps the hyphenated short string %s a tag', (_label, value) => {
-    expect(classifyEdgeValue('creditRange', value).kind).toBe('tag');
-  });
-
-  /**
-   * The range-name detector was an UNANCHORED substring match, so five ordinary
-   * field names read as ranges: `arrangement`, `orange`, `stranger` (all contain
-   * "range"), `periodical` ("period") and `spanish` ("span"). Each pairs a value
-   * that WOULD have been split, so an unanchored implementation answers
-   * `date-range` for every one of these rows.
-   */
-  it.each([
-    ['arrangement', '2024-2025'],
-    ['orange', '2024-2025'],
-    ['stranger', '2024–2025'],
-    ['periodical', '2024-2025'],
-    ['spanish', '2024/2025'],
-  ])('does not treat the field name %s as a range', (field, value) => {
-    expect(classifyEdgeValue(field, value).kind).toBe('tag');
-  });
-
-  /** Segment boundaries, not substrings: `_`, `-`, space and camelCase all work. */
-  it.each([
-    'range',
-    'creditRange',
-    'credit_range',
-    'credit-range',
-    'CREDIT RANGE',
-    'airPeriod',
-    'timeSpan',
-    'between',
-    'fromTo',
-    'from_to',
-  ])('treats the field name %s as a range', (field) => {
-    expect(classifyEdgeValue(field, '2024-2025').kind).toBe('date-range');
+  it('draws a hyphenated short string as a tag', () => {
+    expect(classifyEdgeValue('co-star').kind).toBe('tag');
+    expect(classifyEdgeValue('first-unit').kind).toBe('tag');
+    expect(classifyEdgeValue('2024-2025-2026').kind).toBe('tag');
   });
 
   it('reads short strings, numbers and booleans as tags', () => {
-    expect(classifyEdgeValue('role', 'Director').kind).toBe('tag');
-    expect(classifyEdgeValue('billing', 3)).toEqual({ kind: 'tag', parts: ['3'] });
-    expect(classifyEdgeValue('uncredited', false)).toEqual({ kind: 'tag', parts: ['false'] });
+    expect(classifyEdgeValue('Director').kind).toBe('tag');
+    expect(classifyEdgeValue(3)).toEqual({ kind: 'tag', parts: ['3'] });
+    expect(classifyEdgeValue(false)).toEqual({ kind: 'tag', parts: ['false'] });
   });
 
   /**
@@ -706,8 +657,8 @@ describe('classifyEdgeValue', () => {
    */
   it('reads a 25-character string as text and a 24-character one as a tag', () => {
     const sentence = 'x'.repeat(25);
-    expect(classifyEdgeValue('note', sentence)).toEqual({ kind: 'text', parts: [sentence] });
-    expect(classifyEdgeValue('note', 'x'.repeat(24)).kind).toBe('tag');
+    expect(classifyEdgeValue(sentence)).toEqual({ kind: 'text', parts: [sentence] });
+    expect(classifyEdgeValue('x'.repeat(24)).kind).toBe('tag');
     expect(EDGE_TAG_MAX_LENGTH).toBe(24);
   });
 
@@ -733,7 +684,7 @@ describe('classifyEdgeValue', () => {
     ['undefined', undefined],
     ['a blank string', '   '],
   ])('reports %s as absent, so the cell renders an em-dash', (_label, value) => {
-    expect(classifyEdgeValue('anything', value)).toEqual({ kind: 'absent', parts: [] });
+    expect(classifyEdgeValue(value)).toEqual({ kind: 'absent', parts: [] });
   });
 });
 

@@ -396,6 +396,9 @@ class PipelineNodeBuildStack(Stack):
                 resource_prefix=props.resource_prefix,
                 wait_timeout_minutes=ASYNC_WAIT_MAX_MINUTES,
                 source_hash=source_asset.asset_hash,
+                # Read back after the build: a SUCCEEDED build that left an image-uri
+                # on its seed would let a consumer create from the placeholder.
+                postcondition_parameters=self._pipeline_node_image_build.published_parameter_names,
             ),
         )
         # Seed first, then build. Both the placeholder parameters and this trigger live in
@@ -452,6 +455,7 @@ class PipelineNodeBuildStack(Stack):
                     # a test deployment while its build was still healthy.
                     wait_timeout_minutes=ASYNC_WAIT_MAX_MINUTES,
                     source_hash=source_asset.asset_hash,
+                    postcondition_parameters=self._x86_image_build.published_parameter_names,
                 ),
             )
             # Same ordering requirement as the arm64 trigger, and for the same

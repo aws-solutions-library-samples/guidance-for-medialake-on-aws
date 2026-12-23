@@ -529,7 +529,7 @@ def test_permanently_delete_removes_whole_tree(repo):
         "rep-1",
         {"version_id": "ver-1", "order_key": "2026-01-01T00:00:00Z#", "purposes": ["source"]},
     )
-    repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1", "a1", "rep-1", "ver-1", {"standard": "EXIF"}, [{"part": 0, "fields": [{"k": "v"}]}]
     )
     repo.put_derivative_slot(

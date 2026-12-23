@@ -1,0 +1,113 @@
+{
+  "description": "Every Cloud Storage event type the ingress accepts as a gcs.notification on a Google connector's hooks queue, plus a minimal message and an overwrite delete. Each carries an x_ field to lock in open content.",
+  "examples": [
+    {
+      "name": "object_finalize",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "OBJECT_FINALIZE",
+          "bucket": "customer-media-bucket",
+          "name": "incoming/clip 01.mov",
+          "generation": "1700000000000001",
+          "overwrittenByGeneration": null,
+          "eventTime": "2026-12-19T00:01:02.123456Z",
+          "messageId": "2070443601311540"
+        },
+        "x_future_field": { "nested": true }
+      }
+    },
+    {
+      "name": "object_delete_overwritten",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "OBJECT_DELETE",
+          "bucket": "customer-media-bucket",
+          "name": "incoming/clip 01.mov",
+          "generation": "1700000000000001",
+          "overwrittenByGeneration": "1700000000000009",
+          "eventTime": "2026-12-19T00:01:02.123456Z",
+          "messageId": "2070443601311541"
+        },
+        "x_future_field": { "nested": true }
+      }
+    },
+    {
+      "name": "object_delete",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "OBJECT_DELETE",
+          "bucket": "customer-media-bucket",
+          "name": "incoming/clip 01.mov",
+          "generation": "1700000000000001",
+          "overwrittenByGeneration": null,
+          "eventTime": "2026-12-19T00:01:02.123456Z",
+          "messageId": "2070443601311542"
+        },
+        "x_future_field": { "nested": true }
+      }
+    },
+    {
+      "name": "object_archive",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "OBJECT_ARCHIVE",
+          "bucket": "customer-media-bucket",
+          "name": "incoming/clip 01.mov",
+          "generation": "1700000000000001",
+          "overwrittenByGeneration": null,
+          "eventTime": "2026-12-19T00:01:02.123456Z",
+          "messageId": "2070443601311543"
+        },
+        "x_future_field": { "nested": true }
+      }
+    },
+    {
+      "name": "object_metadata_update_minimal",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-gcs",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "OBJECT_METADATA_UPDATE",
+          "bucket": "customer-media-bucket",
+          "name": "a.mov",
+          "generation": "5",
+          "messageId": "2070443601311544"
+        },
+        "x_future_field": { "nested": true }
+      }
+    }
+  ]
+}

@@ -76,6 +76,10 @@ shows segments. **Comments** form threads on an asset or on one of its segments.
 - An edit may change only the fields the lane's compiled schema marks editable.
 - A lane whose schema block has only deprecated majors is validated against the deprecated major,
   and the write carries a warning. A lane whose block is archived refuses writes.
+- Each version row (`V#`, `VA#`) stores `block_version`, the full `MAJOR.MINOR.PATCH` of the
+  artifact the rows were checked against, beside the author and provenance. A held write keeps
+  its stamp through promote. The versions read returns it, and a row written without a stamp has
+  none.
 
 ### Reading a lane
 
@@ -90,6 +94,38 @@ shows segments. **Comments** form threads on an asset or on one of its segments.
 The marker-bar projection reads each lane's field descriptors and write mode from the same
 configuration the edit command uses. When the grants, policy, schema binding or compiled schema
 cannot be resolved, the lane is shown without an edit endpoint.
+
+### Crowded chunks
+
+A lane stores each chunk as one item. When the rows of a chunk pass the 350 KiB item limit (an open
+block such as `appearances.people` carries extra keys per row), the rows continue in `C#{chunk}#P{n}`
+items, written in the same transaction as the base item and joined on read. Its history image
+continues the same way, and so do staged rows (`P#{version}#{chunk}#P{n}`): a held write, an open
+assembly and a write too large for one transaction stage each chunk as a base item and parts in one
+transaction, under the same item cap, and the staging is refused before a version number is taken
+when it would not fit. No row is dropped, and a block has no chunking setting to change. The base item
+names its part count: a read joins exactly those parts, ignores a part whose base is gone, and refuses
+a chunk missing a part unless the chunk is past its retention (then it reads as gone). A rewrite deletes
+parts beyond what the new rows fill, and an erasure that changes a part also writes the base so search
+projects the chunk again. A chunk takes at most four items (about 1.4 MB of rows), so a replace of the
+chunk and its history fits one transaction; a write past that is refused before anything is stored and
+tells the caller to write fewer or smaller segments in that time span. A single
+segment larger than one item is refused too: `422 SEGMENT_CHUNK_TOO_LARGE` names the segment and its size,
+and the caller makes the segment smaller (a shorter text or fewer extra payload fields). The same code
+answers a promote that changes more chunks than one transaction holds; that caller writes a narrower
+range per call.
+
+### Writes that fail part-way
+
+A lane's row count (`productionCount`) moves in the same transaction as each chunk it counts: an
+append writes each chunk with its count, and a write too large for one transaction counts each batch
+as it applies, and takes the count back with each chunk a rollback restores. A write that stores
+some chunks and then fails has counted exactly the rows it stored. An append records its range and
+moves the lane's head only after every chunk is stored, so a failed append claims no coverage. A
+held write stages its rows first and creates its pending version, pointer and pending count in one
+transaction last, so a failed stage leaves nothing to review. Readers can still see the chunks a
+failed write stored, next to the older rows of the chunks it did not reach; the next write of the
+range replaces them.
 
 ### Promote, rollback and redaction
 
@@ -134,6 +170,16 @@ A thread belongs to an asset or to one subject of it, named by a reference key
 (`?subject=<refKey>`). Comments may mention people; `GET /assets/comments/mentionable` lists who
 may be mentioned. Writing a comment needs an `active` asset.
 
+`POST /assets/{assetId}/comments` also takes two optional fields for service callers such as a
+pipeline node.
+
+- `idempotencyKey` (up to 128 characters) is a retry key. The same key on the same subject by the
+  same author returns the first comment and writes no second row. The Add Asset Comment node builds
+  it from the execution, the step, the Map iteration, the asset and the representation, so a retried
+  step posts once and each iteration posts once.
+- `authorLabel` (up to 120 characters) is the name shown for the author. Only a service caller may
+  send it; any other caller gets `403`. The node sends "Pipeline: <pipeline name>".
+
 | Route | Purpose |
 |---|---|
 | `GET /assets/{assetId}/comments` | The asset's thread, or one subject's. |
@@ -150,14 +196,18 @@ Events: `AssetMetadataUpdated` and `MetadataAliasUpdated` for lane writes and al
 
 | Code | Condition |
 |---|---|
-| `SEGMENT_VALIDATION_FAILED` (422) | A segment does not follow the lane's schema, falls outside the asset's duration, or the lane's block is archived. |
+| `SEGMENT_VALIDATION_FAILED` (422) | A segment does not follow the lane's schema, or falls outside the asset's duration. |
 | `SEGMENT_FIELD_NOT_EDITABLE` | An edit changes a field the schema does not mark editable. |
 | `SEGMENT_STALE_BASE` | The lane moved past the edit's base version. |
 | `SEGMENT_CANDIDATE_MOVED` | A candidate appeared or changed after the editor read the lane. |
 | `SEGMENT_VERSION_CONFLICT` (409) | Another write moved the lane concurrently. |
 | `SEGMENT_ID_CONFLICT` | Two segments in one write share an identifier. |
 | `SEGMENT_GRAIN_MISMATCH` (422) | The namespace is not a segment namespace, so it cannot hold segments. |
-| `SEGMENT_SCHEMA_UNAVAILABLE` | The lane's schema could not be resolved. |
+| `SEGMENT_SCHEMA_UNAVAILABLE` | An edit's bound schema artifact could not be resolved. |
+| `METADATA_NAMESPACE_NOT_GOVERNED` (422) | A write, commit or edit names a namespace no schema block claims. Nothing is stored. |
+| `METADATA_NAMESPACE_NO_USABLE_MAJOR` (422) | The namespace's block has no active or deprecated major, including an archived block. Nothing is stored. |
+| `METADATA_NAMESPACE_WRONG_SCOPE` (422) | A write, edit, commit, promote, reject, revert or restore names a block of scope `representation` (a per-file namespace). Nothing is stored. |
+| `SCHEMA_UNAVAILABLE` (503) | A write, commit or edit could not read the namespace's configuration. Nothing is stored; there is no degraded candidate write. Promote and reject answer the same 503 and move nothing. |
 | `REVIEW_REQUIRED` (409) | Promote or rollback of a lane held for an open review, or of another version than the approved one. |
 | `REVIEW_REJECTED` (409) | Promote of a lane whose held review ended without approval, usually because it was rejected. |
 

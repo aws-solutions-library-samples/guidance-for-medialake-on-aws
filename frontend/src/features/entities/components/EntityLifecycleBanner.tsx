@@ -9,7 +9,7 @@
  * Origin and Activity panel still work); writes are refused server-side.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { usePermission } from '@/authorization';

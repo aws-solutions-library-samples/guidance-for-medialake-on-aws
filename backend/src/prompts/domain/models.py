@@ -1,28 +1,19 @@
-"""Prompt Service v2 domain models — pure Python, no AWS imports.
+"""Prompt Service v3 domain models — pure Python, no AWS imports.
 
-The Prompt Service owns provider-agnostic template storage, validation, and
+The Prompt Service owns provider-agnostic prompt storage, validation and
 rendering into an **intermediate representation (IR)**. It never imports a
 provider SDK and never emits a provider field name. Destination selection,
-IR-to-wire translation, transport, and response normalization all belong to the
+IR-to-wire translation, transport and response normalization belong to the
 Models Service.
 
 Storage/domain entities inherit ``InternalModel`` (snake_case, ``extra="ignore"``)
 so they hydrate directly from DynamoDB items via ``model_validate(item)`` and
-silently drop structural keys (``PK``/``SK``/``GSI*``). The API boundary
-converts to camelCase on the wire — domain and infra code never see camelCase.
+silently drop structural keys (``PK``/``SK``/``GSI*``). The API boundary converts
+to camelCase on the wire — domain and infra code never see camelCase.
 
-Two non-overlapping variable systems:
-
-* **Template variables** are import-time structural substitutions. They carry a
-  ``substitute_into`` pointer naming the structural field they replace, and are
-  frozen once the prompt is published — they are part of the template's shape.
-* **Slots** are render-time value injections. They declare where a value comes
-  from (``source_binding``), a PII policy, and length bounds. They never alter
-  the template's structure.
-
-A ``substitute_into`` that targets a slot-bearing field is a validation error:
-the two systems must not overlap.
-
+Design: **one body, typed variables.** A prompt is text; everything
+dynamic is a variable detected from that text. Structure the author does not need
+(input modalities, ``needs``, token estimate) is derived, never authored.
 """
 
 from __future__ import annotations
@@ -31,210 +22,144 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import Field, model_serializer, model_validator
+from pydantic import Field, field_validator, model_serializer, model_validator
 
 from shared_utilities.models import InternalModel
 
 # ---------------------------------------------------------------------------
-# Catalog / lifecycle enums
+# Enums
 # ---------------------------------------------------------------------------
 
 
-class PromptStatus(StrEnum):
-    """Lifecycle status of a prompt.
+class PromptType(StrEnum):
+    """Chosen at creation and fixed afterwards."""
 
-    ``draft`` — never published; ``active`` — has a published version and is the
-    supported choice; ``deprecated`` — still resolvable but discouraged;
-    ``archived`` — soft-deleted, not resolvable.
-    """
-
-    DRAFT = "draft"
-    ACTIVE = "active"
-    DEPRECATED = "deprecated"
-    ARCHIVED = "archived"
+    STANDARD = "standard"
+    SEGMENTATION = "segmentation"
 
 
-class VersionStatus(StrEnum):
-    """Status of a published prompt version."""
-
-    PUBLISHED = "published"
-    DEPRECATED = "deprecated"
-
-
-class PromptCategory(StrEnum):
-    """What kind of work the prompt does.
-
-    This is the *prompt* axis. It must never leak into the catalog's closed
-    ``kind`` facet (``prompt|pipeline|schema|skill|agent``). The
-    catalog kind of every prompt is always ``prompt``.
-    """
-
-    CHAT = "chat"
-    COMPLETION = "completion"
-    VISION = "vision"
-    IMAGE_GEN = "image_gen"
-    VIDEO_GEN = "video_gen"
-    AUDIO = "audio"
-    EMBEDDING = "embedding"
-    TOOL = "tool"
-    VIDEO_ANALYSIS = "video_analysis"
-
-
-class InputModality(StrEnum):
-    """A modality the prompt consumes."""
+class Produces(StrEnum):
+    """What a standard prompt produces."""
 
     TEXT = "text"
+    JSON = "json"
+    IMAGE = "image"
+    VIDEO = "video"
+    AUDIO = "audio"
+
+
+class VariableType(StrEnum):
+    """Variable types."""
+
+    TEXT = "text"
+    NUMBER = "number"
+    BOOLEAN = "boolean"
+    LIST = "list"
+    OBJECT = "object"
+    MESSAGES = "messages"
     IMAGE = "image"
     VIDEO = "video"
     AUDIO = "audio"
     FILE = "file"
+    VOICE = "voice"
+    CHARACTER = "character"
+    STYLE = "style"
 
 
-class OutputModality(StrEnum):
-    """A modality the prompt produces."""
-
-    TEXT = "text"
-    IMAGE = "image"
-    VIDEO = "video"
-    AUDIO = "audio"
-    JSON = "json"
-    TIMECODED_SEGMENTS = "timecoded_segments"
+MEDIA_VARIABLE_TYPES = frozenset(
+    {VariableType.IMAGE, VariableType.VIDEO, VariableType.AUDIO, VariableType.FILE}
+)
+LIBRARY_VARIABLE_TYPES = frozenset({VariableType.VOICE, VariableType.CHARACTER, VariableType.STYLE})
 
 
-# ---------------------------------------------------------------------------
-# Segment enums
-# ---------------------------------------------------------------------------
+class MediaPurpose(StrEnum):
+    """Why a media variable is given to the model — closed vocabulary."""
+
+    CONTEXT = "context"
+    SOURCE = "source"
+    REFERENCE = "reference"
+    SUBJECT = "subject"
+    STYLE = "style"
+    MASK = "mask"
+    CONTROL = "control"
+    FIRST_FRAME = "first_frame"
+    LAST_FRAME = "last_frame"
+    VOICE = "voice"
+    DRIVING_AUDIO = "driving_audio"
 
 
-class SegmentRole(StrEnum):
-    """Conversational role of a segment.
-
-    ``none`` is first-class, not a fallback: destinations such as fal.ai and
-    TwelveLabs Pegasus have no role concept at all. A prompt authored for those
-    destinations declares ``none`` rather than pretending to be a chat turn.
-    """
-
-    SYSTEM = "system"
-    USER = "user"
-    ASSISTANT = "assistant"
-    TOOL = "tool"
-    NONE = "none"
+class ControlType(StrEnum):
+    DEPTH = "depth"
+    EDGES = "edges"
+    POSE = "pose"
+    SEGMENTATION = "segmentation"
+    OTHER = "other"
 
 
-class SegmentContentType(StrEnum):
-    """What a segment's body carries."""
+class Accepts(StrEnum):
+    """Which asset representation a media variable wants."""
 
-    TEXT = "text"
-    IMAGE_REF = "image_ref"
-    VIDEO_REF = "video_ref"
-    AUDIO_REF = "audio_ref"
-    FILE_REF = "file_ref"
-    JSON_SCHEMA = "json_schema"
-    SCHEMA_REF = "schema_ref"
-    ENTITY_REF = "entity_ref"
-    #: Renders the prompt's OWN ``output_contract`` into the prompt as text, via
-    #: ``render_as`` (verbatim schema, natural-language summary, or an example
-    #: instance). The shape is then authored once — on the contract the Models
-    #: Service enforces — and the instruction the model reads is derived from it,
-    #: instead of a hand-written JSON block in prose that drifts from the contract.
-    OUTPUT_CONTRACT = "output_contract"
+    PROXY = "proxy"
+    ORIGINAL = "original"
 
 
-class SchemaRenderAs(StrEnum):
-    """How a ``schema_ref`` segment is rendered *into* the prompt.
-
-    This is the reference-in-prompt mechanism, distinct from output conformance:
-    the schema becomes prompt text the model reads, not a contract the response
-    is validated against.
-    """
-
-    JSON_SCHEMA_VERBATIM = "json_schema_verbatim"
-    NATURAL_LANGUAGE_SUMMARY = "natural_language_summary"
-    EXAMPLE_INSTANCE = "example_instance"
-
-
-# ---------------------------------------------------------------------------
-# Slot / variable enums
-# ---------------------------------------------------------------------------
-
-
-class SlotSourceBinding(StrEnum):
-    """Where a render-time slot's value comes from."""
-
-    USER_INPUT = "user_input"
-    AGENT_CONTEXT = "agent_context"
-    CONVERSATION_HISTORY = "conversation_history"
-    TOOL_OUTPUT = "tool_output"
-    STATIC = "static"
+#: The default representation per purpose. Audio ``context`` is proxy,
+#: ``voice`` and ``driving_audio`` original — same table, the purposes differ.
+DEFAULT_ACCEPTS: dict[MediaPurpose, Accepts] = {
+    MediaPurpose.CONTEXT: Accepts.PROXY,
+    MediaPurpose.REFERENCE: Accepts.PROXY,
+    MediaPurpose.SUBJECT: Accepts.PROXY,
+    MediaPurpose.STYLE: Accepts.PROXY,
+    MediaPurpose.SOURCE: Accepts.ORIGINAL,
+    MediaPurpose.MASK: Accepts.ORIGINAL,
+    MediaPurpose.CONTROL: Accepts.ORIGINAL,
+    MediaPurpose.FIRST_FRAME: Accepts.ORIGINAL,
+    MediaPurpose.LAST_FRAME: Accepts.ORIGINAL,
+    MediaPurpose.VOICE: Accepts.ORIGINAL,
+    MediaPurpose.DRIVING_AUDIO: Accepts.ORIGINAL,
+}
 
 
-class PiiPolicy(StrEnum):
-    """How a slot's value is treated when it may contain PII."""
-
-    ALLOW = "allow"
-    REDACT = "redact"
-    REJECT = "reject"
+class CacheMode(StrEnum):
+    AUTO = "auto"
+    OFF = "off"
 
 
-class SlotType(StrEnum):
-    """Value type of a slot, used for render-time validation."""
+class TimeSource(StrEnum):
+    """Where a segmentation prompt's segment times come from."""
+
+    VIDEO_MODEL = "video_model"
+    TRANSCRIPT_CUES = "transcript_cues"
+
+
+class Coverage(StrEnum):
+    SPARSE = "sparse"
+    PARTITION = "partition"
+
+
+class FieldType(StrEnum):
+    """Definition field types."""
 
     STRING = "string"
     NUMBER = "number"
+    INTEGER = "integer"
     BOOLEAN = "boolean"
     ARRAY = "array"
-    OBJECT = "object"
+    TIMESTAMP = "timestamp"
+    TIME_ARRAY = "time_array"
 
 
-# ---------------------------------------------------------------------------
-# Output contract enums
-# ---------------------------------------------------------------------------
+class PromptStatus(StrEnum):
+    """A prompt is active or archived."""
+
+    ACTIVE = "active"
+    ARCHIVED = "archived"
 
 
-class EnforcementMode(StrEnum):
-    """How the destination is asked to conform to the output schema.
-
-    ``segment_definition_array`` is the TwelveLabs Pegasus shape: the schema is
-    decomposed into N independent segment definitions rather than requested as
-    one structured response.
-    """
-
-    NATIVE_STRUCTURED_OUTPUT = "native_structured_output"
-    NATIVE_TOOL_SCHEMA = "native_tool_schema"
-    PROMPT_INSTRUCTED = "prompt_instructed"
-    POST_HOC_VALIDATE = "post_hoc_validate"
-    SEGMENT_DEFINITION_ARRAY = "segment_definition_array"
-
-
-class OnUnsupported(StrEnum):
-    """What to do when the chosen destination cannot honour ``enforcement_mode``."""
-
-    REJECT_DESTINATION = "reject_destination"
-    DEGRADE_TO_PROMPT_INSTRUCTION = "degrade_to_prompt_instruction"
-    VALIDATE_AND_RETRY = "validate_and_retry"
-
-
-# ---------------------------------------------------------------------------
-# Invocation context enums
-# ---------------------------------------------------------------------------
-
-
-class InvocationMode(StrEnum):
-    """The shape of the call the prompt is authored for."""
-
-    SINGLE_SHOT = "single_shot"
-    AGENT_STEP = "agent_step"
-    WORKFLOW_NODE = "workflow_node"
-    CHAT_TURN = "chat_turn"
-
-
-class HistoryPolicyKind(StrEnum):
-    """How prior conversation turns are folded into the render."""
-
-    NONE = "none"
-    FULL = "full"
-    WINDOWED = "windowed"
-    SUMMARIZED = "summarized"
+class Bump(StrEnum):
+    MAJOR = "major"
+    MINOR = "minor"
+    PATCH = "patch"
 
 
 class ExecutionSource(StrEnum):
@@ -243,155 +168,150 @@ class ExecutionSource(StrEnum):
     PIPELINE = "pipeline"
     MODELS_SERVICE = "models_service"
     AGENT = "agent"
+    CHAT = "chat"
     TEST = "test"
 
 
+class InputModality(StrEnum):
+    TEXT = "text"
+    IMAGE = "image"
+    VIDEO = "video"
+    AUDIO = "audio"
+    FILE = "file"
+
+
+#: Reserved, read-only label for the newest version of any major.
+LATEST_LABEL = "latest"
+
+
 # ---------------------------------------------------------------------------
-# Value objects
+# Content value objects
 # ---------------------------------------------------------------------------
 
 
-class ModalityIo(InternalModel):
-    """Declared input/output modalities of a prompt."""
+class MediaCount(InternalModel):
+    """How many items a media variable takes."""
 
-    input: list[InputModality] = Field(default_factory=list)
-    output: list[OutputModality] = Field(default_factory=list)
+    min: int = 1
+    max: int = 1
 
 
-class CapabilityRequirements(InternalModel):
-    """Destination capabilities the prompt requires.
+class Variable(InternalModel):
+    """A declared (or detected) input of the prompt."""
 
-    These are computed from the prompt's own content at publish time and carried
-    into the IR, so the Models Service can gate a destination without having to
-    re-read the template.
-    """
+    name: str
+    type: VariableType = VariableType.TEXT
+    required: bool = True
+    description: str = ""
+    default: Any | None = None
+    allowed_values: list[Any] | None = None
+    min: float | None = None
+    max: float | None = None
+    max_length: int | None = None
+    # media types only
+    purpose: MediaPurpose | None = None
+    control_type: ControlType | None = None
+    count: MediaCount | None = None
+    strength: float | None = None
+    accepts: Accepts | None = None
+    # messages only
+    window: int | None = None
 
-    needs_roles: bool = False
-    needs_tool_use: bool = False
-    needs_multimodal: bool = False
-    needs_streaming: bool = False
-    needs_json_output: bool = False
-    needs_time_based_segmentation: bool = False
-    needs_entity_anchor: bool = False
+    @model_validator(mode="after")
+    def _media_defaults(self) -> Variable:
+        if self.type in MEDIA_VARIABLE_TYPES:
+            if self.purpose is None:
+                self.purpose = MediaPurpose.CONTEXT
+            if self.count is None:
+                self.count = MediaCount()
+        return self
+
+    @property
+    def is_media(self) -> bool:
+        return self.type in MEDIA_VARIABLE_TYPES
+
+    @property
+    def is_library(self) -> bool:
+        return self.type in LIBRARY_VARIABLE_TYPES
+
+    @property
+    def effective_accepts(self) -> Accepts | None:
+        if not self.is_media:
+            return None
+        return self.accepts or DEFAULT_ACCEPTS[self.purpose or MediaPurpose.CONTEXT]
 
 
 class SchemaRef(InternalModel):
-    """Reference to a Schema Service BLOCK MAJOR.
-
-    **Two fields, not three.** V1 addressed a schema as
-    ``(typedSchema, schemaId, major)`` because its identity was its mount location, so the
-    typed sub-collection was part of the address. A V2 block id is globally unique and carries
-    its own plane, so there is nothing left for ``typedSchema`` to disambiguate — and keeping
-    it would preserve a field whose only possible effect is to be wrong.
-
-    A prompt declaring an output shape is declaring a FIELD SET, which is exactly what a block
-    major is. That is why this points at a block rather than at a profile set: a profile set
-    describes a whole composed instance, which is not what an output contract constrains.
-
-    Pinning by MAJOR remains deliberate. In V2 a major *is* the version, and it is immutable
-    once published — so a pinned major cannot change under a prompt, and moving to a new one is
-    an explicit republish rather than something a schema author can do to a live prompt.
-    """
+    """Reference to a Schema Service block major, pinned at publish."""
 
     block_id: str
     major: int
 
 
-class EntityRef(InternalModel):
-    """A named visual-entity anchor.
+class Output(InternalModel):
+    """The declared output schema and how strictly it is enforced."""
 
-    Mirrors the Pegasus ``media_sources`` + inline ``<@name>`` convention: the
-    entity is uploaded/registered once as a named media source and then referred
-    to by name inside the prompt body. Several entity refs may appear in one
-    segment to express co-presence ("is ``<@alice>`` in frame with ``<@bob>``").
-    """
-
-    name: str
-    media_type: InputModality = InputModality.IMAGE
-    media_url: str = ""
-    description: str = ""
-
-
-class Segment(InternalModel):
-    """One ordered piece of a prompt.
-
-    Replaces the single text blob: a prompt is an ordered list of segments, each
-    with its own role, content type, and body. This is what makes a prompt
-    expressible for destinations that have no role concept and for multimodal
-    destinations that interleave media with text.
-    """
-
-    segment_id: str = ""
-    role: SegmentRole = SegmentRole.USER
-    content_type: SegmentContentType = SegmentContentType.TEXT
-    template_body: str = ""
-    order: int = 0
-    conditional: str | None = None
-    cacheable: bool = False
-
-    # content_type == schema_ref
     schema_ref: SchemaRef | None = None
-    render_as: SchemaRenderAs | None = None
-
-    # content_type == entity_ref (may be several per segment for co-presence)
-    entity_refs: list[EntityRef] = Field(default_factory=list)
-
-    # content_type in {image_ref, video_ref, audio_ref, file_ref}
-    media_url: str | None = None
-
-    # content_type == json_schema
     json_schema: dict[str, Any] | None = None
+    strict: bool = False
 
 
-class TemplateVariable(InternalModel):
-    """An import-time structural substitution.
-
-    ``substitute_into`` is a structural pointer naming the field this value
-    replaces (for example ``segments[0].template_body`` or
-    ``output_contract.schema_ref.block_id``). Frozen at publish: a template
-    variable is part of the template's shape, not a runtime input.
-    """
-
-    name: str
-    substitute_into: str
-    value: Any | None = None
-    description: str = ""
-    required: bool = True
-    frozen: bool = True
+class VoiceSettings(InternalModel):
+    stability: float | None = None
+    similarity: float | None = None
+    style: float | None = None
+    speed: float | None = None
 
 
-class Slot(InternalModel):
-    """A render-time value injection.
+class Settings(InternalModel):
+    """Neutral model settings a prompt recommends; a caller always overrides."""
 
-    Referenced from a segment body as ``{{slot_name}}``. Unlike a template
-    variable, a slot never changes the template's structure — it only supplies a
-    value, under a declared source, PII policy, and length bound.
-    """
-
-    name: str
-    type: SlotType = SlotType.STRING
-    source_binding: SlotSourceBinding = SlotSourceBinding.USER_INPUT
-    pii_policy: PiiPolicy = PiiPolicy.ALLOW
-    required: bool = False
-    default: Any | None = None
-    description: str = ""
-    max_length: int | None = None
+    temperature: float | None = None
     max_tokens: int | None = None
-    allowed_values: list[Any] | None = None
+    reasoning_effort: str | None = None
+    negative_prompt: str | None = None
+    aspect_ratio: str | None = None
+    resolution: str | None = None
+    duration: float | None = None
+    count: int | None = None
+    seed: int | None = None
+    guidance: float | None = None
+    generate_audio: bool | None = None
+    enhance_prompt: bool | None = None
+    language: str | None = None
+    output_format: str | None = None
+    voice_settings: VoiceSettings | None = None
+
+    def set_fields(self) -> dict[str, Any]:
+        """Only the settings the author set."""
+        return self.model_dump(mode="json", exclude_none=True)
+
+
+class ModelRef(InternalModel):
+    """An alias (preferred) or a direct model reference."""
+
+    alias: str | None = None
+    model_id: str | None = None
+    provider_id: str | None = None
+
+
+class Recommended(InternalModel):
+    model: ModelRef | None = None
+    settings: Settings = Field(default_factory=Settings)
+
+
+class SegmentDuration(InternalModel):
     min: float | None = None
     max: float | None = None
-    min_items: int | None = None
-    max_items: int | None = None
 
 
 class SchemaBinding(InternalModel):
-    """The Schema Service block a segment definition extracts INTO.
+    """The Schema Service block a definition extracts INTO.
 
     Addressed by **namespace** (``editorial.stories``) — the block's immutable wire
     identity, identical in every tenant — rather than by block id, which is minted per
     tenant, so a shipped template can name it. ``major`` is optional on a draft: publish
-    pins the latest active major and records its ``block_id``, and the published version
-    is frozen against exactly that major.
+    pins the latest active major and records its ``block_id``.
     """
 
     namespace: str
@@ -400,52 +320,38 @@ class SchemaBinding(InternalModel):
 
 
 class FieldGuidance(InternalModel):
-    """How to extract one block field: the model-facing instruction.
-
-    The schema owns the field's name, type and vocabulary; this owns what the model is
-    told. ``values`` gives the meaning of each vocabulary value (every value the block
-    admits must have one), because an undefined enum value is the model's to interpret.
-    """
+    """How to extract one block field: the model-facing instruction."""
 
     description: str = ""
     values: dict[str, str] = Field(default_factory=dict)
 
 
-class SegmentDefinition(InternalModel):
-    """One Pegasus-style segment definition.
+class Definition(InternalModel):
+    """One segmentation definition — a full pass over the media.
 
-    A decomposed slice of the output schema that the destination bills as an
-    independent full pass over the media. ``fields`` is the flattened field
-    shape; ``time_ranges`` optionally narrows this definition to spans of the
-    asset.
+    ``fields`` is kept as an ordered mapping ``name → {type, description, enum?, items?}``
+    (the shape Pegasus receives); the API accepts and returns it as a list of
+    ``{name, type, description, enum?, items?}`` so authors keep the order they wrote.
+    For a schema-bound definition ``fields`` is DERIVED from the block plus
+    ``field_guidance`` (at publish and at draft compile), never written by hand.
     """
 
-    name: str
-    prompt: str = ""
-    #: The field shape Pegasus receives. Written by the author for an unbound
-    #: definition; DERIVED from ``schema_binding`` + ``field_guidance`` for a bound one
-    #: (at publish, and at draft compile), so it never has to be kept in step by hand.
-    fields: dict[str, Any] = Field(default_factory=dict)
+    id: str
+    description: str = ""
+    coverage: Coverage = Coverage.SPARSE
     time_ranges: list[dict[str, Any]] = Field(default_factory=list)
-    max_tokens: int | None = None
+    #: ≤ 4 image variables with purpose ``reference``, referenced as ``<@name>``.
+    reference_images: list[str] = Field(default_factory=list)
+    fields: dict[str, Any] = Field(default_factory=dict)
     schema_binding: SchemaBinding | None = None
-    #: Keyed by the block's payload names, in the order Pegasus sees them. Only the fields
-    #: named here are extracted; a block field with no guidance is not asked for.
     field_guidance: dict[str, FieldGuidance | str] = Field(default_factory=dict)
-    #: ``partition``: the segments tile the whole source, no gaps and no overlaps.
-    #: ``sparse``: only the spans that match. The rule the model reads is generated from
-    #: this (``domain.segmentation``), never written by the author.
-    coverage: Literal["sparse", "partition"] = "sparse"
 
     # -- field order survives storage ---------------------------------------
     #
     # The model writes its answer one field at a time, each conditioned on those before
-    # it, so an author orders fields on purpose (describe first, classify after, rate
-    # confidence last). A DynamoDB map does not keep key order, so every stored draft and
-    # version came back in an arbitrary order and Pegasus received that. The order is
-    # therefore written beside each map as a list (which DynamoDB keeps) and restored on
-    # read. Wrap-serialized so ANY dump records the current order — including a
-    # ``model_copy`` that skipped validation.
+    # it, so an author orders fields on purpose. A DynamoDB map does not keep key order,
+    # so the order is written beside each map as a list (which DynamoDB keeps) and
+    # restored on read. A list of ``{name, …}`` objects (the API shape) is accepted too.
 
     @model_validator(mode="before")
     @classmethod
@@ -453,6 +359,13 @@ class SegmentDefinition(InternalModel):
         if not isinstance(data, dict):
             return data
         data = dict(data)
+        fields = data.get("fields")
+        if isinstance(fields, list):
+            data["fields"] = {
+                str(f["name"]): {k: v for k, v in f.items() if k != "name"}
+                for f in fields
+                if isinstance(f, dict) and "name" in f
+            }
         for key, order_key in (("fields", "field_order"), ("field_guidance", "guidance_order")):
             order = data.pop(order_key, None)
             mapping = data.get(key)
@@ -473,63 +386,9 @@ class SegmentDefinition(InternalModel):
             out["guidance_order"] = list(self.field_guidance)
         return out
 
-
-class OutputContract(InternalModel):
-    """The prompt's output-conformance contract.
-
-    This is the *output conformance* mechanism: a pinned dependency edge on a
-    managed schema plus instructions on how to ask the destination to honour it.
-    Distinct from ``segment.content_type == schema_ref``, which merely renders a
-    schema into the prompt as text.
-
-    ``pass_count`` is what the cost gate reads: Pegasus bills each segment
-    definition as an independent full video pass, so a 12-definition contract on
-    a 90-minute asset is 12 full passes, not one.
-    """
-
-    schema_ref: SchemaRef | None = None
-    json_schema: dict[str, Any] | None = None
-    enforcement_mode: EnforcementMode = EnforcementMode.NATIVE_STRUCTURED_OUTPUT
-    on_unsupported: OnUnsupported = OnUnsupported.REJECT_DESTINATION
-    pass_count: int = 1
-    segment_definitions: list[SegmentDefinition] = Field(default_factory=list)
-    #: Where segment times come from. ``video_model``: the model watches the media and
-    #: reports them (TwelveLabs Pegasus; the definitions are the request).
-    #: ``transcript_cues``: a text model reads a timed transcript and every boundary is
-    #: one of its cue times; the timelines, rules and answer schema are generated from
-    #: the definitions (``domain.segmentation``).
-    time_source: Literal["video_model", "transcript_cues"] = "video_model"
-
-
-class HistoryPolicy(InternalModel):
-    """How prior turns are folded in at render time."""
-
-    kind: HistoryPolicyKind = HistoryPolicyKind.NONE
-    window: int | None = None
-
-
-class ToolBinding(InternalModel):
-    """A tool the prompt expects the destination to expose."""
-
-    name: str
-    description: str = ""
-    input_schema: dict[str, Any] | None = None
-    schema_ref: SchemaRef | None = None
-
-
-class InvocationContext(InternalModel):
-    """How the prompt expects to be invoked.
-
-    ``guardrail_ref`` is a *binding requirement*, never a dangling
-    tenant-specific identifier baked into the template: an unresolved guardrail
-    surfaces in ``awaiting_bindings`` on the compile result so the caller can
-    supply a tenant-local guardrail before invocation.
-    """
-
-    invocation_mode: InvocationMode = InvocationMode.SINGLE_SHOT
-    history_policy: HistoryPolicy = Field(default_factory=HistoryPolicy)
-    tool_bindings: list[ToolBinding] = Field(default_factory=list)
-    guardrail_ref: str | None = None
+    def field_list(self) -> list[dict[str, Any]]:
+        """``fields`` in the API shape, in author order."""
+        return [{"name": name, **spec} for name, spec in self.fields.items()]
 
 
 # ---------------------------------------------------------------------------
@@ -540,21 +399,40 @@ class InvocationContext(InternalModel):
 class PromptContent(InternalModel):
     """The versioned content of a prompt — shared shape of Draft and Version."""
 
-    category: PromptCategory = PromptCategory.CHAT
-    modality_io: ModalityIo = Field(default_factory=ModalityIo)
-    capability_requirements: CapabilityRequirements = Field(default_factory=CapabilityRequirements)
-    segments: list[Segment] = Field(default_factory=list)
-    template_variables: list[TemplateVariable] = Field(default_factory=list)
-    slots: list[Slot] = Field(default_factory=list)
-    output_contract: OutputContract | None = None
-    invocation_context: InvocationContext = Field(default_factory=InvocationContext)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+    prompt_type: PromptType = PromptType.STANDARD
+    variables: list[Variable] = Field(default_factory=list)
+    cache: CacheMode = CacheMode.AUTO
+    recommended: Recommended | None = None
+    # standard
+    body: str = ""
+    produces: Produces = Produces.TEXT
+    output: Output | None = None
+    #: Reserved: a prompt carrying it is rejected by validation.
+    variants: Any | None = None
+    # segmentation
+    time_source: TimeSource = TimeSource.VIDEO_MODEL
+    instructions: str | None = None
+    segment_duration: SegmentDuration | None = None
+    definitions: list[Definition] = Field(default_factory=list)
 
-    def ordered_segments(self) -> list[Segment]:
-        """Segments in render order (stable on ties by list position)."""
-        return [
-            seg for _, seg in sorted(enumerate(self.segments), key=lambda p: (p[1].order, p[0]))
-        ]
+    @field_validator("body", mode="before")
+    @classmethod
+    def _none_body(cls, value: Any) -> Any:
+        return "" if value is None else value
+
+    def variable(self, name: str) -> Variable | None:
+        return next((v for v in self.variables if v.name == name), None)
+
+    @property
+    def media_variables(self) -> list[Variable]:
+        return [v for v in self.variables if v.is_media]
+
+    @property
+    def text_source(self) -> str:
+        """The template body the compiler renders for this prompt type."""
+        if self.prompt_type == PromptType.SEGMENTATION:
+            return self.instructions or ""
+        return self.body
 
 
 class Draft(PromptContent):
@@ -562,61 +440,79 @@ class Draft(PromptContent):
 
     prompt_id: str = ""
     tenant_id: str = ""
-    base_version: int | None = None
+    base_version: str | None = None
     updated_at: str = ""
     updated_by: str = ""
 
     def to_api_response(self) -> dict[str, Any]:
-        """Serialize for an API envelope (snake_case dict, dropping internals)."""
         return self.model_dump(mode="json", exclude_none=True, exclude={"tenant_id"})
 
 
 class Version(PromptContent):
-    """An immutable published version of a prompt (``#VERSION#{n}`` item)."""
+    """An immutable published version (``#VERSION#{MMMMMM}.{mmmmmm}.{pppppp}`` item)."""
 
     prompt_id: str = ""
     tenant_id: str = ""
-    version: int = 0
-    #: The prompt's display name and slug WHEN THIS VERSION WAS PUBLISHED. The
-    #: catalog name may change later; a provenance stamp that cites this version
-    #: snapshots these, so a reader never needs the catalog to label a value and
-    #: can correlate renames through the prompt's name history.
+    version: str = ""
+    bump: Bump = Bump.MAJOR
+    #: The prompt's display name and slug WHEN THIS VERSION WAS PUBLISHED, so a
+    #: provenance stamp never needs the catalog to label a value.
     name: str = ""
     slug: str = ""
-    status: VersionStatus = VersionStatus.PUBLISHED
     release_notes: str = ""
-    deprecation_message: str | None = None
-    released_at: str = ""
+    published_at: str = ""
     published_by: str = ""
-    created_at: str = ""
-    created_by: str = ""
+    content_digest: str = ""
+    signature_digest: str = ""
+    #: Set when the version came from a template import.
+    source_template_version: str | None = None
 
     def to_api_response(self) -> dict[str, Any]:
-        """Serialize for an API envelope (snake_case dict, dropping internals)."""
         return self.model_dump(mode="json", exclude_none=True, exclude={"tenant_id"})
 
 
-class PromptMetadata(InternalModel):
-    """Prompt catalog item (``PROMPT#{promptId}`` metadata record).
+class Needs(InternalModel):
+    """What a prompt needs from a model, derived from its content."""
 
-    ``category`` here is a denormalized copy of the latest published version's
-    category, for catalog filtering. It is *not* the catalog ``kind`` facet.
-    """
+    input_modalities: list[InputModality] = Field(default_factory=list)
+    media_by_purpose: dict[str, int] = Field(default_factory=dict)
+    inline_references: bool = False
+    json_output: bool = False
+    roles: bool = False
+    segmentation: bool = False
+    pass_count: int = 0
+    library_kinds: list[str] = Field(default_factory=list)
+
+
+class Derived(InternalModel):
+    """Catalog facets computed from the published content (never authored)."""
+
+    input_modalities: list[InputModality] = Field(default_factory=list)
+    produces: str = Produces.TEXT.value
+    needs: Needs = Field(default_factory=Needs)
+
+
+class PromptMetadata(InternalModel):
+    """Prompt catalog item (``PROMPT#{promptId}`` metadata record)."""
 
     prompt_id: str
     tenant_id: str
     name: str
     slug: str = ""
     description: str = ""
-    category: PromptCategory = PromptCategory.CHAT
+    prompt_type: PromptType = PromptType.STANDARD
     tags: list[str] = Field(default_factory=list)
-    modality_io: ModalityIo = Field(default_factory=ModalityIo)
-    capability_requirements: CapabilityRequirements = Field(default_factory=CapabilityRequirements)
-    latest_published_version: int | None = None
-    aliases: dict[str, int] = Field(default_factory=dict)
-    status: PromptStatus = PromptStatus.DRAFT
+    derived: Derived = Field(default_factory=Derived)
+    latest_version: str | None = None
+    latest_by_major: dict[str, str] = Field(default_factory=dict)
+    #: ``name → exact version``; ``latest`` is maintained by publish.
+    labels: dict[str, str] = Field(default_factory=dict)
+    status: PromptStatus = PromptStatus.ACTIVE
     owner: str = ""
     team_id: str | None = None
+    #: The template version the prompt was imported from, if any.
+    source_template_version: str | None = None
+    source_template_id: str | None = None
     created_at: str = ""
     created_by: str = ""
     updated_at: str = ""
@@ -624,123 +520,44 @@ class PromptMetadata(InternalModel):
     deleted_at: str | None = None
     deleted_by: str | None = None
     scheduled_purge_at: str | None = None
-    #: Current revision of the display-name timeline (``NAMEREV#`` rows). 1 at
-    #: creation; the rename transaction conditions on it.
+    #: Current revision of the display-name timeline (``NAMEREV#`` rows).
     name_revision: int = 1
-    #: Every display name before the current one, oldest first — denormalised from
-    #: the timeline so the catalog search matches a past name.
     previous_names: list[str] = Field(default_factory=list)
 
     @property
     def is_system_owned(self) -> bool:
-        """Whether the prompt is owned by the read-only ``system`` account."""
         return self.owner == "system"
 
+    @property
+    def archived(self) -> bool:
+        return self.status == PromptStatus.ARCHIVED
+
     def to_api_response(self) -> dict[str, Any]:
-        """Serialize for an API envelope (snake_case dict)."""
-        return self.model_dump(mode="json", exclude_none=True, exclude={"tenant_id"})
+        out = self.model_dump(mode="json", exclude_none=True, exclude={"tenant_id"})
+        out["archived"] = self.archived
+        return out
 
 
-# ---------------------------------------------------------------------------
-# Intermediate representation
-# ---------------------------------------------------------------------------
-
-
-class IrPart(InternalModel):
-    """One provider-agnostic content part inside an IR message.
-
-    Deliberately *not* a provider shape: no ``source.bytes``, no ``inlineData``,
-    no ``image_url``. The Models Service translates these into wire format per
-    destination.
-    """
-
-    type: SegmentContentType = SegmentContentType.TEXT
-    text: str | None = None
-    media_url: str | None = None
-    media_type: str | None = None
-    entity_name: str | None = None
-    json_schema: dict[str, Any] | None = None
-    cacheable: bool = False
-
-
-class IrMessage(InternalModel):
-    """One role-tagged group of parts in the IR."""
-
-    role: SegmentRole = SegmentRole.USER
-    parts: list[IrPart] = Field(default_factory=list)
-
-
-class IntermediateRepresentation(InternalModel):
-    """The provider-agnostic render result the Models Service translates.
-
-    This is the whole contract between the two services. If a field here names a
-    provider concept, the boundary has leaked.
-    """
-
-    messages: list[IrMessage] = Field(default_factory=list)
-    entity_anchors: list[EntityRef] = Field(default_factory=list)
-    estimated_tokens: int = 0
-
-
-class CompileResult(InternalModel):
-    """What ``/compile`` returns.
-
-    Carries the IR plus everything the Models Service needs to select and gate a
-    destination without reading prompt internals.
-    """
+class Binding(InternalModel):
+    """A pipeline node's reference to this prompt (``PROMPT#{id}#BINDING#…`` row)."""
 
     prompt_id: str
-    version: int
-    alias: str | None = None
-    #: The prompt's display name and slug AT COMPILE TIME. The Models service
-    #: snapshots them onto the invocation (``ResourceSnapshot.nameAtWrite``) so a
-    #: value's provenance can be labelled without a catalog lookup.
-    name: str = ""
-    slug: str = ""
-    category: PromptCategory = PromptCategory.CHAT
-    modality_io: ModalityIo = Field(default_factory=ModalityIo)
-    capability_requirements: CapabilityRequirements = Field(default_factory=CapabilityRequirements)
-    ir: IntermediateRepresentation = Field(default_factory=IntermediateRepresentation)
-    tool_definitions: list[dict[str, Any]] = Field(default_factory=list)
-    output_contract: OutputContract | None = None
-    resolved_output_schema: dict[str, Any] | None = None
-    awaiting_bindings: list[dict[str, Any]] = Field(default_factory=list)
-    invocation_context: InvocationContext = Field(default_factory=InvocationContext)
-    redacted_slots: list[str] = Field(default_factory=list)
-
-
-# ---------------------------------------------------------------------------
-# Validation results
-# ---------------------------------------------------------------------------
-
-
-class BindingValidation(InternalModel):
-    """What a consumer learns about binding a prompt BEFORE it runs.
-
-    The contract between a workflow node's ``slots`` map and the prompt's declared
-    slots, checked by name at author time — values are ``{{path}}`` expressions the
-    node resolves at execution and cannot be typed here. ``resolved_against`` says
-    whether the published version or the draft was consulted: a prompt with no
-    published version is still bindable while it is being authored (and while an
-    import is mid-flight, where the pipeline can be created before the prompt is
-    published), so the draft stands in and the caller is told so.
-    """
-
-    prompt_id: str
-    slug: str = ""
-    version: int | None = None
-    alias: str | None = None
-    resolved_against: str = "version"
-    slots: list[Slot] = Field(default_factory=list)
-    unknown_slots: list[str] = Field(default_factory=list)
-    missing_required_slots: list[str] = Field(default_factory=list)
-    modality_io: ModalityIo = Field(default_factory=ModalityIo)
-    capability_requirements: CapabilityRequirements = Field(default_factory=CapabilityRequirements)
-    output_contract: OutputContract | None = None
+    pipeline_id: str
+    node_id: str
+    pipeline_name: str = ""
+    #: The reference exactly as the node stores it (id or slug).
+    prompt_ref: str = ""
+    range: str | None = None
+    label: str | None = None
+    version: str | None = None
+    #: The node's own model reference (``{alias}`` or ``{provider_id, model_id}``), so a
+    #: change to an alias can find every node that follows it.
+    model: dict[str, Any] | None = None
+    updated_at: str = ""
 
     @property
-    def valid(self) -> bool:
-        return not self.unknown_slots and not self.missing_required_slots
+    def binding_id(self) -> str:
+        return f"{self.pipeline_id}#{self.node_id}"
 
 
 class ValidationIssue(InternalModel):
@@ -749,17 +566,147 @@ class ValidationIssue(InternalModel):
     code: str
     message: str
     field: str | None = None
-    segment_id: str | None = None
+    definition_id: str | None = None
     line: int | None = None
     column: int | None = None
 
 
-class DraftValidation(InternalModel):
-    """The outcome of validating a draft."""
+# ---------------------------------------------------------------------------
+# Intermediate representation
+# ---------------------------------------------------------------------------
 
+
+class AssetRef(InternalModel):
+    """A media value: an asset reference or a URL. Never presigned here."""
+
+    kind: Literal["asset", "url"] = "asset"
+    asset_id: str | None = None
+    accepts: Accepts | None = None
+    url: str | None = None
+
+
+class LibraryRef(InternalModel):
+    collection_id: str
+    kind: Literal["voice", "character", "style"]
+
+
+class TextPart(InternalModel):
+    type: Literal["text"] = "text"
+    text: str = ""
+    cache_boundary: bool = False
+
+
+class MediaPart(InternalModel):
+    type: Literal["image", "video", "audio", "file", "voice", "character", "style"] = "image"
+    name: str = ""
+    purpose: MediaPurpose | None = None
+    control_type: ControlType | None = None
+    strength: float | None = None
+    ref: AssetRef | None = None
+    library: LibraryRef | None = None
+    #: A provider resource id supplied directly — restricts the run to that provider.
+    resource_id: str | None = None
+
+
+class IrMessage(InternalModel):
+    role: Literal["system", "user", "assistant", "tool"] = "user"
+    parts: list[TextPart | MediaPart] = Field(default_factory=list)
+
+
+class IntermediateRepresentation(InternalModel):
+    """The provider-agnostic render result the Models Service translates."""
+
+    messages: list[IrMessage] = Field(default_factory=list)
+
+
+class SegmentationBlock(InternalModel):
+    """The compiled definitions the Models Service sends to a segmentation model."""
+
+    time_source: TimeSource = TimeSource.VIDEO_MODEL
+    segment_duration: SegmentDuration | None = None
+    definitions: list[Definition] = Field(default_factory=list)
+
+
+class ResolvedOutput(InternalModel):
+    resolved_schema: dict[str, Any] | None = None
+    strict: bool = False
+
+
+class CompileResult(InternalModel):
+    """What ``/compile`` returns."""
+
+    prompt_id: str
+    version: str | None = None
+    draft: bool = False
+    label: str | None = None
+    range: str | None = None
+    name: str = ""
+    slug: str = ""
+    prompt_type: PromptType = PromptType.STANDARD
+    produces: Produces = Produces.TEXT
+    ir: IntermediateRepresentation = Field(default_factory=IntermediateRepresentation)
+    segmentation: SegmentationBlock | None = None
+    output: ResolvedOutput | None = None
+    settings: Settings = Field(default_factory=Settings)
+    recommended_model: ModelRef | None = None
+    needs: Needs = Field(default_factory=Needs)
+    estimated_tokens: int = 0
+    content_digest: str = ""
+    #: Non-blocking findings from the render (for example more ``{{cache}}`` markers
+    #: than any model honours).
+    warnings: list[ValidationIssue] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Validation and binding results
+# ---------------------------------------------------------------------------
+
+
+class DetectedVariableInfo(InternalModel):
+    """A variable the body references and how."""
+
+    name: str
+    usages: list[str] = Field(default_factory=list)
+    nested: dict[str, list[str]] = Field(default_factory=dict)
+    declared: bool = False
+
+
+class DraftValidation(InternalModel):
     valid: bool = True
     errors: list[ValidationIssue] = Field(default_factory=list)
     warnings: list[ValidationIssue] = Field(default_factory=list)
+    detected_variables: list[DetectedVariableInfo] = Field(default_factory=list)
+
+
+class BindingValidation(InternalModel):
+    """What a consumer learns about binding a prompt BEFORE it runs.
+
+    Checked by variable NAME at author time — values are ``{{path}}`` expressions the
+    node resolves at execution. ``resolved_against`` says whether a version or the
+    draft was consulted: a prompt with no published version is still bindable while
+    it is being authored.
+    """
+
+    prompt_id: str
+    slug: str = ""
+    version: str | None = None
+    label: str | None = None
+    range: str | None = None
+    resolved_against: str = "version"
+    prompt_type: PromptType = PromptType.STANDARD
+    produces: Produces = Produces.TEXT
+    variables: list[Variable] = Field(default_factory=list)
+    unknown_variables: list[str] = Field(default_factory=list)
+    missing_required_variables: list[str] = Field(default_factory=list)
+    needs: Needs = Field(default_factory=Needs)
+    recommended: Recommended | None = None
+    output: Output | None = None
+    #: Pipelines bound to an older major than the newest one.
+    update_available: bool = False
+
+    @property
+    def valid(self) -> bool:
+        return not self.unknown_variables and not self.missing_required_variables
 
 
 # ---------------------------------------------------------------------------

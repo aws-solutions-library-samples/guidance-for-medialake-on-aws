@@ -34,7 +34,8 @@
         "functions": {
           "search-api": 1,
           "media-api": 3,
-          "assets-api": 2
+          "assets-api": 2,
+          "agents-gateway-interceptor": 1
         }
       },
       "reserved_concurrency": {

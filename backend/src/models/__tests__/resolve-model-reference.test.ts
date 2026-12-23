@@ -32,6 +32,7 @@ const {
     normalizeModelReference,
     resolveModelReference,
     NotFoundError,
+    AliasUnavailableError,
     AllRoutesFailedError,
 } = await import('../domain/catalog-resolver.js');
 const { InvokeRequestSchema } = await import('../api/models.js');
@@ -178,6 +179,45 @@ describe('resolveModelReference — passthrough alias', () => {
         await expect(resolveModelReference('missing-alias', makeContext())).rejects.toThrow(NotFoundError);
         expect(mockGetProviderModel).not.toHaveBeenCalled();
     });
+
+    // The alias's own switch and lifecycle were stored and never read.
+    it('refuses a disabled alias before touching any route', async () => {
+        mockGetAlias.mockResolvedValue(
+            makeAlias([{ target: { providerId: 'bedrock', providerModelId: 'm' } }], { enabled: false }),
+        );
+        await expect(resolveModelReference('default-chat', makeContext())).rejects.toThrow(
+            AliasUnavailableError,
+        );
+        expect(mockGetProviderModel).not.toHaveBeenCalled();
+    });
+
+    it('refuses a removed alias and still resolves a deprecated one', async () => {
+        mockGetAlias.mockResolvedValue(
+            makeAlias([{ target: { providerId: 'bedrock', providerModelId: 'm' } }], { status: 'removed' }),
+        );
+        await expect(resolveModelReference('default-chat', makeContext())).rejects.toMatchObject({
+            code: 'ALIAS_UNAVAILABLE',
+            statusCode: 410,
+        });
+
+        mockGetAlias.mockResolvedValue(
+            makeAlias([{ target: { providerId: 'bedrock', providerModelId: 'm' } }], { status: 'deprecated' }),
+        );
+        mockGetProviderModel.mockResolvedValue(makePm('m'));
+        await expect(resolveModelReference('default-chat', makeContext())).resolves.toMatchObject({
+            providerModelId: 'm',
+        });
+    });
+
+    it('does not pass through a single route that is disabled', async () => {
+        mockGetAlias.mockResolvedValue(
+            makeAlias([{ target: { providerId: 'bedrock', providerModelId: 'm' }, enabled: false }]),
+        );
+        mockGetProviderModel.mockResolvedValue(makePm('m'));
+        await expect(resolveModelReference('default-chat', makeContext())).rejects.toThrow(
+            AllRoutesFailedError,
+        );
+    });
 });
 
 // ── Direct provider-model reference ──────────────────────────────────────
@@ -321,15 +361,15 @@ describe('resolveModelReference — routing alias', () => {
 
 describe('routing strategies', () => {
     const cheapFast = makePm('cheap-fast', {
-        pricing: { currency: 'USD', inputPer1kTokens: 0.0008, outputPer1kTokens: 0.004 },
+        pricing: { currency: 'USD', region: '*', inputPer1kTokens: 0.0008, outputPer1kTokens: 0.004 },
         metadata: { latencyTier: 'fast' },
     });
     const dearSlow = makePm('dear-slow', {
-        pricing: { currency: 'USD', inputPer1kTokens: 0.015, outputPer1kTokens: 0.075 },
+        pricing: { currency: 'USD', region: '*', inputPer1kTokens: 0.015, outputPer1kTokens: 0.075 },
         metadata: { latencyTier: 'slow' },
     });
     const midStd = makePm('mid-std', {
-        pricing: { currency: 'USD', inputPer1kTokens: 0.003, outputPer1kTokens: 0.015 },
+        pricing: { currency: 'USD', region: '*', inputPer1kTokens: 0.003, outputPer1kTokens: 0.015 },
         metadata: { latencyTier: 'standard' },
     });
     const byId: Record<string, ProviderModel> = {
@@ -381,9 +421,9 @@ describe('routing strategies', () => {
     });
 
     it('refuses a weighted alias whose stored routes carry no positive weight', async () => {
-        const unweighted = routes.map((r) => ({
+        const unweighted: Route[] = routes.map((r) => ({
             ...r,
-            conditions: { ...r.conditions, weight: 0 },
+            conditions: { priority: 1, ...r.conditions, weight: 0 },
         }));
         mockGetAlias.mockResolvedValue(makeAlias(unweighted, { routingStrategy: 'weighted' }));
         await expect(resolveModelReference('default-chat', makeContext())).rejects.toThrow(

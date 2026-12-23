@@ -128,14 +128,16 @@ def test_the_stack_stays_within_its_resource_budget(template):
     assert count <= RESOURCE_BUDGET, f"{count} resources, budget {RESOURCE_BUDGET}"
 
 
-def test_the_api_reads_only_team_admin_rows(template):
-    """Decided 2026-11-07: team-admin authority is a point read of the
-    ADMIN# row, keys only, on the teams table; nothing else of a team is read."""
-    (st,) = [st for st in _statements(template) if st.get("Sid") == "ReadTeamAdminRows"]
-    assert st["Action"] == "dynamodb:GetItem"
-    assert json.dumps(st["Resource"]).rstrip('"]}').endswith(":table/mlake-dev-teams")
-    cond = st["Condition"]
-    assert cond["ForAllValues:StringEquals"]["dynamodb:Attributes"] == ["PK"]
-    assert cond["StringEqualsIfExists"]["dynamodb:Select"] == "SPECIFIC_ATTRIBUTES"
+def test_the_api_has_no_teams_table_name(template):
+    """Team-admin authority is GET /teams/{id}/admin-check, never a Teams table read."""
     env = _api_function(template)["Environment"]["Variables"]
-    assert json.dumps(env["TEAMS_TABLE_NAME"]).endswith('-teams"')
+    assert "TEAMS_TABLE_NAME" not in env
+
+
+def test_the_api_has_no_teams_table_grant(template):
+    teams_table_reads = [
+        st
+        for st in _statements(template)
+        if "teams" in json.dumps(st.get("Resource", "")) and "dynamodb" in json.dumps(st["Action"])
+    ]
+    assert teams_table_reads == [], teams_table_reads

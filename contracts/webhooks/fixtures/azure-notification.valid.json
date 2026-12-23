@@ -1,0 +1,69 @@
+{
+  "description": "The storage events the ingress accepts as an azure.notification on an Azure connector's hooks queue, plus a delete with no size. Each carries an x_ field to lock in open content.",
+  "examples": [
+    {
+      "name": "blob_created",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "Microsoft.Storage.BlobCreated",
+          "url": "https://myaccount.blob.core.windows.net/media/incoming/clip 01 #2?x=%20.mov",
+          "eTag": "0x8D4BCC2E4835CD0",
+          "sequencer": "00000000000004420000000000028963",
+          "eventTime": "2026-12-19T00:01:02.9584103Z",
+          "eventId": "831e1650-001e-001b-66ab-eeb76e069631",
+          "blobType": "BlockBlob",
+          "contentLength": 524288
+        },
+        "x_future_field": { "nested": true }
+      }
+    },
+    {
+      "name": "blob_deleted_without_size",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "Microsoft.Storage.BlobDeleted",
+          "url": "https://myaccount.blob.core.windows.net/media/incoming/clip%2001.mov",
+          "eTag": null,
+          "sequencer": "00000000000004420000000000028964",
+          "eventTime": "2026-12-19T00:02:02.9584103Z",
+          "eventId": "831e1650-001e-001b-66ab-eeb76e069632",
+          "blobType": null,
+          "contentLength": null
+        },
+        "x_future_field": { "nested": true }
+      }
+    },
+    {
+      "name": "minimal",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": {
+          "eventType": "Microsoft.Storage.BlobCreated",
+          "url": "https://myaccount.blob.core.windows.net/media/a.mov",
+          "eventId": "e1"
+        },
+        "x_future_field": { "nested": true }
+      }
+    }
+  ]
+}

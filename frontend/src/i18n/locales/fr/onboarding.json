@@ -60,7 +60,7 @@
         },
         "TENANT_CONFIG": {
           "TITLE": "Définir les valeurs par défaut des locataires",
-          "DESC": "Choisissez les fonctionnalités et les limites de départ des nouveaux locataires."
+          "DESC": "Choisissez les paramètres et les limites de départ des nouveaux locataires."
         },
         "OBSERVABILITY": {
           "TITLE": "Parcourir l'observabilité",
@@ -388,7 +388,7 @@
         },
         "GO_SCHEMA": {
           "TITLE": "Place au schéma",
-          "BODY": "Cliquez sur Schéma dans le rail."
+          "BODY": "Cliquez sur Champs, sous Schéma dans le volet."
         },
         "SCHEMA_FIELDS": {
           "TITLE": "Tout commence par les champs",
@@ -399,8 +399,8 @@
           "BODY": "Cliquez sur Blocs dans le volet."
         },
         "SCHEMA_BLOCKS": {
-          "TITLE": "Blocs, versions majeures et profils",
-          "BODY": "Un bloc est un groupe de champs sous un espace de noms. Vous en rédigez une version majeure, puis vous la publiez ; les Profils montent ensuite les versions publiées à des chemins. Cet ordre — champ, bloc, version majeure, profil — est celui du volet."
+          "TITLE": "Blocs et versions majeures",
+          "BODY": "Un bloc est un groupe de champs sous un espace de noms. Vous en rédigez une version majeure, puis vous la publiez. Cet ordre — champ, bloc, version majeure — est celui du volet."
         }
       }
     },
@@ -604,7 +604,7 @@
         },
         "PROMPTS": {
           "TITLE": "Prompts",
-          "BODY": "Les prompts sont des instructions versionnées et réutilisables pour les nœuds IA et les agents. Modifiez le brouillon, puis publiez une version immuable pour que ce qui tourne ne change jamais à votre insu."
+          "BODY": "Les prompts sont des instructions versionnées et réutilisables pour les nœuds IA et les agents : un corps avec des variables typées, ou des définitions de segments horodatées. Modifiez le brouillon, essayez-le dans le bac à sable, puis publiez — le numéro de version indique la compatibilité du changement, et les pipelines se lient à une plage majeure ou à une étiquette pour que ce qui s’exécute ne change jamais à votre insu."
         },
         "AI_MODELS": {
           "TITLE": "Modèles IA",
@@ -748,11 +748,15 @@
         },
         "TENANTS": {
           "TITLE": "Ajouter un locataire",
-          "BODY": "Ajouter un locataire crée un espace isolé avec ses limites, ses fonctionnalités et un premier administrateur, qui reçoit une invitation par e-mail. Le menu de chaque ligne permet de le modifier, le désactiver, le suspendre ou d'ouvrir ses index de visages."
+          "BODY": "Ajouter un locataire crée un espace isolé avec ses limites, ses paramètres et un premier administrateur, qui reçoit une invitation par e-mail. Le menu de chaque ligne permet de le modifier, le désactiver, le suspendre ou d'ouvrir ses index de visages."
         },
         "TENANT_CONFIG": {
-          "TITLE": "Valeurs par défaut du locataire",
-          "BODY": "Les fonctionnalités dont chaque nouveau locataire hérite. Réglez-les avant d'ajouter des locataires pour ne pas avoir à les modifier un par un ensuite."
+          "TITLE": "Valeurs par défaut des locataires",
+          "BODY": "Les paramètres dont chaque nouveau locataire hérite. Réglez-les avant d'ajouter des locataires pour ne pas avoir à les modifier un par un ensuite."
+        },
+        "RELEASE_FLAGS": {
+          "TITLE": "Indicateurs de fonctionnalité",
+          "BODY": "Un indicateur de fonctionnalité active ou désactive une nouveauté pour tout le monde dans ce déploiement, sans redéployer. La liste est vide quand aucune fonctionnalité n'est en cours d'activation."
         },
         "DELEGATION": {
           "TITLE": "Délégation",

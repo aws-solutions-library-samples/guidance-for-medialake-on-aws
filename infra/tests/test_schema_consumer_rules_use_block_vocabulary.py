@@ -129,8 +129,9 @@ def test_only_the_type_catalog_takes_the_version_retires(entity_rules):
         assert all(t in entity_rules[lid] for t in _VERSION_RETIRE), lid
 
 
-def test_the_asset_eligibility_rule_takes_the_block_publish_only():
-    """The asset stack's one schema consumer: segment-lane eligibility."""
+def test_the_asset_eligibility_rule_takes_the_block_publish_and_settings_only():
+    """The asset stack's one schema consumer: the namespace rows (lane eligibility and the
+    asset indexer's named and loose keys). A settings change moves the loose-blob switch."""
     app = App()
     env = Environment(account="123456789012", region="us-east-1")
     CoreStack(
@@ -152,4 +153,4 @@ def test_the_asset_eligibility_rule_takes_the_block_publish_only():
     rules = _schema_publish_rules(consumer_template(Template.from_stack(stack)))
     assert rules, "no schema rule found in the asset stack"
     for logical_id, types in rules.items():
-        assert types == [_PUBLISH], f"{logical_id}: {types}"
+        assert types == [_PUBLISH, "BlockSettingsUpdated"], f"{logical_id}: {types}"

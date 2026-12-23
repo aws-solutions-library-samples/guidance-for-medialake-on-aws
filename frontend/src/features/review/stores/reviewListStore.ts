@@ -20,9 +20,7 @@ export const MY_REVIEWS_FILTER_ID = 'my-reviews';
 
 /** What the list shows: a queue's work, a saved filter's matches, or my requests. */
 export type ReviewListSelection =
-  | { kind: 'queue'; id: string }
-  | { kind: 'filter'; id: string }
-  | { kind: 'requested' };
+  { kind: 'queue'; id: string } | { kind: 'filter'; id: string } | { kind: 'requested' };
 
 interface ReviewListState {
   selection: ReviewListSelection;

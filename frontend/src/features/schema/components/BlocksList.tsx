@@ -25,7 +25,8 @@ import {
 } from '@/shared/components/ui/data-grid';
 
 import { toSortParam, useSchemaBlocksInfinite } from '../api';
-import type { BlockPlane, SchemaBlock } from '../types';
+import { BLOCK_SCOPES } from '../domain';
+import type { BlockPlane, BlockScope, SchemaBlock } from '../types';
 import { buildBlockColumns } from './blocks-columns';
 
 const BLOCK_ROW_ESTIMATE = 52;
@@ -40,6 +41,7 @@ export function BlocksList({ onLoadedChange }: BlocksListProps) {
 
   const [search, setSearch] = useState('');
   const [planeFilter, setPlaneFilter] = useState<string[]>([]);
+  const [scopeFilter, setScopeFilter] = useState<string[]>([]);
   const [sorting, setSorting] = useState<SortingState>([]);
   const debouncedSearch = useDebouncedValue(search);
 
@@ -52,6 +54,7 @@ export function BlocksList({ onLoadedChange }: BlocksListProps) {
   const query = useSchemaBlocksInfinite({
     search: debouncedSearch,
     plane: planeFilter as BlockPlane[],
+    scope: scopeFilter as BlockScope[],
     sort: toSortParam(serverSortParams(sorting, columns)),
   });
   const server = useInfiniteListAdapter<SchemaBlock>(query);
@@ -99,7 +102,9 @@ export function BlocksList({ onLoadedChange }: BlocksListProps) {
         <div className="py-12 text-center">
           <Boxes className="mx-auto mb-3 h-12 w-12 text-text-secondary opacity-50" />
           <p className="text-text-secondary">
-            {needle || planeFilter.length > 0 ? t('BLOCKS.NO_MATCHES') : t('BLOCKS.NO_BLOCKS')}
+            {needle || planeFilter.length > 0 || scopeFilter.length > 0
+              ? t('BLOCKS.NO_MATCHES')
+              : t('BLOCKS.NO_BLOCKS')}
           </p>
         </div>
       ),
@@ -117,7 +122,7 @@ export function BlocksList({ onLoadedChange }: BlocksListProps) {
         </div>
       ),
     }),
-    [t, needle, planeFilter.length]
+    [t, needle, planeFilter.length, scopeFilter.length]
   );
 
   const grid = useDataGrid<SchemaBlock>({
@@ -159,6 +164,19 @@ export function BlocksList({ onLoadedChange }: BlocksListProps) {
               options={planeOptions}
               value={planeFilter}
               onChange={setPlaneFilter}
+            />
+          </FilterField>
+          <FilterField label={t('BLOCKS.FILTERS.SCOPE_LABEL')}>
+            <FilterMultiSelect
+              presentation="field"
+              label={t('BLOCKS.FILTERS.SCOPE_LABEL')}
+              emptyValueLabel={t('BLOCKS.FILTERS.ALL_SCOPES')}
+              options={BLOCK_SCOPES.map((scope) => ({
+                value: scope,
+                label: t(`BLOCKS.SCOPE_${scope.toUpperCase()}`),
+              }))}
+              value={scopeFilter}
+              onChange={setScopeFilter}
             />
           </FilterField>
         </FilterBar>

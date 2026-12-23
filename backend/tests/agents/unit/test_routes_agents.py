@@ -269,58 +269,6 @@ def test_chat_capabilities_read_the_registry_agent(invoke, agents_backend, claim
     assert invoke("GET", "/agents/agent_none/chat-capabilities", claims=user)["statusCode"] == 404
 
 
-def test_publish_copies_a_referenced_prompt_BR4_4(invoke, agents_backend, claims, monkeypatch):
-    """The agents API promptRefs: the copy comes from the projection and the prompts read."""
-    import infra.prompts_client as pc
-    from domain.prompt_projection import apply_event
-    from infra.fabric_repositories import PromptTemplateRefRepository
-
-    digest = "sha256:" + "d" * 64
-    apply_event(
-        PromptTemplateRefRepository(agents_backend.name),
-        {
-            "detail-type": "PromptVersionPublished",
-            "source": "media-lake.prompts",
-            "detail": {
-                "tenant_id": "t-1",
-                "event_id": "e1",
-                "prompt_id": "pr-1",
-                "version": 2,
-                "name": "Clip summary",
-                "content_digest": digest,
-            },
-        },
-    )
-    monkeypatch.setattr(
-        pc.PromptsClient,
-        "read_version",
-        lambda self, **kw: {
-            "segments": [{"role": "system", "templateBody": "Hi"}],
-            "contentDigest": digest,
-        },
-    )
-    _model(agents_backend)
-    admin = claims(tenant="t-1", user="u-1", permissions=ADMIN)
-    agent_id = _post(invoke, admin, "/agents", {"ownerScope": "tenant", "displayName": "R"})[
-        "body"
-    ]["data"]["id"]
-    body = {**_VERSION, "promptRefs": [{"promptId": "pr-1", "version": 2}]}
-    published = _post(invoke, admin, f"/agents/{agent_id}/versions", body, key="key-00000009")
-    assert published["statusCode"] == 201, published["body"]
-    from infra.fabric_repositories import AgentRegistryRepository
-
-    stored = AgentRegistryRepository(agents_backend.name, tenant_id="t-1").get_version(
-        agent_id, "1"
-    )
-    assert [(s["prompt_id"], s["content_digest"]) for s in stored.prompt_snapshots] == [
-        ("pr-1", digest)
-    ]
-
-    stale = {**_VERSION, "promptRefs": [{"promptId": "pr-1", "version": 1}]}
-    refused = _post(invoke, admin, f"/agents/{agent_id}/versions", stale, key="key-00000010")
-    assert refused["statusCode"] == 422
-
-
 def test_versions_list_newest_first_with_semver_versions(invoke, agents_backend, claims):
     """A semver version (written by a template package) used to make the list a 400."""
     _model(agents_backend)

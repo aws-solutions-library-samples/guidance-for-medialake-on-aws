@@ -648,9 +648,10 @@ def _on_external_request(
         if refused is not None:
             return _refusal(refused, req.rpc_id)
         uri = (req.params or {}).get("uri")
-        if req.method == "resources/read" and mcp_apps._is_player_uri(uri):
-            # The inline viewer (MCP Apps): an OpenAPI target has no resource of its
-            # own, so the interceptor answers without a gateway call (merge 5).
+        resource = mcp_apps.ui_resource(uri) if req.method == "resources/read" else None
+        if resource is not None:
+            # The inline viewer (MCP Apps) and its stream library: an OpenAPI target has
+            # no resource of its own, so the interceptor answers without a gateway call.
             return {
                 "interceptorOutputVersion": OUTPUT_VERSION,
                 "mcp": {
@@ -659,7 +660,7 @@ def _on_external_request(
                         "body": {
                             "jsonrpc": "2.0",
                             "id": req.rpc_id,
-                            "result": {"contents": [mcp_apps._player_resource(uri)]},
+                            "result": {"contents": [resource]},
                         },
                     }
                 },

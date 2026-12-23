@@ -44,11 +44,20 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "sceneNumber", "show": "card" },
+      { "name": "sceneHeader", "show": "card", "job": "subtitle" },
+      { "name": "sceneName", "show": "card" },
+      { "name": "sceneDescriptor", "show": "card" },
+      { "name": "isPickup", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "externalIds", "show": "card" }
+    ],
     "icon": "camera",
     "color": "sky",
     "pluralDisplayName": "Production scenes",
-    "titleField": "name",
-    "subtitleField": "sceneHeader",
     "listColumns": [
       "sceneNumber",
       "name",

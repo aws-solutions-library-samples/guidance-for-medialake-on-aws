@@ -1,0 +1,284 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "person",
+  "scope": "platform",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "role",
+      "birthDate"
+    ],
+    "badgeBindings": [
+      "nationality"
+    ],
+    "keyArt": true,
+    "aspect": "4:5",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "appearances",
+      "label": "Appearances",
+      "chipLabel": "Appearances"
+    },
+    {
+      "id": "assets",
+      "label": "Assets",
+      "chipLabel": "Assets"
+    },
+    {
+      "id": "related",
+      "label": "Related entities",
+      "chipLabel": "Related"
+    }
+  ],
+  "sections": [
+    {
+      "id": "bio",
+      "component": "field-group",
+      "label": "Bio",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "description"
+        ]
+      }
+    },
+    {
+      "id": "appearances-table",
+      "component": "relationship-table",
+      "label": "Appears in",
+      "placement": {
+        "group": "appearances"
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-participant",
+        "renderer": "table",
+        "targetFields": [
+          "name"
+        ],
+        "tableColumns": [
+          {
+            "source": "type"
+          },
+          {
+            "source": "target",
+            "fields": [
+              "startTime",
+              "startAt",
+              "startsAt"
+            ],
+            "label": "Start"
+          },
+          {
+            "source": "target",
+            "fields": [
+              "endTime",
+              "endAt",
+              "endsAt"
+            ],
+            "label": "End"
+          },
+          {
+            "source": "length",
+            "fields": [
+              "startTime",
+              "startAt",
+              "startsAt"
+            ],
+            "endFields": [
+              "endTime",
+              "endAt",
+              "endsAt"
+            ],
+            "label": "Length"
+          },
+          {
+            "source": "edge",
+            "fields": [
+              "role"
+            ],
+            "label": "Role"
+          },
+          {
+            "source": "edge",
+            "fields": [
+              "note"
+            ],
+            "label": "Note"
+          }
+        ],
+        "pageSize": 25,
+        "previewSize": 9
+      }
+    },
+    {
+      "id": "key-stories",
+      "component": "relationship-table",
+      "label": "Key stories",
+      "hideWhenEmpty": true,
+      "placement": {
+        "group": "appearances"
+      },
+      "relationshipProfile": {
+        "relationshipType": "has-key-entity",
+        "renderer": "table",
+        "counterpartTypes": [
+          "story"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "tableColumns": [
+          {
+            "source": "target",
+            "fields": [
+              "startAt"
+            ],
+            "label": "Start"
+          },
+          {
+            "source": "target",
+            "fields": [
+              "endAt"
+            ],
+            "label": "End"
+          },
+          {
+            "source": "length",
+            "fields": [
+              "startAt"
+            ],
+            "endFields": [
+              "endAt"
+            ],
+            "label": "Length"
+          }
+        ],
+        "pageSize": 25,
+        "previewSize": 5
+      }
+    },
+    {
+      "id": "portrays",
+      "component": "relationship-list",
+      "label": "Portrays",
+      "hideWhenEmpty": true,
+      "placement": {
+        "group": "appearances"
+      },
+      "relationshipProfile": {
+        "relationshipType": "depicts",
+        "counterpartTypes": [
+          "character"
+        ],
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "scriptName"
+        ],
+        "edgeFields": [
+          "creditedAs"
+        ],
+        "pageSize": 25,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "assets-gallery",
+      "component": "asset-gallery",
+      "label": "Assets",
+      "hideWhenEmpty": true,
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9",
+        "density": "comfortable"
+      }
+    },
+    {
+      "id": "related-locations",
+      "component": "relationship-list",
+      "label": "Locations",
+      "hideWhenEmpty": true,
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "shot-at",
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "locationType"
+        ],
+        "pageSize": 25,
+        "previewSize": 4
+      }
+    },
+    {
+      "id": "related-organizations",
+      "component": "relationship-list",
+      "label": "Organizations",
+      "hideWhenEmpty": true,
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "affiliated-with",
+        "renderer": "cards",
+        "targetFields": [
+          "name",
+          "orgType"
+        ],
+        "edgeFields": [
+          "role"
+        ],
+        "pageSize": 25,
+        "previewSize": 2
+      }
+    },
+    {
+      "id": "mentioned-in",
+      "component": "relationship-list",
+      "label": "Mentioned in",
+      "hideWhenEmpty": true,
+      "placement": {
+        "group": "related"
+      },
+      "relationshipProfile": {
+        "relationshipType": "mentions",
+        "renderer": "list",
+        "targetFields": [
+          "name"
+        ],
+        "pageSize": 25,
+        "previewSize": 2
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "group": "related"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

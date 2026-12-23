@@ -22,12 +22,7 @@ import { AlertCircle, Check, CircleDashed, Link2, Lock, XCircle } from 'lucide-r
 import type { HTMLAttributes, ReactNode } from 'react';
 
 export type StatusChipKind =
-  | 'must-set'
-  | 'pre-filled'
-  | 'changed'
-  | 'fixed-lock'
-  | 'fixed-link'
-  | 'error';
+  'must-set' | 'pre-filled' | 'changed' | 'fixed-lock' | 'fixed-link' | 'error';
 
 export interface StatusChipProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   kind: StatusChipKind;

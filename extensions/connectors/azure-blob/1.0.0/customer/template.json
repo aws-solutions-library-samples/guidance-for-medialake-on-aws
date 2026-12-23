@@ -1,0 +1,232 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Media Lake, Azure Blob Storage connector, customer side. Lets one Media Lake AWS role read and list one container, and sends that container's blob created and deleted events to Media Lake. Deploy it into the storage account's resource group. It never creates, changes or deletes the storage account, the container or any blob."
+  },
+  "parameters": {
+    "awsIssuerUrl": {
+      "type": "string",
+      "minLength": 9,
+      "metadata": {
+        "description": "Issuer address of the Media Lake AWS account's outbound identity federation. Filled in by Media Lake."
+      }
+    },
+    "awsRoleArn": {
+      "type": "string",
+      "minLength": 20,
+      "metadata": {
+        "description": "ARN of the Media Lake connector's AWS role, the only identity the federated credential trusts. Filled in by Media Lake."
+      }
+    },
+    "endpointUrl": {
+      "type": "string",
+      "minLength": 9,
+      "metadata": {
+        "description": "Media Lake's HTTPS address for this connector's events. Filled in by Media Lake."
+      }
+    },
+    "storageAccountName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 24,
+      "metadata": {
+        "description": "Name of the storage account that holds the container. It must be in the resource group you deploy into. Filled in by Media Lake."
+      }
+    },
+    "containerName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 63,
+      "metadata": {
+        "description": "The one container Media Lake may read. Filled in by Media Lake."
+      }
+    },
+    "connectorShortId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 8,
+      "metadata": {
+        "description": "The connector's 8-character short id, used in the names this template makes. Filled in by Media Lake."
+      }
+    },
+    "eventKey": {
+      "type": "securestring",
+      "minLength": 32,
+      "metadata": {
+        "description": "The event key Media Lake showed you once. Paste it here. It proves events only and reads nothing."
+      }
+    },
+    "existingSystemTopicName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Leave empty to make a new Event Grid system topic. If the storage account already has a system topic (Azure allows one per storage account), type its name here."
+      }
+    }
+  },
+  "variables": {
+    "baseName": "[concat('medialake-', parameters('connectorShortId'))]",
+    "topicDeploymentName": "[concat('medialake-', parameters('connectorShortId'), '-topic')]",
+    "createSystemTopic": "[empty(parameters('existingSystemTopicName'))]",
+    "systemTopicName": "[if(empty(parameters('existingSystemTopicName')), concat('medialake-', parameters('connectorShortId')), parameters('existingSystemTopicName'))]",
+    "storageAccountId": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]",
+    "containerId": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', parameters('storageAccountName'), 'default', parameters('containerName'))]",
+    "containerScope": "[format('Microsoft.Storage/storageAccounts/{0}/blobServices/default/containers/{1}', parameters('storageAccountName'), parameters('containerName'))]",
+    "identityId": "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', concat('medialake-', parameters('connectorShortId')))]",
+    "storageBlobDataReaderRoleId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')]",
+    "tags": {
+      "managed-by": "medialake",
+      "medialake-connector": "[parameters('connectorShortId')]"
+    }
+  },
+  "resources": [
+    {
+      "comments": "The identity Media Lake signs in as. Schema: https://learn.microsoft.com/en-us/azure/templates/microsoft.managedidentity/2023-01-31/userassignedidentities",
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[variables('baseName')]",
+      "location": "[resourceGroup().location]",
+      "tags": "[variables('tags')]"
+    },
+    {
+      "comments": "Trusts tokens from the Media Lake AWS account's issuer for the one connector role only. Schema: https://learn.microsoft.com/en-us/azure/templates/microsoft.managedidentity/2023-01-31/userassignedidentities/federatedidentitycredentials",
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials",
+      "apiVersion": "2023-01-31",
+      "name": "[concat(variables('baseName'), '/medialake-aws')]",
+      "dependsOn": [
+        "[variables('identityId')]"
+      ],
+      "properties": {
+        "issuer": "[parameters('awsIssuerUrl')]",
+        "subject": "[parameters('awsRoleArn')]",
+        "audiences": [
+          "api://AzureADTokenExchange"
+        ]
+      }
+    },
+    {
+      "comments": "Storage Blob Data Reader (2a2b9908-6ea1-4ae2-8e65-a410df84e7d1, https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/storage#storage-blob-data-reader) on the one container, to the identity. Schema: https://learn.microsoft.com/en-us/azure/templates/microsoft.authorization/2022-04-01/roleassignments",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(variables('containerId'), variables('identityId'), variables('storageBlobDataReaderRoleId'))]",
+      "scope": "[variables('containerScope')]",
+      "dependsOn": [
+        "[variables('identityId')]"
+      ],
+      "properties": {
+        "roleDefinitionId": "[variables('storageBlobDataReaderRoleId')]",
+        "principalId": "[reference(variables('identityId'), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal",
+        "description": "Media Lake: read and list this one container."
+      }
+    },
+    {
+      "comments": "Makes the Event Grid system topic on the storage account, only when no existing one is named. A nested deployment so the topic can take the storage account's own location (reference() is not allowed in a resource's top-level location). Schemas: https://learn.microsoft.com/en-us/azure/templates/microsoft.resources/2022-09-01/deployments and https://learn.microsoft.com/en-us/azure/templates/microsoft.eventgrid/2025-02-15/systemtopics",
+      "condition": "[variables('createSystemTopic')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2022-09-01",
+      "name": "[variables('topicDeploymentName')]",
+      "properties": {
+        "mode": "Incremental",
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "parameters": {
+          "topicName": {
+            "value": "[variables('systemTopicName')]"
+          },
+          "location": {
+            "value": "[reference(variables('storageAccountId'), '2023-05-01', 'Full').location]"
+          },
+          "storageAccountId": {
+            "value": "[variables('storageAccountId')]"
+          },
+          "tags": {
+            "value": "[variables('tags')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "topicName": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "storageAccountId": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "object"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.EventGrid/systemTopics",
+              "apiVersion": "2025-02-15",
+              "name": "[parameters('topicName')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "source": "[parameters('storageAccountId')]",
+                "topicType": "Microsoft.Storage.StorageAccounts"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "comments": "Sends blob created and deleted events for the one container to Media Lake, one event per request, with the event key in a secret header. Made last, after the read grant. Schema: https://learn.microsoft.com/en-us/azure/templates/microsoft.eventgrid/2025-02-15/systemtopics/eventsubscriptions",
+      "type": "Microsoft.EventGrid/systemTopics/eventSubscriptions",
+      "apiVersion": "2025-02-15",
+      "name": "[concat(variables('systemTopicName'), '/', variables('baseName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', variables('topicDeploymentName'))]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials', variables('baseName'), 'medialake-aws')]",
+        "[extensionResourceId(variables('containerId'), 'Microsoft.Authorization/roleAssignments', guid(variables('containerId'), variables('identityId'), variables('storageBlobDataReaderRoleId')))]"
+      ],
+      "properties": {
+        "destination": {
+          "endpointType": "WebHook",
+          "properties": {
+            "endpointUrl": "[parameters('endpointUrl')]",
+            "maxEventsPerBatch": 1,
+            "minimumTlsVersionAllowed": "1.2",
+            "deliveryAttributeMappings": [
+              {
+                "name": "x-medialake-key",
+                "type": "Static",
+                "properties": {
+                  "value": "[parameters('eventKey')]",
+                  "isSecret": true
+                }
+              }
+            ]
+          }
+        },
+        "eventDeliverySchema": "EventGridSchema",
+        "filter": {
+          "includedEventTypes": [
+            "Microsoft.Storage.BlobCreated",
+            "Microsoft.Storage.BlobDeleted"
+          ],
+          "subjectBeginsWith": "[concat('/blobServices/default/containers/', parameters('containerName'), '/')]"
+        },
+        "retryPolicy": {
+          "maxDeliveryAttempts": 30,
+          "eventTimeToLiveInMinutes": 1440
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "clientId": {
+      "type": "string",
+      "value": "[reference(variables('identityId'), '2023-01-31').clientId]"
+    }
+  }
+}

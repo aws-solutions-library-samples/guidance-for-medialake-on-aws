@@ -17,7 +17,6 @@ from domain.catalog import (
     SEGMENT_BLOCK_IDS,
     block_by_namespace,
     field_by_id,
-    segment_lanes_for_profile,
 )
 
 _NODE_REFRAME = sorted(
@@ -53,8 +52,7 @@ def test_every_preset_lane_is_a_video_segment_block_with_the_shared_fields():
         assert block.plane == "segment"
         assert block.block_id in SEGMENT_BLOCK_IDS
         assert [field_by_id(f).name for f in block.field_ids] == list(REFRAME_CROP_FIELD_NAMES)
-        assert f"reframe.crop.{key}" in segment_lanes_for_profile("video")
-        assert f"reframe.crop.{key}" not in segment_lanes_for_profile("audio")
+        assert set(block.applies_to) == {"video"}
 
 
 def test_crop_lanes_stay_out_of_search():

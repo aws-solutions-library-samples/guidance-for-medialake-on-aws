@@ -14,34 +14,17 @@ table list against every DynamoDB table in the assembly.
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from tests._app_synth import inherited_env
+from tests._app_synth import shared_app_assembly
 
 
 @pytest.fixture(scope="module")
 def assembly(tmp_path_factory) -> dict[str, dict]:
     """Template file name → Resources, for every stack and nested stack."""
-    infra_root = Path(__file__).resolve().parents[2]
-    outdir = tmp_path_factory.mktemp("deprovision_tables") / "assembly"
-    # inherited_env(): a leaked CDK_DEFAULT_ACCOUNT makes app.py skip every
-    # environment and exit 0 with no stacks (see tests/_app_synth.py).
-    env = {**inherited_env(), "CDK_OUTDIR": str(outdir), "JSII_DEPRECATED": "quiet"}
-    env.setdefault("MEDIALAKE_SYNTH_ACCOUNT", "111122223333")
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synth failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
+    del tmp_path_factory  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
     templates = {
         path.name: json.loads(path.read_text()).get("Resources", {})
         for path in outdir.rglob("*.template.json")

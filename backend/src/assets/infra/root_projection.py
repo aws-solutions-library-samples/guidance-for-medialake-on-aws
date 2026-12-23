@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aws_lambda_powertools import Logger
-from domain.storage_roots import StorageRoot, project, root_from_connector_event
+from domain.storage_roots import StorageRoot, project, roots_from_connector_event
 from infra.storage_root_repository import StorageRootRepository
 
 from shared_utilities.time_utils import utc_iso
@@ -23,10 +23,10 @@ logger = Logger(child=True)
 
 @dataclass(frozen=True)
 class Applied:
-    #: ``created`` / ``updated`` / ... (``Projection.outcome``), ``stale`` when a newer
-    #: revision landed between the read and the write, or ``no_storage``.
+    #: ``created`` / ``updated`` / ... (``Projection.outcome``), or ``stale`` when a newer
+    #: revision landed between the read and the write.
     outcome: str
-    #: The root now held (``None`` for a connector without storage).
+    #: The root now held.
     root: StorageRoot | None
     #: Whether this call wrote the row.
     written: bool
@@ -36,15 +36,22 @@ class Applied:
 
 def apply_lifecycle(
     repository: StorageRootRepository, detail_type: str, detail: dict[str, Any]
-) -> Applied:
-    """Apply one lifecycle detail.
+) -> tuple[Applied, ...]:
+    """Apply one lifecycle detail to every root it describes.
+
+    One :class:`Applied` per root, the connector's own root first and its source root
+    (``source:{connectorId}``) second; empty for a connector without storage. Each root
+    is written on its own revision check, so one root being current never holds up the
+    other.
 
     Raises:
         domain.storage_roots.RootEventRejected: not a valid lifecycle detail.
     """
-    incoming = root_from_connector_event(detail_type, detail, now_iso=utc_iso())
-    if incoming is None:
-        return Applied(outcome="no_storage", root=None, written=False)
+    incoming = roots_from_connector_event(detail_type, detail, now_iso=utc_iso())
+    return tuple(_apply_root(repository, root) for root in incoming)
+
+
+def _apply_root(repository: StorageRootRepository, incoming: StorageRoot) -> Applied:
     current = repository.get(incoming.tenant_id, incoming.root_id)
     result = project(current, incoming)
     if result.root is None:

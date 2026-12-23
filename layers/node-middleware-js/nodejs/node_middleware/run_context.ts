@@ -26,6 +26,27 @@ export function currentLogger(): NodeLogger | undefined {
 }
 
 // ---------------------------------------------------------------------------
+// The run this invocation is a step of
+// ---------------------------------------------------------------------------
+
+const executionScope = new AsyncLocalStorage<string>();
+
+/**
+ * Run `fn` as a step of the pipeline run `executionId`. `signedFetch` reads it to name
+ * the run on calls to Media Lake services (`EXECUTION_ID_HEADER` in `http.ts`), so
+ * every client a node uses carries it without being handed the context. An empty id
+ * sets nothing.
+ */
+export function runWithExecution<T>(executionId: string | undefined, fn: () => Promise<T>): Promise<T> {
+    return executionId ? executionScope.run(executionId, fn) : fn();
+}
+
+/** The pipeline run the current invocation is a step of, or undefined outside one. */
+export function currentExecutionId(): string | undefined {
+    return executionScope.getStore();
+}
+
+// ---------------------------------------------------------------------------
 // The handler's scope
 // ---------------------------------------------------------------------------
 

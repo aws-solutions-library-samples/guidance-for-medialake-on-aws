@@ -133,8 +133,13 @@ which defers to `POWERTOOLS_LOGGER_LOG_EVENT` (off unless set; read at cold star
 webhooks). Every request instead gets one `request_completed` record built field by field in
 `_access_record`: method, route **template**, status, envelope `error_code`, exception type
 (when the handler raised), latency, request/response byte counts, principal type/id, tenant,
-request and correlation ids. It never reads a header value, query string or body field;
-`None` fields are dropped by the formatter.
+request and correlation ids, and `space_id` when the caller sent a well-formed `X-Space-Id`. It
+reads no header value, query string or body field, with one exception: the `X-Space-Id` request
+header, which is logged as `space_id` only when it is a well-formed Space id of at most 32
+characters (anything else is left out, and the raw value is never logged); no code decides on it.
+While a Space is open, or Console (id `console`), the API client sends its id as `X-Space-Id`; screens under the shell bar alone send none.
+`ApiGateway.CORS_ALLOWED_HEADERS` lists it. It is a claim: the authorizer and the services do not
+use it. `None` fields are dropped by the formatter.
 
 **Redaction is the backstop.** The decorator calls
 `shared_utilities.log_redaction.install_log_redaction(logger)`, which wraps the Powertools

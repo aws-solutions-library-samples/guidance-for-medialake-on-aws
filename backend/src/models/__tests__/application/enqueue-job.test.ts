@@ -631,29 +631,64 @@ describe('effectiveInvocationType', () => {
     });
 });
 
-describe('enqueueJob prompt pinning', () => {    it('pins the resolved version so the worker runs what was validated', async () => {
-        // An alias like 'live' resolves at compile time. The route compiles now, the
-        // worker compiles minutes later; if the prompt is republished in between,
-        // the worker would execute a version nothing had checked.
-        mockResolvePrompt.mockResolvedValue({ version: 7, promptId: 'p-1' });
+describe('enqueueJob prompt pinning', () => {
+    it('pins the resolved version where the invoke worker reads it', async () => {
+        // A label resolves at compile time. The route compiles now, the worker
+        // compiles minutes later; if the prompt is republished in between, the
+        // worker would execute a version nothing had checked. The invoke route
+        // stores `{ request, caller }` and its worker runs `stored.request`, so
+        // the pin has to land INSIDE `request`; at the top level it was never read.
+        mockResolvePrompt.mockResolvedValue({ version: '1.4.0', promptId: 'p-1' });
+        const prompt = {
+            type: 'prompt_service',
+            promptRef: { promptId: 'p-1', label: 'production' },
+            variables: { a: 1 },
+        };
 
         await enqueueJob(
             baseArgs({
-                prompt: {
-                    type: 'prompt_service',
-                    promptRef: { promptId: 'p-1', alias: 'live' },
-                    slots: {},
-                },
+                requestPayload: { request: { input: {}, prompt }, caller: {} },
+                prompt,
             }),
         );
 
         const stored = mockCreateJob.mock.calls[0][0].requestPayload as {
+            request: { prompt: { promptRef: Record<string, unknown>; variables: unknown } };
+            caller: unknown;
+            prompt?: unknown;
+        };
+        expect(stored.request.prompt.promptRef).toEqual({ promptId: 'p-1', version: '1.4.0' });
+        expect(stored.request.prompt.variables).toEqual({ a: 1 });
+        expect(stored.caller).toEqual({});
+        expect(stored.prompt).toBeUndefined();
+        // The person behind the submit is forwarded on the compile.
+        expect(mockResolvePrompt).toHaveBeenCalledWith(prompt, ctx);
+    });
+
+    it('pins at the top level for a flat payload and leaves a draft unpinned', async () => {
+        mockResolvePrompt.mockResolvedValue({ version: '2.0.0', promptId: 'p-1' });
+        await enqueueJob(
+            baseArgs({
+                requestPayload: { input: {} },
+                prompt: { type: 'prompt_service', promptRef: { promptId: 'p-1', range: '^2' } },
+            }),
+        );
+        const flat = mockCreateJob.mock.calls[0][0].requestPayload as {
             prompt: { promptRef: Record<string, unknown> };
         };
-        expect(stored.prompt.promptRef).toEqual({ promptId: 'p-1', version: 7 });
-        // alias and version are mutually exclusive, so the alias must be dropped
-        // rather than sent alongside the pin.
-        expect(stored.prompt.promptRef.alias).toBeUndefined();
+        expect(flat.prompt.promptRef).toEqual({ promptId: 'p-1', version: '2.0.0' });
+
+        mockCreateJob.mockClear();
+        await enqueueJob(
+            baseArgs({
+                requestPayload: { input: {} },
+                prompt: { type: 'prompt_service', promptRef: { promptId: 'p-1', draft: true } },
+            }),
+        );
+        // A draft is the draft at run time by design (a test run), and is still
+        // compiled now so a broken draft fails before a job exists.
+        expect(mockResolvePrompt).toHaveBeenCalledTimes(2);
+        expect(mockCreateJob.mock.calls[0][0].requestPayload).toEqual({ input: {} });
     });
 
     it('fails fast on a prompt error rather than queueing a doomed job', async () => {
@@ -664,7 +699,7 @@ describe('enqueueJob prompt pinning', () => {    it('pins the resolved version s
         await expect(
             enqueueJob(
                 baseArgs({
-                    prompt: { type: 'prompt_service', promptRef: { promptId: 'p-1' }, slots: {} },
+                    prompt: { type: 'prompt_service', promptRef: { promptId: 'p-1' }, variables: {} },
                 }),
             ),
         ).rejects.toThrow('slot missing');

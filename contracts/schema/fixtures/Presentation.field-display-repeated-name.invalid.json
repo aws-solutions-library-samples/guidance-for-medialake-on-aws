@@ -1,0 +1,6 @@
+{
+  "fieldDisplay": [
+    { "name": "personId", "show": "hidden" },
+    { "name": "personId", "show": "hidden" }
+  ]
+}

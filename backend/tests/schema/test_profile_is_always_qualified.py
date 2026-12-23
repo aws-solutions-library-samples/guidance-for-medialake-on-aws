@@ -1,8 +1,8 @@
 """The word "profile" is never bare, and the rule is enforceable.
 
-Media Lake has **two** unrelated things called a profile: a **SchemaProfile** (which
-blocks are mounted where; the compilation unit) and a **SearchProfile** (which fields a
-surface enables, with what weights). Different owners, lifecycles and storage.
+Media Lake had **two** unrelated things called a profile: a **SchemaProfile** (since removed
+with the composition model) and a **SearchProfile** (which fields a surface enables, with what
+weights). The qualifier rule stays so a bare profile type cannot come back unqualified.
 
 The design rejected renaming either one and chose to **qualify everywhere** instead. This
 file is why that choice is enforceable rather than aspirational: it pins the current
@@ -64,12 +64,13 @@ class TestTheRuleHoldsToday:
         )
         assert result.returncode == 0, result.stderr
 
-    def test_both_qualified_names_actually_exist(self) -> None:
-        """The rule would be trivially satisfiable if neither type were there."""
+    def test_the_search_profile_exists_and_the_schema_profile_is_gone(self) -> None:
+        """The rule would be trivially satisfiable if no type were there. The schema service
+        no longer has profiles, so only the search one is left to qualify."""
         search = (_REPO / "backend/src/search/domain/profile.py").read_text(encoding="utf-8")
         schema = (_REPO / "backend/src/schema/domain/records.py").read_text(encoding="utf-8")
         assert "class SearchProfile" in search
-        assert "class SchemaProfile" in schema
+        assert "class SchemaProfile" not in schema
 
 
 class TestTheCheckerWouldActuallyFire:

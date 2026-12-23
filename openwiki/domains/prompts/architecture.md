@@ -31,11 +31,11 @@ sources:
   resource: ../../../backend/src/prompts/infra
 provenance:
   extracted:
-  - '25 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
-  - '8 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
+  - '32 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '7 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: none detected via known patterns, publish_event(variable).'
   - 'DynamoDB table_name values declared in the service stack: "prompt-executions", "prompts", self._executions_table.table_name, self._prompts_table.table_name.'
-  - '3 worker directory/directories with handler.py.'
+  - '6 worker directory/directories with handler.py.'
   inferred:
   - The components, triggers and stores of the Prompts service.
 ---
@@ -51,7 +51,6 @@ flowchart LR
     api --> ptable[(prompts table)]
     api --> etable[(prompt-executions table)]
     api --> schema[Schema API]
-    api --> pipelines[Pipelines API]
     api --> bus{{Event bus}}
     bus -- PromptExecuted, ModelInvoked --> uq[[usage queue]]
     uq --> ingest[usage_ingest]
@@ -65,7 +64,7 @@ flowchart LR
     ptable -.-> dlq3[[relay dead-letter queue]]
 ```
 
-The diagram shows the API function, its two tables and two peer APIs, the three workers with their
+The diagram shows the API function, its two tables and the Schema API, the three workers with their
 triggers, and the dead-letter queue of each trigger.
 
 `PromptsServiceStack` deploys the service. It creates the two tables and the `PromptsService`
@@ -74,15 +73,14 @@ triggers an API Gateway deployment so the `/prompts` routes go live.
 
 The API function (`backend/src/prompts/api/`) serves every route under `/prompts` with one
 `APIGatewayRestResolver`. It is wrapped by the shared API middleware. The route modules register
-themselves on import: prompts, aliases, bindings, compile, draft, update availability, usage and
+themselves on import: prompts, bindings, compile, draft, labels, transfer, update availability, usage and
 versions. The health route is registered first, so its static path is declared ahead of any dynamic
 sibling route. Each request builds a tenant-scoped service object with a prompts repository, a Schema
-gateway and a Pipelines gateway. Both gateways sign their requests with the function's IAM
-credentials.
+gateway signed with the function's IAM credentials.
 
 The code follows the domain layering: `domain/` holds pure Python with no AWS imports, `infra/`
 holds the DynamoDB repositories and the gateways, `api/` holds the routes and request models, and
-`workers/` holds the three event handlers. Each function packages the code of its own directory.
+`workers/` holds the event handlers. Each function packages the code of its own directory.
 `domain/` and `infra/` ship in the `domain-prompts` layer.
 
 ## Workers
@@ -91,6 +89,9 @@ holds the DynamoDB repositories and the gateways, `api/` holds the routes and re
 |---|---|---|
 | `usage_ingest` | The usage queue, in batches of 10, with partial-batch failure reporting | Write one raw execution record per event. |
 | `usage_aggregate` | Stream of the `prompt-executions` table, in batches of 100 with 3 retries and a dead-letter queue | Add each new record to the daily rollups. |
+| `bindings_projection` | The bindings queue, in batches of 10 | Keep binding rows in step with `PipelinePromptBindingsChanged`. |
+| `purge` | A daily schedule | Delete archived prompts past their 90-day restore window. |
+| `outbox_sweep` | A schedule | Republish prompt events whose outbox row was not cleared. |
 | `name_history_relay` | Stream of the `prompts` table, filtered to inserts of `NAMEREV#` and `TOMBSTONE#` rows, in batches of 50 with 5 retries, batch splitting and a dead-letter queue | Announce name revisions as `ResourceRenamed` events. |
 
 The worker behaviour is in [usage](usage.md) and [events](events.md). Every stream mapping that
@@ -119,8 +120,8 @@ the shared table construct. Keys and records are described in the [overview](ove
 | API permissions | Read and write on the `prompts` table, read on the `prompt-executions` table, query on the indexes, publish to the application bus, and invoke of the Schema routes and the Pipelines prompt-reference route on the shared gateway. |
 | Worker permissions | The ingest worker consumes the queue and writes the executions table. The aggregate worker reads the stream and writes the executions table. |
 
-The authorizer resolves the function's calls to the Schema and Pipelines APIs through the service
-identity `prompts-api`, whose permission ceiling is `schemas:read` and `pipelines:read`.
+The authorizer resolves the function's calls to the Schema and Config APIs through the service
+identity `prompts-api`, whose permission ceiling is `schemas:read` and `config:read`.
 
 ## Related
 
@@ -137,31 +138,35 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (25 routes, verified from decorators)
+## HTTP API (32 routes, verified from decorators)
 
-- **GET** (10): `/prompts`, `/prompts/<prompt_ref>`, `/prompts/<prompt_ref>/aliases`, `/prompts/<prompt_ref>/draft`, `/prompts/<prompt_ref>/executions`, `/prompts/<prompt_ref>/executions/<execution_id>`, `/prompts/<prompt_ref>/name-history`, `/prompts/<prompt_ref>/usage`, `/prompts/<prompt_ref>/versions`, `/prompts/<prompt_ref>/versions/<version>`
-- **POST** (10): `/prompts`, `/prompts/<prompt_id>/draft/compile`, `/prompts/<prompt_id>/draft/validate`, `/prompts/<prompt_id>/duplicate`, `/prompts/<prompt_id>/restore`, `/prompts/<prompt_id>/versions`, `/prompts/<prompt_id>/versions/<version>/deprecate`, `/prompts/<prompt_ref>/bindings/validate`, `/prompts/<prompt_ref>/compile`, `/prompts/update-availability`
-- **PUT** (2): `/prompts/<prompt_id>/aliases/<alias>`, `/prompts/<prompt_id>/draft`
+- **GET** (14): `/prompts`, `/prompts/<prompt_ref>`, `/prompts/<prompt_ref>/bindings`, `/prompts/<prompt_ref>/draft`, `/prompts/<prompt_ref>/executions`, `/prompts/<prompt_ref>/executions/<execution_id>`, `/prompts/<prompt_ref>/export`, `/prompts/<prompt_ref>/labels`, `/prompts/<prompt_ref>/name-history`, `/prompts/<prompt_ref>/resolve`, `/prompts/<prompt_ref>/usage`, `/prompts/<prompt_ref>/versions`, `/prompts/<prompt_ref>/versions/<version>`, `/prompts/followers`
+- **POST** (14): `/prompts`, `/prompts/<prompt_id>/archive`, `/prompts/<prompt_id>/draft/compile`, `/prompts/<prompt_id>/draft/validate`, `/prompts/<prompt_id>/duplicate`, `/prompts/<prompt_id>/restore`, `/prompts/<prompt_id>/versions`, `/prompts/<prompt_id>/versions/preview`, `/prompts/<prompt_ref>/bindings/remove`, `/prompts/<prompt_ref>/bindings/validate`, `/prompts/<prompt_ref>/compile`, `/prompts/<prompt_ref>/executions`, `/prompts/import`, `/prompts/update-availability`
+- **PUT** (2): `/prompts/<prompt_id>/draft`, `/prompts/<prompt_id>/labels/<label>`
 - **PATCH** (1): `/prompts/<prompt_id>`
-- **DELETE** (2): `/prompts/<prompt_id>`, `/prompts/<prompt_id>/aliases/<alias>`
+- **DELETE** (1): `/prompts/<prompt_id>/labels/<label>`
 
 ## Events
 
-Defined in `domain/events.py` (8): `PromptCreated`, `PromptUpdated`, `PromptArchived`, `PromptRestored`, `PromptVersionPublished`, `PromptVersionDeprecated`, `PromptAliasUpdated`, `PromptCompiled`.
+Defined in `domain/events.py` (7): `PromptCreated`, `PromptUpdated`, `PromptArchived`, `PromptRestored`, `PromptVersionPublished`, `PromptLabelMoved`, `PromptCompiled`.
 
 No direct `publish_event(Class(...))` call was found.
 
 > Emission also uses indirection (publish_event(variable)), so the confirmed-direct list is a **lower bound**; the full emitted set was not exhaustively traced.
 
-## Worker directories with handler.py (3)
+## Consumed events (registry)
 
-`name_history_relay`, `usage_aggregate`, `usage_ingest`
+`contracts/consumers.json` registers this domain as consuming: `pipeline-prompt-bindings-changed`. Corroborate with the domain CDK rule before treating as live.
+
+## Worker directories with handler.py (6)
+
+`bindings_projection`, `name_history_relay`, `outbox_sweep`, `purge`, `usage_aggregate`, `usage_ingest`
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (13)
+## Python domain modules (14)
 
-`compiler`, `errors`, `events`, `models`, `naming`, `renderer`, `segment_binding`, `segmentation`, `services`, `substitution`, `ulid`, `update_availability`, `validation`
+`compatibility`, `compiler`, `errors`, `events`, `models`, `naming`, `renderer`, `segment_binding`, `segmentation`, `services`, `ulid`, `update_availability`, `validation`, `versions`
 
 ## DynamoDB tables (declared in service stack)
 
@@ -169,5 +174,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `events`, `exceptions`, `health_route`, `models`, `name_history_relay`, `service_signing`, `service_urls`, `ulid`, `update_availability`
+`(root)`, `events`, `exceptions`, `health_route`, `models`, `name_history_relay`, `outbox`, `service_signing`, `service_urls`, `ulid`, `update_availability`
 <!-- generated:facts:end -->

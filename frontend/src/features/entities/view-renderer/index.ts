@@ -96,7 +96,6 @@ export {
   FieldGroupSection,
   MetadataCard,
   MetadataTableSection,
-  VISIBLE_FIELDS,
   activeVersionOf,
   candidateVersionOf,
   displayedVersion,
@@ -117,7 +116,7 @@ export {
   versionAuthorLabel,
   versionCountOf,
   versionsNewestFirst,
-  withOverflow,
+  splitTableEntries,
 } from './metadata';
 export type {
   KeyArtWriteTarget,
@@ -326,16 +325,23 @@ export {
   stickyTopStyle,
 } from './anchors';
 export {
+  COLUMN_PRESETS,
+  columnCount,
+  columnsOf,
   contentSectionOrder,
+  effectiveSpan,
+  effectiveZone,
   groupOf,
   isContentRegionEmpty,
   isRailPlacement,
   partitionSections,
   partitionWithout,
   resolveArrangement,
+  resolveRegionColumns,
   shouldRenderJumpBar,
   spanOf,
   zoneOf,
+  zonesOf,
   zoneRows,
 } from './layout';
 export type { LayoutPartition, SectionBand, ZoneRow } from './layout';
@@ -404,10 +410,18 @@ export type {
   ViewRelationshipProfile,
   ViewRung,
   ViewSavedFilter,
+  ViewColumns,
   ViewScope,
+  ViewSectionDefaults,
   ViewSectionDefinition,
   ViewSectionStyle,
+  ViewSpan,
+  ViewTableColumn,
+  ViewTableColumnSource,
+  ViewZone,
 } from './types';
+
+export { BUILT_IN_SECTION_DEFAULTS, resolveSectionFlags } from './sectionFlags';
 
 /**
  * The page composition, shared with the view builder's preview. Exported so

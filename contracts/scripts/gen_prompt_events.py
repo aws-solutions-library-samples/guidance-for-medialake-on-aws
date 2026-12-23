@@ -1,9 +1,11 @@
 """Generate the prompts event schemas and fixtures.
 
-The prompts domain publishes these through ``shared_utilities.publish_event``,
-which serialises the event dataclass and adds ``event_id``, ``timestamp`` and,
-when present, ``tenant_id``, ``correlation_id`` and ``performed_by``. The
-schemas require what the consumer reads and stay open-content.
+The prompts domain records these through its outbox and publishes them with
+``shared_utilities.publish_event``, which serialises the event dataclass and adds
+``event_id``, ``timestamp`` and, when present, ``tenant_id``, ``correlation_id``
+and ``performed_by``. The schemas require what the consumers (Templates lineage,
+the search index) read and stay open-content. Prompt versions are semantic
+(``MAJOR.MINOR.PATCH``) and carry their ``bump``; deprecation is gone.
 
 Run: ``python contracts/scripts/gen_prompt_events.py``.
 """
@@ -28,50 +30,89 @@ BASE_PROPS = {
 }
 
 # name -> (detail-type, description, own required, own properties, fixture own values, invalid drop)
+SEMVER = {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"}
+
 SPEC: dict[str, tuple] = {
+    "prompt-created": (
+        "PromptCreated",
+        "A prompt was created with an editable draft and no published version yet.",
+        ["name"],
+        {
+            "name": {"type": "string"},
+            "prompt_type": {"type": "string", "enum": ["standard", "segmentation"]},
+            "team_id": {"type": ["string", "null"]},
+            "created_by": {"type": "string"},
+        },
+        {"name": "Clip summary", "prompt_type": "standard", "team_id": None, "created_by": "user-aria"},
+        "name",
+    ),
+    "prompt-updated": (
+        "PromptUpdated",
+        "A prompt's catalog metadata (name, description, tags) changed; content lives in versions.",
+        [],
+        {
+            "updated_fields": {"type": "array", "items": {"type": "string"}},
+            "updated_by": {"type": "string"},
+        },
+        {"updated_fields": ["description"], "updated_by": "user-aria"},
+        "prompt_id",
+    ),
     "prompt-version-published": (
         "PromptVersionPublished",
         (
-            "A prompt version was published. The agents SkillRegistry adds a selectable PromptTemplateRef "
-            "version for pickers and publish validation. name and content_digest are additive in schema "
-            "version 2; content_digest is sha256 over the version's canonical content, which the copy "
-            "made at agent and skill publish is checked against."
+            "A prompt version was published. version is semantic (MAJOR.MINOR.PATCH) and bump says "
+            "which component moved, computed from the signature diff. content_digest is "
+            "sha256 over the version's canonical content; the Templates lineage worker compares it "
+            "against the release it imported. prompt_type and produces replace the former category "
+            "and modality lists."
         ),
-        ["version", "name", "content_digest", "published_by"],
+        ["version", "bump", "name", "content_digest", "published_by"],
         {
-            "version": {"type": "integer", "minimum": 1},
+            "version": SEMVER,
+            "bump": {"type": "string", "enum": ["major", "minor", "patch"]},
             "name": {"type": "string"},
             "content_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
-            "category": {"type": "string"},
+            "prompt_type": {"type": "string", "enum": ["standard", "segmentation"]},
+            "produces": {"type": "string"},
             "input_modalities": {"type": "array", "items": {"type": "string"}},
-            "output_modalities": {"type": "array", "items": {"type": "string"}},
+            "pass_count": {"type": "integer", "minimum": 0},
             "published_by": {"type": "string"},
+            "source_template_version": {"type": ["string", "null"]},
         },
         {
-            "version": 3,
+            "version": "1.2.0",
+            "bump": "minor",
             "name": "Clip summary",
             "content_digest": "sha256:" + "c" * 64,
-            "category": "chat",
+            "prompt_type": "standard",
+            "produces": "text",
             "input_modalities": ["text"],
-            "output_modalities": ["text"],
+            "pass_count": 0,
             "published_by": "user-aria",
+            "source_template_version": None,
         },
         "content_digest",
     ),
-    "prompt-version-deprecated": (
-        "PromptVersionDeprecated",
+    "prompt-label-moved": (
+        "PromptLabelMoved",
         (
-            "A prompt version was deprecated. It stays valid in agent and skill versions already "
-            "published, and is no longer selectable."
+            "A custom label was created, moved or deleted (new_version null). Moving a label is how a "
+            "rollback is done; the reserved latest label is managed by publish and never "
+            "announced here."
         ),
-        ["version"],
-        {"version": {"type": "integer", "minimum": 1}, "deprecated_by": {"type": "string"}},
-        {"version": 3, "deprecated_by": "user-aria"},
-        "version",
+        ["label"],
+        {
+            "label": {"type": "string"},
+            "previous_version": {**SEMVER, "type": ["string", "null"]},
+            "new_version": {**SEMVER, "type": ["string", "null"]},
+            "performed_by": {"type": "string"},
+        },
+        {"label": "production", "previous_version": "1.1.0", "new_version": "1.2.0", "performed_by": "user-aria"},
+        "label",
     ),
     "prompt-archived": (
         "PromptArchived",
-        "A prompt was archived. None of its versions is selectable.",
+        "A prompt was archived: it is not resolvable and refuses writes until restored.",
         [],
         {"team_id": {"type": ["string", "null"]}, "archived_by": {"type": "string"}},
         {"team_id": None, "archived_by": "user-aria"},
@@ -79,7 +120,7 @@ SPEC: dict[str, tuple] = {
     ),
     "prompt-restored": (
         "PromptRestored",
-        "An archived prompt was restored. Its published versions are selectable again.",
+        "An archived prompt was restored and is resolvable again.",
         [],
         {"restored_by": {"type": "string"}},
         {"restored_by": "user-aria"},

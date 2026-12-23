@@ -17,7 +17,7 @@ from node_middleware import NodeContext, NodeInput, NodePermanentError
 MANIFEST = load_manifest(pathlib.Path(__file__).resolve().parents[1] / "node-manifest.json")
 HOUR = "hour-1"
 MODEL = {"kind": "providerModel", "providerId": "bedrock", "providerModelId": "m"}
-PROMPT = {"promptId": "prm-dialogue", "alias": "latest"}
+PROMPT = {"promptId": "prm-dialogue", "range": "^1"}
 
 
 # ---------------------------------------------------------------------------- compare
@@ -328,7 +328,7 @@ def test_a_matching_reference_is_reported_within_tolerance_and_stored_on_the_hou
     out = _run(ctx)
     assert out.data["reference_status"] == "ok" and out.data["within_tolerance"] is True
     assert out.data["disagreement"] is False and out.data["dead_lettered_count"] == 1
-    sent = json.loads(models.invocations[0]["prompt"]["slots"]["transcript"])
+    sent = json.loads(models.invocations[0]["prompt"]["variables"]["transcript"])
     assert [cue["id"] for cue in sent] == [0, 1]
     assert [cue["speaker_id"] for cue in sent] == ["w01_spk_0", "w02_spk_1"]
     assert models.invocations[0]["input"] == {"maxTokens": 40000, "reasoning": {"effort": "low"}}

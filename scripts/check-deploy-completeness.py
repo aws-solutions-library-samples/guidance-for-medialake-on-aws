@@ -15,6 +15,16 @@ This gate compares the stack list CDK actually synthesized (the
 missing or not in a ``*_COMPLETE`` state. One DescribeStacks pass — seconds, not
 minutes.
 
+**Freshness (``--since``).** Presence and status alone pass a partial ``cdk deploy
+--all`` on an account deployed before: the stacks the run never reached are still
+there, still COMPLETE, from the previous deploy. With ``--since <ISO time>`` (the
+deploy's start, which ``scripts/cdk-deploy-gated.sh`` passes) each expected stack must
+also have been written by this deploy: its LastUpdatedTime (CreationTime for a stack
+never updated) falls inside the window, or, because cdk deploys nothing for a stack
+whose template is unchanged, its deployed template equals the synthesized one. A stack
+that is neither is STALE and fails the gate. Without ``--since`` (a manual check run
+outside a deploy) freshness is not checked.
+
 RECOVERY NOTE, because it is documented nowhere else: a stack stuck in
 ``ROLLBACK_COMPLETE`` cannot be updated. It must be DELETED first
 (``aws cloudformation delete-stack --stack-name <name>``) and then re-created by
@@ -23,6 +33,7 @@ the next deploy. ``UPDATE_ROLLBACK_COMPLETE`` on the other hand IS updatable.
 Usage:
     scripts/check-deploy-completeness.py --profile <profile> [--manifest cdk.out/manifest.json]
     scripts/check-deploy-completeness.py --profile <profile> --prefix <prefix>-dev
+    scripts/check-deploy-completeness.py --profile <profile> --since 2026-12-22T01:00:00+00:00
 """
 
 from __future__ import annotations
@@ -31,6 +42,8 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
@@ -51,6 +64,10 @@ _HEALTHY_STATES = frozenset(
         "UPDATE_ROLLBACK_COMPLETE",  # updatable — previous version still standing
     }
 )
+
+#: Clock skew allowed between the machine that started the deploy and CloudFormation's
+#: timestamps. A stack written this close before ``--since`` still counts as fresh.
+_CLOCK_SLACK = timedelta(minutes=2)
 
 
 def synthesized_stacks(manifest_path: Path) -> list[str]:
@@ -110,15 +127,107 @@ def account_mismatch(expected: set[str], caller_account: str) -> str | None:
     )
 
 
-def deployed_stacks(session) -> dict[str, str]:
-    """{stack_name: status} for every stack in the account/region."""
+def stack_templates(manifest_path: Path) -> dict[str, Path]:
+    """{stack_name: synthesized template file} from each artifact's ``templateFile``."""
+    manifest = json.loads(manifest_path.read_text())
+    out: dict[str, Path] = {}
+    for artifact_id, artifact in manifest.get("artifacts", {}).items():
+        if artifact.get("type") == "aws:cloudformation:stack":
+            props = artifact.get("properties", {})
+            template = props.get("templateFile")
+            if template:
+                out[props.get("stackName", artifact_id)] = manifest_path.parent / template
+    return out
+
+
+def deployed_stacks(session) -> dict[str, dict]:
+    """{stack_name: DescribeStacks entry} for every stack in the account/region."""
     client = session.client("cloudformation")
-    statuses: dict[str, str] = {}
+    stacks: dict[str, dict] = {}
     paginator = client.get_paginator("describe_stacks")
     for page in paginator.paginate():
         for stack in page["Stacks"]:
-            statuses[stack["StackName"]] = stack["StackStatus"]
-    return statuses
+            stacks[stack["StackName"]] = stack
+    return stacks
+
+
+def last_written(stack: dict) -> datetime | None:
+    """When CloudFormation last wrote the stack: LastUpdatedTime, else CreationTime."""
+    return stack.get("LastUpdatedTime") or stack.get("CreationTime")
+
+
+def same_template(cfn_client, stack_name: str, template_path: Path) -> bool:
+    """True when the deployed template equals the synthesized one (compared as JSON).
+
+    ``cdk deploy`` skips a stack whose template has not changed, so such a stack keeps
+    its old timestamp although it is current. Any read failure counts as not the same:
+    the gate reports the stack rather than assuming it is current.
+    """
+    try:
+        body = cfn_client.get_template(StackName=stack_name, TemplateStage="Original")[
+            "TemplateBody"
+        ]
+        deployed = json.loads(body) if isinstance(body, str) else body
+        synthesized = json.loads(template_path.read_text(encoding="utf-8"))
+        return _ascii_only(deployed) == _ascii_only(synthesized)
+    except Exception:  # noqa: BLE001 - any failure means "not proven current"
+        return False
+
+
+def _ascii_only(template: object) -> str:
+    """The template as canonical JSON with every non-ASCII character as '?'.
+
+    CloudFormation returns a stored template with each non-ASCII character (an
+    em-dash in a description, say) replaced by '?', so both sides are reduced alike.
+    """
+    text = json.dumps(template, sort_keys=True, ensure_ascii=False)
+    return "".join(c if ord(c) < 128 else "?" for c in text)
+
+
+class Verdict:
+    """The gate's findings. A plain class, not a dataclass: the tests load this script
+    by path without registering it in sys.modules, which dataclasses require."""
+
+    def __init__(self) -> None:
+        self.missing: list[str] = []
+        self.unhealthy: list[tuple[str, str]] = []
+        #: (stack name, when last written) for COMPLETE stacks this deploy did not write.
+        self.stale: list[tuple[str, datetime | None]] = []
+
+    @property
+    def ok(self) -> bool:
+        return not (self.missing or self.unhealthy or self.stale)
+
+
+def evaluate(
+    expected: list[str],
+    actual: dict[str, dict],
+    since: datetime | None,
+    is_same_template: Callable[[str], bool],
+) -> Verdict:
+    """Classify every expected stack as missing, unhealthy, stale or fine.
+
+    ``since`` is the deploy's start; ``None`` skips the freshness check.
+    ``is_same_template(name)`` is asked only for a healthy stack older than the window.
+    """
+    verdict = Verdict()
+    for name in expected:
+        stack = actual.get(name)
+        if stack is None:
+            verdict.missing.append(name)
+            continue
+        status = stack["StackStatus"]
+        if status not in _HEALTHY_STATES:
+            verdict.unhealthy.append((name, status))
+            continue
+        if since is None:
+            continue
+        written = last_written(stack)
+        if written is not None and written >= since - _CLOCK_SLACK:
+            continue
+        if not is_same_template(name):
+            verdict.stale.append((name, written))
+    return verdict
 
 
 def main() -> int:
@@ -135,7 +244,24 @@ def main() -> int:
         default=None,
         help="Only check synthesized stacks whose name starts with this prefix",
     )
+    parser.add_argument(
+        "--since",
+        default=None,
+        help="ISO-8601 start of this deploy; each stack must have been written after it "
+        "(or still carry the synthesized template). Without it freshness is not checked.",
+    )
     args = parser.parse_args()
+
+    since: datetime | None = None
+    if args.since:
+        try:
+            since = datetime.fromisoformat(args.since)
+        except ValueError:
+            print(f"FAIL: --since {args.since!r} is not an ISO-8601 time", file=sys.stderr)
+            return 2
+        if since.tzinfo is None:
+            print("FAIL: --since needs a time zone (e.g. +00:00)", file=sys.stderr)
+            return 2
 
     manifest_path = Path(args.manifest)
     if not manifest_path.exists():
@@ -176,24 +302,42 @@ def main() -> int:
         print(refusal, file=sys.stderr)
         return 2
     regions = stack_regions(manifest_path)
-    actual: dict[str, str] = {}
+    templates = stack_templates(manifest_path)
+    actual: dict[str, dict] = {}
+    sessions: dict[str, object] = {}
     for stack_region in sorted({r or session.region_name for r in regions.values()}):
-        in_region = deployed_stacks(
-            boto3.Session(profile_name=args.profile, region_name=stack_region)
-        )
+        sessions[stack_region] = boto3.Session(profile_name=args.profile, region_name=stack_region)
+        in_region = deployed_stacks(sessions[stack_region])
         for name, stack_r in regions.items():
             if (stack_r or session.region_name) == stack_region and name in in_region:
                 actual[name] = in_region[name]
 
-    missing = [s for s in expected if s not in actual]
-    unhealthy = [
-        (s, actual[s]) for s in expected if s in actual and actual[s] not in _HEALTHY_STATES
-    ]
+    def is_same_template(name: str) -> bool:
+        template = templates.get(name)
+        if template is None:
+            return False
+        stack_session = sessions[regions.get(name) or session.region_name]
+        return same_template(stack_session.client("cloudformation"), name, template)
+
+    verdict = evaluate(expected, actual, since, is_same_template)
+    missing, unhealthy, stale = verdict.missing, verdict.unhealthy, verdict.stale
 
     print(f"Completeness: {len(expected)} synthesized stack(s) checked.")
-    if not missing and not unhealthy:
+    if since is not None:
+        print(f"Freshness: each stack must have been written since {since.isoformat()}.")
+    if verdict.ok:
         print("OK: every synthesized stack exists and is in a COMPLETE state.")
         return 0
+
+    if stale:
+        print(
+            f"\nFAIL: {len(stale)} stack(s) are COMPLETE but were NOT written by this deploy "
+            "(left over from an earlier deploy; the run never reached them):",
+            file=sys.stderr,
+        )
+        for name, written in stale:
+            when = written.isoformat() if written else "unknown"
+            print(f"  - {name}: last written {when}", file=sys.stderr)
 
     if missing:
         print(

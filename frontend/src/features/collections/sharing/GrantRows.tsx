@@ -6,7 +6,7 @@
  * and links there, where it can be changed. An expired grant is shown as expired.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { Trash2 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Badge, Button, Select, SelectItem } from '@/shared/components/ui/primitives';

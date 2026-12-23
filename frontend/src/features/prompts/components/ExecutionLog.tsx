@@ -129,7 +129,7 @@ export function ExecutionLog({ promptRef }: ExecutionLogProps) {
         header: t('EXECUTIONS.PROMPT_SENT'),
         enableSorting: false,
         cell: ({ row }) =>
-          row.original.compiledPrompt ? (
+          row.original.compiledPrompt || row.original.payloadRef ? (
             <span className="text-primary">{t('EXECUTIONS.VIEW')}</span>
           ) : (
             <span className="text-text-tertiary">{t('EXECUTIONS.NOT_STORED')}</span>
@@ -176,7 +176,9 @@ export function ExecutionLog({ promptRef }: ExecutionLogProps) {
           onClose={() => setSelected(null)}
           promptRef={promptRef}
           // The row IS the record — no refetch to show what we already rendered.
-          execution={selected}
+          // An offloaded payload is not in the list row, so fetch that one by id.
+          execution={selected.payloadRef && !selected.compiledPrompt ? undefined : selected}
+          invocationId={selected.executionId}
           attribution={{
             promptVersion: selected.promptVersion,
             promptAlias: selected.alias,

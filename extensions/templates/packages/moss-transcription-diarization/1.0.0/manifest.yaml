@@ -45,6 +45,11 @@ spec:
     mode: whole-package-only
     activation: none
   resources:
+    - logical_id: schema.speech.diarization
+      kind: schema
+      resource_ref: speech-diarization-schema
+      version_range: "^1.0.0"
+
     - logical_id: pipeline.diarization.moss
       kind: pipeline
       resource_ref: moss-transcription-diarization-pipeline

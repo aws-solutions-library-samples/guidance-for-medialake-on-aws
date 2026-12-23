@@ -17,6 +17,14 @@
 export const componentLabelKey = (component: string) =>
   `VIEW_BUILDER.COMPONENT.${component.toUpperCase().replace(/-/g, '_')}`;
 
+/** `relationship-list` → `VIEW_BUILDER.LIBRARY.DESC.RELATIONSHIP_LIST`: a library row's one-line description. */
+export const libraryDescriptionKey = (component: string) =>
+  `VIEW_BUILDER.LIBRARY.DESC.${component.toUpperCase().replace(/-/g, '_')}`;
+
+/** `time-place` → `VIEW_BUILDER.LIBRARY.GROUP.TIME_PLACE`: a library group heading. */
+export const libraryGroupKey = (group: string) =>
+  `VIEW_BUILDER.LIBRARY.GROUP.${group.toUpperCase().replace(/-/g, '_')}`;
+
 /** `rail` → `VIEW_BUILDER.ARRANGEMENT.RAIL`; an absent arrangement is the platform's `rail`. */
 export const arrangementLabelKey = (arrangement: string | undefined) =>
   `VIEW_BUILDER.ARRANGEMENT.${(arrangement ?? 'rail').toUpperCase().replace(/-/g, '_')}`;

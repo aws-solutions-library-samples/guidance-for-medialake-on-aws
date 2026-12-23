@@ -1,0 +1,13 @@
+{
+  "id": "starter",
+  "name": "Starter",
+  "icon": "Sparkles",
+  "description": "A tour of the Spaces SDK: a themed page, a grid with a player, a stored setting and the chat panel.",
+  "version": "1.0.0",
+  "entry": "src/index.tsx",
+  "scopes": ["assets:read", "search:read", "agents:read", "agents:invoke"],
+  "handles": [],
+  "example": true,
+  "accent": "teal",
+  "tagline": "A tour of the SDK"
+}

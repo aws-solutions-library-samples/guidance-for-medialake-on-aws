@@ -24,7 +24,7 @@ MODEL = {
     "providerModelId": "anthropic.claude-sonnet-5-5",
     "region": "us-east-1",
 }
-PROMPT = {"promptId": "prm-dialogue", "alias": "latest"}
+PROMPT = {"promptId": "prm-dialogue", "range": "^1"}
 CUES = json.dumps(
     [
         {"start_time": "00:00:00.000", "end_time": "00:20:00.000", "text": "a"},
@@ -159,7 +159,7 @@ def _ctx(models: FakeModels | None, **overrides: Any) -> NodeContext:
         "cues": CUES,
         "prompt": dict(PROMPT),
         "model": dict(MODEL),
-        "slots": dict(SLOTS),
+        "variables": dict(SLOTS),
         "maxTokens": 40000,
         "reasoningEffort": "low",
         **overrides,
@@ -296,8 +296,8 @@ def test_every_retry_resubmits_the_partition_request_and_only_the_kept_one_is_re
         assert call["input"] == {"maxTokens": 40000, "reasoning": {"effort": "low"}}
         assert call["prompt"] == {
             "type": "prompt_service",
-            "promptRef": {"promptId": "prm-dialogue", "alias": "latest"},
-            "slots": SLOTS,
+            "promptRef": {"promptId": "prm-dialogue", "range": "^1"},
+            "variables": SLOTS,
         }
         assert call["metadata"]["instanceId"] == "n_partition_guard"
     assert models.invocations[0] == models.invocations[1]
@@ -365,7 +365,7 @@ def test_an_unresolved_slot_is_refused_before_a_retry(clock):
     models = FakeModels([GOOD])
     slots = {**SLOTS, "transcript": "{{nodes.load_output.output.transcript}}"}
     with pytest.raises(NodePermanentError, match="unresolved"):
-        _run(_ctx(models, slots=slots), PLACEHOLDER)
+        _run(_ctx(models, variables=slots), PLACEHOLDER)
     assert models.invocations == []
 
 

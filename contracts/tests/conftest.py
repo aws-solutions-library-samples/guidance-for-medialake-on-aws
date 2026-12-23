@@ -64,6 +64,10 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
         "representation-registered.schema.json",
         "representation-registered.valid.json",
     ),
+    "representation-removed": (
+        "representation-removed.schema.json",
+        "representation-removed.valid.json",
+    ),
     "media-window-ready": (
         "media-window-ready.schema.json",
         "media-window-ready.valid.json",
@@ -117,7 +121,6 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
     # because an optional one is a field a producer will omit:
     #
     #   asset-reclassified        -> classification_revision  (D23.12)
-    #   schema-profile-updated    -> revision                 (D23.4)
     #   tenant-*                  -> tenant_generation        (D23.15)
     #
     # The block-version-* trio makes the lifecycle transition table observable:
@@ -141,23 +144,18 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
         "projection-revision-activated.schema.json",
         "projection-revision-activated.valid.json",
     ),
-    "schema-profile-updated": (
-        "schema-profile-updated.schema.json",
-        "schema-profile-updated.valid.json",
-    ),
-    # Mount removal (spec schema-single-version): the profile route's plan,
-    # recorded by the schema path_removal worker. `profile_revision` is the ordering
-    # and idempotency field.
-    "path-removal-requested": (
-        "path-removal-requested.schema.json",
-        "path-removal-requested.valid.json",
-    ),
     # A block's mutable presentation PATCH (spec schema-single-version): the
     # entity type catalog and read-plane display bindings refresh from it without a
     # publish. `updated_at` is the ordering fact.
     "block-presentation-updated": (
         "block-presentation-updated.schema.json",
         "block-presentation-updated.valid.json",
+    ),
+    # A block's index-affecting settings changed in place (indexing, loose_blob_index,
+    # applies_to): the content-index reconcile and the entity read plane consume it.
+    "block-settings-updated": (
+        "block-settings-updated.schema.json",
+        "block-settings-updated.valid.json",
     ),
     # Per-tenant content indexes (spec schema-single-version, design section 10): the
     # reconciler's run announcement and its erasure ack. `revision` per (tenant_id,
@@ -169,6 +167,16 @@ EVENT_CONTRACTS: dict[str, tuple[str, str]] = {
     "tenant-data-erased": (
         "tenant-data-erased.schema.json",
         "tenant-data-erased.valid.json",
+    ),
+    # Activity service: the audit domain's erasure ack and the authorizer's
+    # FGAC-denial fact.
+    "tenant-erasure-verified": (
+        "tenant-erasure-verified.schema.json",
+        "tenant-erasure-verified.valid.json",
+    ),
+    "fgac-denial": (
+        "fgac-denial.schema.json",
+        "fgac-denial.valid.json",
     ),
     "tenant-activated": (
         "tenant-activated.schema.json",
@@ -329,6 +337,11 @@ EVENT_INVALID_CONTRACTS: dict[str, tuple[str, str]] = {
     ),
     "saved-match-hit": ("saved-match-hit.schema.json", "saved-match-hit.invalid.json"),
     "document-indexed": ("document-indexed.schema.json", "document-indexed.invalid.json"),
+    "tenant-erasure-verified": (
+        "tenant-erasure-verified.schema.json",
+        "tenant-erasure-verified.invalid.json",
+    ),
+    "fgac-denial": ("fgac-denial.schema.json", "fgac-denial.invalid.json"),
 }
 
 

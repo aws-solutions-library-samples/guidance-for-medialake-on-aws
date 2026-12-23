@@ -133,11 +133,15 @@ through `PATCH` write a revision with no changed fields.
    `asset` in its source types. The route does not check that the asset exists, because
    cross-domain reads go through events only, so a made-up asset id creates an orphan row scoped to
    the tenant.
-4. A copy of the link is written in each endpoint partition, with `RelationshipCreated` (or
+4. The link's metadata keys and values are checked against the type's declared fields
+   (`ENT_EDGE_METADATA_INVALID`, 422). A key the type does not declare is refused unless it is a
+   platform key (the time anchors, the open-identity keys, `live`, `confidence`,
+   `evidenceModality`), so a typo such as `rol` for `role` is an error and not a stored extra.
+5. A copy of the link is written in each endpoint partition, with `RelationshipCreated` (or
    `AssetRelationshipCreated`).
 
 The relationship id is derived from the tenant, type, source, target and the time and position
-anchors in the link's metadata (`start_date`, `end_date`). Writing the same link twice addresses
+anchors in the link's metadata (`startDate`, `endDate`, `startTime`, `endTime`). Writing the same link twice addresses
 the same row, and the conditional put makes the second write a no-op. Two links between the same
 pair with different anchors stay separate.
 
@@ -154,6 +158,9 @@ links of entities merged into it.
 An entity's `primary_asset_id` names the linked asset that represents it.
 
 - The first asset link sets it, with a conditional write, so two concurrent links cannot both win.
+  A `person` is the exception: automation never picks a primary for it, because a linked asset
+  nobody chose is a programme frame and not a portrait. Only `PUT` sets it, and when the chosen
+  asset is unlinked, trashed or purged the primary clears instead of being promoted.
 - Unlinking the primary promotes the oldest remaining asset link, ordered by `(created_at,
   relationship_id)`. With no remaining link, the primary clears.
 - Trashing or purging the primary asset promotes the oldest remaining live link. The read-plane

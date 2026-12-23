@@ -76,6 +76,12 @@ ARTIFACT_STAGE = "voiceprints"
 #: differently-shaped vector corrupts that index in a way no later read detects.
 EXPECTED_DIMENSION = 256
 
+#: What the run's output says when no sentence could be embedded.
+NO_VOICE_NOTE = (
+    "No sentence was long or clear enough for a voiceprint, so there is no voice to cluster: "
+    "no speaker turns and no captions were written."
+)
+
 
 def _record(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
@@ -226,6 +232,8 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                     "num_unembeddable": len(skipped),
                     "dimension": EXPECTED_DIMENSION,
                     "audio_uri": data.get("audio_uri") or metadata.get("audio_uri"),
+                    "no_speech": True,
+                    "note": NO_VOICE_NOTE,
                 }
             )
 
@@ -315,5 +323,9 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "num_unembeddable": len(unembeddable),
             "dimension": EXPECTED_DIMENSION,
             "audio_uri": data.get("audio_uri") or metadata.get("audio_uri"),
+            # No sentence was long or clean enough for a voiceprint: there is no voice to
+            # cluster. Normal input, so the pipeline routes on it and ends the run empty.
+            "no_speech": not embedded,
+            "note": None if embedded else NO_VOICE_NOTE,
         }
     )

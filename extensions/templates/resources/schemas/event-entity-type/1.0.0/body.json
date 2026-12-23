@@ -36,11 +36,18 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "synopsis", "show": "card" },
+      { "name": "startsAt", "show": "card" },
+      { "name": "endsAt", "show": "card" },
+      { "name": "venue", "show": "card", "job": "subtitle" },
+      { "name": "eventKind", "show": "card" }
+    ],
     "icon": "calendar",
     "color": "amber",
     "pluralDisplayName": "Events",
-    "titleField": "name",
-    "subtitleField": "venue",
     "listColumns": [
       "name",
       "startsAt",

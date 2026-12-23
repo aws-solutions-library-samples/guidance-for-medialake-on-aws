@@ -71,7 +71,6 @@ NON_COMPONENT_ROLE_FILES = {
     "identity-review",
     "merge-onscreen-names",
     "read-lower-thirds",
-    "select-interview",
 }
 
 #: ``mediaconvert-submit``'s registration path used to be excluded here. The exclusion

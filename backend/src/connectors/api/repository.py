@@ -28,14 +28,8 @@ from domain import webhook_lifecycle
 # Canonical key builders shared with the worker Lambdas via the domain-connectors
 # layer — the single source of truth so status/GSI2PK derivation cannot drift
 # between writers (see domain/keys.py and TC-CN-DATA-001).
-from domain.copy_target import (
-    RECORD_CONNECTOR_FIELD,
-    RECORD_PREFIX_FIELD,
-    ConnectorTargeted,
-    CopyTargetGone,
-    find_copy_overlap,
-)
 from domain.human_review import can_transition
+from domain.provisioning import AWAITING_SETUP_STATUS
 from domain.storage_identity import find_overlap
 from shared_utilities.dynamo_utils import strip_dynamo_keys
 from shared_utilities.outbox import OutboxEntry, outbox_table_name
@@ -237,28 +231,69 @@ class ConnectorRepository:
         )
         return dict(item.get("roots") or {}), int(item.get("rev") or 0)
 
-    def _copy_targets_key(self, tenant_id: str, target_id: str) -> dict[str, str]:
-        """The connectors that copy into ``target_id`` (``roots``: copier id -> path).
+    def register_storage(self, tenant_id: str, connector_id: str, bucket: str, prefix: str) -> None:
+        """Register ``connector_id`` on ``bucket`` once the bucket is known (a landing
+        bucket exists only after the provisioning run made it, so the create write could
+        not do it). Refuses an overlap with another connector like the create write does.
+        A connector already registered with this prefix is a no-op.
 
-        One item in the target's own partition, so a copier's create, a copier's delete
-        and the target's delete serialize on it (:mod:`domain.copy_target`).
+        Raises:
+            StorageOverlap: another connector's root overlaps ``bucket`` and ``prefix``.
         """
-        return {"PK": self._connector_pk(tenant_id, target_id), "SK": "COPY_TARGETS"}
-
-    def copy_targets_registered(self, tenant_id: str, target_id: str) -> tuple[dict[str, str], int]:
-        """``(copier id -> path, rev)`` for the connectors that copy into ``target_id``."""
-        item = (
-            self._connectors_table.get_item(
-                Key=self._copy_targets_key(tenant_id, target_id), ConsistentRead=True
-            ).get("Item")
-            or {}
+        if not bucket:
+            return
+        key = self._storage_registry_key(tenant_id, bucket)
+        self._connectors_table.update_item(
+            Key=key,
+            UpdateExpression=(
+                "SET #roots = if_not_exists(#roots, :empty), #rev = if_not_exists(#rev, :zero), "
+                "tenant_id = :tenant, bucket_name = :bucket"
+            ),
+            ExpressionAttributeNames={"#roots": "roots", "#rev": "rev"},
+            ExpressionAttributeValues={
+                ":empty": {},
+                ":zero": 0,
+                ":tenant": tenant_id,
+                ":bucket": bucket,
+            },
         )
-        return dict(item.get("roots") or {}), int(item.get("rev") or 0)
+        registered, rev = self.storage_registered(tenant_id, bucket)
+        if registered.get(connector_id) == prefix:
+            return
+        others = {cid: p for cid, p in registered.items() if cid != connector_id}
+        overlap = find_overlap(bucket=bucket, prefix=prefix, registered=others)
+        if overlap is not None:
+            raise overlap
+        try:
+            self._connectors_table.update_item(
+                Key=key,
+                UpdateExpression="SET #roots.#cid = :prefix, #rev = :next",
+                ConditionExpression="#rev = :rev",
+                ExpressionAttributeNames={"#roots": "roots", "#rev": "rev", "#cid": connector_id},
+                ExpressionAttributeValues={":prefix": prefix, ":rev": rev, ":next": rev + 1},
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+            # Someone registered in between: judge against the registry as it is now.
+            registered, _rev = self.storage_registered(tenant_id, bucket)
+            overlap = find_overlap(
+                bucket=bucket,
+                prefix=prefix,
+                registered={cid: p for cid, p in registered.items() if cid != connector_id},
+            )
+            if overlap is not None:
+                raise overlap from e
+            raise
 
     @staticmethod
     def storage_root(item: dict[str, Any]) -> tuple[str, str]:
         """``(bucket, prefix)`` an S3 connector watches: from its declared settings
         (``config``), or the top-level fields of a record that predates them."""
+        landing = item.get("landing_bucket_name")
+        if isinstance(landing, str) and landing:
+            # A landing bucket holds only this connector's copies: its whole root.
+            return landing, ""
         config = item.get("config") if isinstance(item.get("config"), dict) else {}
         bucket = str(config.get("bucketName") or item.get("bucket_name") or "")
         prefix = str(config.get("prefix") or item.get("prefix") or "")
@@ -314,15 +349,8 @@ class ConnectorRepository:
         it was checked, so two connectors with overlapping storage can never both be
         created. The record starts at ``config_rev`` 1.
 
-        A copying connector (``copy_target_connector_id`` / ``copy_target_prefix`` in
-        ``extra_fields``) is registered on its target's ``COPY_TARGETS`` row the same way,
-        and the transaction also requires the target to be live.
-
         Raises:
             StorageOverlap: the tenant already has a connector on overlapping storage.
-            CopyTargetOverlap: another connector already copies into an overlapping path
-                of the target.
-            CopyTargetGone: the target was deleted meanwhile.
         """
         connector_id = connector_id or str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
@@ -375,14 +403,8 @@ class ConnectorRepository:
         item = {k: v for k, v in item.items() if v is not None}
         outbox_puts = self._outbox_puts(record_events(item) if record_events else [])
 
-        target_id = str(item.get(RECORD_CONNECTOR_FIELD) or "")
-        if target_id:
-            self._create_copier(tenant_id, item, target_id, outbox_puts)
-            logger.info("Created connector", extra={"connector_id": connector_id})
-            return _dynamodb_to_native(item)
-
         bucket, prefix = self.storage_root(item)
-        if connector_type != "s3" or not bucket:
+        if not bucket:
             self._connectors_table.meta.client.transact_write_items(
                 TransactItems=[
                     {
@@ -500,14 +522,11 @@ class ConnectorRepository:
         ``current`` is the record the caller read; the write is conditioned on its
         ``config_rev`` (incremented here), so the events, built from ``current`` with
         ``updates`` applied, describe exactly the state written. ``release_storage``
-        marks a delete: it also removes the connector from its bucket's storage registry
-        and frees its path on its copy target, and it is refused while other connectors
-        copy into this one.
+        marks a delete: it also removes the connector from its bucket's storage registry.
 
         Raises:
             ConnectorChanged: ``config_rev`` moved since ``current`` was read, or the
                 connector is gone.
-            ConnectorTargeted: a delete while other connectors copy into this one.
         """
         now = datetime.now(UTC).isoformat()
         expected = int(current.get("config_rev") or 0)
@@ -580,127 +599,14 @@ class ConnectorRepository:
                         }
                     }
                 )
-        if release_storage:
-            items.extend(self._copy_target_items(tenant_id, connector_id, current))
         items.extend(self._outbox_puts(record_events(after)))
         try:
             self._connectors_table.meta.client.transact_write_items(TransactItems=items)
         except ClientError as e:
             if e.response["Error"]["Code"] == "TransactionCanceledException":
-                if release_storage:
-                    copiers, _rev = self.copy_targets_registered(tenant_id, connector_id)
-                    if copiers:
-                        raise ConnectorTargeted(connector_id, list(copiers)) from e
                 raise ConnectorChanged(connector_id, expected) from e
             raise
         return after
-
-    def _create_copier(
-        self, tenant_id: str, item: dict[str, Any], target_id: str, outbox_puts: list
-    ) -> None:
-        """Write a copying connector's record, registered on its target, in one transaction."""
-        connector_id = item["connector_id"]
-        prefix = str(item.get(RECORD_PREFIX_FIELD) or "")
-        registry_key = self._copy_targets_key(tenant_id, target_id)
-        self._connectors_table.update_item(
-            Key=registry_key,
-            UpdateExpression="SET #roots = if_not_exists(#roots, :empty), "
-            "#rev = if_not_exists(#rev, :zero), tenant_id = :tenant",
-            ExpressionAttributeNames={"#roots": "roots", "#rev": "rev"},
-            ExpressionAttributeValues={":empty": {}, ":zero": 0, ":tenant": tenant_id},
-        )
-        registered, rev = self.copy_targets_registered(tenant_id, target_id)
-        overlap = find_copy_overlap(target_id=target_id, prefix=prefix, registered=registered)
-        if overlap is not None:
-            raise overlap
-        try:
-            self._connectors_table.meta.client.transact_write_items(
-                TransactItems=[
-                    {
-                        "Put": {
-                            "TableName": self._connectors_table.name,
-                            "Item": item,
-                            "ConditionExpression": "attribute_not_exists(PK)",
-                        }
-                    },
-                    {
-                        "Update": {
-                            "TableName": self._connectors_table.name,
-                            "Key": registry_key,
-                            "UpdateExpression": "SET #roots.#cid = :prefix, #rev = :next",
-                            "ConditionExpression": "#rev = :rev",
-                            "ExpressionAttributeNames": {
-                                "#roots": "roots",
-                                "#rev": "rev",
-                                "#cid": connector_id,
-                            },
-                            "ExpressionAttributeValues": {
-                                ":prefix": prefix,
-                                ":rev": rev,
-                                ":next": rev + 1,
-                            },
-                        }
-                    },
-                    {
-                        "ConditionCheck": {
-                            "TableName": self._connectors_table.name,
-                            "Key": {"PK": self._connector_pk(tenant_id, target_id), "SK": "INFO"},
-                            "ConditionExpression": "attribute_exists(PK) AND #s <> :deleted",
-                            "ExpressionAttributeNames": {"#s": "status"},
-                            "ExpressionAttributeValues": {":deleted": "deleted"},
-                        }
-                    },
-                    *outbox_puts,
-                ]
-            )
-        except ClientError as e:
-            if e.response["Error"]["Code"] == "TransactionCanceledException":
-                registered, _rev = self.copy_targets_registered(tenant_id, target_id)
-                overlap = find_copy_overlap(
-                    target_id=target_id, prefix=prefix, registered=registered
-                )
-                if overlap is not None:
-                    raise overlap from e
-                target = self.get_connector(target_id, tenant_id)
-                if target is None:
-                    raise CopyTargetGone(target_id) from e
-            raise
-
-    def _copy_target_items(
-        self, tenant_id: str, connector_id: str, current: dict[str, Any]
-    ) -> list[dict[str, Any]]:
-        """A delete's copy-target writes: refused while others copy into this connector,
-        and this connector's own path freed on its target."""
-        items: list[dict[str, Any]] = [
-            {
-                "ConditionCheck": {
-                    "TableName": self._connectors_table.name,
-                    "Key": self._copy_targets_key(tenant_id, connector_id),
-                    "ConditionExpression": "attribute_not_exists(#roots) OR size(#roots) = :zero",
-                    "ExpressionAttributeNames": {"#roots": "roots"},
-                    "ExpressionAttributeValues": {":zero": 0},
-                }
-            }
-        ]
-        target_id = str(current.get(RECORD_CONNECTOR_FIELD) or "")
-        if target_id:
-            items.append(
-                {
-                    "Update": {
-                        "TableName": self._connectors_table.name,
-                        "Key": self._copy_targets_key(tenant_id, target_id),
-                        "UpdateExpression": "REMOVE #roots.#cid SET #rev = #rev + :one",
-                        "ConditionExpression": "attribute_exists(#rev)",
-                        "ExpressionAttributeNames": {
-                            "#roots": "roots",
-                            "#cid": connector_id,
-                            "#rev": "rev",
-                        },
-                        "ExpressionAttributeValues": {":one": 1},
-                    }
-                }
-            )
-        return items
 
     def release_storage(self, tenant_id: str, bucket: str, connector_id: str) -> None:
         """Remove a deleted connector from its bucket's registry, so a new connector may
@@ -1346,15 +1252,19 @@ class ConnectorRepository:
         sync_type: str,
         triggered_by: str,
         triggered_by_email: str | None = None,
+        mode: str | None = None,
+        sync_id: str | None = None,
     ) -> dict[str, Any]:
-        """Create a sync history record.
+        """Create a sync history record. ``mode`` (``count`` or ``copy``) is kept on it.
+
+        ``sync_id`` is the id the sync lock was taken with (a new uuid when omitted).
 
         ``triggered_by`` is the stable actor id (Cognito sub); the optional
         ``triggered_by_email`` is denormalized at trigger time so history
         surfaces can show a human-readable identity without a cross-domain
         user lookup (older rows lack it — readers must fall back to the sub).
         """
-        sync_id = str(uuid.uuid4())
+        sync_id = sync_id or str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
 
         item = {
@@ -1376,8 +1286,33 @@ class ConnectorRepository:
         }
         if triggered_by_email:
             item["triggered_by_email"] = triggered_by_email
+        if mode:
+            item["mode"] = mode
         self._connectors_table.put_item(Item=item)
         return item
+
+    def mark_first_copy_started(self, tenant_id: str, connector_id: str) -> bool:
+        """Set ``first_copy_started_at`` once, when the first ``copy`` sync starts.
+
+        Answers ``True`` when this call set it, ``False`` when it was already set (or the
+        connector is gone). No other attribute changes: the marker is bookkeeping, not a
+        change to the connector's configuration.
+        """
+        now = datetime.now(UTC).isoformat()
+        try:
+            self._connectors_table.update_item(
+                Key={"PK": self._connector_pk(tenant_id, connector_id), "SK": "INFO"},
+                UpdateExpression="SET first_copy_started_at = :now",
+                ConditionExpression=(
+                    "attribute_exists(PK) AND attribute_not_exists(first_copy_started_at)"
+                ),
+                ExpressionAttributeValues={":now": now},
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
 
     def acquire_sync_lock(
         self,
@@ -1404,11 +1339,13 @@ class ConnectorRepository:
                     ":syncing": "syncing",
                     ":now": now,
                     ":none": "NONE",
+                    ":awaiting": AWAITING_SETUP_STATUS,
                     # Keep the status index in lockstep with the status attribute.
                     ":gsi2pk": self._status_gsi2pk(tenant_id, "syncing"),
                 },
+                # A connector waiting for its setup never syncs, so the lock refuses it.
                 ConditionExpression=(
-                    "attribute_exists(PK) AND "
+                    "attribute_exists(PK) AND #s <> :awaiting AND "
                     "(active_sync_job_id = :none OR attribute_not_exists(active_sync_job_id))"
                 ),
             )

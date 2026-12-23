@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError as PydanticValidationError
 
 from config.models.network_models import EXTRA_ENDPOINT_SERVICES
 from config.models.yaml_models import DeploymentConfigYAML
@@ -148,6 +149,7 @@ _BASE_ENV = {
     "PRIVATE_SUBNET_IDS": "",
     "MODEL_SUBNET_IDS": "",
     "MODEL_SUBNET_CIDRS": "",
+    "MODELS_USE_PRIVATE_SUBNETS": "false",
     "VPC_ENDPOINTS": "All",
     "ENDPOINT_S3": "Create",
     "ENDPOINT_DYNAMODB": "Create",
@@ -206,6 +208,26 @@ class TestAdvancedPrebuildWritesTheNetworkBlock:
         assert net.existing_vpc.model_subnet_cidrs == []
         assert net.endpoints.enabled() == ["dynamodb", "secrets_manager", "eventbridge"]
         assert net.flow_logs_enabled
+
+    def test_models_in_the_private_subnets(self, tmp_path):
+        net = _written_config(
+            tmp_path,
+            EXISTING_VPC_ID="vpc-0123456789abcdef0",
+            PRIVATE_SUBNET_IDS=f"{P1},{P2}",
+            MODELS_USE_PRIVATE_SUBNETS="true",
+        )
+        assert net.existing_vpc.models_use_private_subnets
+        assert not net.existing_vpc.creates_model_subnets
+
+    def test_models_in_the_private_subnets_beside_model_subnet_ids_is_rejected(self, tmp_path):
+        with pytest.raises(PydanticValidationError, match="models_use_private_subnets"):
+            _written_config(
+                tmp_path,
+                EXISTING_VPC_ID="vpc-0123456789abcdef0",
+                PRIVATE_SUBNET_IDS=f"{P1},{P2}",
+                MODEL_SUBNET_IDS=f"{M1},{M2}",
+                MODELS_USE_PRIVATE_SUBNETS="true",
+            )
 
     def test_model_cidrs_and_no_endpoints(self, tmp_path):
         net = _written_config(

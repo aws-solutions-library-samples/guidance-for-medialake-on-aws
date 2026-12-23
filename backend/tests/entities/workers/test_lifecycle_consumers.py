@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests.entities.workers.conftest import T, claim_for_purge, make_entity
 
 _EMBED = "workers.update_entity_embedding.handler"
@@ -189,7 +189,7 @@ class TestLinksToTrashShowInTrash:
     def test_a_trashed_entity_reads_in_trash_on_both_link_sides(self, plane):
         logic, gateway, repo = plane
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         logic.process_event("ev", T, "EntityDeleted", {"entity_id": "e1"})
         displays = self._updates(gateway)
         assert set(displays) == {"source", "target"}
@@ -201,8 +201,8 @@ class TestLinksToTrashShowInTrash:
     def test_restore_clears_it(self, plane):
         logic, gateway, repo = plane
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
-        repo.restore(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
+        repo.restore(T, "e1", ctx=make_test_ctx())
         logic.process_event("ev", T, "EntityRestored", {"entity_id": "e1"})
         for display in self._updates(gateway).values():
             assert display["status"] == "active" and display["tombstone"] is False
@@ -210,7 +210,7 @@ class TestLinksToTrashShowInTrash:
     def test_a_purging_entity_reads_gone_not_in_trash(self, plane):
         logic, gateway, repo = plane
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         claim_for_purge(repo, "e1")
         logic.process_event("ev", T, "EntityPurging", {"entity_id": "e1"})
         for display in self._updates(gateway).values():
@@ -228,7 +228,7 @@ class TestLinksToTrashShowInTrash:
     def test_repair_writes_no_activity(self, plane):
         logic, _gateway, repo = plane
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         before = _activity_rows(repo)
         logic.process_event("ev", T, "EntityDeleted", {"entity_id": "e1"})
         logic.process_event("ev", T, "EntityRestored", {"entity_id": "e1"})
@@ -239,7 +239,7 @@ class TestLinksToTrashShowInTrash:
     ):
         logic, gateway, repo = plane
         make_entity(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         assets = MagicMock()
         assets.fetch_link_snapshot.return_value = None
         assets.tombstone_display.return_value = {"tombstone": True, "status": "gone"}

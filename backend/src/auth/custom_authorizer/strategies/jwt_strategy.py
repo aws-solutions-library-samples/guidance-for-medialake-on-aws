@@ -136,6 +136,7 @@ class JWTStrategy(BaseAuthStrategy):
                 principal_id=user_id,
                 tenant_id=tenant_id,
                 email=email,
+                display_name=(claims.name or "").strip() or None,
                 teams=teams,
                 permissions=permissions,
                 auth_strategy=AuthStrategy.JWT,

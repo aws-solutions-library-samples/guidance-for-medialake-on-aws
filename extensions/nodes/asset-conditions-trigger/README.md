@@ -12,7 +12,7 @@ qualifies the asset, so a decision that changes later still starts the pipeline.
 condition without `where` counts as soon as the namespace is at production, as before.
 
 ```json
-{"id": "routing", "kind": "metadata", "namespace": "{{ref:schema.content.routing}}",
+{"id": "routing", "kind": "metadata", "namespace": "analysis.content-routing",
  "where": [{"field": "editorialDomain", "op": "in", "values": ["news"]}]}
 ```
 

@@ -1,0 +1,220 @@
+{
+  "node_id": "find-assets",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Find Assets",
+  "summary": "Looks assets up by checksum, storage location or identifier.",
+  "description": "Looks up assets by content checksum, storage location or identifier and returns the ones the asset service holds. A value nothing matches is listed as missing, never guessed.",
+  "icon": "scan-search",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream output. Only read when a lookup value is a reference to it.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "found",
+        "kinds": [
+          "data"
+        ],
+        "label": "Found",
+        "description": "At least one lookup resolved to an asset.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The assets found, as {asset_id, representation_id?}. The same form every asset node takes."
+          },
+          {
+            "path": "missing",
+            "type": "array",
+            "description": "Lookups the service answered with nothing, each with mode, value and the inputs asked."
+          },
+          {
+            "path": "pending_review",
+            "type": "array",
+            "description": "Locations held by a quarantined duplicate: no asset yet, with candidate_id."
+          }
+        ]
+      },
+      {
+        "name": "not_found",
+        "kinds": [
+          "data"
+        ],
+        "label": "Not found",
+        "description": "No lookup resolved to an asset. Lists what was missing or pending review.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The assets found, as {asset_id, representation_id?}. The same form every asset node takes."
+          },
+          {
+            "path": "missing",
+            "type": "array",
+            "description": "Lookups the service answered with nothing, each with mode, value and the inputs asked."
+          },
+          {
+            "path": "pending_review",
+            "type": "array",
+            "description": "Locations held by a quarantined duplicate: no asset yet, with candidate_id."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "mode",
+      "type": "select",
+      "label": "Look Up By",
+      "description": "What the lookup values are: content checksums, a storage location or identifiers.",
+      "help": "Look up by checksum, storage location or identifier.",
+      "required": true,
+      "default": "checksum",
+      "face": true,
+      "options": [
+        {
+          "value": "checksum",
+          "label": "Checksum"
+        },
+        {
+          "value": "location",
+          "label": "Location"
+        },
+        {
+          "value": "identifier",
+          "label": "Identifier"
+        }
+      ]
+    },
+    {
+      "name": "algorithm",
+      "type": "select",
+      "label": "Checksum Algorithm",
+      "description": "The checksum algorithm. The asset service accepts CRC64NVME only.",
+      "help": "The service accepts CRC64NVME only.",
+      "required": false,
+      "default": "CRC64NVME",
+      "face": false,
+      "visible_when": {
+        "field": "mode",
+        "equals": "checksum"
+      },
+      "options": [
+        {
+          "value": "CRC64NVME",
+          "label": "CRC64NVME"
+        }
+      ]
+    },
+    {
+      "name": "checksums",
+      "type": "array",
+      "label": "Checksums",
+      "description": "One or more checksum values. Each value is one lookup. A text value is split on new lines.",
+      "help": "One or more checksum values. Each one is a lookup.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "checksum"
+      }
+    },
+    {
+      "name": "root_id",
+      "type": "text",
+      "label": "Storage Root",
+      "description": "The id of the storage root (connector) that holds the object.",
+      "help": "The id of the storage root that holds the object.",
+      "required": false,
+      "face": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "location"
+      }
+    },
+    {
+      "name": "key",
+      "type": "text",
+      "label": "Object Key",
+      "description": "The object key inside the storage root, matched byte for byte.",
+      "help": "The object key in the root, matched byte for byte.",
+      "required": false,
+      "face": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "location"
+      }
+    },
+    {
+      "name": "identifier_scope",
+      "type": "text",
+      "label": "Identifier Scope",
+      "description": "The identifier scope to search, such as a reel name scheme.",
+      "help": "The identifier scope to search.",
+      "required": false,
+      "face": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "identifier"
+      }
+    },
+    {
+      "name": "identifiers",
+      "type": "array",
+      "label": "Identifier Values",
+      "description": "One or more identifier values. Each value is one lookup. A text value is split on new lines.",
+      "help": "One or more identifier values. Each one is a lookup.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "mode",
+        "equals": "identifier"
+      }
+    },
+    {
+      "name": "fail_when_missing",
+      "type": "boolean",
+      "label": "Fail When Missing",
+      "description": "Fail the step when any lookup finds no asset, including a location held by a duplicate under review.",
+      "help": "Fail the step when any lookup finds no asset.",
+      "default": false,
+      "face": false
+    }
+  ],
+  "tags": [
+    "lookup",
+    "checksum",
+    "location",
+    "identifier",
+    "asset"
+  ]
+}

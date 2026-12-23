@@ -31,9 +31,10 @@ spec:
         Defaults to "Default-Transcription-Pipeline" when omitted.
       default: Default-Transcription-Pipeline
   dependencies:
-    # `ref` is the name the body uses (`{{ref:schema.transcript.summary}}`): an
-    # import of this pipeline, alone or in a package, plans the schema under that
-    # name, so the reference resolves to the schema's id.
+    # The body writes `analysis.transcript-summary`, the namespace this schema's block
+    # claims, by name. `ref` is the logical id the schema is planned under, the one the
+    # packages give it: an import of this pipeline, alone or in a package, plans the
+    # schema first, so its block exists before the pipeline writes.
     - type: references
       target: transcript-summary-schema
       ref: schema.transcript.summary

@@ -79,9 +79,13 @@ def _service_ids(role: dict) -> str | None:
 
 
 def test_the_media_role_acts_as_media_service_only(template):
+    """No assets identity. Beside ``media-service`` it carries the release flags reader,
+    as every role of the stack does: that one reads the flag list and nothing else."""
     function = _media_function(template)
     role = template.find_resources("AWS::IAM::Role")[_role_logical_id(function)]
-    assert _service_ids(role) == "media-service"
+    assert _service_ids(role) == "media-service release-flags-reader"
+    stack_only = set(STACK_IDS.split()) - {ServiceIdentity.RELEASE_FLAGS_READER}
+    assert stack_only.isdisjoint(_service_ids(role).split())
 
 
 def test_no_other_role_of_the_stack_acts_as_media_service(template):

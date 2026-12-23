@@ -27,6 +27,7 @@
 
 import ky, { type KyInstance, type Options, HTTPError, TimeoutError } from 'ky';
 import { logger } from '@/utils/logger';
+import { getActiveSpaceId, SPACE_ID_HEADER } from './activeSpace';
 import {
   ApiError,
   STATUS_TO_ERROR_CODE,
@@ -86,6 +87,13 @@ export interface RequestOptions extends Omit<Options, 'json'> {
    * optional resource that may legitimately 404).
    */
   suppressGlobalError?: boolean;
+  /**
+   * HTTP statuses the caller reads as a normal answer (for example 404 for a
+   * preference that is not set yet). The error is still thrown to the caller,
+   * but those statuses skip the global error handler; every other status is
+   * reported as usual.
+   */
+  expectedStatuses?: readonly number[];
 }
 
 // Error normalization
@@ -205,6 +213,12 @@ export function initializeApiClient(config: ApiClientConfig): void {
           request.headers.set('X-Request-Start', Date.now().toString());
         },
 
+        // X-Space-Id: the Space the user has open, if any (a claim; the server decides nothing on it)
+        async (request) => {
+          const spaceId = getActiveSpaceId();
+          if (spaceId) request.headers.set(SPACE_ID_HEADER, spaceId);
+        },
+
         // X-Origin-Verify: required by backend when using CloudFront; in local dev
         // the proxy does not add it, so we inject it from env when set.
         async (request) => {
@@ -308,7 +322,8 @@ export function initializeApiClient(config: ApiClientConfig): void {
           const requestOptions = (error as unknown as { options?: RequestOptions }).options;
           const suppressGlobalError = requestOptions?.suppressGlobalError === true;
           const notifyGlobalError = (apiError: ApiError) => {
-            if (!suppressGlobalError) {
+            const expected = requestOptions?.expectedStatuses?.includes(apiError.status) === true;
+            if (!suppressGlobalError && !expected) {
               clientConfig?.onError?.(apiError);
             }
           };

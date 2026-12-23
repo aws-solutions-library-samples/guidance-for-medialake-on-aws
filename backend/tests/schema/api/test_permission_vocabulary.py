@@ -32,7 +32,7 @@ from permissions import (
 )
 
 
-class TestTheEightActions:
+class TestTheNineActions:
     def test_the_vocabulary_is_exactly_these(self) -> None:
         assert {
             "schemas:read",
@@ -41,15 +41,35 @@ class TestTheEightActions:
             "schemas:publish",
             "schemas:deprecate",
             "schemas:archive",
+            "schemas:delete",
             "schemas:admin",
         } == PERMISSIONS
 
-    def test_there_is_no_delete_action(self) -> None:
-        """Req 21.3. Schemas deprecate and archive; a deleted schema leaves every
-        instance that validated against it unexplainable. Keeping the action out of the
-        vocabulary is stronger than having a route refuse it."""
-        assert "schemas:delete" not in PERMISSIONS
-        assert not any(action.endswith(":delete") for action in PERMISSIONS)
+    def test_delete_covers_only_what_was_never_published(self) -> None:
+        """`schemas:delete` is a block never published and a field no published version uses.
+        Nothing published can be deleted, and the two routes refuse it (SCHEMA-075). Dropping a
+        draft is an edit of the block (`schemas:update`), not a delete."""
+        deleting = {
+            k for k in ROUTE_PERMISSIONS if k.startswith("DELETE ") and not k.endswith("/draft")
+        }
+        assert ROUTE_PERMISSIONS["DELETE /v1/schemas/blocks/{blockId}/draft"] == "schemas:update"
+        assert deleting == {
+            "DELETE /v1/schemas/blocks/{blockId}",
+            "DELETE /v1/schemas/fields/{fieldId}",
+        }
+        assert {ROUTE_PERMISSIONS[k] for k in deleting} == {"schemas:delete"}
+
+    def test_editors_do_not_hold_delete_by_default(self) -> None:
+        from shared_utilities.system_permission_sets import (
+            SYSTEM_EDITOR_ID,
+            SYSTEM_PERMISSION_SETS,
+            SYSTEM_VIEWER_ID,
+            admin_permissions,
+        )
+
+        for set_id in (SYSTEM_VIEWER_ID, SYSTEM_EDITOR_ID):
+            assert "schemas:delete" not in SYSTEM_PERMISSION_SETS[set_id]["permissions"], set_id
+        assert admin_permissions() == {"*:*": True}
 
     def test_every_action_is_namespaced_to_schemas(self) -> None:
         """An unprefixed action would collide with another service's vocabulary in a

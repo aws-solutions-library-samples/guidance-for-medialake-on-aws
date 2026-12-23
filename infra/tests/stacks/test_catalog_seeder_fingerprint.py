@@ -49,7 +49,7 @@ class TestTheFingerprintCoversBothInputs:
     def test_it_hashes_the_catalog_content(self):
         """Adding a platform field must re-seed: every manifest and their loader are inputs."""
         names = {path.name for path in _CATALOG_INPUTS}
-        assert {"catalog.py", "fields.json", "blocks.json", "profiles.json"} <= names
+        assert {"catalog.py", "fields.json", "blocks.json"} <= names
 
     def test_it_hashes_the_seeders_behaviour(self):
         """The half a catalog-only hash would miss, and the half that WAS missed: changing what the

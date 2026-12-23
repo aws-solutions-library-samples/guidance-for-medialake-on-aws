@@ -2,7 +2,7 @@
 name: pipeline-authoring
 description: Build, change, run or explain a pipeline (users also call it a workflow; the words mean the same). On the open canvas, edit it directly, choose or create its prompts, save and deploy it with the user's approval, then run it on assets from the Asset Bin. Use whenever the user asks to create, change, wire, deploy or run a pipeline or workflow. When a run failed or did the wrong thing, use pipeline-troubleshooting.
 license: Apache-2.0
-allowed-tools: medialake-api___list_pipelines medialake-api___get_pipeline medialake-api___list_nodes medialake-api___get_node_version medialake-api___list_prompts medialake-api___get_prompt medialake-api___get_prompt_draft medialake-api___validate_prompt_binding medialake-api___create_prompt medialake-api___update_prompt_draft medialake-api___publish_prompt medialake-api___search_assets medialake-api___find_runnable_workflows medialake-api___get_asset medialake-api___list_selectable_models medialake-api___search_pipeline_templates medialake-api___get_pipeline_template medialake-api___list_review_types medialake-api___delete_pipeline
+allowed-tools: medialake-api___list_pipelines medialake-api___get_pipeline medialake-api___list_nodes medialake-api___get_node_version medialake-api___list_prompts medialake-api___get_prompt medialake-api___get_prompt_draft medialake-api___get_prompt_version medialake-api___validate_prompt_binding medialake-api___create_prompt medialake-api___update_prompt_draft medialake-api___preview_prompt_publish medialake-api___publish_prompt medialake-api___search_assets medialake-api___find_runnable_workflows medialake-api___get_asset medialake-api___list_selectable_models medialake-api___search_pipeline_templates medialake-api___get_pipeline_template medialake-api___list_review_types medialake-api___delete_pipeline
 ---
 
 # Pipeline authoring
@@ -35,9 +35,9 @@ Change only what the user asked for. If they edit too, read the canvas again fir
 
 Nodes such as `analyze-image` and `generate-text` take a prompt from the Prompt Service. Never leave one empty and never invent an id. The user chooses the prompt; follow `references/prompts.md`:
 
-1. Call `medialake-api___list_prompts` (for an image: `category=vision`). Tell the user which existing prompts could fit and what each asks for, and propose a new one in a sentence (what it would ask the model to do). Then END YOUR TURN and let them choose. Do this even when nothing fits: do not create a prompt in the same turn you list them.
-2. When they pick one, use it. When they want a new one, create it with `medialake-api___create_prompt` and publish it straight away with `medialake-api___publish_prompt` (each shows an approval card). A pipeline cannot run on a prompt that is only a draft.
-3. Wire it in with `update_node`: `{"prompt": {"promptId": "<slug or id>", "alias": "latest"}}`. Check the slots with `medialake-api___validate_prompt_binding` (for analyze-image include `image_url`).
+1. Call `medialake-api___list_prompts` (for an image: `inputModality=image`). Tell the user which existing prompts could fit and what each asks for, and propose a new one in a sentence (what it would ask the model to do). Then END YOUR TURN and let them choose. Do this even when nothing fits: do not create a prompt in the same turn you list them.
+2. When they pick one, use it. When they want a new one, create it with `medialake-api___create_prompt`, call `medialake-api___preview_prompt_publish`, and publish it with `medialake-api___publish_prompt` (create and publish each show an approval card). A pipeline cannot run on a prompt that is only a draft. A major bump is published by the user from the prompt page, not from chat.
+3. Wire it in with `update_node`: `{"prompt": {"promptId": "<slug or id>", "range": "^<major>"}}`. Check the variables with `medialake-api___validate_prompt_binding` (include the variables the node supplies itself; for analyze-image, `image`).
 
 Before you save or deploy, check that every prompt the pipeline uses has a published version.
 
@@ -67,4 +67,3 @@ Each connection joins a declared output port of the source node to a declared in
 ## Text the API refuses
 
 Never write three dots inside quotes (an ellipsis placeholder) or the pairs dot-dot-slash and dot-dot-backslash, in any tool argument or prompt text. The API's firewall reads them as a path-traversal attack and refuses the request, which ends the turn. Describe a placeholder in words instead (for example "a JSON object with one key, description").
-

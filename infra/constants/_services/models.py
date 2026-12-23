@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from constants._bedrock import BedrockModels
+
 
 class ModelsServiceConstants:
     """Constants for the Models Service."""
@@ -44,3 +46,48 @@ class ModelsServiceConstants:
     RUNTIME_IO_INPUT_SUFFIX: Final = "async-input"
     #: The suffixes the transport polls and reads results from (``s3:GetObject``).
     RUNTIME_IO_RESULT_SUFFIXES: Final = ("async-output", "async-failure")
+
+    #: Built-in aliases every tenant gets. Seeded by the catalog
+    #: sync worker when the tenant's first Bedrock provider finishes its first sync;
+    #: re-pointable but never deletable or disableable. ``targets`` is per Region
+    #: (``"*"`` is the fallback) and names a Bedrock provider model; an alias whose
+    #: target is not in that Region's catalog is created ``not_ready`` and reported by
+    #: the fit check until the model appears. Shipped prompts recommend these ids.
+    #: Delivered to the worker as ``BUILT_IN_ALIASES_JSON``.
+    BUILT_IN_ALIASES: Final[dict[str, dict[str, object]]] = {
+        "default-text": {
+            "displayName": "Default text model",
+            "capability": "chat",
+            "targets": {"*": BedrockModels.STANDARD_SONNET},
+        },
+        "default-vision": {
+            "displayName": "Default vision model",
+            "capability": "chat",
+            "targets": {"*": BedrockModels.STANDARD_SONNET},
+        },
+        "default-video-understanding": {
+            "displayName": "Default video understanding model",
+            "capability": "video",
+            "targets": {"*": "twelvelabs.pegasus-1-2-v1:0"},
+        },
+        "video-segmentation": {
+            "displayName": "Video segmentation model",
+            "capability": "video",
+            "targets": {"*": "twelvelabs.pegasus-1-2-v1:0"},
+        },
+        "default-image": {
+            "displayName": "Default image generation model",
+            "capability": "image",
+            "targets": {"*": "amazon.nova-canvas-v1:0"},
+        },
+        "default-video": {
+            "displayName": "Default video generation model",
+            "capability": "video",
+            "targets": {"*": "amazon.nova-reel-v1:1"},
+        },
+        "default-speech": {
+            "displayName": "Default speech-to-text model",
+            "capability": "transcribe",
+            "targets": {"*": "amazon.nova-sonic-v1:0"},
+        },
+    }

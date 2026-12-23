@@ -1,7 +1,7 @@
 /**
  * TenantCreateModal Component
  *
- * Modal form for creating a new tenant with name, ID, limits, and feature flags.
+ * Modal form for creating a new tenant with name, first admin, limits, and settings.
  */
 
 import { useState, useCallback, useMemo } from 'react';
@@ -12,7 +12,7 @@ import { useI18n } from '@/i18n';
 import { logger } from '@/utils/logger';
 import { useGlobalUsers } from '@/features/users/api';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import type { CreateTenantInput } from '../types/config.types';
+import type { CreateTenantInput, TenantSettings } from '../types/config.types';
 
 interface TenantCreateModalProps {
   isOpen: boolean;
@@ -28,10 +28,8 @@ const DEFAULT_LIMITS = {
   maxCollections: 100,
 };
 
-const DEFAULT_FEATURES = {
-  semanticSearch: true,
-  workflowCanvas: false,
-  apiKeys: false,
+const DEFAULT_SETTINGS: TenantSettings = {
+  apiKeysEnabled: false,
 };
 
 export function TenantCreateModal({
@@ -51,7 +49,7 @@ export function TenantCreateModal({
   const [adminFirstName, setAdminFirstName] = useState('');
   const [adminLastName, setAdminLastName] = useState('');
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
-  const [features, setFeatures] = useState(DEFAULT_FEATURES);
+  const [settings, setSettings] = useState<TenantSettings>(DEFAULT_SETTINGS);
 
   // Every user on the platform, searched by email prefix. GET /users would list
   // only the platform admin's own current tenant (first page), so anyone in
@@ -79,7 +77,7 @@ export function TenantCreateModal({
     setAdminFirstName('');
     setAdminLastName('');
     setLimits(DEFAULT_LIMITS);
-    setFeatures(DEFAULT_FEATURES);
+    setSettings(DEFAULT_SETTINGS);
   }, []);
 
   const handleClose = useCallback(() => {
@@ -97,7 +95,7 @@ export function TenantCreateModal({
 
     // The tenant id is auto-generated server-side (a short prefixed UID) — the
     // caller provides the name, the REQUIRED first admin (a tenant
-    // is never provisioned permissionless), and limits/features. The first admin
+    // is never provisioned permissionless), and limits/settings. The first admin
     // is either an existing user (picked) or a new invite (manual entry).
     const firstAdmin =
       adminMode === 'existing' && selectedUser
@@ -116,7 +114,7 @@ export function TenantCreateModal({
       name: name.trim(),
       firstAdmin,
       limits,
-      featureFlags: features,
+      settings,
     };
 
     logger.debug('[TenantCreateModal] Creating tenant', { name: input.name });
@@ -130,7 +128,7 @@ export function TenantCreateModal({
     adminFirstName,
     adminLastName,
     limits,
-    features,
+    settings,
     onSubmit,
   ]);
 
@@ -288,22 +286,20 @@ export function TenantCreateModal({
           </div>
         </div>
 
-        {/* Feature Flags */}
+        {/* Settings */}
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-text">{t('TENANTS.FEATURES_TAB')}</h3>
+          <h3 className="text-sm font-semibold text-text">{t('TENANTS.SETTINGS_TAB')}</h3>
           <div className="space-y-2">
-            {(Object.keys(features) as Array<keyof typeof features>).map((key) => {
-              const labelMap: Record<string, string> = {
-                semanticSearch: t('TENANTS.SEMANTIC_SEARCH'),
-                workflowCanvas: t('TENANTS.WORKFLOW_CANVAS'),
-                apiKeys: t('TENANTS.API_KEYS'),
+            {(Object.keys(settings) as Array<keyof TenantSettings>).map((key) => {
+              const labelMap: Record<keyof TenantSettings, string> = {
+                apiKeysEnabled: t('TENANTS.API_KEYS'),
               };
               return (
                 <div key={key} className="flex items-center justify-between py-1">
                   <span className="text-sm text-text">{labelMap[key]}</span>
                   <Switch
-                    isSelected={features[key]}
-                    onChange={(selected) => setFeatures((f) => ({ ...f, [key]: selected }))}
+                    isSelected={settings[key]}
+                    onChange={(selected) => setSettings((s) => ({ ...s, [key]: selected }))}
                     aria-label={labelMap[key]}
                   />
                 </div>

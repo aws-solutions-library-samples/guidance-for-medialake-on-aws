@@ -16,7 +16,6 @@ child's IAM-inbound runtime on ``live``.
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any
 
@@ -26,12 +25,12 @@ from handler import app, tracer
 from routes.registry import _body, _idempotent, _permissions
 from shared_utilities import get_current_context, json_response
 from shared_utilities.exceptions import ForbiddenError
+from shared_utilities.sqs_send import send_message
 
 RUN_ID_HEADER = "x-ml-run-id"
 #: The gateways' service principals: the internal and external gateway
 #: clients (GatewayClientStrategy).
 GATEWAY_PRINCIPALS = frozenset({"agents-gateway", "agents-external-gateway"})
-_queue_client = None
 
 
 def _bound_run_id() -> str:
@@ -58,17 +57,10 @@ def _service(tenant_id: str):
 
 def _dispatch(tenant_id: str, run_id: str) -> None:
     """Queue the child's start for the delegation worker."""
-    global _queue_client
     url = os.environ.get("AGENTS_DELEGATION_QUEUE_URL", "")
     if not url:
         raise RuntimeError("AGENTS_DELEGATION_QUEUE_URL is not configured")
-    if _queue_client is None:
-        import boto3
-
-        _queue_client = boto3.client("sqs")
-    _queue_client.send_message(
-        QueueUrl=url, MessageBody=json.dumps({"tenantId": tenant_id, "runId": run_id})
-    )
+    send_message(url, {"tenantId": tenant_id, "runId": run_id}, tenant_id=tenant_id)
 
 
 @app.post("/agents/delegations")

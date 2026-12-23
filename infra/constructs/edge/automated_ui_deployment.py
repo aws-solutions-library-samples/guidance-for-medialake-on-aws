@@ -14,6 +14,7 @@ from aws_cdk import (
 from aws_cdk import aws_certificatemanager as acm
 from aws_cdk import aws_cloudfront as cloudfront
 from aws_cdk import aws_codebuild as codebuild
+from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_route53 as route53
@@ -35,12 +36,37 @@ from .frontend_site import (
     CloudFrontDistribution,
     CloudFrontDistributionProps,
 )
+from .private_ui import PrivateApiRoute, PrivateRuntimeRoute, PrivateUiSite, PrivateUiSiteProps
 
 #: CodeBuild secondary-source identifier for the Claude plugin tree
 #: (``$CODEBUILD_SRC_DIR_<id>``).
 _PLUGIN_SOURCE_ID = "claude_plugin"
 #: Published at ``/downloads/<zip>`` on the UI distribution.
 _PLUGIN_ZIP = "media-lake-claude-plugin.zip"
+
+
+@dataclass
+class PrivateUiSettings:
+    """What ``AutomatedUIDeployment`` needs to build the private front instead of CloudFront.
+
+    The load balancer and its target groups are built here, around the UI bucket this
+    construct creates; the caller supplies the network side (``PrivateUiSiteProps``
+    without its bucket).
+    """
+
+    vpc: ec2.IVpc
+    domain_name: str
+    certificate_arn: str
+    allowed_cidrs: list[str]
+    s3_endpoint_id: str
+    s3_network_interface_ids: list[str]
+    hosted_zone_id: str | None = None
+    hosted_zone_name: str | None = None
+    api_route: PrivateApiRoute | None = None
+    #: ``/runtimes/*``: the AI assistant's stream (``PrivateRuntimeRoute``).
+    runtime_route: PrivateRuntimeRoute | None = None
+    #: The Lambda behind ``/media/*`` (``constructs.edge.media_gate``).
+    media_gate: aws_lambda.IFunction | None = None
 
 
 @dataclass
@@ -122,6 +148,9 @@ class AutomatedUIDeploymentProps:
     # Extra CloudFront behaviors merged onto the distribution (e.g. the
     # managed-media /media/* signed behaviors from MediaDelivery).
     additional_behaviors: dict[str, cloudfront.BehaviorOptions] | None = None
+    #: ``network.private_deployment``: serve the UI from S3 behind an internal load balancer
+    #: instead of CloudFront. None keeps the CloudFront distribution.
+    private_site: PrivateUiSettings | None = None
 
 
 class AutomatedUIDeployment(Construct):
@@ -193,7 +222,11 @@ class AutomatedUIDeployment(Construct):
             )
             self._logs_bucket = logs_bucket_construct.bucket
 
-        # Create UI hosting bucket
+        # Create UI hosting bucket. It keeps its platform name in both modes, so the
+        # platform's wildcard S3 grants go on excluding it (constants.PlatformBuckets).
+        # In private mode it uses S3-managed encryption: the load balancer's requests are
+        # unsigned, and S3 does not serve a KMS-encrypted object to an unsigned request.
+        private = props.private_site
         self._ui_bucket = SecureS3Bucket(
             self,
             "UIHostingBucket",
@@ -202,7 +235,7 @@ class AutomatedUIDeployment(Construct):
                 environment=props.environment,
                 resource_prefix=props.resource_prefix,
                 enable_versioning=True,
-                enable_encryption=True,
+                enable_encryption=private is None,
                 removal_policy=props.removal_policy,
                 auto_delete_objects=props.removal_policy == RemovalPolicy.DESTROY,
                 enable_access_logging=props.enable_access_logging,
@@ -237,8 +270,44 @@ class AutomatedUIDeployment(Construct):
             ),
         )
 
-        # Create CloudFront distribution
-        self._distribution = CloudFrontDistribution(
+        # The edge: a CloudFront distribution, or the private load balancer in its place.
+        self._private = private is not None
+        if private is not None:
+            self._distribution = PrivateUiSite(
+                self,
+                "PrivateSite",
+                props=PrivateUiSiteProps(
+                    environment=props.environment,
+                    resource_prefix=props.resource_prefix,
+                    bucket=self._ui_bucket.bucket,
+                    vpc=private.vpc,
+                    domain_name=private.domain_name,
+                    certificate_arn=private.certificate_arn,
+                    allowed_cidrs=private.allowed_cidrs,
+                    s3_endpoint_id=private.s3_endpoint_id,
+                    s3_network_interface_ids=private.s3_network_interface_ids,
+                    hosted_zone_id=private.hosted_zone_id,
+                    hosted_zone_name=private.hosted_zone_name,
+                    api_route=private.api_route,
+                    runtime_route=private.runtime_route,
+                    media_gate=private.media_gate,
+                ),
+            )
+        else:
+            self._distribution = self._create_cloudfront_distribution(props)
+
+        # Build environment variables for CodeBuild
+        env_vars = self._build_environment_variables(props)
+
+        # Create CodeBuild project
+        self._codebuild_project = self._create_codebuild_project(props, env_vars)
+        self._finish(props, env_vars)
+
+    def _create_cloudfront_distribution(
+        self, props: AutomatedUIDeploymentProps
+    ) -> CloudFrontDistribution:
+        """The public front: CloudFront over the UI bucket, with the media behaviors."""
+        distribution = CloudFrontDistribution(
             self,
             "Distribution",
             props=CloudFrontDistributionProps(
@@ -273,13 +342,13 @@ class AutomatedUIDeployment(Construct):
             id="@aws-cdk/aws-cloudfront-origins:wildcardKeyPolicyForOac",
             message="Accepted: bucket policy restricts access to specific distribution",
         )
+        return distribution
 
-        # Build environment variables for CodeBuild
-        env_vars = self._build_environment_variables(props)
+    def _finish(self, props: AutomatedUIDeploymentProps, env_vars: dict[str, str]) -> None:
+        """The build trigger, the runtime config and the SSM parameters.
 
-        # Create CodeBuild project
-        self._codebuild_project = self._create_codebuild_project(props, env_vars)
-
+        Everything after the edge exists, and the same for both fronts.
+        """
         # Create build trigger custom resource
         # Through the stack's shared CodeBuild trigger. The environment variables
         # are both StartBuild overrides and part of the resource's properties, so a
@@ -340,10 +409,9 @@ class AutomatedUIDeployment(Construct):
 
         # Set VITE_API_BASE_URL for CloudFront API routing
         if props.api_gateway_endpoint:
-            # Use CloudFront domain with /v1 path for API calls
-            # This routes through CloudFront to API Gateway
-            api_base_url = f"https://{self._distribution.domain_name}/v1"
-            env_vars["VITE_API_BASE_URL"] = api_base_url
+            # Use the site's domain with /v1 path for API calls. CloudFront, or the
+            # private load balancer's /v1 rule, forwards it to API Gateway.
+            env_vars["VITE_API_BASE_URL"] = f"https://{self._distribution.domain_name}/v1"
 
         if props.cognito_user_pool_id:
             env_vars["VITE_COGNITO_USER_POOL_ID"] = props.cognito_user_pool_id
@@ -429,7 +497,8 @@ class AutomatedUIDeployment(Construct):
                     "post_build": {
                         "commands": [
                             # Hashed assets: sync with long cache, skip unchanged files
-                            "aws s3 sync dist/assets/ s3://$DESTINATION_BUCKET/assets/ --cache-control 'max-age=31536000,public,immutable' --size-only",
+                            "aws s3 sync dist/assets/ s3://$DESTINATION_BUCKET/assets/ --cache-control 'max-age=31536000,public,immutable'"
+                            + self._skip_unchanged_flag(),
                             # index.html (SPA entry point): browsers revalidate it on every
                             # navigation (max-age=0, must-revalidate); CloudFront may serve
                             # it for up to 60 s, and the invalidation below drops it on deploy.
@@ -437,7 +506,8 @@ class AutomatedUIDeployment(Construct):
                             # JSON config files: no cache
                             "aws s3 sync dist/ s3://$DESTINATION_BUCKET/ --exclude '*' --include '*.json' --cache-control 'no-cache'",
                             # Other root files (favicon, etc.)
-                            "aws s3 sync dist/ s3://$DESTINATION_BUCKET/ --exclude 'assets/*' --exclude 'index.html' --exclude '*.json' --cache-control 'max-age=86400,public' --size-only",
+                            "aws s3 sync dist/ s3://$DESTINATION_BUCKET/ --exclude 'assets/*' --exclude 'index.html' --exclude '*.json' --cache-control 'max-age=86400,public'"
+                            + self._skip_unchanged_flag(),
                             *self._plugin_publish_commands(),
                             # NOTE: superseded hashed assets are deliberately NOT
                             # deleted here. A deploy publishes new content hashes,
@@ -449,10 +519,7 @@ class AutomatedUIDeployment(Construct):
                             # reaped by the bucket's ExpireSupersededAssetVersions
                             # lifecycle rule instead, which outlives any session,
                             # and the client self-heals via utils/chunkReload.ts.
-                            # Invalidate only the entry point and config — hashed assets don't
-                            # need it. '/' is its own cache key: the SPA router passes it
-                            # through to the default root object (index.html).
-                            "aws cloudfront create-invalidation --distribution-id $DISTRIBUTION_ID --paths '/' '/index.html' '/aws-exports.json' '/assets/index-*.css' '/downloads/*'",
+                            *self._invalidation_commands(),
                         ],
                     },
                 },
@@ -518,17 +585,47 @@ class AutomatedUIDeployment(Construct):
         if self._ui_bucket.kms_key:
             self._ui_bucket.kms_key.grant_encrypt_decrypt(project)
 
-        # Grant CloudFront invalidation permission
-        project.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["cloudfront:CreateInvalidation"],
-                resources=[
-                    f"arn:aws:cloudfront::{stack.account}:distribution/{self._distribution.distribution_id}"
-                ],
+        # Grant CloudFront invalidation permission. The private front has no cache to
+        # invalidate: the load balancer reads the bucket on every request.
+        if not self._private:
+            project.add_to_role_policy(
+                iam.PolicyStatement(
+                    actions=["cloudfront:CreateInvalidation"],
+                    resources=[
+                        f"arn:aws:cloudfront::{stack.account}:distribution/{self._distribution.distribution_id}"
+                    ],
+                )
             )
-        )
 
         return project
+
+    def _skip_unchanged_flag(self) -> str:
+        """``--size-only`` for the CloudFront front, nothing for the private one.
+
+        ``--size-only`` skips a file whose size did not change, which is every hashed
+        asset a build did not touch. Behind CloudFront that is only a saving. Behind the
+        load balancer it is a defect when an environment is switched from CloudFront:
+        the files already in the bucket were written with the bucket's KMS key, the
+        bucket now uses S3-managed encryption, and S3 answers an unsigned request for a
+        KMS object with 400 ("Requests specifying Server Side Encryption with AWS KMS
+        managed keys require AWS Signature Version 4"). Found on a test deploy, where the
+        style sheet was the file that had not changed. Without the flag each build
+        writes every file again, under the bucket's current encryption.
+        """
+        return "" if self._private else " --size-only"
+
+    def _invalidation_commands(self) -> list[str]:
+        """Drop the entry point and config from the CloudFront cache after a deploy.
+
+        Hashed assets don't need it. '/' is its own cache key: the SPA router passes it
+        through to the default root object (index.html). Nothing to do for the private
+        front, which has no cache.
+        """
+        if self._private:
+            return []
+        return [
+            "aws cloudfront create-invalidation --distribution-id $DISTRIBUTION_ID --paths '/' '/index.html' '/aws-exports.json' '/assets/index-*.css' '/downloads/*'"
+        ]
 
     def _create_aws_exports_config(self, props: AutomatedUIDeploymentProps) -> None:
         """Create aws-exports.json in S3 for runtime configuration.
@@ -570,8 +667,9 @@ class AutomatedUIDeployment(Construct):
                 "BUCKET_NAME": self._ui_bucket.bucket_name,
                 "REGION": stack.region,
                 # The file is cached at the edge for up to 60 s; the generator
-                # invalidates it here after writing it.
-                "DISTRIBUTION_ID": self._distribution.distribution_id,
+                # invalidates it here after writing it. Empty for the private front,
+                # which has no cache: the generator then skips the invalidation.
+                "DISTRIBUTION_ID": "" if self._private else self._distribution.distribution_id,
                 "SSM_USER_POOL_ID": SSMPaths.cognito_user_pool_id(
                     resource_prefix, props.environment
                 ),
@@ -630,14 +728,15 @@ class AutomatedUIDeployment(Construct):
             self._ui_bucket.kms_key.grant_encrypt_decrypt(config_lambda)
 
         # Invalidate its own file at the edge after writing it (and nothing else).
-        config_lambda.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["cloudfront:CreateInvalidation"],
-                resources=[
-                    f"arn:aws:cloudfront::{stack.account}:distribution/{self._distribution.distribution_id}"
-                ],
+        if not self._private:
+            config_lambda.add_to_role_policy(
+                iam.PolicyStatement(
+                    actions=["cloudfront:CreateInvalidation"],
+                    resources=[
+                        f"arn:aws:cloudfront::{stack.account}:distribution/{self._distribution.distribution_id}"
+                    ],
+                )
             )
-        )
 
         # Grant SSM read permissions
         config_lambda.add_to_role_policy(

@@ -64,11 +64,11 @@ def get_entity(entity_id: str):
 #: ``endTime`` are what the news-persona pipeline writes onto ``contains-interview``
 #: (and onto asset -> participant edges); the same keys the asset section and the
 #: asset page's Entities tab already read, so one vocabulary end to end.
-_EDGE_START_KEYS = ("startTime", "start_time")
-_EDGE_END_KEYS = ("endTime", "end_time")
+_EDGE_START_KEYS = ("startTime",)
+_EDGE_END_KEYS = ("endTime",)
 #: Where the guest's first turn starts on a ``contains-interview`` / ``part-of-story``
 #: edge, written by ``reconcile-live-partition`` 1.5.0.
-_EDGE_GUEST_START_KEYS = ("guestStartTime", "guest_start_time")
+_EDGE_GUEST_START_KEYS = ("guestStartTime",)
 
 
 def _first_present(metadata: dict, keys: tuple[str, ...]):

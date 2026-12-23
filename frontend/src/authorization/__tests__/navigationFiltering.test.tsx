@@ -33,7 +33,7 @@ const primaryNavItems: NavItem[] = [
 ];
 
 const settingsMenuItems: NavItem[] = [
-  { id: 'activity', permission: { action: 'view_audit', subject: 'AuditLog' } },
+  { id: 'activity', permission: { action: 'list', subject: 'Activity' } },
   { id: 'ai-models', permission: { action: 'read', subject: 'Model' } },
   { id: 'api', permission: { action: 'read', subject: 'ApiKey' } },
   { id: 'appearance' },
@@ -87,7 +87,7 @@ const routePermissions: Array<{ route: string; action: Action; subject: Subject 
   { route: '/settings/teams', action: 'read', subject: 'Team' },
   { route: '/settings/permissions', action: 'read', subject: 'Role' },
   { route: '/settings/connectors', action: 'read', subject: 'Integration' },
-  { route: '/settings/activity', action: 'view_audit', subject: 'AuditLog' },
+  { route: '/settings/activity', action: 'list', subject: 'Activity' },
   { route: '/workflows/ai-models', action: 'read', subject: 'Model' },
   { route: '/settings/api', action: 'read', subject: 'ApiKey' },
   { route: '/settings/search', action: 'configure', subject: 'Tenant' },
@@ -322,7 +322,7 @@ describe('Route protection', () => {
       expect(canAccessRoute(users.viewer, 'manage', 'Tenant')).toBe(false);
       expect(canAccessRoute(users.viewer, 'read', 'Role')).toBe(false);
       expect(canAccessRoute(users.viewer, 'read', 'Integration')).toBe(false);
-      expect(canAccessRoute(users.viewer, 'view_audit', 'AuditLog')).toBe(false);
+      expect(canAccessRoute(users.viewer, 'list', 'Activity')).toBe(false);
       expect(canAccessRoute(users.viewer, 'configure', 'Tenant')).toBe(false);
     });
   });
@@ -347,7 +347,7 @@ describe('Route protection', () => {
       expect(canAccessRoute(users.admin, 'read', 'Setting')).toBe(true);
       expect(canAccessRoute(users.admin, 'read', 'User')).toBe(true);
       expect(canAccessRoute(users.admin, 'read', 'Integration')).toBe(true);
-      expect(canAccessRoute(users.admin, 'view_audit', 'AuditLog')).toBe(true);
+      expect(canAccessRoute(users.admin, 'list', 'Activity')).toBe(true);
     });
 
     it('cannot access tenant-admin-only routes', () => {

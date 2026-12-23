@@ -1,0 +1,12 @@
+{
+  "$schema": "./flags.schema.json",
+  "flags": [
+    {
+      "key": "spaces",
+      "default": false,
+      "owner": "platform-admins",
+      "removeBy": "2027-03-31",
+      "description": "Shows Spaces (the launcher, the Space screens and the Spaces layout) to every user instead of the console layout."
+    }
+  ]
+}

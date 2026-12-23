@@ -27,8 +27,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from handler import handler
-from node_middleware.metadata_write import MetadataWriteRejected
-
+from node_middleware.metadata_write import MetadataWriteRejected, MetadataWriteUnavailable
 
 # ---------------------------------------------------------------------------
 # Fakes
@@ -339,6 +338,46 @@ class TestFailOnInvalid:
         assert updated["alias"] is None
         assert updated["held_candidate"] is False
         assert len(updated["validation_errors"]) > 0
+
+
+class TestNamespaceRefusals:
+    """``fail_on_invalid: false`` absorbs a VALUE rejection only."""
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "METADATA_NAMESPACE_NOT_GOVERNED",
+            "METADATA_NAMESPACE_NO_USABLE_MAJOR",
+            "METADATA_NAMESPACE_WRONG_SCOPE",
+        ],
+    )
+    @pytest.mark.parametrize("fail_on_invalid", [True, False])
+    def test_a_namespace_refusal_always_fails_the_step(self, code, fail_on_invalid):
+        http = FakeHttpClient(
+            FakeHttpResponse(
+                422,
+                {
+                    "error": {
+                        "code": code,
+                        "message": "the namespace has no usable block",
+                        "details": [{"field": "person-core", "message": "no block"}],
+                    }
+                },
+            )
+        )
+        ctx = make_ctx({**BASE_CONFIG, "fail_on_invalid": fail_on_invalid}, http=http)
+        with pytest.raises(MetadataWriteRejected) as raised:
+            handler.__wrapped__(ctx, make_inputs())
+        assert raised.value.error_code == code
+
+    @pytest.mark.parametrize("fail_on_invalid", [True, False])
+    def test_a_503_is_raised_for_retry_whatever_fail_on_invalid_says(self, fail_on_invalid):
+        http = FakeHttpClient(
+            FakeHttpResponse(503, {"error": {"code": "SCHEMA_UNAVAILABLE", "message": "down"}})
+        )
+        ctx = make_ctx({**BASE_CONFIG, "fail_on_invalid": fail_on_invalid}, http=http)
+        with pytest.raises(MetadataWriteUnavailable):
+            handler.__wrapped__(ctx, make_inputs())
 
 
 class TestContributions:

@@ -28,6 +28,7 @@ import { processAudioShakeAnalysis } from '../audioshake-task.js';
 import { internalInferenceProcessor } from '../internal-inference-processor.js';
 import { processEmbedding } from '../embed-processor.js';
 import { processImageGenerationStep } from '../image-generator.js';
+import { translatePromptForProvider } from '../prompt-translation.js';
 import { processMediaGenerationStep } from '../media-generator.js';
 import { processInvoke } from './invoke.js';
 import { providerThrottle } from '../../../infra/aws-errors.js';
@@ -75,6 +76,8 @@ export interface ProcessorDone {
     usage?: UsageQuantities;
     latencyMs?: number;
     providerInvocations?: ProviderInvocationHandle[];
+    /** Neutral prompt settings the provider had no field for, for the ledger row. */
+    droppedSettings?: string[];
     /**
      * True when the processor's own code path already published `ModelInvoked`.
      *
@@ -165,7 +168,8 @@ const invokeProcessor: Processor = {
  */
 const imageProcessor: Processor = {
     async run(payload, ctx) {
-        const step = await processImageGenerationStep(payload, {
+        const { payload: run, droppedSettings } = await translatePromptForProvider(payload, 'image');
+        const step = await processImageGenerationStep(run, {
             providerInvocations: ctx.providerInvocations,
             pollAttempts: ctx.pollAttempts,
             remainingMs: ctx.remainingMs,
@@ -195,6 +199,7 @@ const imageProcessor: Processor = {
             ...(step.providerInvocations?.length
                 ? { providerInvocations: step.providerInvocations }
                 : {}),
+            ...(droppedSettings.length ? { droppedSettings } : {}),
         };
     },
 };
@@ -377,7 +382,8 @@ function mediaProcessor(
 ): Processor {
     return {
         async run(payload, ctx) {
-            const step = await processMediaGenerationStep(payload, kind, {
+            const { payload: run, droppedSettings } = await translatePromptForProvider(payload, kind);
+            const step = await processMediaGenerationStep(run, kind, {
                 providerInvocations: ctx.providerInvocations,
                 pollAttempts: ctx.pollAttempts,
                 allowQueue: true,
@@ -405,6 +411,7 @@ function mediaProcessor(
                 ...(step.providerInvocations
                     ? { providerInvocations: step.providerInvocations }
                     : {}),
+                ...(droppedSettings.length ? { droppedSettings } : {}),
             };
         },
     };

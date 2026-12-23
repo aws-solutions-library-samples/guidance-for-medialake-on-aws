@@ -73,6 +73,10 @@ GATEWAY_CEILING: frozenset[str] = frozenset(
         "prompts:create",
         "prompts:update",
         "prompts:publish",
+        # ``use_prompt``: compile a prompt for Apply and record the
+        # applied execution. Intersected with the user's own permissions; a Run goes
+        # through ``models:invoke`` above and is approval-gated.
+        "prompts:execute",
         # Troubleshooting a pipeline run: read executions and their steps
         # (pipelines.executions:list) and the steps' own log lines
         # (pipelines:read_logs). Read-only, and intersected with the user's own

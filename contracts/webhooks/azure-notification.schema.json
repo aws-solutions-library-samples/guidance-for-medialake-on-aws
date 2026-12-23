@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/webhooks/azure-notification.schema.json",
+  "title": "AzureNotification",
+  "description": "One Blob Storage event on an Azure connector's hooks queue (a FIFO queue, group = connectorId + ':' + a number 0 to 63 from SHA-256 of the blob address, MessageDeduplicationId = sha256(endpointId | \"azure\" | Event Grid event id), so Event Grid's retries collapse). The webhooks ingress sends it after it verified the connector's key in the x-medialake-key header on a connector endpoint with the azure_event_grid profile; tenantId and connectorId come from the endpoint record, never from the request body. A hint is a reason to look at one blob, never data the worker trusts: the worker re-reads Blob Storage. Only the eight hint fields are taken from the one event in the body; every one is untrusted text, bounded in length, with no control characters. Event Grid's subscription validation event is answered by the ingress and never queued. No key, header, topic, subject or raw body is ever on a message. Open-content: consumers must ignore unknown fields. The worker's own message kinds are not defined here.",
+  "type": "object",
+  "required": ["v", "kind", "deliveryId", "endpointId", "tenantId", "connectorId", "receivedAt", "hint"],
+  "properties": {
+    "v": { "const": 1, "description": "Message version." },
+    "kind": { "const": "azure.notification" },
+    "deliveryId": { "type": "string", "pattern": "^dlv_[a-z2-7]+$" },
+    "endpointId": { "type": "string", "pattern": "^whk_[a-z2-7]{32}$" },
+    "tenantId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "receivedAt": { "type": "string", "format": "date-time" },
+    "hint": {
+      "type": "object",
+      "required": ["eventType", "url", "eventId"],
+      "properties": {
+        "eventType": {
+          "enum": ["Microsoft.Storage.BlobCreated", "Microsoft.Storage.BlobDeleted"],
+          "description": "The storage event type."
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^https://[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+          "description": "The blob address as Event Grid sends it: the blob's name as it is, not percent-encoded, so it may hold a space, '#', '?' or '%'. The worker drops a notice for another account or container than its own."
+        },
+        "eTag": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 128 }],
+          "description": "The blob's ETag; absent on a delete."
+        },
+        "sequencer": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[A-Za-z0-9]{1,64}$" }],
+          "description": "Orders events for one blob name."
+        },
+        "eventTime": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "maxLength": 40, "format": "date-time" }
+          ],
+          "description": "When Event Grid says the event happened."
+        },
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Event Grid's event id: stable across its retries, so it is the dedupe key."
+        },
+        "blobType": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[A-Za-z]{1,32}$" }],
+          "description": "BlockBlob, PageBlob or AppendBlob; absent on a delete."
+        },
+        "contentLength": {
+          "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }],
+          "description": "The blob size in bytes; absent on a delete."
+        }
+      }
+    }
+  }
+}

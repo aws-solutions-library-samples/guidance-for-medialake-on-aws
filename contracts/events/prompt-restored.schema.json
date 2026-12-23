@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/prompt-restored.schema.json",
   "title": "PromptRestored",
-  "description": "An archived prompt was restored. Its published versions are selectable again. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "description": "An archived prompt was restored and is resolvable again. Source media-lake.prompts; open-content (unknown fields ignored).",
   "type": "object",
   "required": [
     "detail-type",

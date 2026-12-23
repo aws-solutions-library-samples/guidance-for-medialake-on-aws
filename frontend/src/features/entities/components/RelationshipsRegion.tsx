@@ -42,7 +42,7 @@
 
 import { useMemo } from 'react';
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { Link2, Trash2 } from 'lucide-react';
 import { Button } from '@/shared/components/ui/primitives';
 import { DataGrid, useDataGrid, type DataGridColumnDef } from '@/shared/components/ui/data-grid';

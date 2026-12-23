@@ -268,15 +268,63 @@ Agents and connections** (**My agents and connections**).
 
 ## Prompts
 
-**Workflows → Prompts** holds reusable, versioned prompts — the instructions AI
-nodes and agents send to a model. Filter by **Status**, **Category**, **Consumes**,
-**Produces**, **Requires capability** and **Owner**.
+**Workflows → Prompts** holds reusable, versioned prompts: the instructions AI nodes,
+the assistant and agents send to a model. The catalog searches by name and filters by
+**Type**, **Tags**, **Works with** (the input a prompt takes), **Mine / All** and
+**Archived**.
 
-**New Prompt** asks only for a display name, description and tags; the content is
-authored in the draft editor on the prompt's page. **Save draft** and **Validate**
-check it; **Publish version** freezes the draft as an immutable version with a
-changelog. Pipelines refer to a prompt by its **Reference**, shown on its page —
-[Referencing data between nodes](05-referencing-data.md) explains how.
+**New Prompt** asks for a display name, description, tags and the **type**:
+
+- A **standard** prompt is one body with typed **variables**. Write the body in the
+  editor; writing a variable's name between double braces places it, and the editor
+  completes the braces as you type and highlights what you placed. Each variable has a type (text, number, boolean, list,
+  JSON, an image, a video, an audio, a file, or a **voice**, **character** or **style**
+  from a reference library), whether it is required, and for media a **purpose** (the
+  source to describe, a reference to match, a style, a mask, a first or last frame…) and
+  how many items it takes. A media variable the body never places is still attached, by
+  purpose. The **Output** and **Settings** sections show only what the prompt
+  **produces** (text, JSON with a schema and a strict switch, image, video or audio) and
+  the settings that output takes.
+- A **segmentation** prompt cuts a video into time-coded segments. Its editor is a set of
+  **definition cards** (what one segment is, how long, which fields each segment reports,
+  reference images) rather than a body, and the same definitions run either on a video
+  model or on the transcript's cues by switching the **time source**.
+
+**Save draft** keeps your work; validation runs on every save and lists what is wrong.
+The **playground** on the right runs the draft or any published version: fill the
+variables (pick an asset for media, a collection for a library), choose a model, and the
+verdict says whether the prompt **works**, **works with adaptations** (what the model
+cannot do exactly, and what runs instead) or **cannot run** on that model. The estimated
+cost shows before an expensive run and, above the tenant's threshold, asks you to confirm.
+Recent runs stay in the pane for comparison.
+
+**Publish version** computes the bump from what changed: a wording change is a patch, a
+new optional variable is a minor, a removed or renamed variable or a changed output is a
+major. The dialog shows the signature difference, the pipelines bound to older majors,
+and lets you move **labels** such as `stable` to the new version; `latest` always points
+to the newest version and cannot be moved by hand. Pipeline nodes bind to **Latest N.x**
+(every compatible version of a major), a label or an exact version, and show an
+**update available** badge when a newer fitting version exists. **Archive** hides a
+prompt from pickers and refuses edits; it is purged after thirty days unless restored.
+
+### Reference libraries
+
+A **voice**, **character** or **style** collection (see [Collections](14-collections.md))
+is a reference library: its assets are what a prompt variable of that type offers. Some
+providers need the library **prepared** first (a voice cloned, reference images uploaded):
+the collection page shows **Prepare for {provider}** with its status, and a **stale** badge
+once the items change after preparation. Libraries are off for a tenant until an
+administrator turns them on under **Settings → General → Reference libraries and run
+costs**.
+
+### Prompts in chat
+
+In the assistant, the book button next to the message box, or typing `/prompt` (optionally
+followed by search words) and pressing Enter, opens **Use a prompt**. Pick a prompt, fill
+its variables (media is pre-filled from your Asset Bin), and the dialog says whether the
+assistant will **apply** the prompt itself or **run** it on a model; a switch forces a run
+and lets you pick the model. A run is a paid call, so the assistant asks you to approve
+it first.
 
 ## AI models
 

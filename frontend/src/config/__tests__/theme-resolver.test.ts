@@ -475,15 +475,14 @@ describe('Theme Resolution Pipeline', () => {
     const arbReduceEffects = fc.boolean();
     // Preset palettes now enter as editor-produced token overrides
     const arbPaletteOverrides = fc.constantFrom(
-      ...COLOR_SCHEMA_PRESETS.map(
-        (s): Record<string, string> =>
-          s.id === 'default' || !s.colors.primary
-            ? {}
-            : {
-                '--color-primary': s.colors.primary,
-                '--color-secondary': s.colors.secondary,
-                '--color-accent': s.colors.accent,
-              }
+      ...COLOR_SCHEMA_PRESETS.map((s): Record<string, string> =>
+        s.id === 'default' || !s.colors.primary
+          ? {}
+          : {
+              '--color-primary': s.colors.primary,
+              '--color-secondary': s.colors.secondary,
+              '--color-accent': s.colors.accent,
+            }
       )
     );
 

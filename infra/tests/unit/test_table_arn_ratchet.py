@@ -43,8 +43,18 @@ KNOWN: set[tuple[str, str]] = {
     # or write) only while the projection has no row for a collection that was just created.
     # ``test_imported_table_encryption`` pins the action list.
     ("stacks/api_stack.py", "collections_table_name"),
+    # Authorizer-path lookups for "who a pipeline node's collections call acts as" (design
+    # record specs/pipeline-run-as, approved 2026-12-14, under the 2026-12-08 decision above
+    # that authorizer-path direct lookups are accepted). Two ``GetItem`` point reads with an
+    # attribute allow-list each, no Query, Scan, index or write: the run's record (its
+    # pipeline, status and who started it) and Teams' per-member row (the person's team ids,
+    # the same row the token's ``custom:teams`` claim is built from). A Pipelines or Teams API
+    # round trip cannot sit inside an authorizer decision.
+    ("stacks/api_stack.py", "executions_table_name"),
     ("stacks/api_stack.py", "permissions_table_name"),
     ("stacks/api_stack.py", "pipelines_table_name"),
+    # See ``executions_table_name`` above: the same approved authorizer-path lookup.
+    ("stacks/api_stack.py", "teams_table_name"),
     ("stacks/api_stack.py", "upload_aliases_table_name"),
     ("stacks/api_stack.py", "users_table_name"),
     ("stacks/asset_service_stack.py", "reviews_table_name"),
@@ -60,10 +70,6 @@ KNOWN: set[tuple[str, str]] = {
     ("stacks/pipelines_service_stack.py", "permissions_table_name"),
     ("stacks/pipelines_service_stack.py", "props.resource_prefix"),
     ("stacks/review_service_stack.py", "assets_table_name"),
-    # Debt: the one-shot deploy-time service identity migration scans the connectors
-    # table (another domain's) to find the S3 connectors to upgrade. To be replaced by
-    # listing them through the connectors API.
-    ("stacks/service_identity_migration_stack.py", "connectors_table"),
     # Not debt: an owner-approved exception (2026-11-21). Search reads the intent router's
     # Deployment from models-runtime (GetItem/Query on endpoint-index) so it routes only to a ready router on the granted alias. The read
     # sits on the search query path inside an 8 s router budget, so it stays a direct

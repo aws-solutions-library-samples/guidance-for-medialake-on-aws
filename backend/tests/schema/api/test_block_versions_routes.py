@@ -13,10 +13,8 @@ status, the resolved `fieldSnapshot`, the `contentHash`, and the field freeze. A
 application leaves a major claiming to be published with nothing pinned — worse than a failed
 publish, because it reads as success.
 
-**Archive is refused while any mount pins the major** (`SCHEMA-049`), with the mounts named,
-and the mount check runs *before* the state check. A caller archiving an `active` major with
-live mounts has two problems; being told about the state first hides the one that survives
-fixing the state.
+**Archive has no guard beyond the lifecycle.** Nothing pins a major, so a deprecated major
+archives; the block's impact list is what tells a caller what still depends on it.
 
 **The origin fence runs at publish**, because publish is the only point at which
 references become resolved `Field` records — a `BlockFieldReference` carries an id and a name
@@ -36,6 +34,7 @@ import pytest
 # Registration order is owned by ``tests/schema/conftest.py`` — see ``test_fields_routes.py``.
 from api.app import app
 from domain.granularity_policy import GranularityPolicy
+from domain.presentation import FieldDisplayEntry, FieldJob
 from domain.records import (
     Block,
     BlockFieldReference,
@@ -73,6 +72,11 @@ def _event(
         },
         "stageVariables": None,
     }
+
+
+def _draft_event(body: dict) -> dict[str, Any]:
+    """``POST .../draft`` with ``body`` as the draft's first content."""
+    return _event("POST", f"/schemas/blocks/{_BLOCK}/draft", body)
 
 
 def _resolve(event: dict) -> tuple[int, dict]:
@@ -119,6 +123,15 @@ def _no_colliding_major():
         # Publish charges the partition's field budget (SCHEMA-067) over its other blocks;
         # an otherwise empty catalog leaves the whole budget to the block under test.
         patch("api.routes.block_versions._repository.list_blocks", return_value=[]),
+        # Publish announces the block's applies-to setting; a block with no config row has none.
+        patch("api.routes.block_versions._repository.get_block_config", return_value=None),
+        # ... and the budget check reads every block's index settings in one listing.
+        patch("api.routes.block_versions._repository.list_block_configs", return_value={}),
+        # Publish writes its rows in one transaction; the double hands back the new row.
+        patch(
+            "api.routes.block_versions._repository.publish_version",
+            side_effect=lambda t, b, v, **_kw: v,
+        ),
     ):
         yield
 
@@ -205,43 +218,10 @@ def _version(
 
 
 def _no_dependents():
-    """No dependent rows and no visible profiles, so nothing mounts the block."""
-    from contextlib import ExitStack
+    """Archive has no guard to satisfy: nothing pins a major, so there is nothing to set up."""
+    from contextlib import nullcontext
 
-    stack = ExitStack()
-    stack.enter_context(
-        patch("api.routes.block_versions._repository.list_dependents", return_value=[])
-    )
-    stack.enter_context(
-        patch("api.routes.block_versions._repository.list_profiles", return_value=[])
-    )
-    return stack
-
-
-def _profiles_mounting(*pins: tuple[str, str, int]):
-    """Visible profiles whose mounts pin ``_BLOCK``: ``(profileId, displayName, major)``."""
-    from domain.records import Mount, SchemaProfile
-    from domain.vocabulary import Cardinality, MountKind
-
-    profiles = []
-    for index, (profile_id, display_name, major) in enumerate(pins):
-        profile = SchemaProfile(
-            profile_id=profile_id,
-            display_name=display_name,
-            origin=Origin.TENANT,
-            owner_tenant_id="t-acme",
-        )
-        mount = Mount(
-            mount_id=f"mnt-{index}",
-            block_id=_BLOCK,
-            major=major,
-            kind=MountKind.PATH,
-            path=f"p{index}",
-            cardinality=Cardinality.ONE,
-        )
-        object.__setattr__(profile, "mounts", [mount])
-        profiles.append(profile)
-    return patch("api.routes.block_versions._repository.list_profiles", return_value=profiles)
+    return nullcontext()
 
 
 # ---------------------------------------------------------------------------
@@ -254,42 +234,52 @@ class TestCreateDraft:
         with (
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"fields": [{"fieldId": _FIELD, "name": "title"}]},
                 )
             )
         assert status == 201
         assert body["data"]["status"] == "draft"
 
-    def test_the_major_is_derived_not_supplied(self, context):
-        """`latest_major + 1`. A caller-chosen major would let two drafts claim one number,
-        and the major is what a mount pins — so the collision surfaces as a mount resolving
-        to the wrong field set, not as a create error."""
+    def test_a_draft_starts_from_the_newest_live_major(self, context):
+        """The number is not chosen at create: the draft records its base, and the bump is
+        computed at publish. A caller-chosen number would let a breaking change ship as a
+        minor."""
+        live = _version(major=3, status=VersionStatus.ACTIVE, snapshot=[_field()])
         with (
             patch(
                 "api.routes.block_versions._repository.get_block",
                 return_value=_block(latest_major=3),
             ),
+            patch("api.routes.block_versions._repository.list_block_versions", return_value=[live]),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
+                side_effect=lambda t, v, **_kw: v,
+            ),
+        ):
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft", {}))
+        assert status == 201, body
+        assert body["data"]["baseVersion"] == "3.0.0"
+        assert body["data"]["version"] is None
+        assert [f["name"] for f in body["data"]["fields"]] == ["title"]
+
+    def test_a_first_draft_has_no_base(self, context):
+        with (
+            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
+            patch(
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             _status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
-                    {"fields": [{"fieldId": _FIELD, "name": "title"}]},
-                )
+                _draft_event({"fields": [{"fieldId": _FIELD, "name": "title"}]})
             )
-        assert body["data"]["major"] == 4
+        assert body["data"]["baseVersion"] is None
 
     @pytest.mark.parametrize("status", [BlockStatus.DEPRECATED, BlockStatus.ARCHIVED])
     def test_a_block_that_accepts_no_new_versions_refuses_a_draft(self, context, status):
@@ -301,12 +291,10 @@ class TestCreateDraft:
                 "api.routes.block_versions._repository.get_block",
                 return_value=_block(status=status, latest_major=2),
             ),
-            patch("api.routes.block_versions._repository.put_block_version") as put,
+            patch("api.routes.block_versions._repository.put_draft") as put,
         ):
             http_status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"fields": [{"fieldId": _FIELD, "name": "title"}]},
                 )
             )
@@ -318,9 +306,7 @@ class TestCreateDraft:
     def test_a_supplied_major_is_refused(self, context):
         with patch("api.routes.block_versions._repository.get_block", return_value=_block()):
             status, _ = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"major": 7, "fields": [{"fieldId": _FIELD, "name": "title"}]},
                 )
             )
@@ -332,14 +318,12 @@ class TestCreateDraft:
         with (
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             _status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"fields": [{"fieldId": _FIELD, "name": "title"}]},
                 )
             )
@@ -350,9 +334,7 @@ class TestCreateDraft:
     def test_an_empty_field_list_is_refused(self, context):
         """A major declaring nothing is indistinguishable from a block nobody populated."""
         with patch("api.routes.block_versions._repository.get_block", return_value=_block()):
-            status, _ = _resolve(
-                _event("POST", f"/schemas/blocks/{_BLOCK}/versions", {"fields": []})
-            )
+            status, _ = _resolve(_draft_event({"fields": []}))
         assert status in (400, 422)
 
     def test_a_duplicate_field_name_is_schema_045(self, context):
@@ -362,9 +344,7 @@ class TestCreateDraft:
         on concurrent creates."""
         with patch("api.routes.block_versions._repository.get_block", return_value=_block()):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [
                             {"fieldId": _FIELD, "name": "title"},
@@ -381,9 +361,7 @@ class TestCreateDraft:
         rather than ignored: a caller pinning `@2` believes it got version 2."""
         with patch("api.routes.block_versions._repository.get_block", return_value=_block()):
             status, _ = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"fields": [{"fieldId": _FIELD, "name": "title", "major": 2}]},
                 )
             )
@@ -399,9 +377,7 @@ class TestThePlanePolicyPairing:
             return_value=_block(plane=Plane.SEGMENT),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"fields": [{"fieldId": _FIELD, "name": "label"}]},
                 )
             )
@@ -413,9 +389,7 @@ class TestThePlanePolicyPairing:
         units, so the policy would be configuration nothing reads."""
         with patch("api.routes.block_versions._repository.get_block", return_value=_block()):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [{"fieldId": _FIELD, "name": "title"}],
                         "granularityPolicy": {"enabled": False, "policyVersion": 1},
@@ -440,14 +414,12 @@ class TestThePlanePolicyPairing:
                 return_value=_block(plane=Plane.SEGMENT),
             ),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [{"fieldId": _FIELD, "name": "label"}],
                         "granularityPolicy": {"enabled": False, "policyVersion": 1},
@@ -492,14 +464,12 @@ class TestTheGranularityPolicyWireContract:
                 return_value=_block(plane=Plane.SEGMENT),
             ),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             return _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": fields or [{"fieldId": _FIELD, "name": "label"}],
                         "granularityPolicy": policy,
@@ -628,7 +598,7 @@ class TestPublish:
                 return_value=block or _block(),
             ),
             patch(
-                "api.routes.block_versions._repository.get_block_version",
+                "api.routes.block_versions._repository.get_draft",
                 return_value=version,
             ),
             patch(
@@ -636,8 +606,8 @@ class TestPublish:
                 side_effect=lambda t, fid: resolved.get(fid),
             ),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
-                side_effect=lambda t, v, **_kw: v,
+                "api.routes.block_versions._repository.publish_version",
+                side_effect=lambda t, b, v, **_kw: v,
             ),
         )
 
@@ -646,7 +616,7 @@ class TestPublish:
         the response is sent."""
         a, b, c, d = self._publishing(_version())
         with a, b, c, d:
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
 
     def _relationship_version(self, pairs: list[tuple[str, str]]) -> BlockVersion:
@@ -671,7 +641,7 @@ class TestPublish:
         version = self._relationship_version([("production-scene", "location")])
         a, b, c, d = self._publishing(version, block=_block(scope=Scope.RELATIONSHIP))
         with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422
         assert "SCHEMA-023" in json.dumps(body)
         assert "production-set" in json.dumps(body)
@@ -690,11 +660,11 @@ class TestPublish:
             c,
             d,
             patch(
-                "api.routes.block_versions._repository.put_block_version",
-                side_effect=lambda t, v, **kw: (published.extend(kw.get("outbox") or []), v)[1],
+                "api.routes.block_versions._repository.publish_version",
+                side_effect=lambda t, b, v, **kw: (published.extend(kw.get("outbox") or []), v)[1],
             ),
         ):
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
         (entry,) = published
         assert json.loads(entry.event.detail_json)["fields"] == [
@@ -702,6 +672,8 @@ class TestPublish:
                 "name": "title",
                 "display_name": "Title",
                 "type": "string",
+                "unit": None,
+                "value_names": {},
                 "allowed_values": None,
                 "required": False,
                 "editable": True,
@@ -718,11 +690,11 @@ class TestPublish:
             c,
             d,
             patch(
-                "api.routes.block_versions._repository.put_block_version",
-                side_effect=lambda t, v, **kw: (published.extend(kw.get("outbox") or []), v)[1],
+                "api.routes.block_versions._repository.publish_version",
+                side_effect=lambda t, b, v, **kw: (published.extend(kw.get("outbox") or []), v)[1],
             ),
         ):
-            _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         (entry,) = published
         assert json.loads(entry.event.detail_json)["fields"] is None
 
@@ -732,7 +704,7 @@ class TestPublish:
         as success."""
         a, b, c, d = self._publishing(_version())
         with a, b, c, d:
-            _status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            _status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         version = body["data"]["version"]
         assert version["status"] == "active"
         assert len(version["fieldSnapshot"]) == 1
@@ -750,9 +722,7 @@ class TestPublish:
             resolved = resolved.model_copy(update={"type": field_type})
             a, b, c, d = self._publishing(_version(), fields={_FIELD: resolved})
             with a, b, c, d:
-                _status, body = _resolve(
-                    _event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish")
-                )
+                _status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
             hashes.append(body["data"]["version"]["contentHash"])
         assert hashes[0] != hashes[1]
 
@@ -763,7 +733,7 @@ class TestPublish:
         version.fields[0].tightenings = {"enum": ["a", "z"]}
         a, b, c, d = self._publishing(version, fields={_FIELD: closed})
         with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422
         assert "closed vocabulary" in json.dumps(body)
 
@@ -772,7 +742,7 @@ class TestPublish:
         fewer fields than it declares — which no consumer could detect."""
         a, b, c, d = self._publishing(_version(), fields={})
         with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422
         assert _FIELD in json.dumps(body)
 
@@ -790,7 +760,7 @@ class TestPublish:
         )
         a, b, c, d = self._publishing(version, block=_block(scope=Scope.RELATIONSHIP))
         with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422
         assert "SCHEMA-023" in json.dumps(body)
         assert "targetType" in json.dumps(body)
@@ -811,7 +781,7 @@ class TestPublish:
         )
         a, b, c, d = self._publishing(version, block=_block(scope=Scope.RELATIONSHIP))
         with a, b, c, d:
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
 
     def test_the_origin_fence_runs_at_publish(self, platform_context):
@@ -824,7 +794,7 @@ class TestPublish:
             fields={_FIELD: _field(origin=Origin.TENANT)},
         )
         with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422
         assert "SCHEMA-062" in json.dumps(body)
 
@@ -835,7 +805,7 @@ class TestPublish:
             fields={_FIELD: _field(origin=Origin.SYSTEM)},
         )
         with a, b, c, d:
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
 
     def test_a_tenant_block_may_publish_a_system_field(self, context):
@@ -843,31 +813,29 @@ class TestPublish:
         exists for."""
         a, b, c, d = self._publishing(_version(), fields={_FIELD: _field(origin=Origin.SYSTEM)})
         with a, b, c, d:
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
 
-    @pytest.mark.parametrize(
-        "status_value",
-        [VersionStatus.ACTIVE, VersionStatus.DEPRECATED, VersionStatus.ARCHIVED],
-    )
-    def test_republishing_is_schema_048(self, context, status_value):
-        """Its own code rather than the generic transition refusal: "not a draft" is the most
-        likely publish failure and its remedy — open a new major — differs from every other
-        transition refusal."""
-        a, b, c, d = self._publishing(_version(status=status_value))
-        with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
-        assert status == 422
-        assert "SCHEMA-048" in json.dumps(body)
+    def test_publishing_without_a_draft_is_404(self, context):
+        """A published row is never rewritten: publish only ever reads the block's draft."""
+        with (
+            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
+            patch("api.routes.block_versions._repository.get_draft", return_value=None),
+            patch("api.routes.block_versions._repository.publish_version") as put,
+        ):
+            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
+        assert status == 404
+        put.assert_not_called()
 
-    def test_the_response_carries_no_mount_verdicts(self, context):
-        """Per-mount advance/hold verdicts were dropped, not stubbed: a key that is
-        always empty reads as "nothing was held" when nothing was ever checked."""
+    def test_the_response_carries_the_bump_and_the_changes(self, context):
+        """The server picks the bump; the response says which, and why."""
         a, b, c, d = self._publishing(_version())
         with a, b, c, d:
-            _status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            _status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert "mountVerdicts" not in body["data"]
-        assert "breakingChanges" in body["data"]
+        assert body["data"]["bump"] == "major"
+        assert body["data"]["version"]["version"] == "1.0.0"
+        assert body["data"]["changes"][0]["kind"] == "first_version"
 
 
 # ---------------------------------------------------------------------------
@@ -950,22 +918,78 @@ class TestDeprecate:
 
 
 class TestArchive:
-    def test_a_deprecated_major_with_no_mounts_archives(self, context):
-        with (
+    """Archive acts on the live row of a deprecated major. It has no guard on what still uses
+    the major; the one refusal is the block's last live major without ``confirm``."""
+
+    def _archiving(self, others: list[BlockVersion] | None = None):
+        target = _version(status=VersionStatus.DEPRECATED, snapshot=[_field()])
+        return (
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),
+            patch("api.routes.block_versions._repository.get_block_version", return_value=target),
             patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(status=VersionStatus.DEPRECATED),
+                "api.routes.block_versions._repository.list_block_versions",
+                return_value=[target, *(others or [])],
             ),
-            _no_dependents(),
+        )
+
+    def _archive(self, body: dict | None = None):
+        return _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive", body))
+
+    def test_a_deprecated_major_archives_when_another_major_is_live(self, context):
+        a, b, c = self._archiving([_version(major=2, status=VersionStatus.ACTIVE)])
+        with (
+            a,
+            b,
+            c,
             patch(
                 "api.routes.block_versions._repository.put_block_version",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive"))
-        assert status == 200
+            status, body = self._archive()
+        assert status == 200, body
         assert body["data"]["status"] == "archived"
+
+    def test_the_last_live_major_needs_confirm(self, context):
+        a, b, c = self._archiving()
+        with (
+            a,
+            b,
+            c,
+            patch("api.routes.block_versions._repository.put_block_version") as put,
+            patch("api.routes.block_versions.record_event") as publish,
+        ):
+            status, body = self._archive()
+        assert status == 409
+        assert body["error"]["code"] == "SCHEMA-073"
+        put.assert_not_called()
+        publish.assert_not_called()
+
+    def test_the_last_live_major_archives_with_confirm(self, context):
+        a, b, c = self._archiving()
+        with (
+            a,
+            b,
+            c,
+            patch(
+                "api.routes.block_versions._repository.put_block_version",
+                side_effect=lambda t, v, **_kw: v,
+            ),
+        ):
+            status, body = self._archive({"confirm": True})
+        assert status == 200, body
+        assert body["data"]["status"] == "archived"
+
+    def test_an_archived_or_superseded_other_major_does_not_count_as_live(self, context):
+        others = [
+            _version(major=2, status=VersionStatus.ARCHIVED),
+            _version(major=3, status=VersionStatus.SUPERSEDED),
+        ]
+        a, b, c = self._archiving(others)
+        with a, b, c, patch("api.routes.block_versions._repository.put_block_version"):
+            status, body = self._archive()
+        assert status == 409
+        assert body["error"]["code"] == "SCHEMA-073"
 
     def test_a_major_archive_is_announced_but_it_is_the_versions_event_not_the_blocks(
         self, context
@@ -973,77 +997,31 @@ class TestArchive:
         """`BlockVersionArchived`, not `BlockArchived`: archiving major 1 after an update
         minted major 2 is housekeeping on a block that is as alive as ever. The block-level
         removal signal (which Templates lineage keys on) fires from the block PATCH."""
+        a, b, c = self._archiving([_version(major=2, status=VersionStatus.ACTIVE)])
         with (
-            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(status=VersionStatus.DEPRECATED),
-            ),
-            _no_dependents(),
+            a,
+            b,
+            c,
             patch(
                 "api.routes.block_versions._repository.put_block_version",
                 side_effect=lambda t, v, **_kw: v,
             ),
             patch("api.routes.block_versions.record_event") as publish,
         ):
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive"))
+            status, _ = self._archive()
         assert status == 200
         event = publish.call_args.args[0]
         assert event.detail_type == "BlockVersionArchived"
         assert event.block_id == _BLOCK
         assert event.major == 1
+        assert event.version == "1.0.0"
 
-    def test_a_pinned_major_is_schema_049_and_the_profiles_are_named(self, context):
-        """A hard precondition, not a warning: archiving out from under a live mount leaves
-        instances validating against a major that can no longer be resolved, and the symptom
-        is a validation failure on data that was correct when written.
-
-        Reproduced on dev before the fix: the guard read `BLOCKMAJOR#` dependency rows that
-        nothing writes, so a deprecated major mounted by a profile archived with a 200. The
-        guard now scans the visible profiles' mounts, and names each profile by display name
-        and id."""
-        with (
-            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(status=VersionStatus.DEPRECATED),
-            ),
-            patch("api.routes.block_versions._repository.list_dependents", return_value=[]),
-            _profiles_mounting(("prf-a", "Video", 1), ("prf-b", "Audio", 1)),
-            patch("api.routes.block_versions._repository.put_block_version") as put,
-            patch("api.routes.block_versions.record_event") as publish,
-        ):
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive"))
-        assert status == 409
-        message = json.dumps(body)
-        assert "SCHEMA-049" in message
-        assert "prf-a" in message and "prf-b" in message
-        assert "Video" in message and "Audio" in message
-        put.assert_not_called()
-        publish.assert_not_called()
-
-    def test_a_mount_at_another_major_does_not_block_the_archive(self, context):
-        """The guard is per major: a profile that moved to @2 no longer depends on @1."""
-        with (
-            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(status=VersionStatus.DEPRECATED),
-            ),
-            _profiles_mounting(("prf-a", "Video", 2)),
-            patch(
-                "api.routes.block_versions._repository.put_block_version",
-                side_effect=lambda t, v, **_kw: v,
-            ),
-            patch("api.routes.block_versions.record_event"),
-        ):
-            status, _ = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive"))
-        assert status == 200
-
-    def test_the_guard_does_not_read_the_dead_dependency_index(self):
-        """`BLOCKMAJOR#` rows were never written; reading them is what made the guard dead."""
+    def test_archive_reads_no_mounts(self):
+        """Other services hold bindings this service never reads, so a guard could only see
+        part of the picture. The impact route lists what the schema service knows."""
         code = _executable(_MODULE.read_text(encoding="utf-8"))
-        assert "BLOCKMAJOR#" not in code
+        assert "mounts_pinning" not in code
+        assert "list_profiles" not in code
 
     def test_an_active_major_cannot_be_archived_directly(self, context):
         """`SCHEMA-050`. The intermediate state is what gives consumers a window to move
@@ -1054,29 +1032,20 @@ class TestArchive:
                 "api.routes.block_versions._repository.get_block_version",
                 return_value=_version(status=VersionStatus.ACTIVE),
             ),
-            _no_dependents(),
             patch("api.routes.block_versions._repository.put_block_version") as put,
         ):
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive"))
+            status, body = self._archive()
         assert status == 422
         assert "SCHEMA-050" in json.dumps(body)
         put.assert_not_called()
 
-    def test_the_mount_check_runs_before_the_state_check(self, context):
-        """A caller archiving an ACTIVE major with live mounts has two problems. Reporting
-        the state first hides the one that survives fixing the state — they would deprecate,
-        retry, and meet the mount refusal only then."""
-        with (
-            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(status=VersionStatus.ACTIVE),
-            ),
-            _profiles_mounting(("prf-a", "Video", 1)),
-        ):
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/archive"))
-        assert status == 409
-        assert "SCHEMA-049" in json.dumps(body)
+    def test_a_full_version_is_refused_on_the_major_lifecycle_routes(self, context):
+        with patch("api.routes.block_versions._repository.get_block", return_value=_block()):
+            status, body = _resolve(
+                _event("POST", f"/schemas/blocks/{_BLOCK}/versions/1.2.0/archive")
+            )
+        assert status == 422
+        assert "act on a major" in json.dumps(body)
 
 
 # ---------------------------------------------------------------------------
@@ -1198,10 +1167,10 @@ class TestTheArtifactRoute:
             "schemaStatus",
         }
         assert data["contentHash"] == "sha256:abc"
-        # A V2 major IS the version, so this is the major as a string rather than a semver.
-        # Kept so a consumer's memo key (schemaId, major, resolvedVersion, contentHash)
-        # keeps its arity.
-        assert data["resolvedVersion"] == "2"
+        # The full version of the row served; the major rides beside it.
+        assert data["resolvedVersion"] == "2.0.0"
+        assert data["version"] == "2.0.0"
+        assert data["major"] == 2
         assert data["schemaStatus"] == "active"
         assert data["namespace"] == "acme.editorial"
 
@@ -1260,24 +1229,34 @@ class TestTheArtifactRoute:
         assert entry["name"] == "title"
         assert entry["searchable"] is True
 
-    def test_it_is_not_closed(self, context):
-        """Closure is a mount-site decision and there is no mount here.
-
-        Closing anyway would start refusing metadata payloads that resolved clean under V1 —
-        a behaviour change in the write path, which is the one place a change must not be
-        silent.
-        """
+    def _artifact(self, version: BlockVersion) -> dict:
         with (
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=self._published(),
-            ),
+            patch("api.routes.block_versions._repository.get_block_version", return_value=version),
         ):
             _, body = _resolve(_event("GET", f"/schemas/blocks/{_BLOCK}/versions/2/artifact"))
-        compiled = body["data"]["compiledSchema"]
+        return body["data"]["compiledSchema"]
+
+    def test_a_closed_version_refuses_a_key_it_does_not_name(self, context):
+        """The version's `open` switch decides: closed is `unevaluatedProperties: false`, and
+        a validator running the artifact refuses the loose key."""
+        from jsonschema import Draft202012Validator
+
+        compiled = self._artifact(self._published())
+        assert compiled["unevaluatedProperties"] is False
+        validator = Draft202012Validator(compiled)
+        assert not list(validator.iter_errors({"title": "x"}))
+        assert list(validator.iter_errors({"title": "x", "loose": 1}))
+
+    def test_an_open_version_accepts_a_loose_key_through_the_same_route(self, context):
+        from jsonschema import Draft202012Validator
+
+        compiled = self._artifact(self._published().model_copy(update={"open": True}))
         assert "unevaluatedProperties" not in compiled
-        assert "additionalProperties" not in compiled
+        validator = Draft202012Validator(compiled)
+        assert not list(validator.iter_errors({"title": "x", "loose": 1}))
+        # An open block is still bound by its limits: a key outside the pattern is refused.
+        assert list(validator.iter_errors({"title": "x", "1 bad": 1}))
 
     def test_a_major_with_no_fields_is_422_not_a_vacuous_200(self, context):
         """An empty artifact validates every document.
@@ -1356,14 +1335,12 @@ class TestTheRelationshipContract:
             ),
             patch("api.routes.block_versions._repository.get_block_version", return_value=None),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [{"fieldId": "fld-1", "name": "occursAt"}],
                         "relationship": self._topology(),
@@ -1394,14 +1371,12 @@ class TestTheRelationshipContract:
             ),
             patch("api.routes.block_versions._repository.get_block_version", return_value=None),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [{"fieldId": "fld-1", "name": "occursAt"}],
                         "relationship": self._topology(hierarchy=True, allowCircular=True),
@@ -1424,14 +1399,12 @@ class TestTheRelationshipContract:
             ),
             patch("api.routes.block_versions._repository.get_block_version", return_value=None),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {"fields": [{"fieldId": "fld-1", "name": "occursAt"}]},
                 )
             )
@@ -1445,14 +1418,12 @@ class TestTheRelationshipContract:
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),
             patch("api.routes.block_versions._repository.get_block_version", return_value=None),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             status, body = _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [{"fieldId": "fld-1", "name": "occursAt"}],
                         "relationship": self._topology(),
@@ -1470,14 +1441,12 @@ class TestTheRelationshipContract:
             ),
             patch("api.routes.block_versions._repository.get_block_version", return_value=None),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
             return _resolve(
-                _event(
-                    "POST",
-                    f"/schemas/blocks/{_BLOCK}/versions",
+                _draft_event(
                     {
                         "fields": [{"fieldId": "fld-1", "name": "occursAt"}],
                         "relationship": relationship,
@@ -1544,11 +1513,11 @@ class TestTheKeyPolicy:
             patch("api.routes.block_versions._repository.get_block", return_value=block),
             patch("api.routes.block_versions._repository.get_block_version", return_value=None),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
+                "api.routes.block_versions._repository.put_draft",
                 side_effect=lambda t, v, **_kw: v,
             ),
         ):
-            return _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions", body))
+            return _resolve(_draft_event(body))
 
     def test_an_entity_major_carries_its_key_policy(self, context):
         status, body = self._post(
@@ -1627,6 +1596,11 @@ class TestTheKeyPolicy:
 # ---------------------------------------------------------------------------
 
 
+def _titled(name: str) -> Presentation:
+    """A presentation whose one entry holds the ``title`` job."""
+    return Presentation(field_display=[FieldDisplayEntry(name=name, job=FieldJob.TITLE)])
+
+
 class TestPublishValidatesPresentationPointers:
     """Publish is the AUTHORITATIVE pointer check.
 
@@ -1640,14 +1614,14 @@ class TestPublishValidatesPresentationPointers:
         resolved = {_FIELD: _field()}
         return (
             patch("api.routes.block_versions._repository.get_block", return_value=block),
-            patch("api.routes.block_versions._repository.get_block_version", return_value=version),
+            patch("api.routes.block_versions._repository.get_draft", return_value=version),
             patch(
                 "api.routes.block_versions._repository.get_field",
                 side_effect=lambda t, fid: resolved.get(fid),
             ),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
-                side_effect=lambda t, v, **_kw: v,
+                "api.routes.block_versions._repository.publish_version",
+                side_effect=lambda t, b, v, **_kw: v,
             ),
         )
 
@@ -1665,17 +1639,18 @@ class TestPublishValidatesPresentationPointers:
         )
 
     def test_a_pointer_to_an_undeclared_field_fails_the_publish(self, context):
-        block = self._entity_block(Presentation(title_field="ghost"))
+        block = self._entity_block(_titled("ghost"))
         a, b, c, d = self._publishing(_version(references=[(_FIELD, "title")]), block)
         with a, b, c, d:
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422, body
-        assert "titleField" in json.dumps(body)
+        assert "ghost" in json.dumps(body)
+        assert "title" in json.dumps(body)
 
     def test_a_resolving_pointer_publishes_and_the_event_carries_the_block(self, context):
         block = self._entity_block(
             Presentation(
-                title_field="title",
+                field_display=[FieldDisplayEntry(name="title", job=FieldJob.TITLE)],
                 plural_display_name="Episodes",
                 list_columns=["title"],
                 facet_order=["title"],
@@ -1690,7 +1665,7 @@ class TestPublishValidatesPresentationPointers:
             patch("api.routes.block_versions._repository.put_block"),
             patch("api.routes.block_versions.record_event") as publish,
         ):
-            status, _body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
         published = [
             c.args[0]
@@ -1702,6 +1677,7 @@ class TestPublishValidatesPresentationPointers:
         # The restored half rides the publish event — this is what the entity
         # type catalog projects labels, pointers and card columns from.
         assert event.presentation["plural_display_name"] == "Episodes"
+        # Derived from the title job, the one place that builds it.
         assert event.presentation["title_field"] == "title"
         assert event.presentation["list_columns"] == ["title"]
         # The ordering fact for the monotonic catalog upsert. Its PROVENANCE is pinned by
@@ -1720,10 +1696,10 @@ class TestPublishValidatesPresentationPointers:
         Asserted against the `published_at` on the version the route actually STORED, so
         this pins where the value comes from rather than that two clock reads look alike.
         """
-        block = self._entity_block(Presentation(title_field="title"))
+        block = self._entity_block(_titled("title"))
         stored_versions = []
 
-        def _capture(_tenant, version, **_kw):
+        def _capture(_tenant, _block, version, **_kw):
             stored_versions.append(version)
             return version
 
@@ -1732,11 +1708,10 @@ class TestPublishValidatesPresentationPointers:
             a,
             b,
             c,
-            patch("api.routes.block_versions._repository.put_block_version", side_effect=_capture),
-            patch("api.routes.block_versions._repository.put_block"),
+            patch("api.routes.block_versions._repository.publish_version", side_effect=_capture),
             patch("api.routes.block_versions.record_event") as publish,
         ):
-            status, _body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, _body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 200
         published = [
             c.args[0]
@@ -1750,12 +1725,38 @@ class TestPublishValidatesPresentationPointers:
             "delivery of this publish carries the same value"
         )
 
-    def test_the_intrinsic_id_is_a_legal_pointer(self, context):
-        block = self._entity_block(Presentation(title_field="id"))
+    def test_the_intrinsic_id_is_not_a_job_target(self, context):
+        """A job is on a field the block names; ``id`` is not one."""
+        block = self._entity_block(_titled("id"))
         a, b, c, d = self._publishing(_version(references=[(_FIELD, "title")]), block)
         with a, b, c, d, patch("api.routes.block_versions._repository.put_block"):
-            status, _body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
-        assert status == 200
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
+        assert status == 422, body
+
+    def test_a_job_on_a_type_it_does_not_accept_fails_the_publish(self, context):
+        block = self._entity_block(
+            Presentation(field_display=[FieldDisplayEntry(name="title", job=FieldJob.GEO)])
+        )
+        a, b, c, d = self._publishing(_version(references=[(_FIELD, "title")]), block)
+        with a, b, c, d:
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
+        assert status == 422, body
+        assert body["error"]["code"] == "SCHEMA-083"
+
+    def test_a_job_held_twice_fails_the_publish(self, context):
+        block = self._entity_block(
+            Presentation(
+                field_display=[
+                    FieldDisplayEntry(name="title", job=FieldJob.TITLE),
+                    FieldDisplayEntry(name="alt", job=FieldJob.TITLE),
+                ]
+            )
+        )
+        a, b, c, d = self._publishing(_version(references=[(_FIELD, "title")]), block)
+        with a, b, c, d:
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
+        assert status == 422, body
+        assert body["error"]["code"] == "SCHEMA-082"
 
 
 # ---------------------------------------------------------------------------
@@ -1772,19 +1773,16 @@ class TestPublishRefusesAnUnmappableMajor:
         unmappable = _field().model_copy(update={"type": "notARealType"})
         with (
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(),
-            ),
+            patch("api.routes.block_versions._repository.get_draft", return_value=_version()),
             patch(
                 "api.routes.block_versions._repository.get_field",
                 side_effect=lambda t, fid: unmappable,
             ),
-            patch("api.routes.block_versions._repository.put_block_version") as put,
+            patch("api.routes.block_versions._repository.publish_version") as put,
             patch("api.routes.block_versions._repository.advance_latest_major") as advance,
             patch("api.routes.block_versions.record_event") as publish,
         ):
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
+            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/draft/publish"))
         assert status == 422
         assert body["error"]["code"] == "SCHEMA-068"
         assert "notARealType" in body["error"]["message"]
@@ -1799,21 +1797,6 @@ class TestPublishRefusesAnUnmappableMajor:
 
 
 class TestLifecycleMessagesShowTheStatusValue:
-    def test_publishing_an_active_major_says_active(self, context):
-        """SCHEMA-048 used to read `... is <VersionStatus.ACTIVE: 'active'>, not draft`."""
-        with (
-            patch("api.routes.block_versions._repository.get_block", return_value=_block()),
-            patch(
-                "api.routes.block_versions._repository.get_block_version",
-                return_value=_version(status=VersionStatus.ACTIVE),
-            ),
-        ):
-            status, body = _resolve(_event("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish"))
-        assert body["error"]["code"] == "SCHEMA-048"
-        message = body["error"]["message"]
-        assert "is active, not draft" in message
-        assert "<" not in message and "VersionStatus" not in message
-
     def test_archiving_an_active_major_says_active(self, context):
         with (
             patch("api.routes.block_versions._repository.get_block", return_value=_block()),

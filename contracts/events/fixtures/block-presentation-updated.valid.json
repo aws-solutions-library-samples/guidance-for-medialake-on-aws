@@ -15,13 +15,19 @@
       "icon": "user",
       "color": null,
       "levels": [],
-      "color_by": null,
       "plural_display_name": null,
       "title_field": "name",
       "subtitle_field": null,
       "thumbnail_field": null,
       "list_columns": [],
-      "facet_order": []
+      "facet_order": [],
+      "field_display": [
+        {
+          "name": "name",
+          "show": "card",
+          "job": "title"
+        }
+      ]
     },
     "previous_presentation": {
       "group": "People",
@@ -30,13 +36,19 @@
       "icon": "user",
       "color": null,
       "levels": [],
-      "color_by": null,
       "plural_display_name": null,
       "title_field": null,
       "subtitle_field": null,
       "thumbnail_field": null,
       "list_columns": [],
-      "facet_order": []
+      "facet_order": [],
+      "field_display": [
+        {
+          "name": "name",
+          "show": "card",
+          "job": null
+        }
+      ]
     },
     "updated_at": "2026-12-01T10:15:00Z",
     "performed_by": "user-123",

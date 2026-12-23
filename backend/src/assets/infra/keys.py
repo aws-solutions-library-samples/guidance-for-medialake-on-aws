@@ -85,12 +85,39 @@ def sk_representation(rep_id: str) -> str:
     return f"REP#{rep_id}#META"
 
 
+def sk_representation_removal(rep_id: str, rev: int) -> str:
+    """The removal record of one committed remove: the files that remove recorded.
+
+    Keyed by the asset ``rev`` the remove committed, so a later remove of the same
+    representation id (ids can repeat) writes its own record and never overwrites one.
+
+    Outside the ``REP#`` range on purpose, so the tree read never sees it and it never reads
+    as a live row. Written by the transaction that commits the remove; the trash purge worker
+    deletes the listed files and then this row.
+    """
+    return f"REPREMOVED#{rep_id}#{int(rev):012d}"
+
+
 def sk_component(rep_id: str, comp_id: str) -> str:
     return f"REP#{rep_id}#COMP#{comp_id}"
 
 
 def sk_location(rep_id: str, comp_id: str, loc_id: str) -> str:
     return f"REP#{rep_id}#COMP#{comp_id}#LOC#{loc_id}"
+
+
+#: The sort-key family of external (Original) locations. Kept outside ``REP#`` on purpose:
+#: every reader of the ``REP#`` range (the asset tree, a representation's subtree, version
+#: snapshots, pruning, downloads, resolve, tiering) reads bytes or hands rows to something
+#: that does, and an Original is a record only. Only ``AssetRepository.list_locations``
+#: with ``include_external=True`` and ``get_asset_tree`` with ``include_external=True``
+#: read this range.
+SK_EXTERNAL_LOCATION_PREFIX = "EXTLOC#"
+
+
+def sk_external_location(rep_id: str, comp_id: str, loc_id: str) -> str:
+    """An Original location on component ``comp_id`` (``origin: external``)."""
+    return f"{SK_EXTERNAL_LOCATION_PREFIX}{sk_location(rep_id, comp_id, loc_id)}"
 
 
 def repstate_pk(tenant_id: str, asset_id: str) -> str:
@@ -435,8 +462,20 @@ def sk_chunk(chunk: int) -> str:
 
 
 def sk_chunk_part(chunk: int, part: int) -> str:
-    """A continuation part of a chunk whose rows exceed one item (``whole`` lanes)."""
+    """A continuation part of a chunk whose rows exceed one item: parts ``1..k`` follow
+    the base item ``C#{c}`` (the base is part 0)."""
     return f"{sk_chunk(chunk)}#P{part}"
+
+
+def sk_chunk_parts_prefix(chunk: int) -> str:
+    """The prefix every continuation part of ``chunk`` shares (the base item is not one)."""
+    return f"{sk_chunk(chunk)}#P"
+
+
+def part_of_sk(sk: str) -> int:
+    """The part number a ``C#`` or ``H#`` sort key names: ``0`` for a base item."""
+    head, sep, tail = sk.rpartition("#P")
+    return int(tail) if sep and tail.isdigit() else 0
 
 
 def sk_chunk_prefix() -> str:
@@ -456,6 +495,11 @@ def chunk_of_sk(sk: str) -> int:
 def sk_history(chunk: int, version: int) -> str:
     """Chunk ``chunk`` as it was before ``version`` replaced or removed rows in it."""
     return f"{sk_history_prefix(chunk)}{version:0{VERSION_WIDTH}d}"
+
+
+def sk_history_part(chunk: int, version: int, part: int) -> str:
+    """Continuation part ``part`` (``1..k``) of the history image ``sk_history``."""
+    return f"{sk_history(chunk, version)}#P{part}"
 
 
 def sk_history_prefix(chunk: int) -> str:
@@ -483,6 +527,11 @@ def sk_append_prefix() -> str:
 def sk_pending_rows(pending: int, chunk: int) -> str:
     """Staged rows for one chunk of a pending version."""
     return f"{sk_pending_rows_prefix(pending)}{chunk:0{CHUNK_WIDTH}d}"
+
+
+def sk_pending_rows_part(pending: int, chunk: int, part: int) -> str:
+    """Continuation part ``part`` (``1..k``) of a chunk's staged rows."""
+    return f"{sk_pending_rows(pending, chunk)}#P{part}"
 
 
 def sk_pending_rows_prefix(pending: int) -> str:

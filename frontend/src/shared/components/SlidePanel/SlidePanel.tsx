@@ -151,8 +151,8 @@ export function SlidePanel({
   // version history from the asset detail's right rail put the panel at y=161
   // instead of y=80 and ran it 71px past the bottom of a 900px viewport, where the
   // rail's `overflow: hidden` clipped the oldest versions and their promote /
-  // rollback buttons out of reach. Portalling to `document.body` keeps `top-20`
-  // and `calc(100vh - 90px)` meaning what they say, for every consumer. Same
+  // rollback buttons out of reach. Portalling to `document.body` keeps the top offset
+  // and the viewport height meaning what they say, for every consumer. Same
   // reason the sibling `SidePanel` portals.
   return createPortal(
     <aside
@@ -164,10 +164,13 @@ export function SlidePanel({
         // a pointer open shows nothing.
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
         // Base positioning and sizing
-        'fixed top-20 right-[10px]',
+        // Below the shell bar and the tenant banner (`--shell-top`, 48px with the bar alone), 2rem lower.
+        'fixed top-[calc(var(--shell-top,48px)+2rem)] right-[10px]',
         // Height: full available height by default; fit-to-content (capped to
         // the viewport) when requested so short content doesn't leave a big gap.
-        fitContent ? 'max-h-[calc(100vh-90px)]' : 'h-[calc(100vh-90px)]',
+        fitContent
+          ? 'max-h-[calc(100vh-var(--shell-top,48px)-42px)]'
+          : 'h-[calc(100vh-var(--shell-top,48px)-42px)]',
         // Glass morphism styling
         'surface-elevated-backdrop surface-noise border rounded-2xl',
         'shadow-[0_8px_32px_rgba(0,0,0,0.2),0_0_80px_color-mix(in_srgb,var(--color-primary)_5%,transparent)]',

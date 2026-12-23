@@ -22,7 +22,6 @@ EVENT_CLASSES = [
     integration_events.IntegrationDeleted,
     integration_events.CredentialRotated,
     integration_events.CredentialAccessed,
-    integration_events.HealthStatusChanged,
     integration_events.RotationReminderDue,
 ]
 

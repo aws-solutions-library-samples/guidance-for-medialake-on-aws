@@ -19,7 +19,7 @@
  * when one matches, otherwise as a list.
  */
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Button,
@@ -44,8 +44,6 @@ import { manifestAwareT } from '@/features/workflow-canvas/utils/manifestText';
 import type { ConnectorTypeEntry, CreateConnectorInput } from '../types';
 import { useConnectorCatalog } from '../api';
 import { newIdempotencyKey } from '../model/provisioning';
-import { useCopyTargetCandidates } from '../api/copyTargets';
-import { useAuthUser } from '@/features/auth/store/authStore';
 import { PermissionGate, usePermission } from '@/authorization';
 import { WizardSourcesStep } from './sources/WizardSourcesStep';
 import { previewIntegrationId } from './sources/sourcePreview';
@@ -60,16 +58,12 @@ import {
   refusalProblems,
   translatedProblems,
   settingsForRequest,
+  createParameters,
+  setupOutputNames,
+  withOptionalSchema,
+  withoutSettings,
   type SettingProblem,
 } from '../model/settings';
-import {
-  defaultCopyTarget,
-  refusalMessageKey,
-  newCopyFolder,
-  suggestedCopyPrefix,
-  withCopyTargetDefaults,
-  withCopyTargetPicker,
-} from '../model/copyTarget';
 
 export interface ConnectorModalProps {
   isOpen: boolean;
@@ -129,44 +123,20 @@ export function ConnectorModal({ isOpen, onClose, onCreate, isPending }: Connect
   const entry: ConnectorTypeEntry | undefined =
     entries.find((candidate) => candidate.connectorType === selectedType) ?? entries[0];
 
-  // A type that copies into another connector's bucket: its target setting is a pick
-  // from the tenant's connectors, and the path starts from where that target allows.
-  const copyTarget = entry?.copyTarget ?? null;
-  const { candidates, isReady: targetsReady } = useCopyTargetCandidates(copyTarget, isOpen);
-  const tenantId = useAuthUser()?.tenantId ?? null;
-  // The form is remounted when the path is re-suggested for another target.
-  const [pathEpoch, setPathEpoch] = useState(0);
-  const lastTarget = useRef<unknown>(undefined);
-  const lastSuggestion = useRef('');
-  // One random folder per wizard, so the default path is this connector's own.
-  const copyFolder = useMemo(
-    () => newCopyFolder(entry?.connectorType ?? ''),
-    [entry?.connectorType]
-  );
-
-  const parameters = useMemo(
-    () =>
-      withCopyTargetPicker(formParameters(entry?.parameters), copyTarget, candidates, (c) =>
-        c.ownership === 'managed'
-          ? t('CONNECTORS.COPY_TARGET.MANAGED_OPTION', { name: c.name })
-          : c.name
-      ),
-    [entry, copyTarget, candidates, t]
+  // The settings the customer types back after their setup (`setup.outputs`) are not asked
+  // for here: they are not rendered, not sent and not required.
+  const laterSettings = useMemo(() => setupOutputNames(entry), [entry]);
+  const parameters = useMemo(() => formParameters(createParameters(entry)), [entry]);
+  const configSchema = useMemo(
+    () => withOptionalSchema(entry?.configSchema, laterSettings),
+    [entry, laterSettings]
   );
   const zodSchema = useMemo(
-    () => jsonSchemaToZod((entry?.configSchema ?? {}) as JSONSchema7),
-    [entry]
+    () => jsonSchemaToZod((configSchema ?? {}) as JSONSchema7),
+    [configSchema]
   );
-  const values =
-    configValues ??
-    withCopyTargetDefaults(
-      entry?.defaults ?? {},
-      copyTarget,
-      defaultCopyTarget(candidates),
-      tenantId,
-      copyFolder
-    );
-  const config = settingsForRequest(parameters, values);
+  const values = configValues ?? entry?.defaults ?? {};
+  const config = withoutSettings(settingsForRequest(parameters, values), laterSettings);
   const configJson = JSON.stringify(config);
   const isConfigValid = zodSchema.safeParse(config).success;
   // A refusal's field errors describe the settings that were sent; once the person
@@ -184,31 +154,6 @@ export function ConnectorModal({ isOpen, onClose, onCreate, isPending }: Connect
   const steps = withSources ? STEPS_WITH_SOURCES : STEPS;
   const stepIndex = steps.indexOf(step);
 
-  // What the settings form emitted. Choosing another target moves the path to that
-  // target's suggestion, unless the person typed their own.
-  const handleValues = (next: Record<string, unknown>) => {
-    setConfigValues(next);
-    if (!copyTarget) return;
-    const targetId = next[copyTarget.connector];
-    if (lastTarget.current === undefined) {
-      // The first emission: what the form started from.
-      lastTarget.current = targetId;
-      const start = candidates.find((c) => c.connectorId === targetId);
-      lastSuggestion.current = suggestedCopyPrefix(start, tenantId, copyFolder);
-      return;
-    }
-    if (targetId === lastTarget.current) return;
-    lastTarget.current = targetId;
-    const path = next[copyTarget.prefix];
-    if (path && path !== lastSuggestion.current) return;
-    const target = candidates.find((c) => c.connectorId === targetId);
-    const suggestion = suggestedCopyPrefix(target, tenantId, copyFolder);
-    lastSuggestion.current = suggestion;
-    if (suggestion === path) return;
-    setConfigValues({ ...next, [copyTarget.prefix]: suggestion });
-    setPathEpoch((epoch) => epoch + 1);
-  };
-
   const handleClose = useCallback(() => {
     setStep('type');
     setSelectedType(null);
@@ -216,8 +161,6 @@ export function ConnectorModal({ isOpen, onClose, onCreate, isPending }: Connect
     setDescription('');
     setConfigValues(null);
     setRefusal(null);
-    lastTarget.current = undefined;
-    lastSuggestion.current = '';
     setIdempotencyKey(newIdempotencyKey());
     onClose();
   }, [onClose]);
@@ -260,19 +203,13 @@ export function ConnectorModal({ isOpen, onClose, onCreate, isPending }: Connect
     try {
       await onCreate(input);
     } catch (error) {
-      // A refusal the platform names by code (a copy target, a webhook mode) is shown
-      // in the user's language, beside the setting it is about.
-      const codeKey = ApiError.isApiError(error) ? refusalMessageKey(error.code) : undefined;
-      const problems = translatedProblems(refusalProblems(error), t).map((problem) =>
-        codeKey ? { ...problem, message: t(codeKey) } : problem
-      );
+      // A refusal names its problems by setting; they are shown beside the setting.
+      const problems = translatedProblems(refusalProblems(error), t);
       const { byField, unplaced } = problemsByField(parameters, problems);
       const named = Object.keys(byField).length > 0 || unplaced.length > 0;
       // A refusal that names no problem still says why, in its own words when it has any.
-      const refusedKey = ApiError.isApiError(error) ? refusalMessageKey(error.code) : undefined;
-      const message = refusedKey
-        ? t(refusedKey)
-        : ApiError.isApiError(error) && !/^HTTP \d+ error$/.test(error.message)
+      const message =
+        ApiError.isApiError(error) && !/^HTTP \d+ error$/.test(error.message)
           ? error.message
           : t('CONNECTORS.WIZARD.CREATE_REFUSED');
       setRefusal({
@@ -399,23 +336,19 @@ export function ConnectorModal({ isOpen, onClose, onCreate, isPending }: Connect
                   {refusal && refusal.unplaced.length > 0 && (
                     <RefusalNotice t={t} problems={refusal.unplaced} />
                   )}
-                  {targetsReady ? (
-                    <NodeForm
-                      // A type's form starts from its own defaults; coming back to this
-                      // step resumes from what was entered.
-                      key={`${entry.connectorType}:${pathEpoch}`}
-                      fields={parameters}
-                      configSchema={entry.configSchema ?? undefined}
-                      defaultValues={values}
-                      hideActions
-                      validateOnChange
-                      onSubmit={noop}
-                      onValuesChange={handleValues}
-                      errors={fieldErrors}
-                    />
-                  ) : (
-                    <Spinner size="sm" label={t('CONNECTORS.COPY_TARGET.LOADING')} />
-                  )}
+                  <NodeForm
+                    // A type's form starts from its own defaults; coming back to this
+                    // step resumes from what was entered.
+                    key={entry.connectorType}
+                    fields={parameters}
+                    configSchema={configSchema ?? undefined}
+                    defaultValues={values}
+                    hideActions
+                    validateOnChange
+                    onSubmit={noop}
+                    onValuesChange={setConfigValues}
+                    errors={fieldErrors}
+                  />
                 </div>
               )}
               {step === 'sources' && entry && withSources && (
@@ -431,6 +364,16 @@ export function ConnectorModal({ isOpen, onClose, onCreate, isPending }: Connect
                   <p className="text-sm text-text-secondary">
                     {t('CONNECTORS.WIZARD.REVIEW_SUMMARY')}
                   </p>
+                  {laterSettings.length > 0 && (
+                    <p
+                      className="text-sm text-text-secondary"
+                      data-testid="connector-modal-review-later"
+                    >
+                      {t('CONNECTORS.WIZARD.REVIEW_LATER_SETTINGS', {
+                        names: laterLabels(entry, laterSettings, t).join(', '),
+                      })}
+                    </p>
+                  )}
                   {eventPackage && (
                     <EventPackageNotice pkg={eventPackage} state={eventPackageState} />
                   )}
@@ -579,6 +522,19 @@ function StepSelectType({
       </div>
     </div>
   );
+}
+
+/** The labels of the settings typed back after the setup, as the type labels them. */
+function laterLabels(
+  entry: ConnectorTypeEntry,
+  names: readonly string[],
+  t: (key: string, opts?: Record<string, unknown>) => string
+): string[] {
+  const mt = manifestAwareT(t);
+  return names.map((name) => {
+    const field = entry.parameters.find((candidate) => candidate.name === name);
+    return field?.label ? mt(field.label) : name;
+  });
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {

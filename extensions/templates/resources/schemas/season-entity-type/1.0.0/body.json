@@ -32,11 +32,17 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "seasonNumber", "show": "card", "job": "subtitle" },
+      { "name": "synopsis", "show": "card" },
+      { "name": "firstAirDate", "show": "card" },
+      { "name": "episodeCount", "show": "card" }
+    ],
     "icon": "layers",
     "color": "blue",
     "pluralDisplayName": "Seasons",
-    "titleField": "name",
-    "subtitleField": "seasonNumber",
     "listColumns": [
       "name",
       "seasonNumber",

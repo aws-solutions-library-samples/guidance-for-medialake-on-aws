@@ -44,6 +44,13 @@ vi.mock('@/authorization', () => ({
   useAssetPermissions: () => assetPermissions,
   useStorageTieringPermissions: () => tieringPermissions,
 }));
+// The technical blocks' formats are a catalog read; each case states its own.
+const technicalFormats = vi.hoisted(() => ({
+  value: new Map<string, { type: string; unit: string | null }>(),
+}));
+vi.mock('../../../../api/namespace-catalog', () => ({
+  useNamespaceFormats: () => technicalFormats.value,
+}));
 vi.mock('../../../../api/storageTiering', () => ({
   useAssetStorage: () => ({ data: undefined }),
 }));
@@ -157,30 +164,16 @@ describe('helpers', () => {
     expect(humanizePurpose('future/shape')).toBe('Future Shape');
   });
 
-  it('formats size-ish technical keys as humanized byte sizes', () => {
-    const labels = { size: 'Size' };
-    expect(specEntries({ size_bytes: 300 }, labels)).toEqual([['Size', '300 B']]);
-    expect(specEntries({ sizeBytes: 612_000_000 }, labels)).toEqual([['Size', '583.65 MB']]);
-    expect(specEntries({ size: 1_288_490_189 }, labels)).toEqual([['Size', '1.2 GB']]);
-    expect(specEntries({ file_size_bytes: '612000000' }, labels)).toEqual([['Size', '583.65 MB']]);
-    // Non-numeric size values fall through untouched.
-    expect(specEntries({ size_bytes: 'unknown' }, labels)).toEqual([['Size Bytes', 'unknown']]);
-    // Non-size keys are untouched.
-    expect(specEntries({ codec: 'H.264' }, labels)).toEqual([['Codec', 'H.264']]);
-  });
-
-  it('labels a STRINGIFIED byte count as a size too', () => {
-    // The value renders as a size either way, so gating the label on the raw type
-    // would have put `Size Bytes` next to a neighbouring `Size` for no reason the
-    // reader can see.
-    expect(specEntries({ size_bytes: '612000000' }, { size: 'Size' })).toEqual([
-      ['Size', '583.65 MB'],
+  it('shows a raw probe size by its runtime type, whatever the key is called', () => {
+    // A raw probe key has no catalog field, so no unit: a size key is not guessed into bytes.
+    expect(specEntries({ size_bytes: 300 })).toEqual([['Size Bytes', '300']]);
+    expect(specEntries({ sizeBytes: 612_000_000 })).toEqual([['Size Bytes', '612,000,000']]);
+    expect(specEntries({ size: 1_288_490_189 })).toEqual([['Size', '1,288,490,189']]);
+    // A stringified count is text without a number type, so it is shown as written.
+    expect(specEntries({ file_size_bytes: '612000000' })).toEqual([
+      ['File Size Bytes', '612000000'],
     ]);
-  });
-
-  it('falls back to the field name when no translated size label is supplied', () => {
-    // The helper never invents an untranslated English word of its own.
-    expect(specEntries({ size_bytes: 300 })).toEqual([['Size Bytes', '300 B']]);
+    expect(specEntries({ codec: 'H.264' })).toEqual([['Codec', 'H.264']]);
   });
 
   it('returns every technical entry, not only the first six', () => {
@@ -200,15 +193,11 @@ describe('helpers', () => {
     expect(keys.slice(-2)).toEqual(['Channels', 'Container']);
   });
 
-  it('formats spec values through the shared field-value formatter', () => {
-    // The whole point of the shared util: a probe's raw numbers become readable
-    // instead of arriving as bare digits.
-    expect(specEntries({ bitrate: 8_000_000 })).toEqual([['Bitrate', '8.0 Mbps']]);
-    expect(specEntries({ sample_rate: 48_000 })).toEqual([['Sample Rate', '48 kHz']]);
-    expect(specEntries({ frame_count: 1_048_576 })).toEqual([['Frame Count', '1,048,576']]);
-    // Pixel dimensions stay ungrouped — they are compared digit for digit
-    // against probe output, where `1,080` would read as a different number.
-    expect(specEntries({ height: 1080 })).toEqual([['Height', '1080']]);
+  it('formats spec values by runtime type, with no unit guessed from the key', () => {
+    expect(specEntries({ bitrate: 8_000_000 })).toEqual([['Bitrate', '8,000,000']]);
+    expect(specEntries({ sample_rate: 48_000 })).toEqual([['Sample Rate', '48,000']]);
+    expect(specEntries({ has_audio: true })[0][0]).toBe('Has Audio');
+    expect(specEntries({ codec: 'H.264' })).toEqual([['Codec', 'H.264']]);
   });
 
   it('titles a stem deck with its stem name', () => {
@@ -267,7 +256,7 @@ describe('helpers', () => {
   });
 
   it('leaves out keys the deck already shows elsewhere', () => {
-    expect(specEntries({ stem: 'vocals', codec: 'pcm' }, {}, ['stem'])).toEqual([['Codec', 'pcm']]);
+    expect(specEntries({ stem: 'vocals', codec: 'pcm' }, ['stem'])).toEqual([['Codec', 'pcm']]);
   });
 });
 

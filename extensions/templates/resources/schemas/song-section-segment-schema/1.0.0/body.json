@@ -1,7 +1,19 @@
 {
   "namespace": "audio.song-structure",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "regionIndex", "show": "card" },
+      { "name": "bpm", "show": "card" },
+      { "name": "unknownLabel", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "open": true,
+  "appliesTo": ["audio"],
   "displayName": "Song Structure",
   "description": "Musical divisions of a track — intro, verse, chorus and the rest, as spans on the asset's timeline.",
   "fields": [

@@ -141,3 +141,54 @@ def test_box_notification_conforms_for_every_trigger(moto_env, box_validator, ex
     )
     assert response.status == 202, response.code
     box_validator.validate(json.loads(world.queue.sent[0]["body"]))
+
+
+# --- Google and Azure connector hooks-queue messages (contracts/webhooks/{gcs,azure}-notification)
+
+
+def _notification_validator(stem: str) -> Draft202012Validator:
+    from jsonschema import FormatChecker
+
+    schema = json.loads((NOTIFICATION / f"{stem}.schema.json").read_text())
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def _examples(stem: str) -> list[dict]:
+    return json.loads((NOTIFICATION / "fixtures" / f"{stem}.valid.json").read_text())["examples"]
+
+
+@pytest.mark.parametrize("example", _examples("gcs-notification"), ids=lambda e: e["name"])
+def test_gcs_notification_conforms_for_every_event_type(moto_env, example):
+    """Drive each fixture's hint through the real ingress as a signed Pub/Sub push."""
+    from tests.webhooks.test_gcs_connector import GcsWorld, push_body
+
+    hint = example["message"]["hint"]
+    extra = {}
+    if hint.get("overwrittenByGeneration"):
+        extra["overwrittenByGeneration"] = hint["overwrittenByGeneration"]
+    body = push_body(
+        event_type=hint["eventType"],
+        name=hint["name"],
+        generation=hint["generation"],
+        message_id=hint["messageId"],
+        **extra,
+    )
+    world = GcsWorld()
+    endpoint = world.create_gcs()
+    response = world.push(endpoint, body)
+    assert response.status == 202, response.code
+    _notification_validator("gcs-notification").validate(json.loads(world.queue.sent[0]["body"]))
+
+
+@pytest.mark.parametrize("example", _examples("azure-notification"), ids=lambda e: e["name"])
+def test_azure_notification_conforms_for_every_event_type(moto_env, example):
+    """Drive each fixture's hint through the real ingress as a keyed Event Grid delivery."""
+    from tests.webhooks.test_azure_connector import AzureWorld, body_of, event
+
+    hint = example["message"]["hint"]
+    document = {**event(hint["eventType"], url=hint["url"]), "id": hint["eventId"]}
+    world = AzureWorld()
+    endpoint = world.create_azure()
+    response = world.send(endpoint, body_of(document))
+    assert response.status == 202, response.code
+    _notification_validator("azure-notification").validate(json.loads(world.queue.sent[0]["body"]))

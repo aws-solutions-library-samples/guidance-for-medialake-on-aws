@@ -151,6 +151,12 @@ utilities layer (`shared_utilities.parameters`), not in the nodes service.
 - **Defaults.** `default_values` is the map of parameter name to default for the parameters that
   declare one. The synthesized preset named `Default` reads it; see [presets](presets.md).
 
+- **Shared asset-target settings.** The asset nodes declare the same four parameters: `items`
+  (`json`, wired or typed), `scope` (`select`: `asset` or `representations`), `purposes`
+  (`representation_type`, a multiselect shown for `representations`) and `representation_ids`
+  (`array`, wired). The rules are in
+  [node behaviours](../pipelines/node-behaviours.md#asset-service-nodes).
+
 ### Validating a configuration
 
 `POST /nodes/{nodeId}/validate` takes `version`, `configuration` and `partial`.

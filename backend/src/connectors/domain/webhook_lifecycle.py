@@ -73,6 +73,9 @@ WEBHOOK_ENDPOINT_FAILED = "WEBHOOK_ENDPOINT_FAILED"
 WEBHOOK_INTEGRATION_UNAVAILABLE = "WEBHOOK_INTEGRATION_UNAVAILABLE"
 #: The key of a type whose keys are on its integration is rotated there, not here.
 WEBHOOK_KEY_ON_INTEGRATION = "WEBHOOK_KEY_ON_INTEGRATION"
+#: A type with a ``setup`` block has no key this route rotates: its sender is proven by a
+#: signed token, or its key is made on the setup route (``POST .../setup/secret``).
+WEBHOOK_KEY_IN_SETUP = "WEBHOOK_KEY_IN_SETUP"
 #: A step failed for a reason no other code names (an AWS error, say).
 WEBHOOK_PROVISIONING_FAILED = "WEBHOOK_PROVISIONING_FAILED"
 
@@ -200,13 +203,34 @@ def lease_stale_before(now: datetime) -> str:
     return iso(now - timedelta(seconds=WEBHOOK_RUN_LEASE_SECONDS))
 
 
+def is_landing_connector(connector: Mapping[str, Any] | None) -> bool:
+    """Whether the record is a landing connector: one the platform built a landing bucket
+    and an ingest function for.
+
+    It has an ingest function and a control worker, so pause and resume turn the ingest
+    trigger, the tick and, when it has one, the endpoint together. Whether its endpoint
+    is made by the create run or follows the ingest-mode store-webhook lifecycle is the
+    type's declaration (:func:`domain.declaration.endpoint_made_at_create`), not the
+    record's.
+    """
+    record = connector or {}
+    return bool(record.get("landing_bucket_name") and record.get("ingest_function_name"))
+
+
 def delete_path(connector: Mapping[str, Any] | None, now: datetime) -> DeletePath:
-    """Which path ``DELETE /connectors/{id}`` takes ("Which path")."""
-    webhook = webhook_block(connector)
-    state = webhook.get("state")
-    if state in TRANSITION_STATES:
-        return "webhook" if is_stale(webhook, now) else "refuse"
-    if state in EFFECTIVE_STATES:
+    """Which path ``DELETE /connectors/{id}`` takes ("Which path").
+
+    A landing connector never takes the ``webhook`` path: the platform removes its
+    endpoint, hooks queues, key and mapping itself, with the rest of its resources, and
+    its worker's own clean-up removes the store webhook. It is still ``refuse``d while a
+    store-webhook transition is running, as any connector is.
+    """
+    state = webhook_block(connector).get("state")
+    if state in TRANSITION_STATES and not is_stale(webhook_block(connector), now):
+        return "refuse"
+    if is_landing_connector(connector):
+        return "plain"
+    if state in TRANSITION_STATES or state in EFFECTIVE_STATES:
         return "webhook"
     return "plain"
 
@@ -215,8 +239,13 @@ def needs_deactivation(connector: Mapping[str, Any] | None, now: datetime) -> bo
     """Whether a switch to poll must run the deactivation (else it only clears the block).
 
     A committed subscription, or a transition old enough that its leftovers may remain.
+    Landing connectors included: the deactivation removes the hooks resources and puts
+    the worker and the tick back, and leaves the landing shape's own resources alone.
     """
-    return delete_path(connector, now) == "webhook"
+    state = webhook_block(connector).get("state")
+    if state in EFFECTIVE_STATES:
+        return True
+    return state in TRANSITION_STATES and is_stale(webhook_block(connector), now)
 
 
 def can_activate(connector: Mapping[str, Any] | None, now: datetime) -> bool:
@@ -373,6 +402,7 @@ __all__ = [
     "WEBHOOK_ACTIVATION_FAILED",
     "WEBHOOK_ATTEMPT_MAX_START_SECONDS",
     "WEBHOOK_INTEGRATION_UNAVAILABLE",
+    "WEBHOOK_KEY_IN_SETUP",
     "WEBHOOK_KEY_NAME_IN_USE",
     "WEBHOOK_KEY_ON_INTEGRATION",
     "WEBHOOK_NOT_ACTIVE",

@@ -3,18 +3,20 @@
  * into the provider-agnostic intermediate representation.
  *
  * This is the ONLY place the Models Service talks to the Prompt Service, and the
- * only thing it asks for is a `CompileResult`. It deliberately returns the WHOLE
- * result rather than just the messages: the capability requirements, output
- * contract, tool definitions, awaiting bindings, and entity anchors are what the
- * gates and the translator run on, and discarding them here is what made v1
- * silently flatten structured prompts into a single string.
+ * only thing it asks for is a `CompileResult`. It returns the WHOLE result: the
+ * `needs`, output, settings and segmentation block are what the fit check and the
+ * translator run on.
  *
- * Authenticated with IAM SigV4.
+ * Authenticated with IAM SigV4 as `models-api`. When the call started with a person
+ * (playground, chat Run) their identity travels as `X-On-Behalf-Of-User` and
+ * `-Permissions`, both inside the signature, so the Prompts service checks THEIR
+ * permission: a draft compile needs edit permission, and a Prompt Run is authorized
+ * on `prompts:execute` without `models:invoke`.
  *
  */
 
 import { HttpRequest } from '@smithy/protocol-http';
-import type { PromptRef } from '../domain/models.js';
+import type { PromptRef, RequestContext } from '../domain/models.js';
 import { normalizeCompileResult, type CompileResult } from '../domain/prompt-ir.js';
 import { signPlatformRequest } from './platform-signing.js';
 import { ServicePaths, serviceUrl } from './service-urls.js';
@@ -34,37 +36,37 @@ export class PromptNotFoundError extends Error {
 }
 
 /**
- * Error thrown when the Prompt Service rejects the supplied slots.
- *
- * `details` carries the service's structured payload verbatim (the offending
- * slot name, its constraint, the PII policy that rejected it) so a caller sees
- * WHICH slot failed rather than just that one did.
+ * Error thrown when the Prompt Service rejects the supplied variables or the
+ * reference. `details` carries the service's structured payload verbatim (the
+ * offending variable, its constraint) so a caller sees WHICH one failed.
  */
-export class PromptSlotError extends Error {
-    public readonly code = 'PROMPT_SLOT_ERROR';
-    public readonly statusCode = 400;
+export class PromptVariableError extends Error {
+    public readonly code = 'PROMPT_VARIABLE_ERROR';
+    public readonly statusCode: number;
     public readonly promptErrorCode: string | undefined;
     public readonly details: Record<string, unknown>;
 
-    constructor(message: string, promptErrorCode?: string, details: Record<string, unknown> = {}) {
+    constructor(
+        message: string,
+        promptErrorCode?: string,
+        details: Record<string, unknown> = {},
+        statusCode = 400,
+    ) {
         super(message);
-        this.name = 'PromptSlotError';
+        this.name = 'PromptVariableError';
         this.promptErrorCode = promptErrorCode;
         this.details = details;
+        this.statusCode = statusCode;
     }
 }
 
-/**
- * The `{ data, meta }` envelope every Prompt Service success body carries
- * (`shared_utilities.json_response`). `data` is the compile result; `Partial`
- * because `exclude_none=True` omits absent optional fields rather than nulling
- * them.
- */
+/** Kept for callers that import the former name. */
+export const PromptSlotError = PromptVariableError;
+
 interface CompileEnvelope {
     data?: Partial<CompileResult>;
 }
 
-/** The `{ error: { code, message, field, details }, meta }` failure envelope. */
 interface ErrorEnvelope {
     error?: {
         code?: string;
@@ -76,49 +78,57 @@ interface ErrorEnvelope {
 
 /**
  * How long one compile call may take before the invocation gives up on it.
- *
- * API Gateway's integration timeout is 29 s, so nothing useful arrives after
- * that; the extra second lets the gateway's own 504 through so the error names
- * the real failure rather than this guard.
+ * API Gateway's integration timeout is 29 s; the extra second lets the gateway's
+ * own 504 through so the error names the real failure rather than this guard.
  */
 const COMPILE_TIMEOUT_MS = 30_000;
 
 
+/** A human-readable label of the reference, for error messages. */
+export function describePromptRef(promptRef: PromptRef): string {
+    if (promptRef.inline) return 'inline';
+    const ref = promptRef.promptRef;
+    if (!ref) return 'unknown';
+    if (ref.draft) return `${ref.promptId}@draft`;
+    return `${ref.promptId}@${ref.version ?? ref.label ?? ref.range ?? 'latest'}`;
+}
+
+/** The compile request body the Prompts API takes. */
+export function compileRequestBody(promptRef: PromptRef): Record<string, unknown> {
+    if (promptRef.inline) {
+        return { inline: promptRef.inline, variables: promptRef.variables ?? {} };
+    }
+    const ref = promptRef.promptRef!;
+    return {
+        ...(ref.version ? { version: ref.version } : {}),
+        ...(ref.label ? { label: ref.label } : {}),
+        ...(ref.range ? { range: ref.range } : {}),
+        ...(ref.draft ? { draft: true } : {}),
+        variables: promptRef.variables ?? {},
+    };
+}
+
 /**
  * Compile a prompt reference into its intermediate representation.
  *
- * The request body is the v2 compile contract: `slots` (render-time values),
- * plus an optional `alias`/`version` pin and raw `history`. Template variables
- * are deliberately NOT sendable — they are frozen into the stored version at
- * import time, so the Prompt Service does not accept them here and a caller
- * cannot change a template's structure at invoke time.
- *
- * @param promptRef - the prompt to compile, with its slot values
- * @param tenantId - the INVOCATION's tenant, forwarded so lookup is tenant-scoped
- * @returns the full compile result, normalized so every field is present
- * @throws {PromptNotFoundError} the prompt or its alias does not exist (404)
- * @throws {PromptSlotError} slot validation or a prompt-side gate failed (400/422)
+ * @param promptRef - the prompt to compile, with its variable values
+ * @param ctx - the invocation's tenant and, when a person made the call, who
+ * @throws {PromptNotFoundError} the prompt, label or range does not exist (404)
+ * @throws {PromptVariableError} variable validation or a prompt-side gate failed (400/422)
  */
 export async function resolvePrompt(
     promptRef: PromptRef,
-    tenantId?: string,
+    ctx: string | Pick<RequestContext, 'tenantId' | 'onBehalfOf'> | undefined,
 ): Promise<CompileResult> {
-    const { promptId, alias, version } = promptRef.promptRef;
+    const tenantId = typeof ctx === 'string' ? ctx : ctx?.tenantId;
+    const onBehalfOf = typeof ctx === 'string' ? undefined : ctx?.onBehalfOf;
+    const promptId = promptRef.inline ? 'inline' : promptRef.promptRef!.promptId;
+    const refLabel = describePromptRef(promptRef);
     // `||` so CI's empty-string AWS_REGION falls back too (see integration-client).
     const region = process.env.AWS_REGION || 'us-east-1';
 
-    const url = new URL(
-        serviceUrl(ServicePaths.PROMPTS, `${encodeURIComponent(promptId)}/compile`),
-    );
-    // Omit `alias`/`version` when unset rather than sending null: the Prompt
-    // Service treats an absent pin as "the current published version", which is
-    // the intended default, and an explicit null would fail its XOR validation.
-    const body = JSON.stringify({
-        ...(alias ? { alias } : {}),
-        ...(version !== undefined ? { version } : {}),
-        slots: promptRef.slots ?? {},
-        ...(promptRef.history?.length ? { history: promptRef.history } : {}),
-    });
+    const url = new URL(serviceUrl(ServicePaths.PROMPTS, `${encodeURIComponent(promptId)}/compile`));
+    const body = JSON.stringify(compileRequestBody(promptRef));
 
     const request = new HttpRequest({
         method: 'POST',
@@ -136,10 +146,19 @@ export async function resolvePrompt(
             // Set before signing so it's covered by the SigV4 signature.
             'X-Source-Service': 'models-api',
             // Forward the INVOCATION's tenant so the prompt is looked up under the
-            // caller's tenant. A service principal otherwise resolves to tenant
-            // "system" at the authorizer, and the compile would 404 ("Prompt not
-            // found") because the prompt lives under the invoking tenant.
+            // caller's tenant rather than the service principal's `system` fallback.
             ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}),
+            // The person behind the call. The authorizer intersects the
+            // models-api ceiling with these permissions; a draft compile without a
+            // person is refused by the Prompts service.
+            ...(onBehalfOf?.userId
+                ? {
+                      'X-On-Behalf-Of-User': onBehalfOf.userId,
+                      ...(onBehalfOf.permissions.length
+                          ? { 'X-On-Behalf-Of-Permissions': onBehalfOf.permissions.join(',') }
+                          : {}),
+                  }
+                : {}),
         },
         body,
     });
@@ -155,48 +174,27 @@ export async function resolvePrompt(
             signal: AbortSignal.timeout(COMPILE_TIMEOUT_MS),
         });
     } catch (error) {
-        // Without this, a hung compile held the invocation until the worker's own
-        // deadline, and a transport failure surfaced as a bare fetch error with no
-        // prompt named in it.
         const reason =
             error instanceof Error && error.name === 'TimeoutError'
                 ? `no response within ${COMPILE_TIMEOUT_MS} ms`
                 : error instanceof Error
                   ? error.message
                   : String(error);
-        throw new Error(
-            `Prompt Service compile of '${promptId}' (${alias ?? String(version ?? 'current')}) failed: ${reason}`,
-        );
+        throw new Error(`Prompt Service compile of '${refLabel}' failed: ${reason}`);
     }
 
     if (!response.ok) {
-        await handlePromptServiceError(response, promptId, alias ?? String(version ?? 'current'));
+        await handlePromptServiceError(response, promptId, refLabel);
     }
 
-    // The Prompt Service answers with the `{ data, meta }` envelope only.
     const parsed = (await response.json()) as CompileEnvelope;
     if (!parsed.data || typeof parsed.data !== 'object') {
-        throw new Error(
-            `Prompt Service compile of '${promptId}' (${alias ?? String(version ?? 'current')}) ` +
-                'returned no `data` envelope',
-        );
+        throw new Error(`Prompt Service compile of '${refLabel}' returned no \`data\` envelope`);
     }
     return normalizeCompileResult(parsed.data);
 }
 
-/**
- * Map Prompt Service HTTP errors to domain errors.
- *
- * The message and details are read from `body.error`, which is where
- * `shared_utilities` puts them — reading them from the top level (as v1 did)
- * always missed, so every prompt-side failure surfaced as the generic fallback
- * text and the actual reason was lost.
- */
-async function handlePromptServiceError(
-    response: Response,
-    promptId: string,
-    ref: string,
-): Promise<never> {
+async function handlePromptServiceError(response: Response, promptId: string, ref: string): Promise<never> {
     let envelope: ErrorEnvelope = {};
     try {
         envelope = (await response.json()) as ErrorEnvelope;
@@ -208,16 +206,72 @@ async function handlePromptServiceError(
     if (response.status === 404) {
         throw new PromptNotFoundError(promptId, ref);
     }
-
-    if (response.status === 422 || response.status === 400) {
-        throw new PromptSlotError(
-            error.message ?? 'Prompt slot validation failed',
+    if (response.status === 422 || response.status === 400 || response.status === 409) {
+        throw new PromptVariableError(
+            error.message ?? 'Prompt variable validation failed',
             error.code,
             error.details ?? {},
+            response.status === 409 ? 409 : 400,
         );
     }
-
+    if (response.status === 401 || response.status === 403) {
+        throw new PromptVariableError(
+            error.message ?? 'The Prompt Service refused this caller',
+            error.code,
+            error.details ?? {},
+            403,
+        );
+    }
     throw new Error(
         `Prompt Service error compiling '${promptId}' (${ref}): ${response.status} ${response.statusText} — ${error.message ?? 'Unknown error'}`,
     );
+}
+
+/**
+ * Everything that follows a model alias, from the Prompt Service: the prompts
+ * whose latest version recommends it and the pipeline bindings whose node runs on it.
+ * A signed `GET /prompts/followers?alias=…`; the Models service fit-checks each of
+ * them when the alias is re-pointed.
+ */
+export interface AliasFollowers {
+    prompts: { promptId: string; slug?: string; name?: string; version?: string | null; owner?: string }[];
+    bindings: {
+        promptId: string;
+        pipelineId: string;
+        nodeId: string;
+        pipelineName?: string;
+        range?: string | null;
+        label?: string | null;
+        version?: string | null;
+    }[];
+}
+
+export async function fetchAliasFollowers(aliasId: string, tenantId: string): Promise<AliasFollowers> {
+    const region = process.env.AWS_REGION || 'us-east-1';
+    const url = new URL(serviceUrl(ServicePaths.PROMPTS, 'followers'));
+    url.searchParams.set('alias', aliasId);
+    const request = new HttpRequest({
+        method: 'GET',
+        protocol: url.protocol,
+        hostname: url.hostname,
+        port: url.port ? Number(url.port) : undefined,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        headers: {
+            host: url.hostname,
+            'X-Source-Service': 'models-api',
+            'X-Tenant-ID': tenantId,
+        },
+    });
+    const signed = await signPlatformRequest(request, region);
+    const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: signed.headers as Record<string, string>,
+        signal: AbortSignal.timeout(COMPILE_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+        throw new Error(`Prompt Service followers of '${aliasId}' failed: HTTP ${response.status}`);
+    }
+    const parsed = (await response.json()) as { data?: Partial<AliasFollowers> };
+    return { prompts: parsed.data?.prompts ?? [], bindings: parsed.data?.bindings ?? [] };
 }

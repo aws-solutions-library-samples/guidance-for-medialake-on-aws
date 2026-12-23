@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medialake.io/contracts/events/pipeline-prompt-bindings-changed.schema.json",
+  "title": "PipelinePromptBindingsChanged",
+  "description": "A pipeline was saved or deleted and these are now ALL of its prompt bindings (an empty list on delete). Each binding names the node and the prompt reference exactly as the node stores it (id or slug) with its range, label or exact version. The Prompts bindings-projection worker replaces its BINDING# rows for the pipeline. Pipeline save also writes the rows synchronously through the binding-validate call; this event is the reconciliation path. Source media-lake.pipelines; open-content (unknown fields ignored).",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "PipelinePromptBindingsChanged"
+    },
+    "source": {
+      "const": "media-lake.pipelines"
+    },
+    "detail": {
+      "type": "object",
+      "required": [
+        "tenant_id",
+        "event_id",
+        "pipeline_id",
+        "bindings"
+      ],
+      "properties": {
+        "tenant_id": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Producer-minted uuid; consumer dedup key."
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "correlation_id": {
+          "type": "string"
+        },
+        "performed_by": {
+          "type": "string"
+        },
+        "pipeline_id": {
+          "type": "string"
+        },
+        "pipeline_name": {
+          "type": "string"
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "node_id",
+              "prompt_ref"
+            ],
+            "properties": {
+              "node_id": {
+                "type": "string"
+              },
+              "prompt_ref": {
+                "type": "string",
+                "description": "The prompt id or slug exactly as the node stores it."
+              },
+              "range": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\^\\d+(\\.\\d+){0,2}$"
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^\\d+\\.\\d+\\.\\d+$"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

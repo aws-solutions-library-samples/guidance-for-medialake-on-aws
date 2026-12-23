@@ -51,11 +51,21 @@ class PipelineChangedConcurrentlyError(ConflictError):
 try:
     from routes import _catalog
     from routes._errors import PipelineNameTakenError
+    from routes._run_as import (
+        RunAsRequest,
+        apply_run_as_change,
+        require_run_as_authority,
+    )
     from routes._settings import PipelineSettingsRequest, data_expiration_days, to_pipeline_settings
     from routes._step_settings import RetryPolicyRequest, StepComputeRequest, step_settings_kwargs
 except ImportError:  # pragma: no cover — direct-module import path in tests
     from . import _catalog
     from ._errors import PipelineNameTakenError
+    from ._run_as import (
+        RunAsRequest,
+        apply_run_as_change,
+        require_run_as_authority,
+    )
     from ._settings import PipelineSettingsRequest, data_expiration_days, to_pipeline_settings
     from ._step_settings import RetryPolicyRequest, StepComputeRequest, step_settings_kwargs
 
@@ -183,6 +193,12 @@ class UpdatePipelineRequest(BaseRequest):
     # caller to be a member of that team; clearing requires membership of
     # the CURRENT owning team (a non-member can't lift the boundary).
     team_id: str | None = None
+    #: Run-as: the user or team this pipeline's collections nodes act as when nobody
+    #: started the run. ``null`` clears it (the pipeline then acts as itself); omitted
+    #: leaves it unchanged. Setting it needs the authority to lend that actor's access
+    #: (``domain.run_as``): yourself, a team you are an admin of, or anyone for a tenant
+    #: admin.
+    run_as: RunAsRequest | None = None
 
     @field_validator("name")
     @classmethod
@@ -222,6 +238,7 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
 
         updated_fields: list[str] = []
         renamed_from: str | None = None
+        _binding_definitions: dict = {}
 
         # Update name if provided and changed
         if body.name is not None and body.name != pipeline.name:
@@ -321,6 +338,11 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
             pipeline.team_id = body.team_id
             updated_fields.append("team_id")
 
+        # Run-as: explicit field presence, like team scope, so ``null`` (clear) is
+        # distinguishable from "unchanged".
+        if "run_as" in body.model_fields_set and apply_run_as_change(ctx, pipeline, body.run_as):
+            updated_fields.append("run_as")
+
         # Update tags if provided — full replacement, normalized
         # lowercase, bounded. Removing a tag value here NEVER mutates any
         # permission set that references it; the grant just stops matching.
@@ -392,6 +414,7 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
             definitions, known_types = _catalog.resolve_catalog_definitions(
                 node_types, node_versions
             )
+            _binding_definitions = definitions
 
             # Pin the as-ran node version — see
             # _catalog.pin_node_versions.
@@ -430,7 +453,7 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
                 from ._prompt_bindings import validate_bindings as _validate_bindings
 
             validation.errors.extend(
-                _validate_bindings(ctx.tenant_id, domain_nodes, definitions).errors
+                _validate_bindings(ctx.tenant_id, domain_nodes, definitions, ctx=ctx).errors
             )
 
             # Node settings against each node's catalog schema (PIPE_035) and links from
@@ -485,6 +508,13 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
                 projections.save_kind(pipeline.configuration, previous_configuration)
             )
 
+        # A pipeline with a run-as acts with that user's or team's access, so changing
+        # what it does is lending that access: only someone who could set the run-as may.
+        # Checked after the request's own run-as change, so clearing it in the same
+        # request lifts this. A layout or presentation save changes no behaviour.
+        if "configuration" in updated_fields:
+            require_run_as_authority(ctx, pipeline, "change this pipeline's steps")
+
         pipeline.updated_by = ctx.user_id
 
         # A tenant edit (definition or presentation, not layout) moves the edit
@@ -508,6 +538,23 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
             repo.update(ctx.tenant_id, pipeline, renamed_from=renamed_from, changed_by=ctx.user_id)
         except repo.ConditionalCheckFailed:
             raise PipelineChangedConcurrentlyError(pipelineId) from None
+
+        if "configuration" in updated_fields:
+            # The binding rows follow the saved configuration.
+            try:
+                from routes._prompt_bindings import record_bindings as _record_bindings
+            except ImportError:  # pragma: no cover — direct-module test path
+                from ._prompt_bindings import record_bindings as _record_bindings
+
+            _record_bindings(
+                ctx.tenant_id,
+                pipelineId,
+                pipeline.name,
+                pipeline.configuration.nodes,
+                _binding_definitions,
+                ctx=ctx,
+                user_id=ctx.user_id,
+            )
 
         # Snapshot only once the record has committed, so a rejected (conflicting)
         # edit leaves no history row for a version the pipeline never reached.
@@ -540,12 +587,11 @@ def register_update_pipeline_route(app: APIGatewayRestResolver) -> None:
         # The version the save produced, what is deployed and the status, so the
         # canvas header shows "Version N · not deployed" without a refetch.
         status = pipeline.status
-        return json_response(
-            data={
-                "pipeline_id": pipelineId,
-                "updated_fields": updated_fields,
-                "current_version": pipeline.current_version,
-                "deployed_version": pipeline.deployed_version,
-                "status": status.value if hasattr(status, "value") else status,
-            },
-        )
+        data = {
+            "pipeline_id": pipelineId,
+            "updated_fields": updated_fields,
+            "current_version": pipeline.current_version,
+            "deployed_version": pipeline.deployed_version,
+            "status": status.value if hasattr(status, "value") else status,
+        }
+        return json_response(data=data)

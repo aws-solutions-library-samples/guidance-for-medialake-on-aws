@@ -1,44 +1,31 @@
 /**
- * One block: its identity and its majors.
+ * One block: its draft, its versions and its settings.
  *
- * The lifecycle is the point of this page. A major goes `draft -> active -> deprecated ->
- * archived`, and three of those transitions have consequences a list cannot express:
- *
- * * **Publish is the immutability point.** Field references freeze, the resolved snapshot is
- *   written, the content hash is computed, and every referenced field becomes semantically
- *   immutable. It answers `200`; the indexes service then maps the major into every
- *   tenant's content index.
- * * **Archive is refused while a mount still pins the major** (`SCHEMA-049`), and the refusal
- *   names the mounts. That error is surfaced verbatim rather than replaced with a generic
- *   failure, because the mount list is the only actionable part of it.
+ * A version is `MAJOR.MINOR.PATCH`. A block has at most one draft; the person edits it and
+ * publishes, and the server picks the bump, so publishing first shows the server's preview.
+ * A minor or patch supersedes the previous row of its major; superseded rows are history.
+ * Deprecate and archive act on a major.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, Boxes, Plus } from 'lucide-react';
+import { Boxes } from 'lucide-react';
 import { QueryErrorResetBoundary } from '@tanstack/react-query';
 
 import { useI18n } from '@/i18n';
-import { logger } from '@/utils/logger';
-import { PermissionGate } from '@/authorization';
+import { usePermission, useSchemaPermissions } from '@/authorization';
 import { FeatureErrorBoundary } from '@/shared/components/errors';
 import { PageHeader } from '@/shared/components/layout';
-import { Button, Chip, Spinner, Surface, toast } from '@/shared/components/ui/primitives';
-import { DataGrid, useDataGrid, type RowAction } from '@/shared/components/ui/data-grid';
+import { Chip, Spinner, Tab, TabList, TabPanel, Tabs } from '@/shared/components/ui/primitives';
 
-import {
-  useArchiveBlockVersion,
-  useBlockVersions,
-  useCreateBlockVersion,
-  useDeprecateBlockVersion,
-  usePublishBlockVersion,
-  useSchemaBlock,
-} from './api';
-import { buildMajorColumns } from './components/majors-columns';
-import { CreateMajorDialog } from './components/CreateMajorDialog';
-import type { BlockVersion } from './types';
-
-const MAJOR_ROW_ESTIMATE = 48;
+import { useBlockDraft, useBlockVersions, useSchemaBlock } from './api';
+import { DraftEditor } from './components/DraftEditor';
+import { draftEditorKey } from './domain';
+import { IndexStatePanel } from './components/IndexStatePanel';
+import { SettingsPanel } from './components/SettingsPanel';
+import { VersionsPanel } from './components/VersionsPanel';
+import { everPublished, newestLive } from './versions';
+import { BlockActions } from './components/BlockActions';
 
 interface BlockDetailPageProps {
   blockId: string;
@@ -46,134 +33,17 @@ interface BlockDetailPageProps {
 
 export function BlockDetailPage({ blockId }: BlockDetailPageProps) {
   const { t } = useI18n(['schema', 'common']);
+  const permissions = useSchemaPermissions();
+  const { can } = usePermission();
 
   const blockQuery = useSchemaBlock(blockId);
   const versionsQuery = useBlockVersions(blockId);
-
-  const [showCreateMajor, setShowCreateMajor] = useState(false);
-
-  const createMajor = useCreateBlockVersion(blockId);
-  const publish = usePublishBlockVersion(blockId);
-  const deprecate = useDeprecateBlockVersion(blockId);
-  const archive = useArchiveBlockVersion(blockId);
+  const draftQuery = useBlockDraft(blockId);
 
   const block = blockQuery.data;
-  const versions = versionsQuery.data ?? [];
-
-  const handleCreateMajor = useCallback(
-    (input: {
-      fields: Array<{
-        fieldId: string;
-        name: string;
-        required?: boolean;
-        tightenings?: Record<string, unknown>;
-      }>;
-    }) => {
-      createMajor.mutate(input, {
-        onSuccess: (created) => {
-          setShowCreateMajor(false);
-          toast.success(t('MAJORS.CREATED', { major: created.major }));
-        },
-        onError: (error) => {
-          // The server's message is the useful part — an unmappable field or an
-          // unsatisfiable granularity policy both surface here and both name the cause.
-          toast.error(error instanceof Error ? error.message : t('MAJORS.CREATE_FAILED'));
-        },
-      });
-    },
-    [createMajor, t]
-  );
-
-  const runLifecycle = useCallback(
-    (action: 'publish' | 'deprecate' | 'archive', mutation: typeof publish, major: number) => {
-      mutation.mutate(major, {
-        onSuccess: () => {
-          toast.success(t(`MAJORS.${action.toUpperCase()}_OK`, { major }));
-          logger.info('[Schema] Major lifecycle applied', { blockId, major, action });
-        },
-        onError: (error) => {
-          // `SCHEMA-049` names the mounts still pinning the major; a generic message would
-          // throw away the only part a user can act on.
-          toast.error(
-            error instanceof Error ? error.message : t(`MAJORS.${action.toUpperCase()}_FAILED`)
-          );
-        },
-      });
-    },
-    [blockId, t]
-  );
-
-  const columns = useMemo(() => buildMajorColumns(t), [t]);
-  const features = useMemo(() => ({}), []);
-
-  const lifecyclePending = publish.isPending || deprecate.isPending || archive.isPending;
-
-  const rowActions = useMemo<RowAction<BlockVersion>[]>(
-    () => [
-      {
-        id: 'publish',
-        label: t('MAJORS.PUBLISH'),
-        onAction: (version) => runLifecycle('publish', publish, version.major),
-        isHidden: (version) => version.status !== 'draft',
-        isDisabled: () => lifecyclePending,
-      },
-      {
-        id: 'deprecate',
-        label: t('MAJORS.DEPRECATE'),
-        onAction: (version) => runLifecycle('deprecate', deprecate, version.major),
-        isHidden: (version) => version.status !== 'active',
-        isDisabled: () => lifecyclePending,
-      },
-      {
-        id: 'archive',
-        label: t('MAJORS.ARCHIVE'),
-        variant: 'danger',
-        onAction: (version) => runLifecycle('archive', archive, version.major),
-        isHidden: (version) => version.status !== 'deprecated',
-        isDisabled: () => lifecyclePending,
-      },
-    ],
-    [t, runLifecycle, publish, deprecate, archive, lifecyclePending]
-  );
-
-  const stateRenderers = useMemo(
-    () => ({
-      empty: (
-        <div className="py-10 text-center">
-          <p className="text-text-secondary">{t('MAJORS.NO_MAJORS')}</p>
-          <p className="mt-1 text-xs text-text-secondary">{t('MAJORS.NO_MAJORS_HINT')}</p>
-        </div>
-      ),
-      error: ({ retry }: { error: unknown; retry?: () => void }) => (
-        <div className="flex flex-col items-center justify-center px-4 py-10">
-          <AlertCircle className="mb-2 h-6 w-6 text-danger" />
-          <p className="mb-3 text-text-secondary">{t('MAJORS.LOAD_ERROR')}</p>
-          {retry && (
-            <Button variant="secondary" size="sm" onPress={() => retry()}>
-              {t('common:ACTIONS.RETRY')}
-            </Button>
-          )}
-        </div>
-      ),
-    }),
-    [t]
-  );
-
-  const grid = useDataGrid<BlockVersion>({
-    gridId: 'schema.block-majors',
-    columns,
-    getRowId: (version) => `${version.blockId}::${version.major}`,
-    data: versions,
-    isLoading: versionsQuery.isLoading,
-    error: versionsQuery.error,
-    onRetry: () => void versionsQuery.refetch(),
-    rowActions,
-    rowActionsVariant: 'menu',
-    features,
-    stateRenderers,
-    rowEstimate: MAJOR_ROW_ESTIMATE,
-    'aria-label': t('MAJORS.ARIA_LABEL'),
-  });
+  const draft = draftQuery.data ?? null;
+  const published = useMemo(() => versionsQuery.data ?? [], [versionsQuery.data]);
+  const live = useMemo(() => newestLive(published), [published]);
 
   if (blockQuery.isLoading) {
     return (
@@ -187,14 +57,16 @@ export function BlockDetailPage({ blockId }: BlockDetailPageProps) {
   if (!block) {
     return (
       <div className="flex flex-col items-center gap-3 p-12 text-center">
-        <Boxes className="h-10 w-10 text-text-secondary opacity-50" />
+        <Boxes className="h-10 w-10 text-text-secondary opacity-50" aria-hidden="true" />
         <h2 className="text-lg font-semibold text-text">{t('BLOCKS.NOT_FOUND_TITLE')}</h2>
         <p className="text-sm text-text-secondary">{t('BLOCKS.NOT_FOUND_DESC')}</p>
       </div>
     );
   }
 
-  const nextMajor = (block.latestMajor ?? 0) + 1;
+  const mayChange = permissions.mayChangeOrigin(block.origin);
+  const canEditDraft = (permissions.canCreate || permissions.canUpdate) && mayChange;
+  const editorKey = draftEditorKey(draft, live?.version);
 
   return (
     <QueryErrorResetBoundary>
@@ -211,6 +83,9 @@ export function BlockDetailPage({ blockId }: BlockDetailPageProps) {
               back={{ label: t('BLOCKS.BACK_TO_BLOCKS'), to: '/metadata/schema/blocks' }}
               badge={
                 <div className="flex items-center gap-2">
+                  <Chip size="sm" variant="soft">
+                    {t(`BLOCKS.SCOPE_${(block.scope ?? 'asset').toUpperCase()}`)}
+                  </Chip>
                   <Chip size="sm" variant={block.plane === 'segment' ? 'primary' : 'soft'}>
                     {block.plane === 'segment'
                       ? t('BLOCKS.PLANE_SEGMENT')
@@ -222,17 +97,12 @@ export function BlockDetailPage({ blockId }: BlockDetailPageProps) {
                 </div>
               }
               actions={
-                <PermissionGate action="create" subject="Schema">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onPress={() => setShowCreateMajor(true)}
-                    aria-label={t('MAJORS.CREATE_MAJOR')}
-                  >
-                    <Plus className="mr-1 h-4 w-4" />
-                    {t('MAJORS.CREATE_MAJOR')}
-                  </Button>
-                </PermissionGate>
+                <BlockActions
+                  block={block}
+                  canCopy={permissions.canCreate && (block.origin === 'system' || mayChange)}
+                  canDelete={permissions.canDelete && mayChange}
+                  published={everPublished(block.latestMajor, published)}
+                />
               }
             />
 
@@ -244,25 +114,67 @@ export function BlockDetailPage({ blockId }: BlockDetailPageProps) {
             {block.description && (
               <p className="text-sm text-text-secondary">{block.description}</p>
             )}
+            {block.origin === 'system' && !permissions.isPlatformAdmin && (
+              <p className="text-xs text-text-secondary">{t('BLOCKS.SYSTEM_READ_ONLY')}</p>
+            )}
 
-            <section className="space-y-2">
-              <div className="flex items-baseline justify-between">
-                <h3 className="text-sm font-semibold text-text">{t('MAJORS.SECTION_TITLE')}</h3>
+            <Tabs aria-label={block.namespace} defaultSelectedKey="draft">
+              <TabList aria-label={t('BLOCKS.TABS_LABEL')}>
+                <Tab id="draft">{t('BLOCKS.TAB_DRAFT')}</Tab>
+                <Tab id="versions">{t('BLOCKS.TAB_VERSIONS')}</Tab>
+                <Tab id="settings">{t('BLOCKS.TAB_SETTINGS')}</Tab>
+                <Tab id="index">{t('BLOCKS.TAB_INDEX')}</Tab>
+              </TabList>
+
+              <TabPanel id="draft" className="pt-4">
+                {draftQuery.isLoading || versionsQuery.isLoading ? (
+                  <Spinner size="sm" />
+                ) : (
+                  <DraftEditor
+                    key={editorKey}
+                    block={block}
+                    draft={draft}
+                    live={live}
+                    canEdit={canEditDraft}
+                    canPublish={permissions.canPublish && mayChange}
+                    canChangeDisplay={permissions.canUpdate && mayChange}
+                    showGrip={permissions.canUpdate}
+                    displayLockedReason={
+                      block.origin === 'system' && !permissions.isPlatformAdmin
+                        ? t('DISPLAY.PLATFORM_ONLY')
+                        : t('DISPLAY.READ_ONLY')
+                    }
+                  />
+                )}
+              </TabPanel>
+
+              <TabPanel id="versions" className="space-y-2 pt-4">
                 <p className="text-xs text-text-secondary">{t('MAJORS.SECTION_HINT')}</p>
-              </div>
-              <Surface variant="card">
-                <DataGrid controller={grid} showToolbar={false} />
-              </Surface>
-            </section>
-          </motion.div>
+                <VersionsPanel
+                  block={block}
+                  versions={published}
+                  isLoading={versionsQuery.isLoading}
+                  canDeprecate={permissions.canDeprecate && mayChange}
+                  canArchive={permissions.canArchive && mayChange}
+                />
+              </TabPanel>
 
-          <CreateMajorDialog
-            isOpen={showCreateMajor}
-            onClose={() => setShowCreateMajor(false)}
-            onSubmit={handleCreateMajor}
-            isPending={createMajor.isPending}
-            nextMajor={nextMajor}
-          />
+              <TabPanel id="settings" className="pt-4">
+                <SettingsPanel
+                  block={block}
+                  live={live}
+                  draft={draft}
+                  canUpdate={permissions.canUpdate && mayChange}
+                  canDraft={canEditDraft && block.status === 'active' && !block.supersededBy}
+                  canAdmin={permissions.canAdmin && mayChange}
+                />
+              </TabPanel>
+
+              <TabPanel id="index" className="pt-4">
+                <IndexStatePanel blockId={block.blockId} canReadIndexes={can('read', 'Search')} />
+              </TabPanel>
+            </Tabs>
+          </motion.div>
         </FeatureErrorBoundary>
       )}
     </QueryErrorResetBoundary>

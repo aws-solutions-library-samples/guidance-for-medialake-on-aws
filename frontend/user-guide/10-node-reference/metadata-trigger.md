@@ -9,7 +9,7 @@ that match. Example — run only for confident news that is a finished programme
 
 ```json
 {
-  "namespace": "{{ref:schema.content.routing}}",
+  "namespace": "analysis.content-routing",
   "where": [
     {"field": "editorialDomain", "op": "in", "values": ["news"]},
     {"field": "editorialDomainConfidence", "op": "gte", "value": 0.9},
@@ -48,7 +48,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 
 | Name | Label | Type | Mode | Default | Help | Description |
 |---|---|---|---|---|---|---|
-| `namespace` | Namespace | `text` | config | `` |  | The governed namespace to watch, e.g. {{ref:schema.content.routing}} in a template (the schema block id). Fires on production alias moves of this namespace only. |
+| `namespace` | Namespace | `text` | config | `` |  | The governed namespace to watch, by the name its schema block claims, e.g. analysis.content-routing. Not a {{ref:...}}: a ref resolves to the block id, which is not a namespace. Fires on production alias moves of this namespace only. |
 | `where` | Where | `json` | config | `[]` |  | Predicates ALL of which must hold on the production value: [{field, op, value\|values}]. ops: eq, ne, in, not_in, gt, gte, lt, lte, exists, absent. Non-numbers fail numeric ops closed. |
 | `watchFields` | Watched Fields | `json` | config | `[]` |  | Fields whose change counts (for on_change, and for 'changed'/'previous' in the output). Empty: the predicated fields. List only the labels — a confidence or model id moving is not a change. |
 | `rerun` | Re-run | `select` | config | `once` |  | once: one start per asset, ever — later writes never start it again. on_change: start again when a write changes a watched field, or makes 'where' hold again. |

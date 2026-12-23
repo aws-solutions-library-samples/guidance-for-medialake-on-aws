@@ -7,6 +7,7 @@
 
 export {
   useRealtimeChannel,
+  DEGRADED_POLL_MS,
   type RealtimeFrame,
   type RealtimeChannelState,
   type UseRealtimeChannelOptions,

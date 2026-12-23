@@ -48,7 +48,7 @@
         "id": { "$ref": "#/$defs/resourceId" },
         "version": {
           "type": ["integer", "string"],
-          "description": "The immutable version used (prompt version number, node semver, pipeline version). Absent for unversioned kinds."
+          "description": "The immutable version used (prompt semver string, node semver, pipeline version). Absent for unversioned kinds."
         },
         "coordinate": {
           "type": "string",
@@ -148,7 +148,11 @@
         "tenantId": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
         "invocationId": { "type": "string", "minLength": 1 },
         "promptId": { "$ref": "#/$defs/resourceId" },
-        "promptVersion": { "type": "integer", "minimum": 1 },
+        "promptVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "description": "The prompt's semantic version."
+        },
         "providerId": { "type": "string", "minLength": 1 },
         "providerModelId": { "type": "string", "minLength": 1 },
         "executionId": { "$ref": "common.defs.schema.json#/$defs/runId" },

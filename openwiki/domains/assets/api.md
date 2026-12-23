@@ -78,6 +78,8 @@ their own function). Do not edit it by hand. The permission each route requires 
 | POST | `/assets/<asset_id>/representations/<rep_id>/components` | Add or replace a component (with its locations) on an existing representation. | path: `asset_id`, `rep_id`<br>body: `ComponentIn` | 200 or 201 (conditional); standard envelope |
 | DELETE | `/assets/<asset_id>/representations/<rep_id>/components/<component_id>` | Remove a component and its locations from a representation. | path: `asset_id`, `rep_id`, `component_id` | 200; standard envelope |
 | GET | `/assets/<asset_id>/representations/<rep_id>/embedded` | The full registry for one representation — paged, searchable, versioned. | path: `asset_id`, `rep_id`<br>query: `q`, `cursor`, `versionId` | 200; standard envelope |
+| GET | `/assets/<asset_id>/representations/<rep_id>/metadata` | One file's named namespaces and its raw-tag counts per standard. | path: `asset_id`, `rep_id`<br>query: `versionId` | 200; standard envelope |
+| POST | `/assets/<asset_id>/representations/<rep_id>/remove` | Delete one representation of an asset for good. | path: `asset_id`, `rep_id`<br>body: `RemoveRepresentationRequest` | 200; standard envelope |
 | POST | `/assets/<asset_id>/representations/<rep_id>/retrieve` | Make an offline representation readable for ``days`` at ``retrievalTier``. | path: `asset_id`, `rep_id`<br>body: `RetrieveRequest` | 200; standard envelope |
 | POST | `/assets/<asset_id>/representations/<rep_id>/tier` | Move one representation's bytes, leaving the others where they are. | path: `asset_id`, `rep_id`<br>body: `TierRequest` | defined by return path; delegated/direct |
 | GET | `/assets/<asset_id>/representations/<rep_id>/versions` | List a representation's versions, labelled, in storage order. | path: `asset_id`, `rep_id` | 200; standard envelope |
@@ -101,7 +103,7 @@ their own function). Do not edit it by hand. The permission each route requires 
 | POST | `/assets/<asset_id>/segments/review-hold` | Hold a lane for a review: ``production`` then moves only on its approval. | path: `asset_id`<br>body: `ReviewHoldRequest` | 201; standard envelope |
 | GET | `/assets/<asset_id>/segments/versions` | A namespace's version history, newest first, paged — edits only; ``appends=true`` | path: `asset_id`<br>query: `namespace`, `cursor`, `appends` | 200; standard envelope |
 | GET | `/assets/<asset_id>/share-links` | List active share links for an asset. | path: `asset_id` | 200; standard envelope |
-| POST | `/assets/<asset_id>/share-links` | Create a share link for an asset. | path: `asset_id`<br>body: `CreateShareLinkRequest` | 201; standard envelope |
+| POST | `/assets/<asset_id>/share-links` | Create a share link for an asset. | path: `asset_id`<br>body: `CreateShareLinkRequest` | defined by return path; delegated/direct |
 | DELETE | `/assets/<asset_id>/share-links/<link_id>` | Revoke (deactivate) a share link. | path: `asset_id`, `link_id` | 200; standard envelope |
 | PUT | `/assets/<asset_id>/source-facts` | Merge one report into the asset's ``source_facts`` and apply its effects. | path: `asset_id`<br>body: `PutSourceFactsRequest` | 200; standard envelope |
 | PUT | `/assets/<asset_id>/source-renditions` | Write one complete renditions snapshot. | path: `asset_id`<br>body: `PutSourceRenditionsRequest` | defined by return path; delegated/direct |
@@ -352,7 +354,7 @@ Content-Type: application/json
 ```
 
 Body model: `CreateCommentRequest` from `backend/src/assets/api/models.py`. Required fields are shown above.
-Optional fields: `parentCommentId`, `mentions`, `subject`.
+Optional fields: `parentCommentId`, `mentions`, `subject`, `idempotencyKey`, `authorLabel`.
 
 **Response — 201 (standard envelope)**
 
@@ -1473,6 +1475,69 @@ Implementation result: `{'asset_id': asset_id, 'rep_id': rep_id, 'versionId': ve
 </details>
 
 <details>
+<summary><code>GET /assets/&lt;asset_id&gt;/representations/&lt;rep_id&gt;/metadata</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/manage_representation_metadata.py`
+
+**Request**
+
+```http
+GET /assets/asset-id-123/representations/rep-id-123/metadata?versionId=<versionId> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of read>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `read`.
+
+</details>
+
+<details>
+<summary><code>POST /assets/&lt;asset_id&gt;/representations/&lt;rep_id&gt;/remove</code> — request/response example</summary>
+
+Source: `backend/src/assets/api/routes/remove_representation.py`
+
+**Request**
+
+```http
+POST /assets/asset-id-123/representations/rep-id-123/remove HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"expectedRev":1}
+```
+
+Body model: `RemoveRepresentationRequest` from `backend/src/assets/api/routes/remove_representation.py`. Required fields are shown above.
+Optional fields: `reason`.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'assetId': asset_id, 'representationId': rep_id, 'rev': int(result.core.get('rev') or 0)}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'assetId': asset_id, 'representationId': rep_id, 'rev': int(result.core.get('rev') or 0)}`.
+
+</details>
+
+<details>
 <summary><code>POST /assets/&lt;asset_id&gt;/representations/&lt;rep_id&gt;/retrieve</code> — request/response example</summary>
 
 Source: `backend/src/assets/api/routes/storage_tiering.py`
@@ -2178,21 +2243,15 @@ Content-Type: application/json
 ```
 
 Body model: `CreateShareLinkRequest` from `backend/src/assets/domain/models.py`. Required fields are shown above.
-Optional fields: `expiresInHours`, `allowDownload`, `password`, `subject`.
+Optional fields: `expiresInHours`, `allowDownload`, `password`, `subject`, `idempotencyKey`, `pipelineId`.
 
-**Response — 201 (standard envelope)**
+**Response — defined by return path (delegated/direct)**
 
-```json
-{
-  "data": "<result of ShareLinkResponse.model_validate(link).model_dump(mode='json', by_alias=True)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
+```text
+<response returned by _link_response(link, status_code)>
 ```
 
-Implementation result: `ShareLinkResponse.model_validate(link).model_dump(mode='json', by_alias=True)`.
+Implementation result: `_link_response(link, status_code)`.
 
 </details>
 
@@ -2241,7 +2300,7 @@ Content-Type: application/json
 ```
 
 Body model: `PutSourceFactsRequest` from `backend/src/assets/api/routes/manage_source_facts.py`. Required fields are shown above.
-Optional fields: `fileId`, `versionId`, `name`, `path`, `owner`, `sourceCreatedAt`, `sourceModifiedAt`, `description`, `sequence`, `removedAtSource`, `onRemoved`, `followName`.
+Optional fields: `fileId`, `versionId`, `name`, `path`, `owner`, `sourceCreatedAt`, `sourceModifiedAt`, `description`, `sequence`, `removedAtSource`, `onRemoved`, `followName`, `location`.
 
 **Response — 200 (standard envelope)**
 
@@ -2634,7 +2693,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of [c.to_dict() for c in candidates]>",
+  "data": "<result of items>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -2642,7 +2701,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `[c.to_dict() for c in candidates]`.
+Implementation result: `items`.
 
 </details>
 

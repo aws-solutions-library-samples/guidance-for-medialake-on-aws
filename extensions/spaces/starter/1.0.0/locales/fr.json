@@ -1,0 +1,27 @@
+{
+  "TITLE": "Démarrage",
+  "INTRO": "Un petit Space qui montre ce qu'offre le SDK des Spaces. Copiez-le et modifiez-le.",
+  "EXAMPLE": "Exemple",
+  "SHELF": {
+    "TITLE": "Fichiers récents",
+    "EMPTY": "Aucun fichier pour l'instant.",
+    "ERROR": "Les fichiers n'ont pas pu être chargés.",
+    "LOADING": "Chargement des fichiers",
+    "CANNOT_PLAY": "Ce fichier ne peut pas être lu.",
+    "UNNAMED": "Sans titre"
+  },
+  "PLAYER": {
+    "TITLE": "Lecteur",
+    "CLOSE": "Fermer"
+  },
+  "COMPACT": {
+    "LABEL": "Cartes compactes",
+    "SAVE_FAILED": "Le réglage n'a pas pu être enregistré."
+  },
+  "CHAT": {
+    "HINT": "Ouvrez l'assistant depuis la barre du haut pour l'interroger sur ces fichiers."
+  },
+  "PERMISSION": {
+    "NO_READ": "Vous n'avez pas accès à la lecture des fichiers."
+  }
+}

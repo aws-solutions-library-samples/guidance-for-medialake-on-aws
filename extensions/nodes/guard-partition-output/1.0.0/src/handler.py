@@ -129,7 +129,7 @@ DEFAULT_MAX_RETRIES = 2
 MAX_RETRIES = 3
 DEFAULT_MIN_COVERAGE = 0.5
 DEFAULT_MAX_TOKENS = 4096
-DEFAULT_ALIAS = "production"
+DEFAULT_ALIAS = "^1"
 _REASONING_EFFORTS = ("low", "medium", "high")
 #: ``retryReasoningEffort`` values: ``same`` repeats ``reasoningEffort`` (1.0.0).
 _RETRY_EFFORTS = ("same", "none", *_REASONING_EFFORTS)
@@ -392,25 +392,42 @@ def _request_input(config: dict[str, Any], effort: str) -> dict[str, Any]:
     return out
 
 
+
+def _prompt_ref_body(prompt_id: str, binding: str) -> dict[str, str]:
+    """The ``promptRef`` the Models service compiles: id plus exactly one of version, range, label."""
+    if re.fullmatch(r"\d+\.\d+\.\d+", binding):
+        return {"promptId": prompt_id, "version": binding}
+    if re.fullmatch(r"\^\d+(\.\d+){0,2}", binding):
+        return {"promptId": prompt_id, "range": binding}
+    return {"promptId": prompt_id, "label": binding}
+
+
 def _prompt_ref(config: dict[str, Any]) -> tuple[str, str]:
     prompt = config.get("prompt")
     prompt_id = prompt.get("promptId") if isinstance(prompt, dict) else None
     if not prompt_id or "{{" in str(prompt_id):
         raise NodePermanentError("prompt must reference a prompt by promptId")
-    alias = (prompt.get("alias") if isinstance(prompt, dict) else None) or DEFAULT_ALIAS
-    return str(prompt_id), str(alias)
+    alias = DEFAULT_ALIAS
+    if isinstance(prompt, dict):
+        # The binding: an exact version, a label, or a major range; never a moving alias.
+        for key in ("version", "label", "range"):
+            value = prompt.get(key)
+            if isinstance(value, str) and value.strip():
+                alias = value.strip()
+                break
+    return str(prompt_id), alias
 
 
-def _slots(config: dict[str, Any]) -> dict[str, Any]:
-    """The slots as the middleware resolved them; an unresolved reference fails here."""
-    raw = config.get("slots")
-    slots = dict(raw) if isinstance(raw, dict) else {}
-    for name, value in slots.items():
+def _variables(config: dict[str, Any]) -> dict[str, Any]:
+    """The variables as the middleware resolved them; an unresolved reference fails here."""
+    raw = config.get("variables")
+    variables = dict(raw) if isinstance(raw, dict) else {}
+    for name, value in variables.items():
         if isinstance(value, str) and "{{" in value:
             raise NodePermanentError(
-                f"slot {name!r} still holds an unresolved reference {value[:80]!r}"
+                f"variable {name!r} still holds an unresolved reference {value[:80]!r}"
             )
-    return slots
+    return variables
 
 
 # ---------------------------------------------------------------------------- model
@@ -491,8 +508,8 @@ def _submit(
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": _slots(config),
+            "promptRef": _prompt_ref_body(prompt_id, alias),
+            "variables": _variables(config),
         },
         metadata={
             "nodeId": ctx.node_id,

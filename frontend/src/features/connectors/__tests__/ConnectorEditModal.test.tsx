@@ -306,6 +306,99 @@ describe('ConnectorEditModal for a connector of another type', () => {
   });
 });
 
+describe('ConnectorEditModal for a setting typed back after the setup (setup.outputs)', () => {
+  const VALID_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const base = feedConnector().declaration;
+  // A made-up declaration: the feed type with one more setting, declared required.
+  const declaration = (
+    over: Partial<ConnectorDetail['declaration']> = {}
+  ): ConnectorDetail['declaration'] => ({
+    ...base,
+    parameters: [
+      ...base.parameters,
+      { name: 'returnedId', type: 'text', label: 'Returned ID', required: true },
+    ] as ConnectorDetail['declaration']['parameters'],
+    configSchema: {
+      ...base.configSchema,
+      properties: {
+        ...(base.configSchema?.properties as Record<string, unknown>),
+        returnedId: { type: 'string', pattern: '^[0-9a-f-]{36}$' },
+      },
+      required: ['integrationId', 'endpoint', 'returnedId'],
+    },
+    setup: { kind: 'file', path: 'customer/', values: [], secrets: [], outputs: ['returnedId'] },
+    ...over,
+  });
+  const field = () => screen.getByRole('textbox', { name: /^Returned ID/ });
+
+  it('a waiting connector without it can still save, and setting it sends it', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(
+      feedConnector({ status: 'awaiting_setup', declaration: declaration() })
+    );
+
+    expect(field()).toBeEnabled();
+    expect(save()).toBeEnabled();
+    await user.click(field());
+    await user.paste(VALID_ID);
+    await user.click(save());
+
+    expect(onSave.mock.calls[0]![0].config).toEqual({ pollSeconds: 60, returnedId: VALID_ID });
+  });
+
+  it('corrects a wrong value on an active connector', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(
+      feedConnector({
+        declaration: declaration(),
+        config: {
+          integrationId: 'int-feed',
+          endpoint: FEED_ENDPOINT,
+          pollSeconds: 60,
+          returnedId: '11111111-1111-1111-1111-111111111111',
+        },
+      })
+    );
+
+    expect(field()).toBeEnabled();
+    await user.clear(field());
+    await user.paste(VALID_ID);
+    await user.click(save());
+
+    expect(onSave.mock.calls[0]![0].config).toMatchObject({ returnedId: VALID_ID });
+  });
+
+  it('stays read-only and unsent when the declaration fixes it', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderModal(
+      feedConnector({
+        declaration: declaration({
+          immutableParameters: [...base.immutableParameters, 'returnedId'],
+        }),
+        config: {
+          integrationId: 'int-feed',
+          endpoint: FEED_ENDPOINT,
+          pollSeconds: 60,
+          returnedId: VALID_ID,
+        },
+      })
+    );
+
+    expect(field()).toBeDisabled();
+    await user.click(save());
+    expect(onSave.mock.calls[0]![0].config).not.toHaveProperty('returnedId');
+  });
+
+  it('a required setting that is not an output still blocks the save while empty', () => {
+    renderModal(
+      feedConnector({ status: 'awaiting_setup', declaration: declaration({ setup: null }) })
+    );
+
+    expect(field()).toBeEnabled();
+    expect(save()).toBeDisabled();
+  });
+});
+
 describe('ConnectorEditModal for a TAMS connector with derived-asset sources', () => {
   const pickers = () =>
     screen.getAllByTestId('integration-picker').map((picker) => picker.dataset.label);

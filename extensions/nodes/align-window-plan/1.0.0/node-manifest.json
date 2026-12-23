@@ -105,6 +105,16 @@
             "path": "batch_seconds",
             "type": "number",
             "description": "The batch budget used."
+          },
+          {
+            "path": "no_speech",
+            "type": "boolean",
+            "description": "True when the file has no speech to work on; the result is then empty and the pipeline ends the run as a success."
+          },
+          {
+            "path": "note",
+            "type": "string",
+            "description": "Why the result is empty when no_speech is true (transcription heard no words); null otherwise."
           }
         ]
       }

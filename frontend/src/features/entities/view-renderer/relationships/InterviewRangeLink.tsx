@@ -4,7 +4,7 @@
  * opens the interview's entity page). A sibling of that link, never inside it.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { formatTimecode } from '@/shared/utils/format';

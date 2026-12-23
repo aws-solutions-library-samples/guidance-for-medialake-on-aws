@@ -1,7 +1,8 @@
 """TeamsClient over the teams AWS_IAM routes.
 
-Decided 2026-11-07 (C): team-admin authority is an authorization decision and
-reads the Teams row (infra.team_rows, test_team_rows.py); the lookups stay here.
+Team-admin authority is asked of the Teams service too (``GET
+/teams/{id}/admin-check``), the way Collections and Pipelines ask it: the agents
+service no longer reads the Teams table at all.
 
 Found earlier: is_team_admin and keep_tenant_teams still read the teams
 table, which the agents API cannot read (took the grant away), and
@@ -123,7 +124,64 @@ def test_no_base_url_fails_closed_for_checks(aws, monkeypatch):
     monkeypatch.delenv("PLATFORM_API_BASE_URL", raising=False)
     with pytest.raises(tc.TeamsUnavailable):
         tc.TeamsClient().keep_tenant_teams(tenant_id="t-1", teams=["team-a"])
+    with pytest.raises(tc.TeamsUnavailable):
+        tc.TeamsClient().is_team_admin("team-a", "lead", tenant_id="t-1")
     assert tc.TeamsClient().members("team-a", tenant_id="t-1") == []
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_admin_check_asks_the_teams_route(aws, http, answer):
+    calls, answers = http
+    answers.append(_Resp(_envelope({"teamId": "team a", "userId": "lead", "isAdmin": answer})))
+    assert tc.TeamsClient().is_team_admin("team a", "lead", tenant_id="t-1") is answer
+    (call,) = calls
+    assert (call["method"], call["path"]) == ("GET", "/teams/team%20a/admin-check")
+    assert call["params"] == {"tenantId": "t-1", "userId": "lead"}
+    assert call["headers"]["X-Tenant-ID"] == "t-1"
+    assert call["headers"]["X-Source-Service"] == "agents-api"
+    assert "Authorization" in call["headers"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _Resp({}, status=403),
+        _Resp({}, status=503),
+        RuntimeError("down"),
+        _Resp(_envelope({"isAdmin": "yes"})),
+        _Resp(_envelope({})),
+    ],
+)
+def test_admin_check_fails_closed(aws, http, answer):
+    """A refused, failed or malformed answer is a 503, never an allow."""
+    _, answers = http
+    answers.append(answer)
+    with pytest.raises(tc.TeamsUnavailable):
+        tc.TeamsClient().is_team_admin("team-a", "lead", tenant_id="t-1")
+
+
+def test_admin_check_with_a_blank_id_is_not_admin_and_makes_no_call(aws, http):
+    calls, _ = http
+    assert tc.TeamsClient().is_team_admin("", "lead", tenant_id="t-1") is False
+    assert tc.TeamsClient().is_team_admin("team-a", "", tenant_id="t-1") is False
+    assert tc.TeamsClient().is_team_admin("team-a", "lead", tenant_id="") is False
+    assert calls == []
+
+
+def test_the_registry_routes_ask_the_teams_service():
+    """Skills and MCP servers decide team-admin authority through TeamsClient."""
+    import inspect
+
+    from api.routes import registry
+
+    source = inspect.getsource(registry._team_admin)
+    assert "TeamsClient" in source and "team_rows" not in source
+
+
+def test_the_agents_service_has_no_team_rows_module():
+    import importlib.util
+
+    assert importlib.util.find_spec("infra.team_rows") is None
 
 
 def test_a_signed_call_carries_a_caller_proof_bound_to_this_api(aws, monkeypatch):
@@ -143,12 +201,3 @@ def test_a_signed_call_carries_a_caller_proof_bound_to_this_api(aws, monkeypatch
 def test_a_url_that_is_not_an_api_sends_no_proof(aws):
     headers = tc._sign("GET", "https://example.com/teams/x", None, None, "t-1")
     assert "X-ML-Caller-Proof" not in headers
-
-
-def test_the_prompts_client_sends_a_caller_proof(aws):
-    import infra.prompts_client as pc
-
-    headers = pc._sign(
-        "https://abc123.execute-api.us-east-1.amazonaws.com/v1/prompts/p/versions/1", "t-1"
-    )
-    assert "X-ML-Caller-Proof" in headers

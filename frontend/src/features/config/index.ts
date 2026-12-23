@@ -7,28 +7,33 @@
 export type {
   Tenant,
   TenantLimits,
-  TenantFeatureFlags,
+  TenantSettings,
+  MemberTenantSettings,
   TenantBranding,
   CreateTenantInput,
   UpdateTenantInput,
   UpdateTenantLimitsInput,
-  UpdateTenantFeaturesInput,
+  UpdateTenantSettingsInput,
   UpdateTenantBrandingInput,
   SystemSettings,
   UpdateSystemSettingsInput,
+  LibraryFeatureFlags,
+  CostConfirmationPolicy,
+  TenantPolicy,
+  UpdateTenantPolicyInput,
 } from './types/config.types';
 
 export {
   useSystemSettings,
   useUpdateSystemSettings,
+  useTenantPolicy,
+  useUpdateTenantPolicy,
   useMyTenants,
   useActiveTenant,
   useSwitchTenant,
   configKeys,
 } from './api/configHooks';
 
-export { useFeatureFlag } from './hooks/useFeatureFlag';
-export type { FeatureFlagState } from './hooks/useFeatureFlag';
 export { TenantOverview } from './components/TenantOverview';
 export { TenantCreateModal } from './components/TenantCreateModal';
 export { TenantEditModal } from './components/TenantEditModal';

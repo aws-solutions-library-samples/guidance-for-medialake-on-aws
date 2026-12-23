@@ -47,7 +47,7 @@ from domain.manifests import (
     effective_required,
     normalize_variable_decls,
 )
-from domain.semver import satisfies
+from domain.model_requirements import merge_model_requirements
 
 __all__ = [
     "DESTINATION_BY_KIND",
@@ -59,6 +59,7 @@ __all__ = [
     "PlanResourceInput",
     "PlanSource",
     "PlannedModelRequirement",
+    "gather_model_requirements",
     "plan_model_requirements",
     "PlannedBinding",
     "PlannedResource",
@@ -262,6 +263,12 @@ class PlanResourceInput:
     #: carries them itself (standalone releases do; package refs carry theirs on
     #: the release's edge records).
     dependencies: Sequence[Mapping[str, Any]] = ()
+    #: The self-hosted models this resource's own release declares.
+    model_requirements: Sequence[ModelRequirementDecl] = ()
+    #: True when the plan loader added this resource to satisfy another's dependency,
+    #: rather than the entry naming it. A package's own model list applies to the
+    #: pipelines the package names, not to what they pull in (those carry their own).
+    pulled_in: bool = False
 
 
 @dataclass(frozen=True)
@@ -273,6 +280,8 @@ class PlanSource:
     #: ``{"from": ..., "to": ..., "type": ...}`` edges over ``resource_logical_id``.
     edges: Sequence[Mapping[str, Any]] = ()
     node_requirements: Sequence[NodeRequirementDecl] = ()
+    #: The entry's own model list: a package's ``model_requirements``. A resource's own
+    #: list travels on its :class:`PlanResourceInput`.
     model_requirements: Sequence[ModelRequirementDecl] = ()
 
 
@@ -298,6 +307,11 @@ class PlannedResource:
     #: authority: re-deriving it at create time from a release that has since
     #: been re-published would route somewhere the user never previewed.
     variant: str | None = None
+    #: The self-hosted models this resource cannot run without: its own, its package's
+    #: when it is a pipeline the package names, and those of every resource it depends
+    #: on through an ordering edge (a pipeline that calls a pipeline needs that one's
+    #: models too).
+    models: tuple[str, ...] = ()
 
     def to_api_response(self) -> dict[str, Any]:
         return {
@@ -310,6 +324,7 @@ class PlannedResource:
             "level": self.level,
             "depends_on": list(self.depends_on),
             "variant": self.variant,
+            "models": list(self.models),
         }
 
 
@@ -393,52 +408,85 @@ class PlannedBinding:
         }
 
 
-#: How a model requirement stands against the deployment's installed models.
+#: How the import will meet a model, as a dry run of the Models Service answered for the
+#: importing user (``domain.model_wait`` maps the same answers onto a running job).
 MODEL_MET = "met"
-MODEL_NOT_INSTALLED = "not_installed"
-MODEL_OUT_OF_RANGE = "out_of_range"
-#: The installed models could not be read (no permission, or the read failed).
+MODEL_INSTALL = "install"
+MODEL_UPGRADE = "upgrade"
+MODEL_PENDING = "pending"
+#: The importing user may not make the install or upgrade it needs. A plan blocker.
+MODEL_ADMIN_REQUIRED = "admin_required"
+#: No shipped release satisfies the range. A plan blocker.
+MODEL_UNAVAILABLE = "unavailable"
+#: An installation exists in a state an operator must settle. A plan blocker.
+MODEL_WAITING = "waiting"
+MODEL_REFUSED = "refused"
+#: The Models Service could not be asked. Not a blocker: the job asks again.
 MODEL_UNKNOWN = "unknown"
+#: Two resources need the model at ranges no one version satisfies. A plan blocker.
+MODEL_CONFLICT = "conflict"
+
+_BLOCKING_MODEL_STATUSES = frozenset(
+    {MODEL_ADMIN_REQUIRED, MODEL_UNAVAILABLE, MODEL_WAITING, MODEL_REFUSED, MODEL_CONFLICT}
+)
 
 
 @dataclass(frozen=True)
 class PlannedModelRequirement:
-    """One ``model_requirements`` row and whether this deployment meets it.
+    """One model the import needs, merged over every resource that declares it.
 
-    An unmet requirement neither parks nor refuses the import. When the job finalizes,
-    the Templates Service asks the Models Service to install the newest shipped release
-    in range (``ensure_model_requirements``), and records the outcome in the installation;
-    the content that needs the model runs once that installation is ready.
+    The job asks the Models Service for it before creating anything, and turns on the
+    resources that need it only once it is ready (``domain.model_wait``). A status that
+    waiting cannot change is a plan blocker, and a submit is refused (``TEMPLATE-036``).
     """
 
     model_id: str
     version_range: str
     status: str
+    #: The installed version for ``met``; the version an install or upgrade would reach.
     installed_version: str | None = None
+    #: The logical ids that declared the model (a package's list is attributed to the
+    #: pipelines the package names).
+    required_by: tuple[str, ...] = ()
+    detail: str | None = None
 
     @property
     def unmet(self) -> bool:
-        return self.status in (MODEL_NOT_INSTALLED, MODEL_OUT_OF_RANGE)
+        """Not ready yet, and the import will install or upgrade it (or one is on its way)."""
+        return self.status in (MODEL_INSTALL, MODEL_UPGRADE, MODEL_PENDING)
+
+    @property
+    def blocking(self) -> bool:
+        return self.status in _BLOCKING_MODEL_STATUSES
 
     @property
     def message(self) -> str:
-        if self.status == MODEL_NOT_INSTALLED:
-            return (
-                f"requires model {self.model_id} {self.version_range}; not installed, "
-                "so it is installed with this package"
-            )
-        if self.status == MODEL_OUT_OF_RANGE:
-            return (
-                f"requires model {self.model_id} {self.version_range}; "
-                f"installed at {self.installed_version}, outside the range, so it is "
-                "upgraded with this package"
-            )
-        if self.status == MODEL_UNKNOWN:
-            return (
-                f"requires model {self.model_id} {self.version_range}; "
-                "the installed models could not be read"
-            )
-        return f"model {self.model_id} {self.installed_version} satisfies {self.version_range}"
+        head = f"requires model {self.model_id} {self.version_range}"
+        version = self.installed_version or "?"
+        text = {
+            MODEL_MET: f"model {self.model_id} {version} satisfies {self.version_range}",
+            MODEL_INSTALL: f"{head}; not installed, so {version} is installed with this import",
+            MODEL_UPGRADE: f"{head}; upgraded to {version} with this import",
+            MODEL_PENDING: f"{head}; its installation is already on its way",
+            MODEL_ADMIN_REQUIRED: f"{head}; only a platform administrator can install it",
+            MODEL_UNAVAILABLE: f"{head}; no shipped release satisfies the range",
+            MODEL_WAITING: f"{head}; its installation needs repair by an operator",
+            MODEL_REFUSED: f"{head}; the Models Service refused to place it",
+            MODEL_UNKNOWN: f"{head}; the Models Service could not be asked",
+            MODEL_CONFLICT: (
+                f"requires model {self.model_id} at {self.version_range}, "
+                "and no version satisfies all of them"
+            ),
+        }
+        return text.get(self.status, f"{head}; {self.status}")
+
+    def blocker(self) -> dict[str, Any]:
+        return {
+            "model_id": self.model_id,
+            "reason": self.status,
+            "required_by": list(self.required_by),
+            "message": self.message,
+        }
 
     def to_api_response(self) -> dict[str, Any]:
         return {
@@ -446,43 +494,88 @@ class PlannedModelRequirement:
             "version_range": self.version_range,
             "status": self.status,
             "installed_version": self.installed_version,
+            "required_by": list(self.required_by),
+            "detail": self.detail,
             "message": self.message,
         }
 
 
 def plan_model_requirements(
-    requirements: Iterable[ModelRequirementDecl],
-    installed: Mapping[str, Sequence[str]] | None,
+    requirements: Iterable[Any],
+    answers: Mapping[str, Mapping[str, Any]] | None,
 ) -> tuple[PlannedModelRequirement, ...]:
-    """Each requirement against ``installed`` (model id → installed versions).
+    """Each requirement against a dry run of the Models Service (model id → outcome).
 
-    ``installed`` is ``None`` when the inventory could not be read: every row is then
-    ``unknown`` rather than ``not_installed``, so a failed read never tells an
-    operator to install a model they already have.
+    A requirement is anything with ``model_id`` and ``version_range`` (a declaration or
+    a merged row); ``required_by`` is read when present.
+
+    ``answers`` is ``None`` when the dry run could not be made: every row is then
+    ``unknown``, never a status the user would act on.
     """
     rows: list[PlannedModelRequirement] = []
     for req in requirements:
-        if installed is None:
-            rows.append(PlannedModelRequirement(req.model_id, req.version_range, MODEL_UNKNOWN))
-            continue
-        versions = list(installed.get(req.model_id, ()))
-        if not versions:
-            rows.append(
-                PlannedModelRequirement(req.model_id, req.version_range, MODEL_NOT_INSTALLED)
+        outcome = answers.get(req.model_id) if answers is not None else None
+        status = str((outcome or {}).get("action") or MODEL_UNKNOWN)
+        if status == "failed":
+            status = MODEL_UNKNOWN
+        rows.append(
+            PlannedModelRequirement(
+                req.model_id,
+                req.version_range,
+                status,
+                (outcome or {}).get("version"),
+                required_by=tuple(getattr(req, "required_by", ()) or ()),
+                detail=(outcome or {}).get("detail"),
             )
-            continue
-        good = [v for v in versions if satisfies(req.version_range, v)]
-        if good:
-            rows.append(
-                PlannedModelRequirement(req.model_id, req.version_range, MODEL_MET, good[0])
-            )
-        else:
-            rows.append(
-                PlannedModelRequirement(
-                    req.model_id, req.version_range, MODEL_OUT_OF_RANGE, sorted(versions)[0]
-                )
-            )
+        )
     return tuple(sorted(rows, key=lambda r: r.model_id))
+
+
+def gather_model_requirements(
+    source: PlanSource,
+    prereqs: Mapping[str, set[str]],
+    order: Sequence[str],
+) -> tuple[tuple[Any, ...], dict[str, tuple[str, ...]]]:
+    """Every model the plan needs, merged per model, and the models each resource needs.
+
+    Declarations come from three places: the entry's own list (a package's), each
+    resource's own list, and — because the plan loader added them as resources — each
+    pulled-in dependency's list. A package's list is attributed to the pipelines the
+    package names, since those are what call the models; with no such pipeline it is
+    attributed to the entry, so the row is still planned.
+
+    A resource needs what it declares, its package's list when it is a pipeline the
+    package names, and everything its ordering prerequisites need. ``order`` must list
+    prerequisites before dependants (the flattened levels), which makes that transitive.
+    """
+    resources = {r.resource_logical_id: r for r in source.resources}
+    package_pipelines = [
+        r.resource_logical_id
+        for r in source.resources
+        if str(r.kind) == "pipeline" and not r.pulled_in
+    ]
+    entry_models = list(source.model_requirements or ())
+
+    declarations: list[tuple[str, str, str]] = []
+    for decl in entry_models:
+        for logical_id in package_pipelines or [source.entry.entry_id]:
+            declarations.append((logical_id, decl.model_id, decl.version_range))
+    for resource in source.resources:
+        for decl in resource.model_requirements or ():
+            declarations.append((resource.resource_logical_id, decl.model_id, decl.version_range))
+
+    needs: dict[str, set[str]] = {}
+    for logical_id in order:
+        resource = resources.get(logical_id)
+        own = {d.model_id for d in (resource.model_requirements if resource else ()) or ()}
+        if logical_id in package_pipelines:
+            own |= {d.model_id for d in entry_models}
+        for prereq in prereqs.get(logical_id, ()):
+            own |= needs.get(prereq, set())
+        needs[logical_id] = own
+    return merge_model_requirements(declarations), {
+        lid: tuple(sorted(models)) for lid, models in needs.items()
+    }
 
 
 @dataclass(frozen=True)
@@ -496,6 +589,8 @@ class ImportPlan:
     bindings: tuple[PlannedBinding, ...] = ()
     warnings: tuple[str, ...] = field(default_factory=tuple)
     model_requirements: tuple[PlannedModelRequirement, ...] = ()
+    #: Models the import cannot install as planned; a submit is refused (``TEMPLATE-036``).
+    model_blockers: tuple[dict[str, Any], ...] = ()
 
     @property
     def missing_variables(self) -> tuple[str, ...]:
@@ -528,6 +623,7 @@ class ImportPlan:
             "warnings": list(self.warnings),
             "model_requirements": [m.to_api_response() for m in self.model_requirements],
             "unmet_model_requirements": [m.model_id for m in self.model_requirements if m.unmet],
+            "model_blockers": [dict(b) for b in self.model_blockers],
         }
 
 
@@ -775,7 +871,7 @@ def build_plan(
     source: PlanSource,
     supplied_variables: Mapping[str, Any] | None = None,
     *,
-    installed_models: Mapping[str, Sequence[str]] | None = None,
+    model_answers: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> ImportPlan:
     """Compute the import plan. Pure: same input, same plan, no side effects.
 
@@ -785,6 +881,8 @@ def build_plan(
             by variable name. Absent values are reported as missing rather than
             defaulted, so a preview and the submission that follows it agree about
             what is still needed.
+        model_answers: A dry run of the Models Service for the plan's models, as the
+            importing user (model id → outcome); ``None`` when it could not be made.
 
     Raises:
         CircularDependencyError: (``TEMPLATE-006``) the dependency graph cycles.
@@ -807,6 +905,22 @@ def build_plan(
         if edge.type in ORDERING_EDGE_TYPES and edge.from_id in prereqs:
             prereqs[edge.from_id].add(edge.to_id)
 
+    merged_models, models_of = gather_model_requirements(
+        source, prereqs, [logical_id for level in levels for logical_id in level]
+    )
+    clashing = [m for m in merged_models if m.clashes]
+    model_rows = plan_model_requirements(
+        [m for m in merged_models if not m.clashes], model_answers
+    ) + tuple(
+        PlannedModelRequirement(
+            m.model_id,
+            "; ".join(m.ranges),
+            MODEL_CONFLICT,
+            required_by=m.required_by,
+        )
+        for m in clashing
+    )
+
     planned = tuple(
         sorted(
             (
@@ -822,6 +936,7 @@ def build_plan(
                     variant=resolve_variant(
                         r.kind, r.variant, ref=f"resource {r.resource_logical_id!r}"
                     ),
+                    models=models_of.get(r.resource_logical_id, ()),
                 )
                 for r in resources
             ),
@@ -840,7 +955,9 @@ def build_plan(
         variables=variables,
         bindings=_plan_bindings(source.node_requirements),
         warnings=tuple(dropped) + warnings,
-        model_requirements=plan_model_requirements(source.model_requirements, installed_models),
+        model_requirements=tuple(sorted(model_rows, key=lambda r: r.model_id)),
+        model_blockers=tuple(m.blocker() for m in clashing)
+        + tuple(r.blocker() for r in model_rows if r.blocking and r.status != MODEL_CONFLICT),
     )
 
 

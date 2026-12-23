@@ -1147,8 +1147,6 @@ class AgentVersion(InternalModel):
     version: str
     digest: str
     instructions: str
-    prompt_refs: list[dict[str, Any]] = Field(default_factory=list)
-    prompt_snapshots: list[dict[str, Any]] = Field(default_factory=list)
     skill_refs: list[dict[str, Any]] = Field(default_factory=list)
     direct_tool_ids: list[str] = Field(default_factory=list)
     supported_models: dict[str, Any]
@@ -1349,31 +1347,6 @@ class DelegationGrant(InternalModel):
         default_factory=lambda: {"input_tokens": 0, "output_tokens": 0, "cost": None}
     )
     created_at: str
-
-
-class PromptTemplateRef(InternalModel):
-    """One published prompt version, projected from events.
-
-    ``deprecated`` and ``archived`` are kept apart so that a restore brings
-    back what the archive hid without undoing a deprecation.
-    """
-
-    prompt_id: str
-    version: int = Field(ge=1)
-    tenant_id: str
-    team_id: str | None = None
-    name: str = ""
-    content_digest: str
-    category: str | None = None
-    published_at: str = ""
-    deprecated: bool = False
-    archived: bool = False
-
-    @property
-    def status(self) -> str:
-        if self.archived:
-            return "archived"
-        return "deprecated" if self.deprecated else "selectable"
 
 
 class HealthObservation(InternalModel):

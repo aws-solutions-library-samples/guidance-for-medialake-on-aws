@@ -1,7 +1,17 @@
 {
   "namespace": "structure.shots",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "shotType", "show": "card" },
+      { "name": "cameraMotion", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video"],
   "displayName": "Shot",
   "description": "Camera-shot boundaries detected in the video — the finest structural cut.",
   "fields": [

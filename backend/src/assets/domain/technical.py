@@ -127,6 +127,81 @@ class Technical(BaseModel):
 
 ComponentIds = Iterable[str] | Callable[[], Iterable[str]]
 
+#: The quantities a producer puts on a representation's top-level ``technical`` map, with the
+#: declared ``{type, unit}`` of each. The map's keys are free: every producing node picks its own
+#: (``size_bytes`` from one node, ``file_size_bytes`` from another), so a screen cannot know that a
+#: number is a byte count from its value, and it must not guess from the name. The representation
+#: read returns :func:`technical_formats` beside the map, built from this table, so the screen
+#: formats by the declared unit.
+#:
+#: Keys are the stored (snake_case) spelling; a camelCase stored key is matched after the same
+#: case conversion the API applies, so one entry covers both. ``unit`` is a member of the closed
+#: ``FieldUnit`` set in ``docs/api/schema.yaml`` (a test holds the two together); ``None`` is a
+#: count or a ratio with no unit. A key not listed here has no declared format and a screen shows
+#: it by its runtime type only. Adding a quantity a node writes is one line here.
+TECHNICAL_KEY_FORMATS: dict[str, tuple[str, str | None]] = {
+    # sizes
+    "size_bytes": ("integer", "bytes"),
+    "file_size_bytes": ("integer", "bytes"),
+    "bytes_read": ("integer", "bytes"),
+    # durations and intervals
+    "duration_seconds": ("number", "seconds"),
+    "interval_seconds": ("number", "seconds"),
+    # bit rates (``bit_rate`` is bit/s, as everywhere in this module)
+    "bit_rate": ("integer", "bps"),
+    "avg_bit_rate": ("integer", "bps"),
+    "max_bit_rate": ("integer", "bps"),
+    "bit_rate_kbps": ("number", "kbps"),
+    "bitrate_kbps": ("number", "kbps"),
+    # picture and sound
+    "width": ("integer", "px"),
+    "height": ("integer", "px"),
+    "frame_rate": ("number", "fps"),
+    "sample_rate": ("integer", "Hz"),
+    "sampling_rate": ("integer", "Hz"),
+    # counters: digits as written
+    "channels": ("integer", "plain"),
+    "cue_count": ("integer", "plain"),
+    "frame_count": ("integer", "plain"),
+    "sentence_count": ("integer", "plain"),
+    "speaker_count": ("integer", "plain"),
+    "word_count": ("integer", "plain"),
+    "components_probed": ("integer", "plain"),
+    "s3_range_requests": ("integer", "plain"),
+    # ratios in [0, 1]: a number with no unit
+    "confidence_coverage": ("number", None),
+}
+
+
+def _snake(key: str) -> str:
+    """``fileSizeBytes`` -> ``file_size_bytes``; a snake_case key is returned as it is."""
+    if "_" in key and key.lower() == key:
+        return key
+    out: list[str] = []
+    for i, ch in enumerate(key):
+        if ch.isupper() and i > 0 and not key[i - 1].isupper():
+            out.append("_")
+        out.append(ch.lower())
+    return "".join(out)
+
+
+def technical_formats(technical: object) -> dict[str, dict[str, str | None]]:
+    """``{key: {type, unit}}`` for each top-level key of ``technical`` that has a declared format.
+
+    Keyed by the key as stored, so it sits beside the map and the API's case conversion treats
+    both alike. Nested values (``general``, ``video``, ``audio``, ``text``) are the shared shape
+    above and are not listed. A key with no entry is absent: unknown, not guessed.
+    """
+    if not isinstance(technical, dict):
+        return {}
+    formats: dict[str, dict[str, str | None]] = {}
+    for key, value in technical.items():
+        declared = TECHNICAL_KEY_FORMATS.get(_snake(str(key)))
+        if declared is None or isinstance(value, (dict, list)):
+            continue
+        formats[str(key)] = {"type": declared[0], "unit": declared[1]}
+    return formats
+
 
 def _path(prefix: str, exc: ValidationError) -> tuple[str, str]:
     first = exc.errors()[0] if exc.errors() else {}

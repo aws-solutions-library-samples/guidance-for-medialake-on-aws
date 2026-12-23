@@ -41,6 +41,11 @@ described in [invocation](invocation.md), [async jobs](async-jobs.md), [catalog]
 |---|---|---|---|---|
 | GET | `/v1/models/health` | GET /models/health — this domain's health, for the platform console. | none | 200; standard envelope |
 | POST | `/v1/models/invoke` | POST /models/invoke — model invocation over HTTP. | query: `async`<br>body: `CheckedInvokeRequestSchema` | 200; standard envelope |
+| POST | `/v1/models/fit` | POST /models/fit — can this prompt run on that model? | body: `FitRequestSchema` | 200; standard envelope |
+| POST | `/v1/models/estimate` | POST /models/estimate — the expected cost of a request before it runs (prompts | body: `EstimateRequestSchema` | 200; standard envelope |
+| GET | `/v1/models/libraries/{collectionId}` | Reference library routes. | path: `collectionId` | 200 / 202; standard envelope |
+| POST | `/v1/models/libraries/{collectionId}/prepare` | Reference library routes. | path: `collectionId` | 200 / 202; standard envelope |
+| POST | `/v1/models/libraries/{collectionId}/attach` | Reference library routes. | path: `collectionId` | 200 / 202; standard envelope |
 | POST | `/v1/models/embed` | POST /models/embed — embedding generation, synchronous or asynchronous. | body: `EmbedRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/rerank` | POST /models/rerank — score candidate documents against a query. | body: `RerankRequestSchema` | 200; standard envelope |
 | POST | `/v1/models/decide` | POST /models/decide — calibrated answers to typed questions about a state (+ images). | body: `DecideRequestSchema` | 200; standard envelope |
@@ -143,6 +148,159 @@ Optional top-level fields: `mode`, `stream`, `input`, `prompt`, `metadata`.
 ```
 
 Handler: `invoke`; errors are normalized by `apiMiddleware`.
+
+</details>
+
+<details>
+<summary><code>POST /v1/models/fit</code> — request/response example</summary>
+
+Source: `backend/src/models/api/routes/fit.ts`
+
+**Request**
+
+```http
+POST /v1/models/fit HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{}
+```
+
+Body schema: `FitRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: schema is composed; follow the named schema.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result returned by fit>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Handler: `fit`; errors are normalized by `apiMiddleware`.
+
+</details>
+
+<details>
+<summary><code>POST /v1/models/estimate</code> — request/response example</summary>
+
+Source: `backend/src/models/api/routes/estimate.ts`
+
+**Request**
+
+```http
+POST /v1/models/estimate HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{}
+```
+
+Body schema: `EstimateRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: schema is composed; follow the named schema.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result returned by estimate>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Handler: `estimate`; errors are normalized by `apiMiddleware`.
+
+</details>
+
+<details>
+<summary><code>GET /v1/models/libraries/{collectionId}</code> — request/response example</summary>
+
+Source: `backend/src/models/api/routes/libraries.ts`
+
+**Request**
+
+```http
+GET /v1/models/libraries/collectionId-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 / 202 (standard envelope)**
+
+```json
+{
+  "data": "<result returned by getLibrary>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Handler: `getLibrary`; errors are normalized by `apiMiddleware`.
+
+</details>
+
+<details>
+<summary><code>POST /v1/models/libraries/{collectionId}/prepare</code> — request/response example</summary>
+
+Source: `backend/src/models/api/routes/libraries.ts`
+
+**Request**
+
+```http
+POST /v1/models/libraries/collectionId-123/prepare HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 / 202 (standard envelope)**
+
+```json
+{
+  "data": "<result returned by prepareLibrary>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Handler: `prepareLibrary`; errors are normalized by `apiMiddleware`.
+
+</details>
+
+<details>
+<summary><code>POST /v1/models/libraries/{collectionId}/attach</code> — request/response example</summary>
+
+Source: `backend/src/models/api/routes/libraries.ts`
+
+**Request**
+
+```http
+POST /v1/models/libraries/collectionId-123/attach HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 / 202 (standard envelope)**
+
+```json
+{
+  "data": "<result returned by attachLibrary>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Handler: `attachLibrary`; errors are normalized by `apiMiddleware`.
 
 </details>
 
@@ -263,7 +421,7 @@ Content-Type: application/json
 ```
 
 Body schema: `VisionRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: `model`, `input`.
-Optional top-level fields: `options`.
+Optional top-level fields: `options`, `callerContext`.
 
 **Response — 200 (standard envelope)**
 
@@ -420,7 +578,7 @@ Content-Type: application/json
 ```
 
 Body schema: `ImageGenerateRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: `model`.
-Optional top-level fields: `input`, `metadata`, `waitSeconds`, `callerContext`.
+Optional top-level fields: `prompt`, `media`, `input`, `metadata`, `waitSeconds`, `callerContext`.
 
 **Response — 200 (standard envelope)**
 
@@ -522,7 +680,7 @@ Content-Type: application/json
 ```
 
 Body schema: `AudioGenerateRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: `model`.
-Optional top-level fields: `input`, `metadata`.
+Optional top-level fields: `prompt`, `media`, `input`, `metadata`.
 
 **Response — 200 (standard envelope)**
 
@@ -556,7 +714,7 @@ Content-Type: application/json
 ```
 
 Body schema: `VideoGenerateRequestSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: `model`.
-Optional top-level fields: `input`, `metadata`, `waitSeconds`.
+Optional top-level fields: `prompt`, `media`, `input`, `metadata`, `waitSeconds`.
 
 **Response — 200 (standard envelope)**
 
@@ -887,7 +1045,7 @@ Content-Type: application/json
 ```
 
 Body schema: `CreateAliasSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: `displayName`, `capability`, `routes`.
-Optional top-level fields: `aliasId`, `description`, `routingStrategy`, `retryConfig`, `tags`, `teamId`, `enabled`.
+Optional top-level fields: `aliasId`, `description`, `routingStrategy`, `retryConfig`, `tags`, `teamId`, `enabled`, `skipFitCheck`.
 
 **Response — 201 (standard envelope)**
 
@@ -950,7 +1108,7 @@ Content-Type: application/json
 ```
 
 Body schema: `UpdateAliasSchema` in `backend/src/models/api/models.ts`. Required top-level fields shown above: schema is composed; follow the named schema.
-Optional top-level fields: `displayName`, `description`, `capability`, `routingStrategy`, `routes`, `retryConfig`, `tags`, `teamId`, `enabled`, `status`.
+Optional top-level fields: `displayName`, `description`, `capability`, `routingStrategy`, `routes`, `retryConfig`, `tags`, `teamId`, `enabled`, `status`, `skipFitCheck`.
 
 **Response — 200 (standard envelope)**
 
@@ -1473,7 +1631,7 @@ Handler: `listAliasesRoute`; errors are normalized by `apiMiddleware`.
 | GET | `/models/runtime/placement-previews/<preview_id>` | Placement preview routes. | path: `preview_id` | 200; standard envelope |
 | POST | `/models/runtime/preflights` | Hub preflight and Hub import token routes. | none | 202; standard envelope |
 | GET | `/models/runtime/preflights/<preflight_id>` | Hub preflight and Hub import token routes. | path: `preflight_id` | 200; standard envelope |
-| POST | `/models/runtime/requirements` | A template package's model requirement: install it unless it is met. | none | 200; standard envelope |
+| POST | `/models/runtime/requirements` | The models an import needs: install each one unless it is met. | none | 200; standard envelope |
 
 <details>
 <summary><code>GET /models/runtime</code> — request/response example</summary>
@@ -2540,7 +2698,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of result.to_dict()>",
+  "data": "<result of {'items': items}>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -2548,7 +2706,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `result.to_dict()`.
+Implementation result: `{'items': items}`.
 
 </details>
 <!-- generated:api:end -->

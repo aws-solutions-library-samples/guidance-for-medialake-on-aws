@@ -5,6 +5,7 @@
  *   the source is live and the player is up;
  * - when the polled asset turns complete it re-resolves and reloads its range
  *   (on demand), and stops polling;
+ * - on a real clock it says when the frame under the playhead was recorded;
  * - it shows the hour's filmstrip as the scrub track, shifted into player time when
  *   the load began after the timeline's start.
  */
@@ -13,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Asset, MediaTimeline } from '../../../../types';
+import type { PlayerTimeStore } from '@/shared/player';
+import { setPreferredTimeZone } from '@/shared/utils/timeZone';
 
 const get = vi.fn();
 const post = vi.fn();
@@ -36,7 +39,11 @@ vi.mock('@/shared/api/mediaSession', async (importOriginal) => ({
 }));
 
 vi.mock('@/i18n', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useI18n: () => ({
+    // The recorded instant is the one value worth reading back.
+    t: (key: string, options?: { time?: string }) =>
+      key === 'LIVE_SOURCE.RECORDED_AT' ? `${key} ${options?.time}` : key,
+  }),
 }));
 
 const playerOptions: Array<Record<string, unknown>> = [];
@@ -243,6 +250,13 @@ describe('LiveSourcePlayer', () => {
     expect(options.fileFormat).toBeUndefined();
     expect(options.frameRate).toBeUndefined();
     expect(options.thumbnailVttUrl).toBeUndefined();
+  });
+
+  it("counts elapsed time, not a frame timecode from the store's raw stamp", async () => {
+    renderPlayer(asset('live'));
+    await waitFor(() => expect(lastOptions().url).toBe(`${ORIGIN}/v1/${LIVE_MANIFEST}`));
+
+    expect(lastOptions().themeConfig).toMatchObject({ timeDisplay: 'elapsed' });
   });
 
   it("leaves Live to Omakase's own LIVE button once the live stream is up", async () => {
@@ -466,6 +480,47 @@ describe('LiveSourcePlayer', () => {
       expect(screen.queryByTestId('live-source-availability')).toBeNull();
       events().onSeek(0);
       expect(seek).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('on a real clock', () => {
+    const withClock = (kind: string) => {
+      get.mockImplementation(async (url: string) => {
+        if (url === 'assets/asset-1') {
+          const raw = rawAsset('live');
+          raw.data.mediaTimeline = { ...raw.data.mediaTimeline, clock: { kind } };
+          return raw;
+        }
+        throw new Error(`unexpected GET ${url}`);
+      });
+      const a = asset('live');
+      a.mediaTimeline = { ...a.mediaTimeline!, clock: { kind } };
+      return a;
+    };
+    const timeStore = () => lastOptions().timeStore as PlayerTimeStore;
+
+    beforeEach(() => setPreferredTimeZone('America/New_York'));
+    afterEach(() => setPreferredTimeZone(null));
+
+    it('says when the frame under the playhead was recorded, with the local offset', async () => {
+      playerState.duration = 3600;
+      // The load began 10 s into the hour: hour time = player time + 10.
+      playerState.tamsMediaStartTime = 1761200010;
+      renderPlayer(withClock('epoch_tai'));
+
+      // start 1761200000 TAI is 06:12:43 UTC (TAI − UTC = 37 s), 02:12:43 in New York.
+      const line = await screen.findByTestId('live-source-recorded-at');
+      expect(line).toHaveTextContent('LIVE_SOURCE.RECORDED_AT 2025-10-23T02:12:53-04:00');
+      act(() => timeStore().getState().setCurrentTime(61));
+      expect(line).toHaveTextContent('LIVE_SOURCE.RECORDED_AT 2025-10-23T02:13:54-04:00');
+    });
+
+    it('says nothing for an unknown clock', async () => {
+      playerState.tamsMediaStartTime = 1761200000;
+      renderPlayer(withClock('unknown'));
+      await waitFor(() => expect(lastOptions().url).toBe(`${ORIGIN}/v1/${LIVE_MANIFEST}`));
+
+      expect(screen.queryByTestId('live-source-recorded-at')).toBeNull();
     });
   });
 

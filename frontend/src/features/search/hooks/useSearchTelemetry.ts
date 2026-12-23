@@ -188,5 +188,5 @@ export function useSearchTelemetry({
     [query, searchPlan]
   );
 
-  return { impressionId: impressionId.current, onResultClick };
+  return { onResultClick };
 }

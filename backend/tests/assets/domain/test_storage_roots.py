@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import pytest
 from domain.storage_roots import (
+    LOCATION_OUTSIDE_ROOT,
     MANAGED_DERIVED,
     MANAGED_UPLOADS,
+    ROOT_NOT_READABLE,
+    SOURCE_ROOT_PREFIX,
     IngestState,
+    LocationRefused,
     Locator,
     ReadState,
     RootEventRejected,
     StorageRoot,
+    intake_refusal,
     managed_root,
     project,
+    resolve_location,
     root_from_connector_event,
+    roots_from_connector_event,
+    source_root_id,
 )
 
 NOW = "2026-11-17T00:00:00Z"
@@ -197,3 +205,126 @@ class TestScope:
 def test_items_round_trip():
     root = _root("ConnectorDeleted", mode="archive_assets")
     assert StorageRoot.from_item(root.as_item()) == root
+
+
+SOURCE = {"provider": "gcs", "bucket": "acme-raw", "account": "acme-project"}
+LANDING = {
+    "provider": "s3",
+    "bucket": "ml-dev-connector-c1-xabc1234",
+    "region": "us-east-1",
+    "prefix": "",
+    "ownership": "landing",
+}
+
+
+def _roots(detail_type="ConnectorUpdated", **overrides):
+    return roots_from_connector_event(detail_type, _detail(**overrides), now_iso=NOW)
+
+
+class TestSourceRoot:
+    def test_source_storage_adds_a_source_root_after_the_landing_root(self):
+        landing, source = _roots("ConnectorCreated", storage=LANDING, source_storage=SOURCE)
+        assert landing.root_id == "c-1" and landing.locator.ownership == "landing"
+        assert landing.accepts_intake
+        assert source.root_id == f"{SOURCE_ROOT_PREFIX}c-1" == source_root_id("c-1")
+        assert source.is_source and not landing.is_source
+        assert source.tenant_id == "t1" and source.config_rev == 2 and source.name == "masters"
+        assert source.locator == Locator(
+            provider="gcs", bucket="acme-raw", region="", account_id="acme-project"
+        )
+
+    def test_without_source_storage_there_is_one_root(self):
+        assert [r.root_id for r in _roots(storage=LANDING)] == ["c-1"]
+
+    def test_source_storage_without_storage_gives_only_the_source_root(self):
+        (only,) = _roots(storage=None, source_storage=SOURCE)
+        assert only.root_id == "source:c-1"
+        assert (
+            root_from_connector_event("ConnectorUpdated", _detail(storage=None), now_iso=NOW)
+            is None
+        )
+
+    def test_no_storage_at_all_gives_no_root(self):
+        assert _roots(storage=None) == ()
+
+    @pytest.mark.parametrize("state", ["enabled", "paused", "sideways"])
+    def test_a_source_root_never_accepts_intake(self, state):
+        (_, source) = _roots(storage=LANDING, source_storage=SOURCE, ingest_state=state)
+        assert source.ingest_state is IngestState.PAUSED
+        assert not source.accepts_intake and source.readable
+
+    def test_a_stored_source_root_marked_enabled_still_refuses_intake(self):
+        (_, source) = _roots(storage=LANDING, source_storage=SOURCE)
+        forged = StorageRoot.from_item({**source.as_item(), "ingest_state": "enabled"})
+        assert forged.ingest_state is IngestState.ENABLED and not forged.accepts_intake
+
+    def test_the_source_root_follows_the_connector_delete(self):
+        (_, source) = _roots(
+            "ConnectorDeleted", storage=LANDING, source_storage=SOURCE, mode="orphan_assets"
+        )
+        assert source.ingest_state is IngestState.DELETED
+        assert source.deletion_mode == "orphan_assets" and source.readable
+
+    def test_a_deleted_source_root_is_never_revived(self):
+        (_, deleted) = _roots("ConnectorDeleted", config_rev=4, source_storage=SOURCE)
+        (_, later) = _roots("ConnectorEnabled", config_rev=5, source_storage=SOURCE)
+        assert project(deleted, later).root.ingest_state is IngestState.DELETED
+
+    def test_the_source_locator_is_immutable(self):
+        (_, held) = _roots(config_rev=2, source_storage=SOURCE)
+        (_, moved) = _roots(config_rev=3, source_storage={**SOURCE, "bucket": "elsewhere"})
+        result = project(held, moved)
+        assert result.locator_kept and result.root.locator.bucket == "acme-raw"
+
+    @pytest.mark.parametrize("connector_id", ["source:c-1", "source:"])
+    def test_a_connector_id_with_the_source_prefix_is_refused(self, connector_id):
+        with pytest.raises(RootEventRejected):
+            _roots(connector_id=connector_id)
+        with pytest.raises(RootEventRejected):
+            _root(connector_id=connector_id)
+
+    @pytest.mark.parametrize("source", [{"bucket": "b"}, {"provider": ""}, "gcs"])
+    def test_a_source_storage_without_a_provider_is_refused(self, source):
+        with pytest.raises(RootEventRejected):
+            _roots(source_storage=source)
+
+    def test_source_root_items_round_trip(self):
+        (_, source) = _roots(source_storage=SOURCE)
+        assert StorageRoot.from_item(source.as_item()) == source
+
+
+class TestSourceRootIsNeverStorage:
+    def _source(self):
+        return _roots(storage=LANDING, source_storage=SOURCE)[1]
+
+    def test_no_location_resolves_in_a_source_root(self):
+        source = self._source()
+        with pytest.raises(LocationRefused) as refused:
+            resolve_location(source, root_id=source.root_id, key="raw/clip.mxf")
+        assert refused.value.code == ROOT_NOT_READABLE
+
+    def test_the_landing_root_still_resolves(self):
+        landing = _roots(storage=LANDING, source_storage=SOURCE)[0]
+        resolved = resolve_location(landing, root_id="c-1", key="raw/clip.mxf")
+        assert resolved.uri == f"s3://{LANDING['bucket']}/raw/clip.mxf"
+
+    def test_nothing_registers_through_a_source_root(self):
+        source = self._source()
+        for connector_id in ("c-1", source.root_id):
+            refusal = intake_refusal(
+                source,
+                connector_id=connector_id,
+                root_id=source.root_id,
+                key="raw/clip.mxf",
+                new_location=False,
+            )
+            assert refusal is not None and refusal.code == LOCATION_OUTSIDE_ROOT
+
+    def test_the_landing_root_accepts_its_own_worker(self):
+        landing = _roots(storage=LANDING, source_storage=SOURCE)[0]
+        assert (
+            intake_refusal(
+                landing, connector_id="c-1", root_id="c-1", key="raw/clip.mxf", new_location=True
+            )
+            is None
+        )

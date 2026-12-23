@@ -8,14 +8,11 @@ a tenant, no `$dynamicRef`). This one checks the properties the V2 flows
 silently if it is not held:
 
 * `AssetReclassified.classification_revision` must be **required**.
-  The composition rebuild is asynchronous and EventBridge is at-least-once and
+  The reclassification consumer is asynchronous and EventBridge is at-least-once and
   unordered, so without a monotonic revision to compare-and-set against, a
   duplicate or a reversed `video->audio` / `audio->video` pair leaves the
-  composition permanently inconsistent with the classification — and the only
+  asset's blocks permanently inconsistent with the classification — and the only
   symptom is missing search results.
-* `SchemaProfileUpdated.revision` must be **required**. Profile ids
-  and block majors do not change when a mount is edited, so this is the only
-  thing that can invalidate the compilation cache.
 * **D23.15** — the tenant lifecycle events must carry `tenant_generation`, or a
   delayed `TenantCreated` can resurrect a deleted tenant's indexes.
 
@@ -35,7 +32,6 @@ from conftest import EVENTS_DIR, FIXTURES_DIR, load_json
 #: event name -> (the field that orders it, the def it must use)
 ORDERING_FIELDS: dict[str, tuple[str, str]] = {
     "asset-reclassified": ("classification_revision", "revision"),
-    "schema-profile-updated": ("revision", "revision"),
     "tenant-created": ("tenant_generation", "tenantGeneration"),
     "tenant-deletion-requested": ("tenant_generation", "tenantGeneration"),
 }
@@ -46,7 +42,6 @@ V2_EVENTS = [
     "block-version-archived",
     "block-deprecated",
     "block-archived",
-    "schema-profile-updated",
     "asset-reclassified",
     "tenant-created",
     "tenant-deletion-requested",
@@ -61,7 +56,6 @@ EXPECTED_SOURCES = {
     "block-version-archived": "media-lake.schema",
     "block-deprecated": "media-lake.schema",
     "block-archived": "media-lake.schema",
-    "schema-profile-updated": "media-lake.schema",
     "asset-reclassified": "media-lake.assets",
     "tenant-created": "media-lake.tenants",
     "tenant-deletion-requested": "media-lake.tenants",
@@ -163,13 +157,12 @@ def test_published_event_does_not_claim_per_tenant_indexing() -> None:
     )
 
 
-def test_supersedes_major_is_not_a_retirement() -> None:
-    """majors coexist; a newer one does not retire an older one."""
-    prop = _detail_schema("block-version-published")["properties"]["supersedes_major"]
-    assert "retire" in prop["description"].lower() or "pinning" in prop["description"].lower(), (
-        "supersedes_major needs to say explicitly that it is lineage information, not a "
-        "retirement — otherwise a consumer stops resolving a major that mounts still pin"
-    )
+def test_published_event_declares_only_what_is_sent() -> None:
+    """The two fields the producer never sent are gone, and the sent ones are declared."""
+    declared = _detail_schema("block-version-published")["properties"]
+    assert {"is_breaking", "supersedes_major"}.isdisjoint(declared)
+    for sent in ("mapping", "queryable_fields", "display_name", "presentation", "relationship"):
+        assert sent in declared, f"BlockVersionPublished sends {sent} but does not declare it"
 
 
 @pytest.mark.parametrize("name", V2_EVENTS)

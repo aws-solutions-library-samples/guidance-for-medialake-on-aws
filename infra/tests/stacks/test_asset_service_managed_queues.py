@@ -26,7 +26,6 @@ EXPECTED_QUEUES = [
     "assets-version-restore-failed",
     # Connector lifecycle events → assets-owned storage roots.
     "assets-project-storage-roots",
-    "assets-apply-tech-metadata",
     "assets-apply-embedded-metadata",
     # An approved review publishes the lane versions it reviewed.
     "assets-review-decision",
@@ -42,6 +41,8 @@ EXPECTED_QUEUES = [
     # The segment lane's delayed backstops: the split-commit finisher and the purge's
     # second sweep.
     "assets-lane-maintenance",
+    # RepresentationRemoved -> the trash purge worker deletes the removed files.
+    "assets-removed-representation-files",
     # The segment-lane eligibility projection queue. Once added inline as a raw
     # ``sqs.Queue`` pair, which is the exact shape this retrofit exists to prevent — the
     # invariant test caught it, so it is a ManagedQueue like the rest.

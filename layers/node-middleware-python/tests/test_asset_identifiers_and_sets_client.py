@@ -115,3 +115,72 @@ def test_without_an_http_client_the_call_is_refused():
     accessor = AssetAccessor(content_bucket="b", tenant_id="t", asset_service_url="https://x")
     with pytest.raises(RuntimeError, match="requires an http_client"):
         accessor.lookup_identifiers("reel", ["A001"])
+
+
+# --- reading one asset's identifiers and detail -----------------------------------------
+
+
+def test_an_assets_identifiers_come_back_by_scope_as_written():
+    http = MagicMock()
+    http.get.return_value = _response(
+        200,
+        {
+            "data": {
+                "assetId": "clip-1",
+                "identifiers": {"clip-name": ["A001C003"], "reel": ["A001", " "], "tape": []},
+            }
+        },
+    )
+    found = _accessor(http).get_identifiers("clip-1")
+    assert found == {"clip-name": ["A001C003"], "reel": ["A001"], "tape": []}
+    assert http.get.call_args.args[0] == (
+        "https://asset-service.internal/v1/assets/clip-1/identifiers"
+    )
+
+
+def test_an_asset_with_no_identifiers_is_an_empty_answer_not_a_failure():
+    http = MagicMock()
+    http.get.return_value = _response(200, {"data": {"assetId": "clip-1"}})
+    assert _accessor(http).get_identifiers("clip-1") == {}
+
+
+@pytest.mark.parametrize("method", ["get_identifiers", "get_asset_detail"])
+def test_a_refused_read_is_a_failure_never_an_empty_answer(method):
+    http = MagicMock()
+    http.get.return_value = _response(404, {"error": {"message": "not found"}})
+    with pytest.raises(RuntimeError, match=f"{method} failed .* with status 404"):
+        getattr(_accessor(http), method)("clip-1")
+
+
+def test_the_detail_is_the_assets_data_and_its_duration_reads_from_it():
+    from node_middleware.assets import duration_seconds_of
+
+    http = MagicMock()
+    detail = {
+        "assetId": "clip-1",
+        "title": "A001C003.MOV",
+        "metadata": {"technical.general": {"duration": "12.5"}},
+        "representations": [],
+    }
+    http.get.return_value = _response(200, {"data": detail})
+    assert _accessor(http).get_asset_detail("clip-1") == detail
+    assert http.get.call_args.args[0] == "https://asset-service.internal/v1/assets/clip-1"
+    assert duration_seconds_of(detail) == 12.5
+
+
+def test_a_detail_with_no_probed_duration_reads_its_original_representation():
+    from node_middleware.assets import duration_seconds_of
+
+    detail = {
+        "metadata": {},
+        "representations": [
+            {"purposes": ["proxy/viewing"], "technical": {"durationSeconds": "9"}},
+            {"purposes": ["source/original"], "technical": {"general": {"duration_seconds": 10}}},
+        ],
+    }
+    assert duration_seconds_of(detail) == 10.0
+    assert duration_seconds_of({}) is None
+    # get_duration_seconds answers the same thing for the same detail
+    http = MagicMock()
+    http.get.return_value = _response(200, {"data": detail})
+    assert _accessor(http).get_duration_seconds("clip-1") == 10.0

@@ -456,6 +456,7 @@ describe('later pickups', () => {
         sagemakerMock.on(DescribeEndpointCommand).resolves({
             ProductionVariants: [
                 {
+                    VariantName: 'AllTraffic',
                     InstancePools: [
                         { InstanceType: 'ml.p5.4xlarge', CurrentInstanceCount: 0 },
                         { InstanceType: 'ml.p4de.24xlarge', CurrentInstanceCount: 1 },

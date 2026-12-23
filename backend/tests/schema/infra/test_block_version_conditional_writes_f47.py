@@ -1,4 +1,4 @@
-"""Block-version writes are conditional; a race cannot overwrite a major.
+"""Block-version writes are conditional; a race cannot overwrite a published row.
 
 ``put_block_version`` was an unconditional ``put_item``: two concurrent creates
 that both derived ``latest_major + 1`` replaced each other, two publishes of
@@ -33,77 +33,94 @@ def _draft(block_id: str, major: int) -> BlockVersion:
     return BlockVersion(block_id=block_id, major=major, status=VersionStatus.DRAFT)
 
 
+def _row(block_id: str, major: int, minor: int = 0, patch: int = 0, **extra) -> BlockVersion:
+    return BlockVersion(
+        block_id=block_id,
+        major=major,
+        minor=minor,
+        patch=patch,
+        status=VersionStatus.ACTIVE,
+        **extra,
+    )
+
+
 class TestCreateIsWriteOnce:
-    def test_second_create_of_the_same_major_loses(self, repo) -> None:
+    @pytest.mark.parametrize("number", [(1, 0, 0), (1, 1, 0), (1, 1, 3)])
+    def test_second_create_of_the_same_row_loses(self, repo, number) -> None:
         block = _block()
         repo.create_block(TENANT, block)
-        first = _draft(block.block_id, 1)
+        first = _row(block.block_id, *number, content_hash="h1")
         repo.put_block_version(TENANT, first, expect_new=True)
 
         with pytest.raises(BlockVersionWriteConflictError) as exc:
-            repo.put_block_version(TENANT, _draft(block.block_id, 1), expect_new=True)
+            repo.put_block_version(
+                TENANT, _row(block.block_id, *number, content_hash="h2"), expect_new=True
+            )
 
         assert exc.value.status_code == 409
         assert exc.value.error_code == "SCHEMA-063"
-        # The first draft is intact — nothing was replaced.
-        assert repo.get_block_version(TENANT, block.block_id, 1).created_at == first.created_at
+        assert repo.get_block_version(TENANT, block.block_id, *number).content_hash == "h1"
 
-    def test_published_major_cannot_be_replaced_by_a_create(self, repo) -> None:
+    def test_a_draft_never_shares_a_key_with_a_published_row(self, repo) -> None:
+        """The draft has its own row, so no draft write can reach a published one."""
         block = _block()
         repo.create_block(TENANT, block)
-        published = BlockVersion(
-            block_id=block.block_id, major=1, status=VersionStatus.ACTIVE, content_hash="h1"
-        )
-        repo.put_block_version(TENANT, published, expect_new=True)
-
-        with pytest.raises(BlockVersionWriteConflictError):
-            repo.put_block_version(TENANT, _draft(block.block_id, 1), expect_new=True)
+        repo.put_block_version(TENANT, _row(block.block_id, 1, content_hash="h1"), expect_new=True)
+        repo.put_draft(TENANT, _draft(block.block_id, 1), expect_new=True)
 
         stored = repo.get_block_version(TENANT, block.block_id, 1)
         assert stored.status is VersionStatus.ACTIVE
         assert stored.content_hash == "h1"
+        assert [v.status for v in repo.list_block_versions(TENANT, block.block_id)] == [
+            VersionStatus.ACTIVE
+        ]
 
 
 class TestLifecycleTransitionsAreConditional:
-    def test_second_publish_of_the_same_draft_loses(self, repo) -> None:
+    def test_second_publish_of_the_same_version_loses(self, repo) -> None:
         block = _block()
         repo.create_block(TENANT, block)
-        repo.put_block_version(TENANT, _draft(block.block_id, 1), expect_new=True)
-
-        winner = BlockVersion(
-            block_id=block.block_id, major=1, status=VersionStatus.ACTIVE, content_hash="w"
+        repo.put_draft(TENANT, _draft(block.block_id, 0), expect_new=True)
+        repo.publish_version(
+            TENANT, block, _row(block.block_id, 1, content_hash="w"), supersedes=None, publish_seq=1
         )
-        repo.put_block_version(TENANT, winner, expected_status="draft")
-
-        loser = BlockVersion(
-            block_id=block.block_id, major=1, status=VersionStatus.ACTIVE, content_hash="l"
-        )
+        repo.put_draft(TENANT, _draft(block.block_id, 0), expect_new=True)
         with pytest.raises(BlockVersionWriteConflictError):
-            repo.put_block_version(TENANT, loser, expected_status="draft")
+            repo.publish_version(
+                TENANT,
+                block,
+                _row(block.block_id, 1, content_hash="l"),
+                supersedes=None,
+                publish_seq=1,
+            )
 
         assert repo.get_block_version(TENANT, block.block_id, 1).content_hash == "w"
+        # The loser's transaction left its draft in place.
+        assert repo.get_draft(TENANT, block.block_id) is not None
 
-    def test_draft_edit_racing_a_publish_cannot_regress_it(self, repo) -> None:
+    def test_a_stale_status_write_cannot_regress_a_row(self, repo) -> None:
         block = _block()
         repo.create_block(TENANT, block)
-        repo.put_block_version(TENANT, _draft(block.block_id, 1), expect_new=True)
+        repo.put_block_version(TENANT, _row(block.block_id, 1, content_hash="h"), expect_new=True)
         repo.put_block_version(
             TENANT,
-            BlockVersion(block_id=block.block_id, major=1, status=VersionStatus.ACTIVE),
-            expected_status="draft",
+            _row(block.block_id, 1, content_hash="h").model_copy(
+                update={"status": VersionStatus.DEPRECATED}
+            ),
+            expected_status="active",
         )
-
-        # An editor that read the DRAFT and now saves it must not turn the
-        # published major back into a draft.
+        # A request that read the row while it was active must not write it back.
         with pytest.raises(BlockVersionWriteConflictError):
-            repo.put_block_version(TENANT, _draft(block.block_id, 1), expected_status="draft")
+            repo.put_block_version(
+                TENANT, _row(block.block_id, 1, content_hash="h"), expected_status="active"
+            )
 
-        assert repo.get_block_version(TENANT, block.block_id, 1).status is VersionStatus.ACTIVE
+        assert repo.get_block_version(TENANT, block.block_id, 1).status is VersionStatus.DEPRECATED
 
     def test_unconditional_put_is_still_available(self, repo) -> None:
         block = _block()
-        repo.put_block_version(TENANT, _draft(block.block_id, 1))
-        repo.put_block_version(TENANT, _draft(block.block_id, 1))  # no condition → fine
+        repo.put_block_version(TENANT, _row(block.block_id, 1))
+        repo.put_block_version(TENANT, _row(block.block_id, 1))  # no condition → fine
 
     def test_expect_new_and_expected_status_are_exclusive(self, repo) -> None:
         with pytest.raises(ValueError):

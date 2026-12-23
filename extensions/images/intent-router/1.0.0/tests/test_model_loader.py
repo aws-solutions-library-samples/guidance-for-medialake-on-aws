@@ -152,7 +152,7 @@ class TestResolvingTheArtifactFromTheBundle:
     @staticmethod
     def _bundle(
         files: dict[str, bytes],
-    ) -> tuple[dict[str, str], "TestResolvingTheArtifactFromTheBundle._S3"]:
+    ) -> tuple[dict[str, str], TestResolvingTheArtifactFromTheBundle._S3]:
         import hashlib
         import json
 

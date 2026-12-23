@@ -26,6 +26,11 @@ spec:
     mode: whole-package-only
     activation: require-bindings
   resources:
+    - logical_id: schema.speech.diarization-output
+      kind: schema
+      resource_ref: speech-diarization-output-schema
+      version_range: "^1.0.0"
+
     # Level 0 — the entity types. The relationship types name them as endpoints and
     # the pipeline links against their slugs, so they go first. `person` and `location`
     # are seeded system types and are deliberately NOT declared here.

@@ -19,13 +19,10 @@ from dataclasses import dataclass, field
 from typing import Any
 from unittest.mock import MagicMock
 
-import pytest
-
 # Add src to path for the handler import
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from handler import _resolve_path, handler  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # Fakes

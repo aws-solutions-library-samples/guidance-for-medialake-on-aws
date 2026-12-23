@@ -11,6 +11,12 @@ The sweeper reads runtime-resource records written by
 table and deletes the underlying AWS resources in dependency-safe order
 (see ``shared_utilities.resource_sweeper``).
 
+After the sweeper, the custom resource is polled (async provider) while a residue
+Lambda runs the ``teardown_start`` sweep: it removes what CloudFormation cannot
+delete itself while the stacks are live, such as the tables of the S3 Tables bucket
+and the objects of buckets too large to empty within one Lambda run. Each poll is
+a stateless re-scan, so a delete that outlasts 15 minutes resumes where it stopped.
+
 """
 
 from __future__ import annotations
@@ -24,7 +30,17 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_ssm as ssm
 
-from constants import CloudWatch, Deprovision, Lambda, SSMPaths
+from constants import (
+    CloudWatch,
+    ColdTier,
+    Deprovision,
+    Edge,
+    Lambda,
+    PlatformBuckets,
+    ResourceNames,
+    SSMPaths,
+)
+from constants._core import naming_account
 
 from .._cdk import Construct
 from ..compute.custom_resource_provider import (
@@ -32,6 +48,7 @@ from ..compute.custom_resource_provider import (
     CustomResourceProviderProps,
 )
 from ..compute.layer_lookup import LayerLookupConstruct
+from ..compute.residue_layer import BACKEND_SRC, create_residue_layer
 from ..core.s3_grants import outside_platform_buckets
 
 
@@ -63,6 +80,8 @@ class DeprovisionService(Construct):
     Creates:
     - A sweeper Lambda (uses the shared-utilities layer) that scans service
       tables and deletes recorded runtime resources.
+    - A residue Lambda that empties what CloudFormation cannot delete itself
+      (``teardown_start``), polled by the async provider until it is done.
     - A ``Delete``-only Custom Resource that invokes the sweeper on teardown.
     - SSM parameter exposing the sweeper Lambda ARN for on-demand invocation.
 
@@ -88,6 +107,7 @@ class DeprovisionService(Construct):
         )
 
         self._sweeper = self._create_sweeper_lambda(stack)
+        self._residue = self._create_residue_lambda(stack)
         self._create_custom_resource()
 
     # ------------------------------------------------------------------
@@ -655,6 +675,136 @@ class DeprovisionService(Construct):
         )
 
     # ------------------------------------------------------------------
+    # Residue Lambda (teardown_start, polled by the async provider)
+    # ------------------------------------------------------------------
+
+    def _create_residue_lambda(self, stack: Stack) -> lambda_.Function:
+        """Create the residue sweep Lambda that backs the provider's ``isComplete``."""
+        prefix = self._props.resource_prefix
+        env = self._props.environment
+        residue_name = f"{prefix}-{env}-deprovision-residue"
+
+        log_group = logs.LogGroup(
+            self,
+            "ResidueLogGroup",
+            log_group_name=f"/aws/lambda/{residue_name}",
+            retention=self._log_retention,
+            removal_policy=self._props.removal_policy,
+        )
+
+        residue = lambda_.Function(
+            self,
+            "ResidueLambda",
+            function_name=residue_name,
+            runtime=lambda_.Runtime.PYTHON_3_13,
+            architecture=lambda_.Architecture.ARM_64,
+            handler="handler.handler",
+            code=lambda_.Code.from_asset(str(BACKEND_SRC / "deprovision" / "residue")),
+            layers=[create_residue_layer(self, "ResidueLayer")],
+            timeout=Duration.minutes(self._props.timeout_minutes),
+            memory_size=Deprovision.SWEEP_MEMORY_MB,
+            description="Empties what CloudFormation cannot delete itself at teardown start",
+            log_group=log_group,
+            environment={
+                "RESOURCE_PREFIX": prefix,
+                "ENVIRONMENT": env,
+                "HOME_REGION": stack.region,
+                # Segments only: the bucket names need the account and region, which
+                # the Lambda reads from its own ARN and HOME_REGION.
+                "PLATFORM_BUCKET_NAMES": ",".join(PlatformBuckets.NAMES),
+                "TABLE_BUCKET_NAME": ColdTier.table_bucket_name(prefix, env),
+                "VECTOR_BUCKET_NAME": ResourceNames.vector_bucket_name(env, prefix),
+                "OWN_STACK_NAME": stack.stack_name,
+                "RESIDUE_BUDGET_SECONDS": str(Deprovision.RESIDUE_BUDGET_SECONDS),
+                "POWERTOOLS_SERVICE_NAME": "deprovision-residue",
+            },
+        )
+        self._grant_residue_permissions(stack, residue)
+        return residue
+
+    def _grant_residue_permissions(self, stack: Stack, fn: lambda_.Function) -> None:
+        """Least-privilege grants for the ``teardown_start`` residue sweep.
+
+        Everything is scoped to this prefix and environment. A ``*`` resource appears
+        only on List actions the service cannot scope, each commented. The sweep never
+        deletes a bucket here: CloudFormation owns that, so there is no DeleteBucket.
+        """
+        prefix = self._props.resource_prefix
+        env = self._props.environment
+        account = stack.account
+        partition = stack.partition
+        home = stack.region
+        edge = Edge.REGION
+        regions = [home] if home == edge else [home, edge]
+        name_glob = f"{prefix}-{env}-*"
+
+        def add(sid: str, actions: list[str], resources: list[str]) -> None:
+            fn.add_to_role_policy(
+                iam.PolicyStatement(sid=sid, actions=actions, resources=resources)
+            )
+
+        # CloudFormation: ListStacks has no resource-level support. Dead stacks of
+        # this environment are deleted in the home region and the edge region.
+        add("ResidueCfnListStacks", ["cloudformation:ListStacks"], ["*"])
+        add(
+            "ResidueCfnStacks",
+            [
+                "cloudformation:DescribeStacks",
+                "cloudformation:ListStackResources",
+                "cloudformation:GetTemplate",
+                "cloudformation:DeleteStack",
+            ],
+            [f"arn:{partition}:cloudformation:{r}:{account}:stack/{name_glob}/*" for r in regions],
+        )
+
+        # S3 Tables and S3 Vectors: exact bucket names. The List calls have no
+        # resource-level support.
+        table_bucket = ColdTier.table_bucket_name(prefix, env)
+        vector_bucket = ResourceNames.vector_bucket_name(env, prefix)
+        add("ResidueS3TablesList", ["s3tables:ListTableBuckets"], ["*"])
+        add(
+            "ResidueS3TablesManage",
+            [
+                "s3tables:ListNamespaces",
+                "s3tables:ListTables",
+                "s3tables:DeleteTable",
+                "s3tables:DeleteNamespace",
+            ],
+            [
+                f"arn:{partition}:s3tables:{home}:{account}:bucket/{table_bucket}",
+                f"arn:{partition}:s3tables:{home}:{account}:bucket/{table_bucket}/table/*",
+            ],
+        )
+        add("ResidueS3VectorsList", ["s3vectors:ListVectorBuckets"], ["*"])
+        add(
+            "ResidueS3VectorsManage",
+            ["s3vectors:ListIndexes", "s3vectors:DeleteIndex"],
+            [
+                f"arn:{partition}:s3vectors:{home}:{account}:bucket/{vector_bucket}",
+                f"arn:{partition}:s3vectors:{home}:{account}:bucket/{vector_bucket}/index/*",
+            ],
+        )
+
+        # S3: ListAllMyBuckets has no resource-level support. Objects are emptied only
+        # in this environment's named platform buckets, with the account when this
+        # synth knows it (a token has no usable prefix).
+        acct7 = (naming_account(account) or "")[:7] or "*"
+        bucket_arns = [
+            f"arn:{partition}:s3:::{prefix}-{env}-{n}-{acct7}-{home}" for n in PlatformBuckets.NAMES
+        ]
+        add("ResidueS3ListBuckets", ["s3:ListAllMyBuckets"], ["*"])
+        add(
+            "ResidueS3PlatformBuckets",
+            [
+                "s3:ListBucket",
+                "s3:ListBucketVersions",
+                "s3:DeleteObject",
+                "s3:DeleteObjectVersion",
+            ],
+            bucket_arns + [f"{arn}/*" for arn in bucket_arns],
+        )
+
+    # ------------------------------------------------------------------
     # Custom Resource (Delete-only)
     # ------------------------------------------------------------------
 
@@ -699,6 +849,11 @@ class DeprovisionService(Construct):
             "Provider",
             props=CustomResourceProviderProps(
                 handler=provider_handler,
+                # Async: the residue Lambda is polled until the teardown_start sweep
+                # reports nothing pending, so huge buckets outlast one Lambda run.
+                is_complete_handler=self._residue,
+                query_interval=Deprovision.RESIDUE_QUERY_INTERVAL_SECONDS,
+                total_timeout=Deprovision.RESIDUE_TOTAL_TIMEOUT_MINUTES * 60,
                 removal_policy=self._props.removal_policy,
             ),
         )
@@ -834,6 +989,11 @@ def handler(event, context):
     def sweeper_lambda(self) -> lambda_.Function:
         """Get the sweeper Lambda function."""
         return self._sweeper
+
+    @property
+    def residue_lambda(self) -> lambda_.Function:
+        """Get the residue sweep Lambda function."""
+        return self._residue
 
     @property
     def custom_resource(self) -> CustomResource:

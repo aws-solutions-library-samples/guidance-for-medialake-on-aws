@@ -51,7 +51,6 @@ export interface TypeFormState {
   allowedMediaTypes: string;
   noDuplicateAssets: boolean;
   blockNamespace: string;
-  blockMajor: number | null;
   actions: ActionDrafts;
 }
 
@@ -87,7 +86,6 @@ export function emptyForm(): TypeFormState {
     allowedMediaTypes: '',
     noDuplicateAssets: false,
     blockNamespace: '',
-    blockMajor: null,
     actions: emptyActions(),
   };
 }
@@ -123,7 +121,6 @@ export function formFromType(type: CollectionType): TypeFormState {
     allowedMediaTypes: (type.allowedMediaTypes ?? []).join(', '),
     noDuplicateAssets: type.noDuplicateAssets,
     blockNamespace: type.block?.namespace ?? '',
-    blockMajor: type.block?.major ?? null,
     actions,
   };
 }
@@ -150,10 +147,7 @@ export function actionOf(draft: ActionDraft): TypeAction {
 }
 
 function sharedFields(form: TypeFormState) {
-  const block =
-    form.blockNamespace && form.blockMajor
-      ? { namespace: form.blockNamespace, major: form.blockMajor }
-      : undefined;
+  const block = form.blockNamespace ? { namespace: form.blockNamespace } : undefined;
   return {
     name: form.name.trim(),
     description: form.description.trim(),
@@ -192,7 +186,7 @@ export function toUpdateInput(
 }
 
 export type FormProblem =
-  'TYPE_ID_REQUIRED' | 'TYPE_ID_INVALID' | 'NAME_REQUIRED' | 'NAME_TOO_LONG' | 'BLOCK_INCOMPLETE';
+  'TYPE_ID_REQUIRED' | 'TYPE_ID_INVALID' | 'NAME_REQUIRED' | 'NAME_TOO_LONG';
 
 export interface ActionProblem {
   slot: ActionSlot;
@@ -218,7 +212,6 @@ export function validateForm(form: TypeFormState, mode: 'create' | 'edit'): Form
   const name = form.name.trim();
   if (!name) problems.push('NAME_REQUIRED');
   else if (name.length > MAX_TYPE_NAME_LENGTH) problems.push('NAME_TOO_LONG');
-  if (Boolean(form.blockNamespace) !== Boolean(form.blockMajor)) problems.push('BLOCK_INCOMPLETE');
 
   const actionProblems: ActionProblem[] = [];
   const seen = new Set<string>();

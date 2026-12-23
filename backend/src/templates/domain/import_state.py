@@ -533,7 +533,11 @@ def update_retry_candidates(
     )
 
 
-def update_terminal_state_for(resource_states: Mapping[str, Mapping[str, Any]]) -> str:
+def update_terminal_state_for(
+    resource_states: Mapping[str, Mapping[str, Any]],
+    *,
+    model_states: Mapping[str, Mapping[str, Any]] | None = None,
+) -> str:
     """Derive an update job's outcome from the update axis alone.
 
     Deliberately **not** ``terminal_state_for``. That function reads
@@ -558,6 +562,8 @@ def update_terminal_state_for(resource_states: Mapping[str, Mapping[str, Any]]) 
     statuses = [str(entry.get("update_status", "")) for entry in resource_states.values()]
     satisfied = [s for s in statuses if s in SATISFIED_UPDATE_STATUSES]
     failed = [s for s in statuses if s in UNSATISFIED_UPDATE_STATUSES]
+    if _any_model_failed(model_states):
+        failed.append("model_failed")
 
     if failed and satisfied:
         return JobState.PARTIAL_FAILED.value
@@ -620,9 +626,22 @@ def retry_candidates(resource_states: Mapping[str, Mapping[str, Any]]) -> tuple[
         sorted(
             logical_id
             for logical_id, entry in resource_states.items()
-            if str(entry.get("create_status", "")) not in landed
-            and entry.get("possibly_created") is not True
+            if (
+                str(entry.get("create_status", "")) not in landed
+                and entry.get("possibly_created") is not True
+            )
+            or _held_for_a_model(entry)
         )
+    )
+
+
+def _held_for_a_model(entry: Mapping[str, Any]) -> bool:
+    """A created resource kept off for a self-hosted model: a retry asks for the model
+    again and turns it on once it is ready."""
+    return (
+        str(entry.get("create_status", "")) == CreateStatus.CREATED_INACTIVE.value
+        and entry.get("activated") is not True
+        and (entry.get("error_code") == "TEMPLATE-037" or bool(entry.get("waiting_for_models")))
     )
 
 
@@ -783,6 +802,7 @@ def job_envelope(
     available_actions: Sequence[str] = (),
     settled: bool = False,
     binding_requirements: Sequence[Mapping[str, Any]] = (),
+    model_states: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the job read model — the **one** shape three surfaces render.
 
@@ -841,6 +861,13 @@ def job_envelope(
         # answers to "is this settled". A parked job names each unresolved requirement
         # against its node from here.
         "binding_requirements": [dict(row) for row in binding_requirements],
+        # One row per self-hosted model the plan needs, as the job last heard from the
+        # Models Service: waiting, ready or failed. Empty on a preview, whose plan
+        # carries what the import *would* do about each.
+        "models": [
+            {"model_id": model_id, **{k: v for k, v in dict(row).items() if k != "model_id"}}
+            for model_id, row in sorted((model_states or {}).items())
+        ],
     }
 
 
@@ -888,7 +915,15 @@ def park_terminal_state(resource_states: dict[str, dict[str, Any]]) -> str:
     return JobState.PARTIAL_FAILED.value if landed else JobState.FAILED.value
 
 
-def terminal_state_for(resource_states: dict[str, dict[str, Any]]) -> str:
+def _any_model_failed(model_states: Mapping[str, Mapping[str, Any]] | None) -> bool:
+    return any(str(row.get("state")) == "failed" for row in (model_states or {}).values())
+
+
+def terminal_state_for(
+    resource_states: dict[str, dict[str, Any]],
+    *,
+    model_states: Mapping[str, Mapping[str, Any]] | None = None,
+) -> str:
     """Derive the job outcome from the creation axis alone.
 
     * ``partial_failed`` requires **≥1** row whose creation *failed*.
@@ -905,10 +940,16 @@ def terminal_state_for(resource_states: dict[str, dict[str, Any]]) -> str:
     ``reused`` counts as satisfied: an import that found everything it needed already
     running has *succeeded*, and reporting it failed because it created nothing would make
     idempotence look like breakage — which is the whole point of the claim record.
+
+    A self-hosted model that did not become ready counts as a failure (``model_states``):
+    the resources that need it exist but stay off, so the import did not do what it was
+    asked, and Retry and Rollback are offered.
     """
     statuses = [str(entry.get("create_status", "")) for entry in resource_states.values()]
     satisfied = [s for s in statuses if s in SATISFIED_CREATE_STATUSES]
     failed = [s for s in statuses if s == CreateStatus.FAILED.value]
+    if _any_model_failed(model_states):
+        failed.append("model_failed")
 
     if failed and satisfied:
         return JobState.PARTIAL_FAILED.value

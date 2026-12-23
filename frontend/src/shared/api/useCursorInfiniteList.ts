@@ -6,8 +6,8 @@
  * The API layer already reads cursors correctly in two places and the data grid already
  * consumes cursor pages in a third:
  *
- * * `createResourceHooks` / `createNestedResourceHooks` expose `useInfiniteList`, but both
- *   constrain `TEntity extends BaseEntity` — an `id`-bearing record with CRUD and
+ * * `createResourceHooks` exposes `useInfiniteList`, but it
+ *   constrains `TEntity extends BaseEntity` — an `id`-bearing record with CRUD and
  *   optimistic-update machinery attached.
  * * {@link useCursorPages} walks a list to the END in one go, for screens that render
  *   everything they fetched.

@@ -16,10 +16,11 @@ from domain.metadata_enforcement import (
 )
 from domain.metadata_service import (
     apply_metadata_patch,
-    record_migration_namespace_write,
     record_system_namespace_write,
 )
 from domain.models import ComplianceStatus
+
+from tests.assets.domain.metadata_fakes import AcceptingValidator
 
 
 class _Repo:
@@ -49,8 +50,8 @@ class _Repo:
 
 
 class _Validator:
-    def validate(self, applied_schemas, patch):  # noqa: ARG002
-        return ComplianceStatus.UNVALIDATED, []
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+        return ComplianceStatus.UNVALIDATED, [], {}
 
 
 class _Direct:
@@ -149,21 +150,7 @@ def test_system_write_too_large_writes_nothing():
             value=_blob(MAX_NAMESPACE_VALUE_BYTES),
             principal="system",
             write_mode_resolver=_Direct(),
-        )
-    _assert_nothing_written(repo)
-
-
-def test_migration_write_too_large_writes_nothing():
-    repo = _Repo({"asset_id": "a1", "schemas": [], "metadata": {}})
-    with pytest.raises(MetadataTooLarge):
-        record_migration_namespace_write(
-            repo,
-            tenant_id="t1",
-            asset_id="a1",
-            namespace="dc",
-            value=_blob(MAX_NAMESPACE_VALUE_BYTES),
-            principal="u1",
-            migration_id="m1",
+            validator=AcceptingValidator(),
         )
     _assert_nothing_written(repo)
 
@@ -178,6 +165,7 @@ def test_a_normal_write_is_unaffected():
         value={"general": {"format": "MPEG-4"}},
         principal="system",
         write_mode_resolver=_Direct(),
+        validator=AcceptingValidator(),
     )
     assert result["state"] == "production"
     assert repo.versions["technical"][1]["value"] == {"general": {"format": "MPEG-4"}}

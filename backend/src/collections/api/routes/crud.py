@@ -9,7 +9,6 @@
 * ``POST   /collections/<id>/move``           re-parent (``expectedVersion``) — ``collections:update``
 * ``GET    /collections/<id>/children``       direct children               — ``collections:read``
 * ``GET    /collections/<id>/ancestors``      readable ancestors, root first — ``collections:read``
-* ``POST   /collections/<id>/upgrade-type``   move to a newer block major   — ``collections:update``
 
 The permission of each route is declared in ``route_permissions.py``; the collection-level
 decision (read, edit, delete, contributor on a destination) is made by the service with the
@@ -50,11 +49,6 @@ class UpdateCollectionRequest(BaseRequest):
     name: str | None = None
     description: str | None = None
     metadata: dict[str, Any] | None = None
-
-
-class UpgradeTypeRequest(BaseRequest):
-    major: int = Field(ge=1)
-    expected_version: int | None = Field(default=None, ge=1)
 
 
 class MoveCollectionRequest(BaseRequest):
@@ -118,6 +112,7 @@ def list_collections():
         type_id=_query("typeId"),
         search=_query("search"),
         favorite=_flag("favorite"),
+        include_deleted=_flag("includeDeleted"),
         sort=_query("sort", "-updatedAt") or "-updatedAt",
         limit=limit,
         cursor=_query("cursor"),
@@ -202,23 +197,18 @@ def move_collection(collection_id: str):
     return _one(resolved, service)
 
 
-@app.post("/collections/<collection_id>/upgrade-type")
-@tracer.capture_method(capture_response=False)
-def upgrade_type(collection_id: str):
-    body = parse_request_body(app, UpgradeTypeRequest)
-    service, caller = service_for(get_current_context())
-    resolved = service.upgrade_type(
-        caller, collection_id, major=body.major, expected_version=body.expected_version
-    )
-    return _one(resolved, service)
-
-
 @app.get("/collections/<collection_id>/children")
 @tracer.capture_method(capture_response=False)
 def list_children(collection_id: str):
     service, caller = service_for(get_current_context())
     limit = _limit()
-    page = service.children(caller, collection_id, limit=limit, cursor=_query("cursor"))
+    page = service.children(
+        caller,
+        collection_id,
+        limit=limit,
+        cursor=_query("cursor"),
+        include_deleted=_flag("includeDeleted"),
+    )
     return _page(page, service, limit)
 
 

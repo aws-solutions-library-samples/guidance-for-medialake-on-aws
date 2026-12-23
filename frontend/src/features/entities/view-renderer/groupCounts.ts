@@ -67,6 +67,11 @@ export type PrimaryCount = number | null;
  *
  * `direction` omitted sums both halves — which is what the sequence strip wants and
  * what a single-direction section must NOT do.
+ *
+ * The summary arrives with this session's unlinks already taken off (`useContextSummary`
+ * caps it through `capLinkCount`), and this is the one place the page's relationship
+ * numbers are read from it: the card's count line, the band, the jump bar chip and
+ * `bandEchoedCounts` all come through here, so they move together.
  */
 function relationshipTotal(
   summary: ContextSummary,
@@ -188,6 +193,8 @@ export function sectionPrimaryCount(
     case 'timeline':
     case 'metadata-table':
     case 'field-group':
+    case 'facts-strip':
+    case 'segment-bar':
     case 'map':
     case 'graph-launcher':
     case 'entity-graph':
@@ -258,4 +265,48 @@ export function bandChipCounts(
     counts.set(band.group.id, groupChipCount(band.sections, summary, relationshipTypes));
   }
   return counts;
+}
+
+/**
+ * For every band whose NUMBER is on the page and is carried by exactly one visible member,
+ * `sectionId → band count`.
+ *
+ * The card's own count line repeats that number (see `bandCounts.ts`). The number is on the
+ * page in two places: the band's own heading, drawn when the band has two or more visible
+ * members, and the band's chip in the jump bar, drawn whenever the bar is. So a band that
+ * collapsed to one visible card still echoes when the bar is up ("Appearances 5" in the tab
+ * row, "5 items" under the card), and echoes nothing when neither is drawn.
+ *
+ * "Carried by one member": the visible members with a count above zero. A sibling that is
+ * hidden, uncounted, or counts zero adds nothing to the sum, so the one that remains IS the
+ * band's number. With no member above zero, a lone counted member carries the zero.
+ *
+ * @param isHidden - whether a section has taken itself off the page.
+ * @param chipDrawn - whether the jump bar, which shows every live band's count, is drawn.
+ */
+export function bandEchoedCounts(
+  bands: readonly SectionBand[],
+  summary: ContextSummary | undefined,
+  relationshipTypes: readonly RelationshipTypeOption[] | undefined,
+  isHidden: (sectionId: string) => boolean,
+  chipDrawn = false
+): Map<string, number> {
+  const echoed = new Map<string, number>();
+  for (const band of bands) {
+    const visible = band.sections.filter((section) => !isHidden(section.id));
+    if (visible.length === 0) continue;
+    const headingDrawn = band.sections.length >= 2 && visible.length >= 2;
+    if (!headingDrawn && !chipDrawn) continue;
+    const bandCount = groupChipCount(band.sections, summary, relationshipTypes);
+    if (bandCount === null) continue;
+    const counted = visible.filter(
+      (section) => sectionPrimaryCount(section, summary, relationshipTypes) !== null
+    );
+    const aboveZero = counted.filter(
+      (section) => (sectionPrimaryCount(section, summary, relationshipTypes) ?? 0) > 0
+    );
+    const carriers = aboveZero.length > 0 ? aboveZero : counted;
+    if (carriers.length === 1) echoed.set(carriers[0].id, bandCount);
+  }
+  return echoed;
 }

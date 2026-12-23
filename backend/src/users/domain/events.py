@@ -1,6 +1,7 @@
 """Users domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -13,6 +14,13 @@ class UserCreated:
     created_by: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="UserCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "user",
+        "resource_id": "user_id",
+        "resource_label": "email",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -25,6 +33,12 @@ class UserUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="UserUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "user",
+        "resource_id": "user_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -40,6 +54,12 @@ class UserDeleted:
     identity_deleted: bool = True
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="UserDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "user",
+        "resource_id": "user_id",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -51,6 +71,12 @@ class UserEnabled:
     enabled_by: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="UserEnabled", init=False)
+    activity: ClassVar[dict] = {
+        "action": "enabled",
+        "resource_type": "user",
+        "resource_id": "user_id",
+        "actor_id": "enabled_by",
+    }
 
 
 @dataclass
@@ -62,6 +88,12 @@ class UserDisabled:
     disabled_by: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="UserDisabled", init=False)
+    activity: ClassVar[dict] = {
+        "action": "disabled",
+        "resource_type": "user",
+        "resource_id": "user_id",
+        "actor_id": "disabled_by",
+    }
 
 
 @dataclass
@@ -73,6 +105,12 @@ class UserPasswordReset:
     initiated_by: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="UserPasswordReset", init=False)
+    activity: ClassVar[dict] = {
+        "action": "password_reset",
+        "resource_type": "user",
+        "resource_id": "user_id",
+        "actor_id": "initiated_by",
+    }
 
 
 @dataclass
@@ -92,6 +130,12 @@ class TenantDataErased:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 # The signed-in user's own identity routes (/me profile, account, tenant).
@@ -106,6 +150,11 @@ class ProfileUpdated:
     updated_fields: list[str] = field(default_factory=list)
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="ProfileUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "profile",
+        "resource_id": "user_id",
+    }
 
 
 @dataclass
@@ -116,6 +165,11 @@ class PasswordChanged:
     tenant_id: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="PasswordChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "password_changed",
+        "resource_type": "user",
+        "resource_id": "user_id",
+    }
 
 
 @dataclass
@@ -134,3 +188,8 @@ class ActiveTenantChanged:
     new_tenant_id: str = ""
     source: str = field(default="media-lake.users", init=False)
     detail_type: str = field(default="ActiveTenantChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "switched",
+        "resource_type": "tenant",
+        "resource_id": "new_tenant_id",
+    }

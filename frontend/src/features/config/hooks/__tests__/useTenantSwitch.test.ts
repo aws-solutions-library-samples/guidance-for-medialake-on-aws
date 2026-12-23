@@ -28,6 +28,11 @@ vi.mock('@/features/auth/context/AuthContext', () => ({
   }),
 }));
 
+const mockClearActiveSession = vi.fn();
+vi.mock('@/features/chat/store/chatStore', () => ({
+  getChatState: () => ({ actions: { clearActiveSession: mockClearActiveSession } }),
+}));
+
 vi.mock('@/utils/logger', () => ({
   logger: {
     info: vi.fn(),
@@ -90,15 +95,38 @@ describe('useTenantSwitch', () => {
     expect(mockForceTokenRefreshAndUpdate).toHaveBeenCalledOnce();
   });
 
-  it('invalidates all queries after token refresh', async () => {
+  it('resets all queries after token refresh', async () => {
     const { queryClient, wrapper } = createWrapper();
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+    const invalidateSpy = vi.spyOn(queryClient, 'resetQueries');
 
     const { result } = renderHook(() => useTenantSwitch(), { wrapper });
 
     await result.current.switchTenant('t-target');
 
     expect(invalidateSpy).toHaveBeenCalledOnce();
+  });
+
+  it('clears the active chat session once the switch succeeds, after the caches are cleared', async () => {
+    const { queryClient, wrapper } = createWrapper();
+    const order: string[] = [];
+    vi.spyOn(queryClient, 'resetQueries').mockImplementation(async () => void order.push('reset'));
+    mockClearActiveSession.mockImplementation(() => order.push('chat'));
+    const { result } = renderHook(() => useTenantSwitch(), { wrapper });
+
+    await result.current.switchTenant('t-target');
+
+    expect(mockClearActiveSession).toHaveBeenCalledOnce();
+    expect(order).toEqual(['reset', 'chat']);
+  });
+
+  it('keeps the active chat session when the switch fails', async () => {
+    mockPut.mockRejectedValue(new Error('Network error'));
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useTenantSwitch(), { wrapper });
+
+    await expect(result.current.switchTenant('t-target')).rejects.toThrow();
+
+    expect(mockClearActiveSession).not.toHaveBeenCalled();
   });
 
   it('returns error state when POST fails', async () => {

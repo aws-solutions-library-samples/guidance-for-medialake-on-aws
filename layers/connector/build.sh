@@ -63,32 +63,44 @@ FALLBACK_URL="https://github.com/eugeneware/ffmpeg-static/releases/latest/downlo
 FFPROBE_OUT="$OUTPUT_DIR/bin/ffprobe"
 download_ok=""
 
+# Downloads and the extracted archive live in a directory of this run's own. Fixed
+# names in /tmp were shared by every run on the host, so two builds at once read and
+# deleted each other's files. Removed on any exit.
+work_dir=$(mktemp -d)
+trap 'rm -rf "$work_dir"' EXIT
+archive="$work_dir/ffmpeg-static.tar.xz"
+fallback_gz="$work_dir/ffprobe.gz"
+
 echo "Downloading ffprobe from: $DOWNLOAD_URL"
 if curl -fsSL --retry 3 --retry-delay 5 --retry-connrefused \
      --connect-timeout 20 --max-time 300 \
-     "$DOWNLOAD_URL" -o /tmp/ffmpeg-static.tar.xz \
-   && [ -s /tmp/ffmpeg-static.tar.xz ] \
-   && tar -tf /tmp/ffmpeg-static.tar.xz >/dev/null 2>&1; then
+     "$DOWNLOAD_URL" -o "$archive" \
+   && [ -s "$archive" ] \
+   && tar -tf "$archive" >/dev/null 2>&1; then
   echo "Extracting ffprobe binary..."
   # The archive's top directory is ffmpeg-<version>-<arch>-static.
   # sed, not head: head exits after one line, tar then dies of SIGPIPE, and
   # pipefail ends the script with status 141. sed reads the whole listing.
-  archive_top=$(tar -tf /tmp/ffmpeg-static.tar.xz | sed -n 1p)
+  archive_top=$(tar -tf "$archive" | sed -n 1p)
   archive_major=$(echo "$archive_top" | sed -n 's/^ffmpeg-\([0-9]*\)\..*/\1/p')
   if [ "$archive_major" != "$FFMPEG_MAJOR" ]; then
     echo "ERROR: primary archive is ffmpeg major '${archive_major:-unknown}' ($archive_top); this layer pins major ${FFMPEG_MAJOR}"
     exit 1
   fi
-  tar -xf /tmp/ffmpeg-static.tar.xz -C /tmp/
-  FFPROBE_BIN=$(find /tmp -name ffprobe -type f 2>/dev/null | sed -n 1p)
+  # Extract into the private directory and search only there. Searching all of /tmp
+  # made find exit 1 on any directory it cannot read (systemd's private ones), which
+  # pipefail turned into a failed build, and could pick up an unrelated ffprobe.
+  extract_dir="$work_dir/extract"
+  mkdir -p "$extract_dir"
+  tar -xf "$archive" -C "$extract_dir"
+  FFPROBE_BIN=$(find "$extract_dir" -name ffprobe -type f | sed -n 1p)
   if [ -n "$FFPROBE_BIN" ]; then
     cp "$FFPROBE_BIN" "$FFPROBE_OUT"
     download_ok="primary"
   else
     echo "WARNING: ffprobe not found in archive; contents were:"
-    tar -tf /tmp/ffmpeg-static.tar.xz | sed -n 1,20p
+    tar -tf "$archive" | sed -n 1,20p
   fi
-  rm -f /tmp/ffmpeg-static.tar.xz
 else
   echo "WARNING: primary ffprobe download failed or returned a bad archive."
 fi
@@ -97,13 +109,12 @@ if [ -z "$download_ok" ]; then
   echo "Falling back to: $FALLBACK_URL"
   curl -fsSL --retry 3 --retry-delay 5 --retry-connrefused \
     --connect-timeout 20 --max-time 300 \
-    "$FALLBACK_URL" -o /tmp/ffprobe.gz
-  if [ ! -s /tmp/ffprobe.gz ]; then
+    "$FALLBACK_URL" -o "$fallback_gz"
+  if [ ! -s "$fallback_gz" ]; then
     echo "ERROR: fallback ffprobe download failed (empty file)"
     exit 1
   fi
-  gunzip -c /tmp/ffprobe.gz > "$FFPROBE_OUT"
-  rm -f /tmp/ffprobe.gz
+  gunzip -c "$fallback_gz" > "$FFPROBE_OUT"
   download_ok="fallback"
 fi
 
@@ -122,7 +133,6 @@ fi
 echo "ffprobe obtained via: $download_ok"
 
 echo "ffprobe binary size: $(stat -f%z "$OUTPUT_DIR/bin/ffprobe" 2>/dev/null || stat -c%s "$OUTPUT_DIR/bin/ffprobe") bytes"
-rm -f /tmp/ffmpeg-static.tar.xz /tmp/ffprobe
 
 # ─────────────────────────────────────────────────────────────
 # 2. libmagic + python-magic

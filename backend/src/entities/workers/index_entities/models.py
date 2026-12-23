@@ -72,6 +72,10 @@ class EntityIndexDocument:
     #: server-side filter, sort and facets (``domain/metadata_fields.py``). The trash
     #: document leaves them out.
     metadata_fields: list[dict] = field(default_factory=list)
+    #: The type's value split into named keys (typed paths ``metadata.{ns}.{name}``, mapped only
+    #: for a flagged field) and, for an open type with its loose-blob switch on, the loose keys
+    #: in ``metadata.{ns}._loose``. Empty for a type that indexes neither.
+    metadata: dict = field(default_factory=dict)
     #: Actor that created the entity (CORE ``created_by``). Mapped keyword.
     created_by: str | None = None
     #: Trash fields: present only while the entity is in Trash. ``purge_at``

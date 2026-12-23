@@ -18,6 +18,11 @@ Tests:
 
 from __future__ import annotations
 
+# Load the handler under a node-version-unique module name: the 1.0.0 suite
+# imports the bare ``handler`` module, and Python caches that name in
+# ``sys.modules`` — a combined test session would otherwise bind this suite to
+# whichever version was imported first (generate-webvtt precedent).
+import importlib.util  # noqa: E402
 import os
 import sys
 from dataclasses import dataclass, field
@@ -25,12 +30,6 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-
-# Load the handler under a node-version-unique module name: the 1.0.0 suite
-# imports the bare ``handler`` module, and Python caches that name in
-# ``sys.modules`` — a combined test session would otherwise bind this suite to
-# whichever version was imported first (generate-webvtt precedent).
-import importlib.util  # noqa: E402
 
 _HANDLER_PATH = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "src", "handler.py")

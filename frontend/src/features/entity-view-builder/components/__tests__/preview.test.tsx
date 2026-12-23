@@ -32,7 +32,6 @@ const mockLogger = vi.hoisted(() => ({
   error: vi.fn(),
   debug: vi.fn(),
 }));
-const flag = vi.hoisted(() => ({ enabled: true, isResolved: true }));
 const permissions = vi.hoisted(() => ({
   canCreate: true,
   canRead: true,
@@ -61,7 +60,6 @@ vi.mock('@/i18n', () => ({
   }),
 }));
 vi.mock('@/i18n/i18n', () => ({ default: { t: (key: string) => key } }));
-vi.mock('@/features/config', () => ({ useFeatureFlag: () => flag }));
 vi.mock('@/authorization/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/authorization/hooks')>();
   return { ...actual, useEntityViewPermissions: () => permissions };
@@ -192,8 +190,6 @@ beforeEach(() => {
   mockGet.mockReset();
   mockPut.mockReset();
   mockToast.mockReset();
-  flag.enabled = true;
-  flag.isResolved = true;
   permissions.canAuthor = true;
   entityList = ENTITIES;
   record = { draft: DRAFT, active: null };

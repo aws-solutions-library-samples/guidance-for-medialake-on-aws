@@ -174,7 +174,6 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "collections/*/children"): "collections:read",
     ("GET", "collections/*/ancestors"): "collections:read",
     # Moves a collection to a newer major of its type's schema block (``routes/crud.py``).
-    ("POST", "collections/*/upgrade-type"): "collections:update",
     ("PUT", "collections/*/favorite"): "collections:read",
     ("DELETE", "collections/*/favorite"): "collections:read",
     # Membership rules. The literal sub-path ``preview`` is ranked above the ``rules/*`` id
@@ -221,10 +220,11 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Teams agents read routes. Service-only routes served by
     # /teams/{proxy+} and authorized here by the custom authorizer's IAM
     # strategy: the caller's seeded ceiling must hold the capability
-    # (agents-api: teams:list, teams.members:list; only collections-service holds
-    # teams:read, for admin-check), and the teams Lambda then requires the
-    # agents service identity the authorizer emits (agents_service_guard), or
-    # collections-service on admin-check alone.
+    # (agents-api: teams:list, teams:read, teams.members:list; collections-service
+    # and pipelines-api: teams:read, for admin-check), and the teams Lambda then
+    # requires the service identity the authorizer emits (agents_service_guard):
+    # agents-api on all three, collections-service and pipelines-api on admin-check
+    # alone. The guard also refuses these three on the other teams:read routes.
     ("GET", "teams/*/admin-check"): "teams:read",
     ("POST", "teams/keep-existing"): "teams:list",
     ("GET", "teams/*/member-ids"): "teams.members:list",
@@ -256,31 +256,33 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ``pipelines/internal/…`` row — there is no internal API surface.
     ("GET", "pipelines/node-runs/*/verification"): "pipelines:read",
     # Prompt-reference lookup: which LIVE pipelines bind a prompt. A public
-    # ``pipelines:read`` route like every other pipelines read. The Prompt Service
-    # calls it before archiving a prompt (fail-closed: unreachable ⇒ archive
-    # denied) and arrives as the ``prompts-api`` service principal over SigV4,
-    # whose seeded ceiling carries ``pipelines:read`` for this call; the prompt
-    # detail page calls it as the user. Tenant scoping travels in X-Tenant-ID for
-    # the service caller and in the JWT for the user. Replaced the permissionless
-    # ``pipelines/internal/prompt-references/*`` row: there is no internal API
-    # surface, and the capability gate is the same for both kinds of caller.
+    # ``pipelines:read`` route like every other pipelines read; the prompt detail
+    # page calls it as the user. (The Prompt Service no longer calls it: archive
+    # reads its own binding rows.)
     ("GET", "pipelines/prompt-references/*"): "pipelines:read",
-    # Prompts + sub-resources. Previously UNMAPPED → NOT_FOUND → fail-closed
-    # DENY (403) for the whole Prompts surface. Mapped to the ``prompts:*``
+    # Prompts + sub-resources (prompts v3). Mapped to the ``prompts:*``
     # capability vocabulary the handlers themselves check
-    # (``require_permission(ctx, "prompts:...")``): read/create/edit/delete +
-    # execute (compile) + publish (versions/aliases/deprecate/restore lifecycle).
+    # (``require_permission(ctx, "prompts:...")``): read/create/update/delete +
+    # execute (compile, record an applied execution) + publish (versions, labels).
     ("GET", "prompts"): "prompts:read",
     ("POST", "prompts"): "prompts:create",
+    ("POST", "prompts/import"): "prompts:create",
     ("POST", "prompts/update-availability"): "prompts:read",
     ("GET", "prompts/*"): "prompts:read",
     ("PATCH", "prompts/*"): "prompts:update",
-    ("DELETE", "prompts/*"): "prompts:delete",
-    # Binding validation: a consumer's slot names against the prompt's declaration.
-    # A read — no render, no gates — so pipelines-api (create/update) and the canvas
-    # (as the user) both pass on ``prompts:read``.
+    # Archive replaces DELETE; restore mirrors it on the same scope.
+    ("POST", "prompts/*/archive"): "prompts:delete",
+    ("POST", "prompts/*/restore"): "prompts:delete",
+    # Binding validation (and the synchronous binding write it carries) and
+    # the binding removal a pipeline delete makes: reads of the prompt's contract,
+    # so pipelines-api (on the saving user's behalf) and the canvas (as the user)
+    # both pass on ``prompts:read``.
     ("POST", "prompts/*/bindings/validate"): "prompts:read",
+    ("POST", "prompts/*/bindings/remove"): "prompts:read",
+    ("GET", "prompts/followers"): "prompts:read",
+    ("GET", "prompts/*/bindings"): "prompts:read",
     ("GET", "prompts/*/draft"): "prompts:read",
+    ("GET", "prompts/*/export"): "prompts:read",
     # Display-name timeline (provenance contract).
     ("GET", "prompts/*/name-history"): "prompts:read",
     ("PUT", "prompts/*/draft"): "prompts:update",
@@ -289,24 +291,27 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # authorizer must match or a non-admin needs two scopes for one action.
     ("POST", "prompts/*/draft/compile"): "prompts:update",
     ("POST", "prompts/*/draft/validate"): "prompts:update",
+    # Compile is ``prompts:execute``; a ``draft: true`` compile additionally checks
+    # ``prompts:update`` in the handler and needs a person behind the call.
     ("POST", "prompts/*/compile"): "prompts:execute",
     ("GET", "prompts/*/usage"): "prompts:read",
     ("POST", "prompts/*/duplicate"): "prompts:create",
-    # Restore mirrors archive (spec: restore is ``prompts:delete``, the same
-    # scope that governs DELETE), matching the handler's check.
-    ("POST", "prompts/*/restore"): "prompts:delete",
     ("GET", "prompts/*/versions"): "prompts:read",
     ("POST", "prompts/*/versions"): "prompts:publish",
+    ("POST", "prompts/*/versions/preview"): "prompts:publish",
     ("GET", "prompts/*/versions/*"): "prompts:read",
-    ("POST", "prompts/*/versions/*/deprecate"): "prompts:publish",
-    ("GET", "prompts/*/aliases"): "prompts:read",
-    ("PUT", "prompts/*/aliases/*"): "prompts:publish",
-    ("DELETE", "prompts/*/aliases/*"): "prompts:publish",
+    ("GET", "prompts/*/resolve"): "prompts:read",
+    ("GET", "prompts/*/labels"): "prompts:read",
+    ("PUT", "prompts/*/labels/*"): "prompts:publish",
+    ("DELETE", "prompts/*/labels/*"): "prompts:publish",
     ("GET", "prompts/*/executions"): "prompts:read",
     # One execution, including the compiled prompt it sent. Same capability as the
     # list it drills into — the record carries no more sensitivity than the list
     # row: the prompt text is post-redaction and its media URLs are unsigned.
     ("GET", "prompts/*/executions/*"): "prompts:read",
+    # An **Apply** recorded by the Agents service or the interface agent's runtime
+    # on the chat user's behalf; the handler refuses user tokens.
+    ("POST", "prompts/*/executions"): "prompts:execute",
     # Templates + packages/resources sub-resources. Previously UNMAPPED → 403.
     # Mapped to the ``templates:*`` vocabulary the handlers check
     # (list/read/create/update/delete/import/admin). Static sub-collections
@@ -574,6 +579,9 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("DELETE", "indexes/search-indexes/*"): "search:update",
     ("POST", "indexes/search-indexes/*/activate"): "search:update",
     ("POST", "indexes/search-indexes/*/deactivate"): "search:update",
+    # Per-path readiness of one block namespace in the tenant's content index, read from the
+    # reconcile row. The block settings screen reads it beside ``schemas:read``.
+    ("GET", "indexes/content-indexes/*/paths"): "search:read",
     # ── Vector index plane ──────────────────────────────────────────────────
     #
     # Gated on `platform.indexes:*`, not `search:*`. Mapped explicitly because an
@@ -629,6 +637,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "media/tams/*/flows"): "assets:read",
     ("GET", "media/tams/*/flows/*"): "assets:read",
     ("GET", "media/tams/*/flows/*/segments"): "assets:read",
+    # One bounded window of the asset as a flat segment list, read by the assets
+    # service's ``get_playback`` route for the MCP Apps viewer. The same read of the
+    # asset's media as the four routes above, with the same per-request asset check.
+    ("GET", "media/tams/*/window"): "assets:read",
     # Preview a TAMS store Source before a connector exists: whoever may create a connector may read
     # the store it would watch, so
     # ``connectors:create``; the media handler checks it again per request and resolves
@@ -659,6 +671,15 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("PUT", "connectors/*"): "connectors:update",
     ("DELETE", "connectors/*"): "connectors:delete",
     ("POST", "connectors/*/sync"): "connectors:sync",
+    # The customer-side setup of a connector (``setup`` types): the view, and the check
+    # that activates an awaiting_setup connector. The handler reads the connector in the
+    # caller's tenant, so another tenant's connector is a 404.
+    ("GET", "connectors/*/setup"): "connectors:read",
+    ("GET", "connectors/*/setup/template"): "connectors:read",
+    ("POST", "connectors/*/setup/check"): "connectors:update",
+    # Makes a NEW setup key and answers it once (design A.10). It writes the connector's key
+    # secret through the worker, so it is an update, not a read.
+    ("POST", "connectors/*/setup/secret"): "connectors:update",
     # One watched source of a connector whose own worker runs its sync (Box folder).
     ("POST", "connectors/*/sources/*/sync"): "connectors:sync",
     # A connector Worker reports its own sync's progress, failures and end.
@@ -745,6 +766,14 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # transport concern, not an authority one.
     ("GET", "tenants/displays"): "tenants.display:read",
     ("GET", "tenants/*/display"): "tenants.display:read",
+    # The signed-in member's own tenant's on/off settings (``apiKeysEnabled``), so a screen can
+    # hide an entry point. Permission-less on purpose, like ``me/*``: the route takes no tenant
+    # id, answers for the ACTIVE tenant in the request context the authorizer built, and returns
+    # two fields about it. It is an EXACT key, and ``get_required_permission`` tries exact
+    # matches before widening segments to ``*``, so it does not fall through to
+    # ``tenants/*`` (``platform.tenants:read``). Listed in
+    # ``backend/tests/guardrails/test_permissionless_routes_allowlist.py``.
+    ("GET", "tenants/member-settings"): None,
     # The tenant's per-domain settings (``collections.tenant_wide_grants_enabled`` and
     # ``collections.max_per_tenant``), so a domain reads a setting through the Tenants API
     # instead of the tenant's config row. Not ``platform.tenants:read``, which would also hand
@@ -758,7 +787,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("POST", "tenants/*/suspend"): "platform.tenants:update",
     ("POST", "tenants/*/reactivate"): "platform.tenants:update",
     ("PATCH", "tenants/*/limits"): "platform.tenants:update",
-    ("PATCH", "tenants/*/features"): "platform.tenants:update",
+    ("PATCH", "tenants/*/settings"): "platform.tenants:update",
     ("PATCH", "tenants/*/branding"): "platform.tenants:update",
     # Tenant membership — DUAL-PATH. Mapped to the
     # TENANT-scoped ``members:*`` capability so BOTH a platform admin (holds
@@ -919,12 +948,12 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # authenticated caller enumerate every domain's dependency topology, which
     # is the open-oracle problem that kept ``GET /health`` from being re-added.
     #
-    # Three paths differ from their domain name (``schemas``, ``dashboards``,
-    # and connectors' per-connector route below); the self-test resolves those
-    # from ``OBSERVABILITY_DOMAIN_API_PATHS``.
+    # Four paths differ from their domain name (``schemas``, ``dashboards``,
+    # audit's ``activity``, and connectors' per-connector route below); the
+    # self-test resolves those from ``OBSERVABILITY_DOMAIN_API_PATHS``.
     ("GET", "agents/health"): "platform.observability:read",
     ("GET", "assets/health"): "platform.observability:read",
-    ("GET", "audit/health"): "platform.observability:read",
+    ("GET", "activity/health"): "platform.observability:read",
     ("GET", "collections/health"): "platform.observability:read",
     ("GET", "config/health"): "platform.observability:read",
     ("GET", "connectors/health"): "platform.observability:read",
@@ -1405,6 +1434,12 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "me/saved-searches"): None,
     ("POST", "me/saved-searches"): None,
     ("DELETE", "me/saved-searches/*"): None,
+    # Per-user, per-Space preference items. Same shape: the handler takes the tenant and
+    # user from the authorizer context; the Space id only picks a sort-key range.
+    ("GET", "me/spaces/*/prefs"): None,
+    ("GET", "me/spaces/*/prefs/*"): None,
+    ("PUT", "me/spaces/*/prefs/*"): None,
+    ("DELETE", "me/spaces/*/prefs/*"): None,
     ("GET", "me/tenants"): None,
     ("GET", "me/active-tenant"): None,
     ("PUT", "me/active-tenant"): None,
@@ -1457,6 +1492,12 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ordinary config capability, scoped in-handler to the CALLER's tenant.
     ("GET", "config/onboarding/tenant"): None,
     ("PUT", "config/onboarding/tenant"): "config:update",
+    # Per-tenant feature policy: the reference-library flags
+    # and the cost-confirmation setting, readable by every user of the tenant (a flag
+    # is for the tenant's users; the Tenants record needs platform.tenants:read) and
+    # written with the tenant admin's config capability, scoped in-handler.
+    ("GET", "config/policy"): None,
+    ("PUT", "config/policy"): "config:update",
     # Config — system settings and satellite/region config.
     # Previously UNMAPPED → NOT_FOUND → fail-closed 403 (broke the Settings
     # General/Regions surfaces). Handlers self-scope via ctx; gate the edge on
@@ -1467,6 +1508,15 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ``config:update`` here, which every tenant admin holds, and an operator
     # need not hold it in their active tenant (same as config/onboarding).
     ("PATCH", "config/system"): None,
+    # Config — release flags. OFREP bulk evaluation: the answer is the same for every
+    # caller and holds no tenant data, so any signed-in user and any service (SigV4) may
+    # read it. No gate anywhere; the handler never looks at the caller.
+    ("POST", "config/ofrep/v1/evaluate/flags"): None,
+    # The admin list and write: the real gate is in the handler,
+    # ``_require_platform_admin`` (``platform.config:update``), shared with
+    # ``PATCH /config/system``. A tenant admin's ``*:*`` does not pass it.
+    ("GET", "config/release-flags"): None,
+    ("PATCH", "config/release-flags"): None,
     # Config — theme administration. Managing themes and the org theme policy
     # is a config concern: capability-gated, and writes additionally require a
     # platform administrator in-code.
@@ -1566,9 +1616,15 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "config/settings/search/profiles/*/dependencies"): "search:read",
     ("GET", "config/settings/search/default-profile"): "search:read",
     ("PUT", "config/settings/search/default-profile"): "search:update",
-    # Audit
-    ("GET", "audit"): "activity:list",
-    ("GET", "audit/*"): "activity:read",
+    # Activity (the audit domain's user-facing name; the API mounts on /activity).
+    # The facet and export rows are exact paths, matched before the ``activity/*``
+    # wildcard. Export is a distinct verb: handing someone the list is not the
+    # same decision as handing them a 50k-row file of it.
+    ("GET", "activity"): "activity:list",
+    ("GET", "activity/facets"): "activity:list",
+    ("POST", "activity/export"): "activity:export",
+    ("GET", "activity/export/*"): "activity:export",
+    ("GET", "activity/*"): "activity:read",
     # Notifications — per-recipient self-service. A notification is delivered
     # only to its recipient (the router persists to recipient_user_id) and every
     # handler self-scopes to ctx.user_id, so seeing / acking / dismissing your
@@ -1685,15 +1741,13 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("DELETE", "assets/*/relationships/*"): "assets:delete",
     ("DELETE", "assets/*/representations/*/components/*"): "assets:delete",
     ("DELETE", "assets/*/share-links/*"): "assets:delete",
+    # `schemas:delete` is held by admins only (the `*:*` set). It covers a block that was never
+    # published and a field no published version uses; the routes refuse anything else.
+    ("DELETE", "schemas/blocks/*"): "schemas:delete",
+    ("DELETE", "schemas/fields/*"): "schemas:delete",
     ("DELETE", "notifications"): None,
     ("DELETE", "notifications/*"): None,
     ("DELETE", "notifications/subscriptions/*"): "notifications:update",
-    # `schemas:update`, NOT `schemas:delete`. Removing a mount does not delete a schema —
-    # it changes a profile's composition, which is the same authority as adding one. A
-    # caller able to add a mount can already change the compiled artifact, and can achieve
-    # the same effect by subtraction; granting mount removal under `schemas:delete` would
-    # bundle it with actually destroying records.
-    ("DELETE", "schemas/profiles/*/mounts/*"): "schemas:update",
     # Duplicate Review (Assets domain) — literal collection sub-paths.
     # assets/duplicate-review itself matches ("GET", "assets/*"); the deeper
     # detail + resolve routes need explicit entries (unmapped → fail-closed 403).
@@ -1717,6 +1771,9 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("GET", "assets/*/metadata/*/diff"): "assets:read",
     ("GET", "assets/*/embedded"): "assets:read",
     ("GET", "assets/*/representations/*/embedded"): "assets:read",
+    # One file's named values (technical / embedded namespaces) and raw-tag counts. The same
+    # permission as the two embedded reads: it shows nothing they do not.
+    ("GET", "assets/*/representations/*/metadata"): "assets:read",
     # Segment plane (timeline-metadata-model). The namespace rides the BODY or
     # query string, never the path, so every route here is a fixed-arity
     # pattern (the matcher requires equal segment counts). The old per-segment
@@ -1829,9 +1886,6 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Storage-root snapshots (the assets domain repairs its root projection from these).
     ("GET", "connectors/storage-roots"): "connectors:list",
     ("GET", "connectors/*/storage-root"): "connectors:read",
-    # The connectors that copy into this one, and their paths (the assets service checks
-    # a copy's tags against them before it records the asset's source).
-    ("GET", "connectors/*/copy-targets"): "connectors:read",
     ("GET", "notifications/preferences"): None,
     ("GET", "notifications/summary"): None,
     ("GET", "notifications/subscriptions"): "notifications:list",
@@ -1923,7 +1977,9 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # Display-name timeline and copy-to-namespace (provenance contract).
     ("GET", "schemas/blocks/*/name-history"): "schemas:read",
     ("POST", "schemas/blocks/*/copy"): "schemas:create",
-    ("GET", "schemas/blocks/*/dependents"): "schemas:read",
+    ("GET", "schemas/blocks/*/impact"): "schemas:read",
+    # A block's flagged index paths and field budget: four segments, so its own row.
+    ("GET", "schemas/blocks/*/index-state"): "schemas:read",
     # The namespace-addressed block resolution and its config, which replace V1's
     # `schemas/namespaces/*` pair. Both need their own entries for the arity reason above:
     # `schemas/blocks/by-namespace/*` is three segments and `.../config` is four, and the
@@ -1947,19 +2003,19 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # one, so it needs its own row.
     ("GET", "schemas/mappings"): "schemas:read",
     ("GET", "schemas/blocks/*/versions"): "schemas:read",
-    ("POST", "schemas/blocks/*/versions"): "schemas:create",
+    # The block's one draft: create, read, replace, drop, preview and publish.
+    ("POST", "schemas/blocks/*/draft"): "schemas:create",
+    ("GET", "schemas/blocks/*/draft"): "schemas:read",
+    ("PUT", "schemas/blocks/*/draft"): "schemas:update",
+    ("DELETE", "schemas/blocks/*/draft"): "schemas:update",
+    ("POST", "schemas/blocks/*/draft/preview"): "schemas:update",
+    ("POST", "schemas/blocks/*/draft/publish"): "schemas:publish",
     ("GET", "schemas/blocks/*/versions/*"): "schemas:read",
     # The compiled standalone artifact for one major — the route every metadata validator
     # calls. Five segments, so nothing else covers it.
     ("GET", "schemas/blocks/*/versions/*/artifact"): "schemas:read",
-    ("POST", "schemas/blocks/*/versions/*/publish"): "schemas:publish",
     ("POST", "schemas/blocks/*/versions/*/deprecate"): "schemas:deprecate",
     ("POST", "schemas/blocks/*/versions/*/archive"): "schemas:archive",
-    # V2 mounts. The axis and profile collection/item routes are already
-    # covered by the generic `schemas/*` and `schemas/*/*` wildcards; only the mount
-    # sub-resource needs entries, because it sits one level deeper than anything V1 had.
-    ("GET", "schemas/profiles/*/mounts"): "schemas:read",
-    ("GET", "schemas/profiles/*/mounts/*"): "schemas:read",
     ("PATCH", "assets/*"): "assets:update",
     ("PATCH", "assets/*/locations/*"): "assets:update",
     ("PATCH", "assets/*/metadata"): "assets:update",
@@ -1979,13 +2035,15 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("PATCH", "pipelines/*"): "pipelines:update",
     ("PATCH", "schemas/*/*"): "schemas:update",
     ("PATCH", "schemas/blocks/*/config"): "schemas:update",
-    ("PATCH", "schemas/profiles/*/mounts/*"): "schemas:update",
     ("PATCH", "teams/*/permission-sets"): "teams:update",
     ("POST", "assets/*/editions"): "assets:update",
     ("POST", "assets/*/publish"): "assets:update",
     ("POST", "assets/*/relationships"): "assets:update",
     ("POST", "assets/*/representations"): "assets:update",
     ("POST", "assets/*/representations/*/components"): "assets:update",
+    # Final removal of one representation: its own capability, held by Admin and the
+    # pipeline-node ceiling, never by Editors (nothing can restore what it deletes).
+    ("POST", "assets/*/representations/*/remove"): "assets.representations:remove",
     ("POST", "assets/*/representations/*/versions/*/restore"): "assets:update",
     # Storage tiering. Moving bytes colder imposes a
     # minimum-duration cost tail and a read penalty, so it is its own capability
@@ -2079,14 +2137,6 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # `archive` is its OWN capability rather than sharing `schemas:update`, because it is
     # irreversible in effect while deprecation is not (a deprecated major keeps resolving
     # for its existing mounts) — so an operator may legitimately hold one without the other.
-    ("POST", "schemas/profiles/*/mounts"): "schemas:update",
-    # `schemas:read`, NOT `schemas:create`, despite the verb. Both composition routes take
-    # the profile SET as a request body — a set of ids does not fit a path segment — and
-    # neither persists anything. Mapping them by method would require every reader of a
-    # compiled artifact to hold a write capability, which is how a read surface ends up
-    # gated behind an authoring role.
-    ("POST", "schemas/compositions/resolve"): "schemas:read",
-    ("POST", "schemas/compositions/validate"): "schemas:read",
     # `schemas:update`, NOT `schemas:deprecate`. `deprecate` is not in
     # `shared_utilities.permissions.LIFECYCLE_ACTIONS` — the registry has `publish`,
     # `archive`, `restore`, `promote`, `rollback` and `transition`, and validation refuses
@@ -2112,6 +2162,16 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     # ``models.aliases:*`` for the alias sub-routes the handler checks. providers/
     # policies/usage reuse the base ``models`` resource (no separate registry noun).
     ("POST", "models/invoke"): "models:invoke",
+    # The fit check compiles and resolves but invokes nothing.
+    ("POST", "models/fit"): "models:read",
+    ("POST", "models/estimate"): "models:read",
+    # Reference libraries: the prepared provider resource per
+    # collection. Preparing or attaching creates/uses a provider resource under the
+    # tenant's key, so it is the invoke capability; Collections checks the person's
+    # edit right on the signed on-behalf-of read.
+    ("GET", "models/libraries/*"): "models:read",
+    ("POST", "models/libraries/*/prepare"): "models:invoke",
+    ("POST", "models/libraries/*/attach"): "models:invoke",
     ("POST", "models/embed"): "models:invoke",
     # The cross-encoder relevance pass search calls to reorder a retrieved window (search
     # results). Unmapped here it would be NOT_FOUND, hence a fail-closed 403 — which the
@@ -2216,8 +2276,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("PUT", "models/runtime/hub-token"): "platform.models:manage",
     ("GET", "models/runtime/hub-token"): "platform.models:read",
     ("POST", "models/runtime/install"): "platform.models:manage",
-    # A template package's model requirement, called by the Templates Service.
-    ("POST", "models/runtime/requirements"): "platform.models:manage",
+    # The models an import needs. The Templates Service calls it on behalf of the
+    # importing user; the handler accepts that service only, and decides from the user's
+    # platform.models:manage whether an upgrade or an instance-backed install is allowed.
+    ("POST", "models/runtime/requirements"): "templates:import",
     ("POST", "models/runtime/*/upgrade"): "platform.models:manage",
     ("POST", "models/runtime/*/retry"): "platform.models:manage",
     ("POST", "models/runtime/*/failover"): "platform.models:manage",
@@ -2452,6 +2514,36 @@ def get_alternative_permissions(method: str, path: str) -> tuple[str, ...]:
 
 
 # ---------------------------------------------------------------------------
+# Tenant setting gates
+#
+# Keys are the SAME (method, pattern) tuples as ROUTE_PERMISSIONS. A route listed here also needs
+# a tenant setting to be ON for the caller's tenant
+# (``tenant_setting_gates.tenant_setting_enabled``). The handler checks it AFTER the route's
+# permission check passes, and only for these routes: a user who lacks the permission is refused
+# without the setting being read. An unreadable setting refuses (fail closed).
+#
+# ``api_keys_enabled``: turning API keys off stops new keys, so creating and rotating one are
+# refused. Listing, reading and deleting keys are NOT here, so an admin can still clean up. (A
+# request that AUTHENTICATES with an API key of a tenant that has them off is refused earlier, in
+# ``strategies/api_key_strategy.py``.) Each key must also be in ROUTE_PERMISSIONS with a
+# permission; ``tests/test_api_keys_off.py`` locks both.
+# ---------------------------------------------------------------------------
+
+ROUTE_TENANT_SETTING_GATES: dict[tuple[str, str], str] = {
+    ("POST", "auth/api-keys"): "api_keys_enabled",
+    ("POST", "auth/api-keys/*/rotate"): "api_keys_enabled",
+}
+
+
+def get_required_tenant_setting(method: str, path: str) -> str | None:
+    """The tenant setting a route needs to be on, or ``None`` when the route is not gated."""
+    matched = _match_route(method, path)
+    if matched is None:
+        return None
+    return ROUTE_TENANT_SETTING_GATES.get(matched)
+
+
+# ---------------------------------------------------------------------------
 # Declared route authorization
 #
 # Keys are the SAME (method, pattern) tuples as ROUTE_PERMISSIONS. A route with
@@ -2489,6 +2581,9 @@ ROUTE_AUTH_SPECS: dict[tuple[str, str], RouteAuthSpec] = {
         resource_entity="Asset", resource_param=0, cedar_action="read"
     ),
     ("GET", "media/tams/*/flows/*/segments"): RouteAuthSpec(
+        resource_entity="Asset", resource_param=0, cedar_action="read"
+    ),
+    ("GET", "media/tams/*/window"): RouteAuthSpec(
         resource_entity="Asset", resource_param=0, cedar_action="read"
     ),
     # The TAMS store preview: ``create`` on ``Connector::"*"``, a decision about no one
@@ -2609,6 +2704,26 @@ def self_profile_action(method: str) -> str:
     their profile, so that is the action Cedar is asked about.
     """
     return "read" if HTTP_METHOD_ACTIONS.get(method.upper()) == "read" else "update"
+
+
+#: The identity a platform function reads release flags as. Every role in a stack that
+#: deploys after the API is bound to it (``infra/constants/_services/service_identity.py``,
+#: ``ServiceIdentity.RELEASE_FLAGS_READER``), and ``shared_utilities.release_flags`` names
+#: it in ``X-Source-Service``. An infra test pins the three spellings.
+RELEASE_FLAGS_READER_SERVICE = "release-flags-reader"
+#: The one route that identity may call.
+RELEASE_FLAGS_READ_ROUTE: tuple[str, str] = ("POST", "config/ofrep/v1/evaluate/flags")
+
+
+def release_flags_reader_may_call(method: str, path: str) -> bool:
+    """Whether ``release-flags-reader`` may call this route: the flag read, nothing else.
+
+    The identity is bound to nearly every role of the deployment, so it must be worth
+    exactly one route. Its ceiling is empty, which already refuses every route that asks
+    for a capability. This closes the rest: the permission-less routes are open to any
+    caller who is signed in, and most of them act for a person.
+    """
+    return (method.upper(), path.strip("/")) == RELEASE_FLAGS_READ_ROUTE
 
 
 def get_required_permission(method: str, path: str) -> str | None | Literal["NOT_FOUND"]:

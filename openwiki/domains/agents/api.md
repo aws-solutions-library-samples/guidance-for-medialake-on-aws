@@ -1281,7 +1281,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of {k: v for k, v in view.items() if v is not None}>",
+  "data": "<result of payload>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -1289,7 +1289,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `{k: v for k, v in view.items() if v is not None}`.
+Implementation result: `payload`.
 
 </details>
 

@@ -1,0 +1,25 @@
+{
+  "namespace": "audio.separation",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Audio Separation",
+  "description": "Stem separation result of an audio asset: where the stems manifest is, the model that made them and how many regions were separated.",
+  "fields": [
+    {
+      "fieldId": "fld-a77532f9-9aaf-4ad0-9b98-f002f8f95dff",
+      "name": "resultUri"
+    },
+    {
+      "fieldId": "fld-5f37949e-1ca5-4a7e-8724-3fd2d7a145a7",
+      "name": "model"
+    },
+    {
+      "fieldId": "fld-257f71d4-3575-47fc-9b2c-ead3b8e881a1",
+      "name": "modelVersion"
+    },
+    {
+      "fieldId": "fld-1eda51d0-f180-45c2-b8e7-085aa7d64bc0",
+      "name": "regionCount"
+    }
+  ]
+}

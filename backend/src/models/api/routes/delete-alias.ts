@@ -22,6 +22,14 @@ export const deleteAliasRoute: RouteHandler = async (_event, ctx, params) => {
     if (!alias) {
         return errorResponse(404, 'NOT_FOUND', `Alias '${aliasId}' not found`);
     }
+    if (alias.builtIn) {
+        // Shipped prompts recommend these ids; a tenant re-points, never removes.
+        return errorResponse(
+            409,
+            'BUILT_IN_ALIAS',
+            `Alias '${aliasId}' is built in: re-point its routes instead of deleting it.`,
+        );
+    }
 
     await deleteAlias(ctx.tenantId, aliasId);
 

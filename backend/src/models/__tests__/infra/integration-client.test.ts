@@ -52,7 +52,7 @@ const INTEGRATION = {
 };
 
 function okFetch(body: unknown = { data: INTEGRATION }) {
-    return vi.fn(async () =>
+    return vi.fn(async (_url?: string, _init?: RequestInit) =>
         new Response(JSON.stringify(body), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },

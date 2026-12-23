@@ -17,7 +17,13 @@ vi.mock('../../infra/invocation-repository.js', () => ({
 }));
 vi.mock('../../infra/event-publisher.js', () => ({ publishEvent: vi.fn() }));
 
-const { handler } = await import('../../workers/async-job-sweeper/index.js');
+const { handler: middyHandler } = await import('../../workers/async-job-sweeper/index.js');
+// The middy-wrapped handler takes `{ signal }` as its third argument, not a callback.
+const handler = (
+    event: Parameters<typeof middyHandler>[0],
+    context: Parameters<typeof middyHandler>[1],
+    _callback?: unknown,
+) => middyHandler(event, context, { signal: new AbortController().signal });
 const { MODELS_METRICS_NAMESPACE } = await import('../../infra/metrics.js');
 
 let written: string[];

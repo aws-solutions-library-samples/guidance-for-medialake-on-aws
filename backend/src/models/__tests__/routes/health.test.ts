@@ -105,7 +105,9 @@ describe('GET /models/health', () => {
         const d = body(await health({} as never, ctx, {}));
         expect(d.band).toBe('healthy');
         expect(
-            d.checks.find((c) => c.id === 'models-catalog-table') as { latencyMs: number },
+            d.checks.find((c) => c.id === 'models-catalog-table') as unknown as {
+                latencyMs: number;
+            },
         ).toHaveProperty('latencyMs');
     });
 });

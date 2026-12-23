@@ -13,6 +13,12 @@ dies half way is simply sent again and every step is a no-op or completes:
 4. When ``followName`` is on and the asset is active, the source name becomes the title
    (the existing rename command).
 5. The facts are written under their own revision; a lost race re-reads and redoes 1 to 5.
+   When the facts hold a ``location``, the asset's Original location is written in the
+   same transaction (``domain.original_location``): on the asset's source component,
+   under the caller's source root ``source:{connectorId}``, ``deleted`` while the source
+   has removed the file. Only the Original changes; the copy's location never does.
+   Both lookups it needs (the source root and the component) are made before step 2, so
+   a report that cannot place its Original changes nothing.
 
 The returned :class:`SourceFactsResult` carries the events recorded by steps 2 to 4 for
 the route to publish.
@@ -20,7 +26,7 @@ the route to publish.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -32,6 +38,7 @@ from domain.lifecycle import (
     lifecycle_of,
     state_of,
 )
+from domain.original_location import original_row, source_component
 from domain.services import (
     AssetNotFoundForTrash,
     TrashResult,
@@ -39,6 +46,7 @@ from domain.services import (
     rename_asset,
     restore_from_trash,
 )
+from domain.storage_roots import StorageRoot, source_root_id
 
 from shared_utilities.time_utils import utc_iso
 
@@ -56,6 +64,15 @@ class SourceFactsNotFound(Exception):
 
 class SourceFactsRaceLost(Exception):
     """The facts kept changing under this write."""
+
+
+class SourceRootMissing(Exception):
+    """The caller's source root (``source:{connectorId}``) is not known yet. Retryable:
+    the connector's lifecycle event, or its repair, makes it."""
+
+
+class SourceComponentMissing(Exception):
+    """The asset has no ``source/original`` component to hold the Original on."""
 
 
 @dataclass
@@ -77,12 +94,15 @@ def apply_source_facts(
     report: Mapping[str, Any],
     raced: type[Exception],
     now_iso: str | None = None,
+    source_root: Callable[[str], StorageRoot | None] | None = None,
 ) -> SourceFactsResult:
     """Apply ``report`` (snake_case keys, present only when reported) to the asset.
 
-    ``raced`` is the repository's lost-race exception. Raises
+    ``raced`` is the repository's lost-race exception. ``source_root`` reads a root of
+    the caller's tenant by id; it is needed once the facts hold a ``location``. Raises
     :class:`SourceFactsForbidden`, :class:`SourceFactsNotFound`,
-    :class:`sf.SourceFactsStale`, :class:`sf.SourceFactsIdentityMismatch` or
+    :class:`sf.SourceFactsStale`, :class:`sf.SourceFactsIdentityMismatch`,
+    :class:`SourceRootMissing`, :class:`SourceComponentMissing` or
     :class:`SourceFactsRaceLost`.
     """
     for _ in range(ATTEMPTS):
@@ -95,6 +115,19 @@ def apply_source_facts(
         stored = core.get(sf.CORE_KEY)
         now = now_iso or utc_iso()
         merged, changed = sf.merge_source_facts(stored, report, now_iso=now)
+        original = (
+            _original(
+                repo,
+                tenant_id,
+                asset_id,
+                connector_id=caller_connector_id,
+                facts=merged,
+                source_root=source_root,
+                now_iso=now,
+            )
+            if changed and merged.get(sf.LOCATION_KEY)
+            else None
+        )
 
         applied: list[str] = []
         results: list[TrashResult] = []
@@ -123,16 +156,58 @@ def apply_source_facts(
 
         if changed:
             try:
-                repo.put_source_facts(
-                    tenant_id,
-                    asset_id,
-                    merged,
-                    expected_revision=_revision(core),
-                )
+                if original is None:
+                    repo.put_source_facts(
+                        tenant_id,
+                        asset_id,
+                        merged,
+                        expected_revision=_revision(core),
+                    )
+                else:
+                    repo.put_source_facts(
+                        tenant_id,
+                        asset_id,
+                        merged,
+                        expected_revision=_revision(core),
+                        original=original,
+                    )
             except raced:
                 continue
         return SourceFactsResult(facts=merged, changed=changed, applied=applied, results=results)
     raise SourceFactsRaceLost(asset_id)
+
+
+def _original(
+    repo,
+    tenant_id: str,
+    asset_id: str,
+    *,
+    connector_id: str,
+    facts: Mapping[str, Any],
+    source_root: Callable[[str], StorageRoot | None] | None,
+    now_iso: str,
+) -> dict:
+    """The Original row the merged ``facts`` describe, under ``source:{connector_id}``."""
+    root_id = source_root_id(connector_id)
+    root = source_root(root_id) if source_root is not None else None
+    if root is None or root.root_id != root_id or not root.is_source:
+        raise SourceRootMissing(root_id)
+    place = source_component(
+        repo.list_locations(tenant_id, asset_id, include_external=True),
+        repo.list_representations(tenant_id, asset_id),
+        connector_id=connector_id,
+    )
+    if place is None:
+        raise SourceComponentMissing(asset_id)
+    rep_id, comp_id = place
+    return original_row(
+        root,
+        representation_id=rep_id,
+        component_id=comp_id,
+        location=facts[sf.LOCATION_KEY],
+        removed_at_source=bool(facts.get("removed_at_source")),
+        now_iso=now_iso,
+    )
 
 
 def _revision(core: Mapping[str, Any]) -> int | None:

@@ -7,7 +7,7 @@
  * content the run did not record shows "Content wasn't recorded".
  */
 import { Component, createElement, type ErrorInfo, type ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { Badge, ProgressBar, Surface } from '@/shared/components/ui/primitives';
 import { ChatAssetCard } from '../runtime/ChatAssetCard';

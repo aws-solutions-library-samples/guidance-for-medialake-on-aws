@@ -34,7 +34,7 @@ _AUTHORIZER = Path(__file__).resolve().parents[3] / "backend" / "src" / "auth" /
 # shortcut: pinned gap, not a fix. Remove entries as each noun gets a declared type.
 KNOWN_UNDECLARED_NOUNS = frozenset(
     {
-        "agents", "audit", "auth", "collection-types", "config", "connectors",
+        "activity", "agents", "auth", "collection-types", "config", "connectors",
         "dashboards", "downloads", "entities", "indexes", "integrations",
         "invitations", "me", "media", "models", "nodes", "notifications",
         "permissions", "platform", "prompts", "schemas", "search", "teams", "templates",

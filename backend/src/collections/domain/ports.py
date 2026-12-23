@@ -131,23 +131,25 @@ class TypeUsage(Protocol):
 
 @dataclass(frozen=True)
 class BlockSchema:
-    """One major of a Schema block as a validator uses it."""
+    """The newest live major of a Schema block as a validator uses it."""
 
     namespace: str
     major: int
     #: Identifies the compiled schema; equal hashes are equal schemas.
     content_hash: str
     schema: dict[str, Any]
+    #: The full ``MAJOR.MINOR.PATCH`` of the artifact, stored beside the metadata it checked.
+    version: str = ""
 
 
 class BlockSchemaSource(Protocol):
     """Schema's compiled artifact for a collection block (a signed call to the Schema service)."""
 
-    def block_schema(self, tenant_id: str, namespace: str, major: int) -> BlockSchema:
-        """The compiled schema of ``namespace`` at ``major``.
+    def block_schema(self, tenant_id: str, namespace: str) -> BlockSchema:
+        """The compiled schema of the newest live major of ``namespace``.
 
         Raises ``CollectionValidationError`` (``TYPE_BLOCK_INVALID``) when the block does not
-        exist, is not of scope ``collection``, or has no such major, and a 503 error when the
+        exist, is not of scope ``collection``, or has no live major, and a 503 error when the
         Schema service cannot answer.
         """
         ...
@@ -192,7 +194,11 @@ class ReferenceChecker(Protocol):
 
 @dataclass(frozen=True)
 class ListQuery:
-    """The filters of ``GET /collections``. ``ids`` restricts to those collections (favorites)."""
+    """The filters of ``GET /collections``. ``ids`` restricts to those collections (favorites).
+
+    ``include_deleted`` adds deleted collections and everything under a deleted one to the
+    candidates. Who sees them is still the access rule's answer, not the index's.
+    """
 
     parent_id: str | None = None
     root_only: bool = False
@@ -201,6 +207,7 @@ class ListQuery:
     search: str | None = None
     ids: tuple[str, ...] | None = None
     sort: str = "-updatedAt"
+    include_deleted: bool = False
 
 
 @dataclass(frozen=True)

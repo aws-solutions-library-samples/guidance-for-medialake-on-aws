@@ -17,7 +17,9 @@
  *
  * Once a target is chosen, the contract's editable EDGE fields are offered as inputs
  * (`LinkEdgeFields`) — a depiction's scope and period, a
- * note — and only the values a person set travel as the link's `metadata`.
+ * note — and only the values a person set travel as the link's `metadata`. The dialog sends
+ * no key the type does not declare (the service refuses one), and shows the service's own
+ * message when it refuses a value.
  *
  * Gated by `entities:link` at the call site (the detail page).
  */
@@ -35,8 +37,16 @@ import {
   useRelationshipTypes,
   type RelationshipTypeOption,
 } from '../api';
+import { errorCode } from '../api/lifecycle';
 import { LinkEdgeFields } from './LinkEdgeFields';
 import { edgeMetadataFromDraft, type EdgeFieldDraft } from './linkEdgeFieldsModel';
+
+/**
+ * The Entity Service's refusal of a link whose metadata names a key the relationship type does
+ * not declare, or a value its field does not accept. Its message names the key or field and
+ * says what the type accepts, so it is shown as written rather than as a generic failure.
+ */
+const EDGE_METADATA_INVALID = 'ENT_EDGE_METADATA_INVALID';
 
 interface LinkRelationshipDialogProps {
   isOpen: boolean;
@@ -165,7 +175,8 @@ export function LinkRelationshipDialog({
           toast.success(t('LINK.SUCCESS'));
           handleClose();
         },
-        onError: () => toast.error(t('LINK.ERROR')),
+        onError: (error) =>
+          toast.error(errorCode(error) === EDGE_METADATA_INVALID ? error.message : t('LINK.ERROR')),
       }
     );
   };

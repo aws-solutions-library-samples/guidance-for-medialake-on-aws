@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { AlertTriangle, Clock } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { usePermission } from '@/authorization';

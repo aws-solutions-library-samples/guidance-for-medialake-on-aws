@@ -24,6 +24,10 @@ vi.mock('@/i18n', () => ({
   }),
 }));
 
+// The technical blocks' formats are a catalog read; none is needed to search decks.
+vi.mock('../../../../api/namespace-catalog', () => ({
+  useNamespaceFormats: () => new Map(),
+}));
 vi.mock('../../../../api/storageTiering', () => ({
   useAssetStorage: () => ({ data: undefined }),
 }));

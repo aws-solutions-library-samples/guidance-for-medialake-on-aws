@@ -32,7 +32,7 @@ import boto3
 import pytest
 from boto3.dynamodb.types import TypeSerializer
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 TRANSFORM_HANDLER = "inject_attribute_value_input"
 
@@ -117,7 +117,7 @@ def _attach(repo, client):
         crop_key="tenants/t-1/faces/candidates/run-1/cl-0000/crop-0.jpg",
         attached_by={"kind": "pipeline"},
         authorized_by={"policy_ref": "faces/unattended-resolve@v1", "run_id": "run-1"},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -186,7 +186,7 @@ class TestAttachFace:
                 crop_key="k",
                 attached_by={},
                 authorized_by={},
-                ctx=test_ctx(),
+                ctx=make_test_ctx(),
             )
         assert client.transact_write_items.call_count == 0
 

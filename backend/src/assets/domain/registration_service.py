@@ -254,6 +254,8 @@ def register_new_asset(
         "validation_errors": [],
         "effective_storage_class": storage_class,
         "effective_storage_status": storage_status,
+        # The file whose tags are the asset's global metadata: the one registered with it.
+        "source_representation_id": rep_id,
         "created_at": now,
         "created_by": user_id,
         "updated_at": now,

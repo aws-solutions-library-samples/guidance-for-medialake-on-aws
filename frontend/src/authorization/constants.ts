@@ -26,6 +26,8 @@ export const Actions = {
   // Lifecycle actions
   PUBLISH: 'publish',
   ARCHIVE: 'archive',
+  /** Withdraw a published schema major from new use (`schemas:deprecate`). */
+  DEPRECATE: 'deprecate',
   RESTORE: 'restore',
   /** Permanently delete what Trash kept (`entities:purge`). */
   PURGE: 'purge',
@@ -81,6 +83,14 @@ export const Actions = {
    */
   SUPPRESS_TRIGGERS: 'suppress_triggers',
 
+  // Space entry action
+  /**
+   * Open a Space (`spaces.<id>:open`). The entry check names the Space (see
+   * `utils/spaceAccess.ts`); there is deliberately no shared "Space" subject, because one
+   * would let any Space's entry permission open every Space.
+   */
+  OPEN: 'open',
+
   // Connector actions
   SYNC: 'sync',
   UPGRADE: 'upgrade',
@@ -89,7 +99,6 @@ export const Actions = {
 
   // Audit actions
   EXPORT: 'export',
-  VIEW_AUDIT: 'view_audit',
   /**
    * Read raw execution log CONTENT. Distinct from READ (status/timing
    * metadata): log lines can disclose payload detail, so log access is granted
@@ -153,7 +162,6 @@ export const Subjects = {
 
   // System entities
   REPORT: 'Report',
-  AUDIT_LOG: 'AuditLog',
   SETTING: 'Setting',
   INTEGRATION: 'Integration',
   API_KEY: 'ApiKey',
@@ -205,6 +213,12 @@ export const Subjects = {
    * Activity tab follows `entities.activity:read` rather than `entities:read`.
    */
   ENTITY_ACTIVITY: 'EntityActivity',
+  /**
+   * `entities.faces` — an identity's stored face templates (biometric data). Its own
+   * subject so "may this user read faces" follows `entities.faces:read`, which the
+   * built-in Viewer does not hold, rather than `entities:read`, which it does.
+   */
+  ENTITY_FACE: 'EntityFace',
   // Entity View Definitions. A DISTINCT subject from `Entity`:
   // authoring the page composition for a type is a governance act, while
   // `Entity` is the record itself — a Viewer reads entities and must never
@@ -263,6 +277,13 @@ export const Subjects = {
    * uninstall) and the locations they run in. Deployment-wide, so platform-plane.
    */
   PLATFORM_MODEL: 'PlatformModel',
+  /**
+   * `platform.activity` — the cross-tenant lens on the activity stream
+   * (/platform/activity, the platformScope toggle and the tenant facet). The
+   * tenant-plane pair is `Activity` above: a tenant `*:*` lights that up and
+   * never this one, mirroring the backend carve-out.
+   */
+  PLATFORM_ACTIVITY: 'PlatformActivity',
 
   // Agent Fabric (FE "Screen inventory"): `agents`, `skills`, `agents.servers`,
   // `agents.actions` and `platform.agents`. Without them these grants were
@@ -290,6 +311,7 @@ export const PLATFORM_PLANE_SUBJECTS = [
   Subjects.PLATFORM_OBSERVABILITY,
   Subjects.PLATFORM_FACE_INDEX,
   Subjects.PLATFORM_MODEL,
+  Subjects.PLATFORM_ACTIVITY,
 ] as const;
 
 /**
@@ -406,6 +428,7 @@ export const ActionTranslationKeys: Record<Action, string> = {
   [Actions.MANAGE]: 'ACTIONS.MANAGE',
   [Actions.PUBLISH]: 'ACTIONS.PUBLISH',
   [Actions.ARCHIVE]: 'ACTIONS.ARCHIVE',
+  [Actions.DEPRECATE]: 'ACTIONS.DEPRECATE',
   [Actions.RESTORE]: 'ACTIONS.RESTORE',
   [Actions.PURGE]: 'ACTIONS.PURGE',
   [Actions.TRANSITION]: 'ACTIONS.TRANSITION',
@@ -416,6 +439,7 @@ export const ActionTranslationKeys: Record<Action, string> = {
   [Actions.ANALYZE]: 'ACTIONS.ANALYZE',
   [Actions.LINK]: 'ACTIONS.LINK',
   [Actions.SUPPRESS_TRIGGERS]: 'ACTIONS.SUPPRESS_TRIGGERS',
+  [Actions.OPEN]: 'ACTIONS.OPEN',
   [Actions.EXECUTE]: 'ACTIONS.EXECUTE',
   [Actions.PAUSE]: 'ACTIONS.PAUSE',
   [Actions.RESUME]: 'ACTIONS.RESUME',
@@ -433,7 +457,6 @@ export const ActionTranslationKeys: Record<Action, string> = {
   [Actions.SUSPEND]: 'ACTIONS.SUSPEND',
   [Actions.ACTIVATE]: 'ACTIONS.ACTIVATE',
   [Actions.EXPORT]: 'ACTIONS.EXPORT',
-  [Actions.VIEW_AUDIT]: 'ACTIONS.VIEW_AUDIT',
   [Actions.READ_LOGS]: 'ACTIONS.READ_LOGS',
   [Actions.READ_RUN_CONTENT]: 'ACTIONS.READ_RUN_CONTENT',
   [Actions.EDIT]: 'ACTIONS.EDIT',
@@ -459,7 +482,6 @@ export const SubjectTranslationKeys: Record<Subject, string> = {
   [Subjects.TENANT]: 'SUBJECTS.TENANT',
   [Subjects.TEAM]: 'SUBJECTS.TEAM',
   [Subjects.REPORT]: 'SUBJECTS.REPORT',
-  [Subjects.AUDIT_LOG]: 'SUBJECTS.AUDIT_LOG',
   [Subjects.SETTING]: 'SUBJECTS.SETTING',
   [Subjects.INTEGRATION]: 'SUBJECTS.INTEGRATION',
   [Subjects.API_KEY]: 'SUBJECTS.API_KEY',
@@ -495,6 +517,7 @@ export const SubjectTranslationKeys: Record<Subject, string> = {
   [Subjects.DASHBOARD]: 'SUBJECTS.DASHBOARD',
   [Subjects.ENTITY]: 'SUBJECTS.ENTITY',
   [Subjects.ENTITY_ACTIVITY]: 'SUBJECTS.ENTITY_ACTIVITY',
+  [Subjects.ENTITY_FACE]: 'SUBJECTS.ENTITY_FACE',
   [Subjects.ENTITY_VIEW]: 'SUBJECTS.ENTITY_VIEW',
   [Subjects.UPLOAD]: 'SUBJECTS.UPLOAD',
   [Subjects.UPLOAD_TARGET]: 'SUBJECTS.UPLOAD_TARGET',
@@ -510,6 +533,7 @@ export const SubjectTranslationKeys: Record<Subject, string> = {
   [Subjects.PLATFORM_OBSERVABILITY]: 'SUBJECTS.PLATFORM_OBSERVABILITY',
   [Subjects.PLATFORM_FACE_INDEX]: 'SUBJECTS.PLATFORM_FACE_INDEX',
   [Subjects.PLATFORM_MODEL]: 'SUBJECTS.PLATFORM_MODEL',
+  [Subjects.PLATFORM_ACTIVITY]: 'SUBJECTS.PLATFORM_ACTIVITY',
   [Subjects.AGENT]: 'SUBJECTS.AGENT',
   [Subjects.SKILL]: 'SUBJECTS.SKILL',
   [Subjects.AGENT_SERVER]: 'SUBJECTS.AGENT_SERVER',

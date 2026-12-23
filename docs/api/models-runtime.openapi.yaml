@@ -396,14 +396,16 @@ paths:
     post:
       operationId: ensureRuntimeModelRequirement
       tags: [installations]
-      x-required-permission: platform.models:manage
+      x-required-permission: templates:import
       description: >-
-        A template package's model requirement. Installs the newest shipped release of
+        The models one import needs. Accepts the Templates Service only, signed on behalf of
+        the importing user. For each requirement, installs the newest shipped release of
         modelId inside versionRange (one member at home, the package's lambda-container driver
         when declared), or upgrades an installation outside it, unless one in range is ready
-        or on its way. dryRun answers the same action and writes nothing. No Idempotency-Key:
-        a met or pending requirement writes nothing, and the install it starts carries its
-        own key.
+        or on its way. Without platform.models:manage on the acting user, an upgrade and an
+        install of a package with no lambda-container driver answer admin_required and write
+        nothing. dryRun answers the same actions and writes nothing. No Idempotency-Key: a met
+        or pending requirement writes nothing, and the install it starts carries its own key.
       requestBody:
         required: true
         content:
@@ -411,14 +413,23 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [modelId, versionRange]
+              required: [requirements]
               properties:
-                modelId: {type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,127}$"}
-                versionRange: {type: string, minLength: 1, maxLength: 64}
+                requirements:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [modelId, versionRange]
+                    properties:
+                      modelId: {type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,127}$"}
+                      versionRange: {type: string, minLength: 1, maxLength: 64}
                 dryRun: {type: boolean, default: false}
       responses:
         "200":
-          description: What was done (or would be, on a dry run).
+          description: What was done for each requirement (or would be, on a dry run), in request order.
           content:
             application/json:
               schema:
@@ -426,18 +437,24 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [modelId, versionRange, action, dryRun]
+                    required: [items]
                     properties:
-                      modelId: {type: string}
-                      versionRange: {type: string}
-                      action:
-                        type: string
-                        enum: [met, pending, install, upgrade, waiting, unavailable, refused]
-                      version: {type: string, nullable: true}
-                      installationId: {type: string, nullable: true}
-                      status: {type: string, nullable: true}
-                      detail: {type: string, nullable: true}
-                      dryRun: {type: boolean}
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [modelId, versionRange, action, dryRun]
+                          properties:
+                            modelId: {type: string}
+                            versionRange: {type: string}
+                            action:
+                              type: string
+                              enum: [met, pending, install, upgrade, waiting, unavailable, refused, admin_required]
+                            version: {type: string, nullable: true}
+                            installationId: {type: string, nullable: true}
+                            status: {type: string, nullable: true}
+                            detail: {type: string, nullable: true}
+                            dryRun: {type: boolean}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
   /models/runtime/{installationId}:

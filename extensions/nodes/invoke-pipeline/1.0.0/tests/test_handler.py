@@ -202,3 +202,25 @@ def test_inside_map_items_each_item_gets_its_own_single_child(env) -> None:
     assert out.data["child_execution_id"] == h.child_execution_name(_ctx(chunk_index=4))
     with pytest.raises(NodePermanentError, match="inside map-items"):
         _run(_ctx(chunk_index=4, collection_mode="start_each", items=[1]))
+
+
+def test_the_child_message_names_its_parent_and_no_root(env) -> None:
+    # The trigger worker reads the root from the parent's own row; a sender names none.
+    sqs, _ = env
+    ctx = _ctx()
+    ctx.root_execution_id = "e-root"
+    _run(ctx)
+    detail = sqs.sent[0]["detail"]
+    assert detail["parent_execution_id"] == "e-1"
+    assert "root_execution_id" not in detail
+
+
+@pytest.mark.parametrize("starter", ["user-ann", ""])
+def test_the_child_carries_the_parents_run_starter(env, starter) -> None:
+    sqs, _ = env
+    ctx = _ctx()
+    ctx.triggered_by = starter
+    _run(ctx)
+    (event,) = sqs.sent
+    assert event["detail"]["parent_run_starter"] == starter
+    assert event["detail"]["parent_execution_id"] == "e-1"  # the parent link is unchanged

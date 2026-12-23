@@ -15,7 +15,9 @@ The harness (moto table, real repositories, in-memory Rekognition) is the one
 
 from __future__ import annotations
 
-from tests._support.activity import test_ctx
+import pytest
+
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import seed_core
 from tests.entities.api.routes.test_face_mint_routes import (  # noqa: F401 — fixtures
     TENANT,
@@ -35,7 +37,7 @@ def _exclude(world, a: str, b: str) -> None:  # noqa: F811 — the imported fixt
         scope="global",
         expires_at="2099-01-01T00:00:00+00:00",
         decided_by={"principal": "u-1"},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -79,7 +81,7 @@ class TestRemovedFacesAreNotReused:
         _, first = _call(_body("mia", "run-a"))
         assert first["faceAttached"] is True
         assert world["identity"].deactivate_face(
-            TENANT, first["entityId"], first["faceId"], ctx=test_ctx()
+            TENANT, first["entityId"], first["faceId"], ctx=make_test_ctx()
         )
 
         _, data = _call(_body("mia", "run-b"))
@@ -88,3 +90,11 @@ class TestRemovedFacesAreNotReused:
         # without the pointer filter it would have been reused.
         assert data["action"] == "minted"
         assert data["entityId"] != first["entityId"]
+
+
+@pytest.fixture(autouse=True)
+def _governed_entity_types(monkeypatch):
+    """Every entity type these tests mint is governed by a block with a usable major."""
+    from tests.entities.domain.metadata_fakes import BindingResolver
+
+    monkeypatch.setattr("routes.create_entity._write_mode_resolver", BindingResolver())

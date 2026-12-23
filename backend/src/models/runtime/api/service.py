@@ -226,7 +226,7 @@ class AuditType:
     CLEANUP_RECONCILE_REQUESTED = "ModelCleanupReconcileRequested"
     ROLLBACK_RETRIED = "ModelRollbackRetryRequested"
     PREFLIGHT_STARTED = "ModelHubPreflightStarted"
-    HUB_TOKEN_SET = "ModelHubTokenSet"
+    HUB_TOKEN_SET = "ModelHubTokenSet"  # lambda-security: not-a-secret (an audit event name)
     INSTALL_REQUESTED = "ModelInstallRequested"
     UPGRADE_REQUESTED = "ModelUpgradeRequested"
     DELETE_VERSION_REQUESTED = "ModelVersionDeleteRequested"

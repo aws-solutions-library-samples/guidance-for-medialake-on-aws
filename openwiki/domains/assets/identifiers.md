@@ -119,6 +119,12 @@ The `edl-parse` node is the producer, with the producer name `edl:` and the EDL 
 `medialake_node_core/assets.py`. The identifier reads and the lookup need `assets:read`. The two `PUT`
 routes need `assets:update`. A set retires only its own producer's edges, so it needs no `assets:delete`.
 
+The `build-clip-list` node reads identifiers the other way, with `AssetAccessor.get_identifiers`
+(`GET /assets/{id}/identifiers`). A clip is named by its asset's `clip-name`, else by its `filename`
+without the extension, and carries the asset's `reel` when the asset has exactly one. `write-edl` writes
+those names into a CMX3600 list, so a list written from a collection is found again by `edl-parse`
+through the same identifiers.
+
 ## Interfaces
 
 | Route | Permission |

@@ -147,6 +147,8 @@ def breaking_changes(kind: str, old_body: Any, new_body: Any) -> list[BreakingCh
         ValueError: for a kind with no checker. Closed for the same reason the sharing
             table is: an unchecked kind would let any change through as a minor.
     """
+    if str(kind) in _VERSIONED_ELSEWHERE:
+        return []
     try:
         checker = _CHECKERS[str(kind)]
     except KeyError:
@@ -304,55 +306,6 @@ def _output_schema(surface: str, old: Any, new: Any, path: str = "$") -> list[Br
 # ---------------------------------------------------------------------------
 # Per-kind checkers
 # ---------------------------------------------------------------------------
-
-
-def _schema(old: dict[str, Any], new: dict[str, Any]) -> list[BreakingChange]:
-    out: list[BreakingChange] = []
-    for key in ("namespace", "scope", "plane"):
-        out += _changed(f"schema.{key}", f"schema {key}", old.get(key), new.get(key))
-
-    def fields(doc: dict[str, Any]) -> dict[str, str]:
-        return {
-            str(f["fieldId"]): str(f.get("name", ""))
-            for f in _list(doc.get("fields"))
-            if isinstance(f, dict) and f.get("fieldId")
-        }
-
-    old_f, new_f = fields(old), fields(new)
-    for field_id in sorted(set(old_f) - set(new_f)):
-        out.append(
-            BreakingChange(
-                f"schema.fields.removed:{field_id}", f"field {old_f[field_id]!r} was removed"
-            )
-        )
-    for field_id in sorted(set(old_f) & set(new_f)):
-        if old_f[field_id] != new_f[field_id]:
-            out.append(
-                BreakingChange(
-                    f"schema.fields.renamed:{field_id}",
-                    f"field {old_f[field_id]!r} was renamed to {new_f[field_id]!r}",
-                )
-            )
-    for key in ("keyPolicy", "granularityPolicy"):
-        if key in old:
-            out += _changed(f"schema.{key}", key, old.get(key), new.get(key))
-
-    old_rel, new_rel = _doc(old.get("relationship")), _doc(new.get("relationship"))
-    if old_rel:
-        for end in ("sourceTypes", "targetTypes"):
-            out += _removed(
-                f"schema.relationship.{end}",
-                f"relationship {end[:-5]} type",
-                _strs(old_rel.get(end)),
-                _strs(new_rel.get(end)),
-            )
-        out += _changed(
-            "schema.relationship.cardinality",
-            "relationship cardinality",
-            old_rel.get("cardinality"),
-            new_rel.get("cardinality"),
-        )
-    return out
 
 
 def _prompt(old: dict[str, Any], new: dict[str, Any]) -> list[BreakingChange]:
@@ -668,8 +621,12 @@ def _pipeline(old: dict[str, Any], new: dict[str, Any]) -> list[BreakingChange]:
     return out
 
 
+#: Kinds whose versions another service decides. A schema resource's own release version
+#: is only the package's label: the schema service's bump classifier picks the block's
+#: version from the body at import, so a second judgement here could only disagree with it.
+_VERSIONED_ELSEWHERE: frozenset[str] = frozenset({"schema"})
+
 _CHECKERS: Mapping[str, Callable[[dict[str, Any], dict[str, Any]], Sequence[BreakingChange]]] = {
-    "schema": _schema,
     "prompt": _prompt,
     "pipeline": _pipeline,
     "agent": _agent,

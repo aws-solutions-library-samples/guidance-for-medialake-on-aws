@@ -332,7 +332,7 @@ class TestPlatformOperatorGrant:
                 "Item"
             )
             resolved = table.get_item(Key={"PK": pk, "SK": "RESOLVED_PERMISSIONS"})["Item"]
-            assert resolved["permissions"] == ["platform.*:*"]
+            assert resolved["permissions"] == ["platform.*:*", "spaces.console:open"]
 
     def test_handler_grants_when_the_permissions_table_is_given(self) -> None:
         cognito = _cognito_returning(

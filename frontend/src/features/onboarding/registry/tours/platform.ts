@@ -1,7 +1,7 @@
 /**
  * "Run the platform" — the platform-setup tour for deployment-wide
- * administration: the overview, tenants, tenant defaults, delegation, accounts
- * and regions, and observability with its failed-message inbox.
+ * administration: the overview, tenants, tenant defaults, release flags,
+ * delegation, accounts and regions, and observability with its failed-message inbox.
  *
  * Read-only by design: the single interactive step asks the admin to open Tenants
  * from the lane (navigation only). Buttons such as Add Tenant and Add
@@ -45,6 +45,12 @@ export const platformTour: TourDefinition = {
       id: 'tenant-config',
       route: '/platform/tenant-config',
       target: 'platform-tenant-config',
+      placement: 'bottom',
+    },
+    {
+      id: 'release-flags',
+      route: '/platform/release-flags',
+      target: 'platform-release-flags',
       placement: 'bottom',
     },
     {

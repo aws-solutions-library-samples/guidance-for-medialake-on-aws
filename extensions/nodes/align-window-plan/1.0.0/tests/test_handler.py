@@ -116,9 +116,33 @@ class TestRefusals:
         with pytest.raises(NodeContractError, match="minimum"):
             _plan(_programme(600.0), batchSeconds=60)
 
-    def test_no_transcript_is_refused(self) -> None:
+    def test_a_missing_transcript_is_refused(self) -> None:
+        """No string at the path is a broken wire, not silence."""
         with pytest.raises(NodeContractError, match="no transcript"):
-            _plan({"text": "", "duration_seconds": 600.0})
+            _plan({"duration_seconds": 600.0})
+        with pytest.raises(NodeContractError, match="no transcript"):
+            _plan({"text": None, "duration_seconds": 600.0})
+
+
+class TestNoSpeech:
+    """Transcription ran and heard nothing: normal input, an empty plan, a note."""
+
+    def test_an_empty_transcript_is_an_empty_plan_that_says_why(self) -> None:
+        out = _plan({"text": "", "duration_seconds": 600.0})
+        assert out["items"] == [] and out["item_count"] == 0
+        assert out["no_speech"] is True
+        assert "no speech" in out["note"]
+
+    def test_a_blank_transcript_is_no_speech_too(self) -> None:
+        assert _plan({"text": "  \n ", "segments": [], "duration_seconds": 600.0})["no_speech"]
+
+    def test_the_empty_plan_matches_the_declared_schema(self) -> None:
+        out = _plan({"text": "", "duration_seconds": 600.0})
+        assert_output_matches_manifest(out, _MANIFEST, handle="items")
+
+    def test_a_transcript_is_not_no_speech(self) -> None:
+        out = _plan(_programme(600.0))
+        assert out["no_speech"] is False and out["note"] is None
 
     def test_long_audio_without_cues_is_refused(self) -> None:
         with pytest.raises(NodeContractError, match="could not be read"):

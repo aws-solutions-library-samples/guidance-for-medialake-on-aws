@@ -22,9 +22,6 @@ sources:
 - id: backend-src-config-workers-satellite-manager
   title: backend/src/config/workers/satellite_manager
   resource: ../../backend/src/config/workers/satellite_manager
-- id: backend-src-config-workers-satellite-health-check
-  title: backend/src/config/workers/satellite_health_check
-  resource: ../../backend/src/config/workers/satellite_health_check
 - id: backend-src-config-workers-satellite-artifact-sync
   title: backend/src/config/workers/satellite_artifact_sync
   resource: ../../backend/src/config/workers/satellite_artifact_sync
@@ -58,7 +55,7 @@ relationships:
   evidence: extracted
 provenance:
   extracted:
-  - Config exposes satellite register/update/list/get/health/sync/decommission routes and manager/health/artifact/layer/redrive
+  - Config exposes satellite register/update/list/get/health/sync/decommission routes and manager/artifact/layer/redrive
     workers.
   - The connector provisioner runs in a satellite account through its provisioning role (`ConnectorProvisioner.for_satellite`) and deploys the same Worker; the pipelines package contains a satellite provisioner and validation code.
   - infra/constructs/domain/satellite_support.py and satellite tests exist.
@@ -70,7 +67,7 @@ provenance:
 The code implements a satellite-region control plane spanning Config, Connectors and Pipelines:
 
 - Config owns registration, region status, synchronization and decommission routes plus
-  provisioning/health/artifact/layer/redrive workers.
+  provisioning/artifact/layer/redrive workers.
 - Connectors provision satellite connector resources and ingest satellite object events.
 - Pipelines validate and provision satellite pipeline resources.
 - CDK contains shared satellite support constructs and resource-naming tests.

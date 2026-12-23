@@ -15,6 +15,14 @@
  * So the band is a `role="group"` named by its own label — screen readers still
  * get the grouping and the aggregate count, and the heading outline is untouched.
  *
+ * ## A band with one member left on the page draws no label
+ *
+ * A group whose other members hid themselves when empty is the same case as the
+ * single-section group below, reached at run time: the label would sit directly above the
+ * one heading it repeats, under a tab that says it a third time. `collapsed` keeps the
+ * label in the tree (the chip still has its target, a screen reader still gets the group's
+ * name and count) and takes it off the screen.
+ *
  * ## No band for a single-section group
  *
  * That case never reaches this component. DESIGN: a single-section group's header
@@ -37,17 +45,34 @@ interface GroupBandProps {
   /** Aggregate count, or `null` for an all-countless group (renders no count). */
   count: PrimaryCount;
   /** The group's members, already laid out by the arrangement. */
+  /** Take the whole band off the page (every section in it hides itself when empty). */
+  hidden?: boolean;
+  /**
+   * Only ONE member is on the page (the rest hid themselves when empty), so the label
+   * above it would only repeat the tab and that member's own heading. The label is kept
+   * for assistive technology and as the jump chip's target, and is not drawn.
+   */
+  collapsed?: boolean;
   children: ReactNode;
   className?: string;
 }
 
-export function GroupBand({ group, anchorId, count, children, className }: GroupBandProps) {
+export function GroupBand({
+  group,
+  anchorId,
+  count,
+  children,
+  className,
+  hidden,
+  collapsed,
+}: GroupBandProps) {
   const { t } = useI18n('entities');
   const label = group.label || group.id;
 
   return (
     <div
       role="group"
+      hidden={hidden}
       aria-labelledby={anchorId}
       data-testid={`view-group-${group.id}`}
       className={clsx('mb-7', className)}
@@ -57,10 +82,12 @@ export function GroupBand({ group, anchorId, count, children, className }: Group
         tabIndex={-1}
         style={anchorScrollStyle()}
         data-testid={`view-group-band-${group.id}`}
-        className={clsx(
-          'mb-2 flex items-baseline gap-2 border-b pb-1',
-          'border-[var(--surface-border)]'
-        )}
+        data-collapsed={collapsed ? 'true' : 'false'}
+        className={
+          collapsed
+            ? 'sr-only'
+            : clsx('mb-2 flex items-baseline gap-2 border-b pb-1', 'border-[var(--surface-border)]')
+        }
       >
         {/*
           micro-2 is the uppercase machine-label tier (8.5px). `text-ev-micro-muted`

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-def test_ctx(user_id: str = "u-1"):
+def make_test_ctx(user_id: str = "u-1"):
     """A user-attributed context; import lazily so domain paths are set up first."""
     from domain.activity import ActivityContext
 

@@ -110,10 +110,10 @@ def edge_parts(raw: object) -> list[dict[str, object]] | None:
     for entry in raw:
         if not isinstance(entry, dict):
             continue
-        start = entry.get("startTime", entry.get("start_time"))
+        start = entry.get("startTime")
         if edge_time_seconds(start) is None:
             continue
-        end = entry.get("endTime", entry.get("end_time"))
+        end = entry.get("endTime")
         parts.append({"startTime": _verbatim(start), "endTime": _verbatim(end)})
         if len(parts) >= EDGE_MAX_PARTS:
             break

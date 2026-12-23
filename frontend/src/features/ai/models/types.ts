@@ -23,15 +23,7 @@ export type AliasStatus = 'active' | 'deprecated' | 'removed';
  * otherwise be indistinguishable from `chat`.
  */
 export type Capability =
-  | 'chat'
-  | 'embed'
-  | 'image'
-  | 'audio'
-  | 'video'
-  | 'transcribe'
-  | 'vision'
-  | 'segment'
-  | 'upscale';
+  'chat' | 'embed' | 'image' | 'audio' | 'video' | 'transcribe' | 'vision' | 'segment' | 'upscale';
 /**
  * Must stay in sync with `ProviderTypeSchema` in
  * `backend/src/models/api/models.ts` — the API rejects an unlisted value, and a
@@ -111,6 +103,30 @@ export interface RetryConfig {
  * A curated, tenant-unique alias. One route with no conditions is a
  * **passthrough**; multiple prioritized routes form a **rule-based router**.
  */
+/** The fit check an alias write runs against its followers. */
+export interface AliasFitCheck {
+  checkedAt: string;
+  followers: number;
+  checked: number;
+  unchecked: number;
+  cannotRun: number;
+  verdicts: {
+    kind: 'prompt' | 'binding';
+    promptId: string;
+    promptVersion?: string | null;
+    pipelineId?: string;
+    nodeId?: string;
+    pipelineName?: string;
+    routes: {
+      providerId: string;
+      providerModelId: string;
+      verdict: 'works' | 'works_with_adaptations' | 'cannot_run' | 'unchecked';
+      reason?: string;
+      adaptations: string[];
+    }[];
+  }[];
+}
+
 export interface Alias extends BaseEntity {
   aliasId: string;
   type: 'alias';
@@ -124,6 +140,10 @@ export interface Alias extends BaseEntity {
   teamId: string | null;
   enabled: boolean;
   status: AliasStatus;
+  /** Present on the create/update response when the fit check ran. */
+  fitCheck?: AliasFitCheck;
+  fitCheckSkippedBy?: string | null;
+  fitCheckSkippedAt?: string | null;
   createdBy: string;
   version: number;
 }
@@ -382,11 +402,7 @@ export interface ProviderModel {
 
 /** Sortable columns on the provider-model catalog grid (backend sort_by). */
 export type ProviderModelSortField =
-  | 'name'
-  | 'provider_id'
-  | 'provider_name'
-  | 'status'
-  | 'last_synced_at';
+  'name' | 'provider_id' | 'provider_name' | 'status' | 'last_synced_at';
 
 /**
  * Server-side query for the model catalog (`GET /models/provider-models` and

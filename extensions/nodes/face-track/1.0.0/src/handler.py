@@ -58,13 +58,13 @@ from node_middleware.artifact_io import (  # noqa: E402
 )
 from node_middleware.faces import (  # noqa: E402
     DEFAULT_FRAME_INTERVAL_SEC,
-    config_int,
-    config_number,
     TRACK_IOU_THRESHOLD,
     TRACK_MAX_FRAME_GAP,
     BoundingBox,
     Detection,
     assemble_tracks,
+    config_int,
+    config_number,
     detect_cuts,
     rank_faces_by_quality,
 )

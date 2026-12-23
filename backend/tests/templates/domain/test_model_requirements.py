@@ -1,8 +1,9 @@
-"""Model requirements on template packages.
+"""What a preview says about each model, and the Models Service call behind it.
 
-A package declares the self-hosted models its content needs. The import plan reports
-whether each is installed and in range; it never installs one, and an unmet
-requirement neither parks nor refuses the import.
+A preview asks the Models Service, as the importing user, what the import would do about
+each model it needs (a dry run). Answers that waiting cannot change are plan blockers, so
+the submit is refused before a job exists; a failed call is ``unknown`` and blocks nothing,
+because the job asks again.
 """
 
 from __future__ import annotations
@@ -11,13 +12,15 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from domain.import_plan import (
-    EntryRef,
-    PlanSource,
-    build_plan,
-    plan_model_requirements,
-)
+from domain.import_plan import EntryRef, PlanSource, build_plan, plan_model_requirements
 from domain.manifests import ModelRequirementDecl, TemplatePackageSpec
+from domain.model_wait import (
+    checked_states,
+    gate_for,
+    model_failure_message,
+    requested_states,
+    wanted_models,
+)
 from infra import destinations
 from infra.destinations import Actor, DestinationClient
 from infra.installation_planner import InstallationPlanner
@@ -40,43 +43,54 @@ def test_a_package_names_each_model_once() -> None:
 
 
 @pytest.mark.parametrize(
-    ("installed", "status", "version", "message"),
+    ("answer", "blocking", "message"),
     [
-        ({"moss-transcribe-diarize-0-9b": ["1.0.0"]}, "met", "1.0.0", "satisfies"),
-        ({}, "not_installed", None, "not installed"),
-        ({"moss-transcribe-diarize-0-9b": ["2.1.0"]}, "out_of_range", "2.1.0", "outside the range"),
-        (None, "unknown", None, "could not be read"),
+        ({"action": "met", "version": "1.0.0"}, False, "satisfies"),
+        ({"action": "install", "version": "1.0.0"}, False, "is installed with this import"),
+        ({"action": "upgrade", "version": "1.2.0"}, False, "upgraded to 1.2.0"),
+        ({"action": "pending"}, False, "already on its way"),
+        ({"action": "admin_required"}, True, "platform administrator"),
+        ({"action": "unavailable"}, True, "no shipped release"),
+        ({"action": "waiting"}, True, "needs repair"),
+        ({"action": "refused"}, True, "refused"),
+        (None, False, "could not be asked"),
     ],
 )
-def test_each_requirement_is_planned_against_the_inventory(
-    installed, status, version, message
-) -> None:
-    (row,) = plan_model_requirements([MOSS], installed)
-    assert (row.status, row.installed_version) == (status, version)
+def test_each_requirement_is_planned_against_a_dry_run(answer, blocking, message) -> None:
+    answers = {MOSS.model_id: answer} if answer is not None else None
+    (row,) = plan_model_requirements([MOSS], answers)
+    assert row.status == (answer["action"] if answer else "unknown")
+    assert row.blocking is blocking
     assert message in row.message
-    assert row.unmet is (status in ("not_installed", "out_of_range"))
 
 
-def test_an_unmet_requirement_does_not_park_or_refuse_the_import() -> None:
+def test_a_blocking_answer_is_a_plan_blocker_and_does_not_park() -> None:
     source = PlanSource(
-        entry=EntryRef(plane="package", entry_id="moss-transcription-diarization", version="1.0.4"),
+        entry=EntryRef(plane="package", entry_id="moss-transcription-diarization", version="1.0.1"),
         model_requirements=(MOSS,),
     )
-    plan = build_plan(source, installed_models={})
+    plan = build_plan(source, model_answers={MOSS.model_id: {"action": "admin_required"}})
     assert plan.would_park is False
-    body = plan.to_api_response()
-    assert body["unmet_model_requirements"] == ["moss-transcribe-diarize-0-9b"]
-    assert body["model_requirements"][0]["message"].startswith("requires model moss-transcribe")
+    (blocker,) = plan.model_blockers
+    assert (blocker["model_id"], blocker["reason"]) == (MOSS.model_id, "admin_required")
     # Nothing to create: a model requirement is not a resource.
-    assert body["resources"] == []
+    assert plan.to_api_response()["resources"] == []
+
+
+def test_an_unknown_answer_blocks_nothing() -> None:
+    source = PlanSource(
+        entry=EntryRef(plane="package", entry_id="p", version="1.0.0"),
+        model_requirements=(MOSS,),
+    )
+    assert build_plan(source).model_blockers == ()
 
 
 def _client(monkeypatch, status: int, payload: Any) -> DestinationClient:
     client = DestinationClient.__new__(DestinationClient)
-    calls: list[tuple[str, str]] = []
+    calls: list[tuple[str, str, Any]] = []
 
     def _send(self, method, path, *, actor, body, extra_headers=None):
-        calls.append((method, path))
+        calls.append((method, path, body))
         return status, payload, None if status < 400 else "refused"
 
     monkeypatch.setattr(DestinationClient, "_send", _send)
@@ -84,47 +98,139 @@ def _client(monkeypatch, status: int, payload: Any) -> DestinationClient:
     return client
 
 
-def test_the_inventory_is_read_through_the_runtime_api(monkeypatch) -> None:
+def test_one_call_asks_about_every_model(monkeypatch) -> None:
     payload = {
         "data": {
             "items": [
-                {
-                    "modelId": "moss-transcribe-diarize-0-9b",
-                    "desiredVersion": "1.0.0",
-                    "status": "ready",
-                },
-                {"modelId": "old", "desiredVersion": "1.0.0", "status": "removing"},
-                {"modelId": "half", "desiredVersion": "", "status": "installing"},
+                {"modelId": "a", "action": "install", "version": "1.0.0", "installationId": "i"},
+                {"modelId": "b", "action": "met", "version": "2.0.0"},
             ]
         }
     }
     client = _client(monkeypatch, 200, payload)
-    actor = Actor.for_user("t", "u")
-    assert client.list_runtime_models(actor=actor) == {"moss-transcribe-diarize-0-9b": ["1.0.0"]}
-    assert client.calls == [("GET", destinations._RUNTIME_MODELS_PATH)]  # type: ignore[attr-defined]
+    out = client.ensure_runtime_models(
+        actor=Actor.for_user("t", "u"),
+        requirements=[("a", "^1.0.0"), ("b", "^2.0.0")],
+        dry_run=True,
+    )
+    assert out["a"]["action"] == "install" and out["a"]["installation_id"] == "i"
+    assert out["b"]["version"] == "2.0.0"
+    ((method, path, body),) = client.calls  # type: ignore[attr-defined]
+    assert (method, path) == ("POST", destinations._RUNTIME_REQUIREMENTS_PATH)
+    assert body == {
+        "requirements": [
+            {"modelId": "a", "versionRange": "^1.0.0"},
+            {"modelId": "b", "versionRange": "^2.0.0"},
+        ],
+        "dryRun": True,
+    }
 
 
-@pytest.mark.parametrize(("status", "payload"), [(403, {"error": {}}), (200, {"data": "?"})])
-def test_a_failed_inventory_read_is_unknown_not_empty(monkeypatch, status, payload) -> None:
+@pytest.mark.parametrize(
+    ("status", "payload"), [(403, {"error": {}}), (500, {}), (200, {"data": "?"})]
+)
+def test_a_failed_call_is_none_not_empty(monkeypatch, status, payload) -> None:
     client = _client(monkeypatch, status, payload)
-    assert client.list_runtime_models(actor=Actor.for_user("t", "u")) is None
+    assert (
+        client.ensure_runtime_models(actor=Actor.for_user("t", "u"), requirements=[("a", "^1.0.0")])
+        is None
+    )
 
 
-def test_the_planner_reads_the_inventory_only_when_models_are_required() -> None:
-    reads: list[str] = []
+def test_no_requirement_makes_no_call(monkeypatch) -> None:
+    client = _client(monkeypatch, 200, {})
+    assert client.ensure_runtime_models(actor=Actor.for_user("t", "u"), requirements=[]) == {}
+    assert client.calls == []  # type: ignore[attr-defined]
+
+
+def _loaded(*models):
+    return SimpleNamespace(
+        source=PlanSource(
+            entry=EntryRef(plane="package", entry_id="p", version="1.0.0"),
+            model_requirements=tuple(models),
+        )
+    )
+
+
+def test_the_planner_asks_only_when_the_plan_needs_a_model_and_as_the_importer() -> None:
+    asked: list[tuple[str, tuple, bool]] = []
+
+    def ensure(*, actor, requirements, dry_run=False):
+        asked.append((actor.user_id, tuple(requirements), dry_run))
+        return {m: {"action": "install", "version": "1.0.0"} for m, _ in requirements}
+
     planner = InstallationPlanner(
         catalog=None,
         imports=None,
         installations=None,
         artifacts=None,
-        destinations=SimpleNamespace(
-            list_runtime_models=lambda actor: reads.append("read") or {"m": ["1.0.0"]}
-        ),
+        destinations=SimpleNamespace(ensure_runtime_models=ensure),
     )
-    actor = Actor.for_user("t", "u")
-    none = SimpleNamespace(source=SimpleNamespace(model_requirements=()))
-    assert planner._installed_models(none, actor) == {}
-    assert reads == []
-    some = SimpleNamespace(source=SimpleNamespace(model_requirements=(MOSS,)))
-    assert planner._installed_models(some, actor) == {"m": ["1.0.0"]}
-    assert reads == ["read"]
+    actor = Actor.for_user("t", "u-9")
+    assert planner._build_plan(_loaded(), {}, actor).model_requirements == ()
+    assert asked == []
+    (row,) = planner._build_plan(_loaded(MOSS), {}, actor).model_requirements
+    assert (row.status, row.installed_version) == ("install", "1.0.0")
+    assert asked == [("u-9", ((MOSS.model_id, MOSS.version_range),), True)]
+
+
+# -- the job's model states ------------------------------------------------------------
+
+
+def test_the_wanted_models_skip_a_conflict() -> None:
+    plan = {
+        "model_requirements": [
+            {"model_id": "a", "version_range": "^1.0.0", "required_by": ["x"]},
+            {"model_id": "b", "version_range": "^1; ^2", "status": "conflict"},
+        ]
+    }
+    assert wanted_models(plan) == [("a", "^1.0.0", ("x",))]
+
+
+def test_a_request_maps_each_answer_to_a_state() -> None:
+    wanted = [("a", "^1", ("x",)), ("b", "^1", ("x",)), ("c", "^1", ("y",)), ("d", "^1", ())]
+    outcomes = {
+        "a": {"action": "met"},
+        "b": {"action": "install"},
+        "c": {"action": "admin_required", "detail": "needs platform.models:manage"},
+    }
+    states = requested_states(wanted, outcomes, now="t0")
+    assert {m: (s["state"], s["reason"]) for m, s in states.items()} == {
+        "a": ("ready", None),
+        "b": ("waiting", None),
+        "c": ("failed", "admin_required"),
+        "d": ("failed", "unreachable"),
+    }
+    assert states["c"]["detail"] == "needs platform.models:manage"
+    assert states["c"]["required_by"] == ["y"]
+
+
+def test_a_check_moves_only_the_waiting_models() -> None:
+    states = {
+        "a": {"state": "waiting", "version_range": "^1"},
+        "b": {"state": "waiting", "version_range": "^1"},
+        "c": {"state": "waiting", "version_range": "^1"},
+        "d": {"state": "ready", "version_range": "^1"},
+    }
+    outcomes = {"a": {"action": "met"}, "b": {"action": "install"}, "c": {"action": "pending"}}
+    checked = checked_states(states, outcomes, now="t1", waited_seconds=10)
+    assert {m: (s["state"], s.get("reason")) for m, s in checked.items()} == {
+        "a": ("ready", None),
+        "b": ("failed", "removed"),
+        "c": ("waiting", None),
+        "d": ("ready", None),
+    }
+    late = checked_states(states, None, now="t2", waited_seconds=3600)
+    assert {s["state"] for m, s in late.items() if m != "d"} == {"failed"}
+    assert {late[m]["reason"] for m in "abc"} == {"timed_out"}
+
+
+def test_the_gate_opens_only_when_every_model_is_ready() -> None:
+    states = {"a": {"state": "ready"}, "b": {"state": "waiting"}, "c": {"state": "failed"}}
+    assert gate_for(["a"], states).open
+    assert gate_for(["a", "b"], states).waiting == ("b",)
+    gate = gate_for(["a", "b", "c"], states)
+    assert (gate.waiting, gate.failed) == (("b",), ("c",))
+    # A model the job holds no state for counts as ready (a plan from before states).
+    assert gate_for(["zzz"], states).open
+    assert "c: " in model_failure_message(["c"], {"c": {"reason": "timed_out"}})

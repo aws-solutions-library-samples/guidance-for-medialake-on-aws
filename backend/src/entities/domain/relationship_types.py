@@ -22,6 +22,7 @@ are two origins, distinguished by which tenant partition the row lives in:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from domain.field_summary import FieldSummary, field_summaries_from_row
 
@@ -88,6 +89,9 @@ class RelationshipType:
     #: publish event. ``None`` = UNKNOWN (a row projected before the summary existed), which
     #: skips every edge-field rule; never confuse it with an empty tuple, "no edge fields".
     edge_fields: tuple[FieldSummary, ...] | None = None
+    #: The newest live major of the source block (``None`` = the row predates it), the one its
+    #: compiled artifact is read at when the row carries no field summary.
+    resolvable_major: int | None = None
 
     def pair_for(self, source_type: str, target_type: str) -> dict | None:
         """The declared pair for this combination, or ``None`` when it has none."""
@@ -134,7 +138,18 @@ def relationship_type_from_row(item: dict) -> RelationshipType:
             str(ref) for ref in (item.get("ontology_refs") or []) if isinstance(ref, str) and ref
         ),
         edge_fields=field_summaries_from_row(item.get("fields")),
+        resolvable_major=_int_or_none(item.get("resolvable_major")),
     )
+
+
+def _int_or_none(value: Any) -> int | None:
+    """A stored number (DynamoDB hands back ``Decimal``) as an int; anything else is ``None``."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _pairs_from_row(raw: object) -> list[dict]:

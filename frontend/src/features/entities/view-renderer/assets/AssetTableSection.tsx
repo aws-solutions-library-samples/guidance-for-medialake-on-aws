@@ -44,6 +44,7 @@ import { humanizeFieldName } from '../../components/entity-metadata-model';
 import type { ContextSummaryActionSlot } from '../../api';
 import { slotsForSection } from '../actionSlots';
 import type { ViewComponentProps } from '../componentContract';
+import { useSectionFlags } from '../SectionVisibilityContext';
 import { SectionErrorState } from '../ViewSection';
 import { useViewSurface } from '../ViewSurfaceContext';
 import { WorkflowActionsMenu } from '../WorkflowActionsMenu';
@@ -56,7 +57,12 @@ import {
   AssetSectionEmptyState,
 } from './AssetChrome';
 import { AssetGlyph } from './AssetTile';
-import { assetStartSeconds, assetTitle, selectionLabel } from './assetSectionModel';
+import {
+  assetStartSeconds,
+  assetTitle,
+  populatedAssetColumns,
+  selectionLabel,
+} from './assetSectionModel';
 import { formatTimecode } from '@/shared/utils/format';
 import { useAssetSection } from './useAssetSection';
 import { useSectionSelection } from './useSectionSelection';
@@ -67,6 +73,9 @@ const HEAD_CELL = `${CELL} text-micro-1 font-extrabold uppercase tracking-[0.08e
 export function AssetTableSection({ section, entityId, summary }: ViewComponentProps) {
   const { t } = useI18n('entities');
   const state = useAssetSection({ section, entityId, summary });
+  const { hideEmptyFields } = useSectionFlags(section);
+  // Name and Type always have a value. Role, At and Linked are dropped when no loaded row fills them.
+  const columns = populatedAssetColumns(state.rows, hideEmptyFields);
   const untitled = t('VIEW_RENDERER.UNTITLED_ENTITY');
   const { launchWorkflow } = useViewSurface();
 
@@ -117,18 +126,21 @@ export function AssetTableSection({ section, entityId, summary }: ViewComponentP
               <th scope="col" className={HEAD_CELL}>
                 {t('VIEW_RENDERER.ASSET_COLUMN_TYPE')}
               </th>
-              <th scope="col" className={HEAD_CELL}>
-                {t('VIEW_RENDERER.ASSET_COLUMN_ROLE')}
-              </th>
-              {/* Always present, even when no row carries an offset. A column that appears
-                  and disappears with the page's contents makes the header row shift as the
-                  reader pages, and the cell has an honest empty rendering. */}
-              <th scope="col" className={HEAD_CELL}>
-                {t('VIEW_RENDERER.ASSET_COLUMN_AT')}
-              </th>
-              <th scope="col" className={HEAD_CELL}>
-                {t('VIEW_RENDERER.ASSET_COLUMN_LINKED')}
-              </th>
+              {columns.role ? (
+                <th scope="col" className={HEAD_CELL}>
+                  {t('VIEW_RENDERER.ASSET_COLUMN_ROLE')}
+                </th>
+              ) : null}
+              {columns.at ? (
+                <th scope="col" className={HEAD_CELL}>
+                  {t('VIEW_RENDERER.ASSET_COLUMN_AT')}
+                </th>
+              ) : null}
+              {columns.linked ? (
+                <th scope="col" className={HEAD_CELL}>
+                  {t('VIEW_RENDERER.ASSET_COLUMN_LINKED')}
+                </th>
+              ) : null}
               {rowSlots.length > 0 ? (
                 <th scope="col" className={HEAD_CELL}>
                   <span className="sr-only">{t('VIEW_RENDERER.WORKFLOW.ROW_COLUMN')}</span>
@@ -186,43 +198,49 @@ export function AssetTableSection({ section, entityId, summary }: ViewComponentP
                       </span>
                     </span>
                   </td>
-                  <td className={CELL} data-testid={`asset-row-role-${row.relationshipId}`}>
-                    {row.relationshipType ? (
-                      // Inert `Chip` (a `<span>`) — the `rtag` register, and the tallest
-                      // thing in the row, which is what `ASSET_TABLE_ROW_HEIGHT` composes.
-                      <Chip size="sm" variant="soft">
-                        {humanizeFieldName(row.relationshipType)}
-                      </Chip>
-                    ) : (
-                      <span aria-hidden="true" className="text-ev-micro-muted">
-                        {'\u2014'}
-                      </span>
-                    )}
-                  </td>
-                  <td className={CELL} data-testid={`asset-row-at-${row.relationshipId}`}>
-                    {startsAt === null ? (
-                      // The em dash is `aria-hidden` like the other empty cells: "—" read
-                      // aloud is noise, and an empty cell already means "no value".
-                      <span aria-hidden="true" className="text-ev-micro-muted">
-                        {'\u2014'}
-                      </span>
-                    ) : (
-                      <span className="whitespace-nowrap font-mono text-micro-1 text-text-secondary">
-                        {formatTimecode(startsAt * 1000)}
-                      </span>
-                    )}
-                  </td>
-                  <td className={CELL} data-testid={`asset-row-linked-${row.relationshipId}`}>
-                    {linkedAt === '' ? (
-                      <span aria-hidden="true" className="text-ev-micro-muted">
-                        {'\u2014'}
-                      </span>
-                    ) : (
-                      <span className="whitespace-nowrap font-mono text-micro-1 text-ev-micro-muted">
-                        {linkedAt}
-                      </span>
-                    )}
-                  </td>
+                  {columns.role ? (
+                    <td className={CELL} data-testid={`asset-row-role-${row.relationshipId}`}>
+                      {row.relationshipType ? (
+                        // Inert `Chip` (a `<span>`) — the `rtag` register, and the tallest
+                        // thing in the row, which is what `ASSET_TABLE_ROW_HEIGHT` composes.
+                        <Chip size="sm" variant="soft">
+                          {humanizeFieldName(row.relationshipType)}
+                        </Chip>
+                      ) : (
+                        <span aria-hidden="true" className="text-ev-micro-muted">
+                          {'\u2014'}
+                        </span>
+                      )}
+                    </td>
+                  ) : null}
+                  {columns.at ? (
+                    <td className={CELL} data-testid={`asset-row-at-${row.relationshipId}`}>
+                      {startsAt === null ? (
+                        // The em dash is `aria-hidden` like the other empty cells: "—" read
+                        // aloud is noise, and an empty cell already means "no value".
+                        <span aria-hidden="true" className="text-ev-micro-muted">
+                          {'\u2014'}
+                        </span>
+                      ) : (
+                        <span className="whitespace-nowrap font-mono text-micro-1 text-text-secondary">
+                          {formatTimecode(startsAt * 1000)}
+                        </span>
+                      )}
+                    </td>
+                  ) : null}
+                  {columns.linked ? (
+                    <td className={CELL} data-testid={`asset-row-linked-${row.relationshipId}`}>
+                      {linkedAt === '' ? (
+                        <span aria-hidden="true" className="text-ev-micro-muted">
+                          {'\u2014'}
+                        </span>
+                      ) : (
+                        <span className="whitespace-nowrap font-mono text-micro-1 text-ev-micro-muted">
+                          {linkedAt}
+                        </span>
+                      )}
+                    </td>
+                  ) : null}
                   {rowSlots.length > 0 ? (
                     <td className={`${CELL} text-right`}>
                       <WorkflowActionsMenu

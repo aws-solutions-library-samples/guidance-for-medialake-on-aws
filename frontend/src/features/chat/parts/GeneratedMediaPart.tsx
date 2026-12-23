@@ -90,26 +90,37 @@ function StoredOutput({
   return <ChatGeneratedMediaCard media={media} index={0} sourceAssetIds={sourceAssetIds} />;
 }
 
-export function GeneratedMediaPart({ part }: PartProps) {
-  const { t } = useI18n(['chat']);
-  const index = useContext(GeneratedMediaIndexContext);
-  const entry = entryOf(part);
-  if (!entry) return null;
-  const view = viewOf(index, entry);
-  if (!view.show) return null;
-  const sourceAssetIds = sourcesOf(part.payload);
+export interface GeneratedMediaOutputProps {
+  jobId: string;
+  /** A stored output; absent for a job that has no output yet (the polling card). */
+  storageKey?: string;
+  /** `queued`, `processing`, `failed`, ...; anything unfinished polls. Default `processing`. */
+  jobStatus?: string;
+  sourceAssetIds?: readonly string[];
+}
 
-  if (entry.storageKey) {
+/**
+ * One generated output, standalone: no thread, no index context. The thread's part
+ * (below) decides WHICH part shows an output; the Generated tab can place this directly.
+ */
+export function GeneratedMediaOutput({
+  jobId,
+  storageKey,
+  jobStatus = 'processing',
+  sourceAssetIds = [],
+}: GeneratedMediaOutputProps) {
+  const { t } = useI18n(['chat']);
+  if (storageKey) {
     return (
       <StoredOutput
-        key={`${entry.jobId}:${entry.storageKey}`}
-        jobId={entry.jobId}
-        storageKey={entry.storageKey}
+        key={`${jobId}:${storageKey}`}
+        jobId={jobId}
+        storageKey={storageKey}
         sourceAssetIds={sourceAssetIds}
       />
     );
   }
-  if (view.jobStatus === 'failed') {
+  if (jobStatus === 'failed') {
     return (
       <Note>{t('chat:HISTORY.GENERATION_FAILED', { defaultValue: 'The generation failed.' })}</Note>
     );
@@ -118,11 +129,24 @@ export function GeneratedMediaPart({ part }: PartProps) {
   // reads the job until it has its outputs.
   return (
     <ChatPendingMediaCard
-      job={{
-        jobId: entry.jobId,
-        status: UNFINISHED.has(view.jobStatus) ? view.jobStatus : 'processing',
-      }}
+      job={{ jobId, status: UNFINISHED.has(jobStatus) ? jobStatus : 'processing' }}
       sourceAssetIds={sourceAssetIds}
+    />
+  );
+}
+
+export function GeneratedMediaPart({ part }: PartProps) {
+  const index = useContext(GeneratedMediaIndexContext);
+  const entry = entryOf(part);
+  if (!entry) return null;
+  const view = viewOf(index, entry);
+  if (!view.show) return null;
+  return (
+    <GeneratedMediaOutput
+      jobId={entry.jobId}
+      storageKey={entry.storageKey}
+      jobStatus={view.jobStatus}
+      sourceAssetIds={sourcesOf(part.payload)}
     />
   );
 }

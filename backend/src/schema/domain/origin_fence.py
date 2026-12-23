@@ -1,7 +1,6 @@
 """The origin fence: a system block may not include a tenant-origin field.
 
-**Why this is a fence and not a preference.** A system block is mounted by every profile
-that carries it — the core three are mounted nine times each — so one
+**Why this is a fence and not a preference.** A system block is shared by every tenant, so one
 tenant-origin field inside one system block appears in every tenant's compiled artifact.
 That is a cross-tenant disclosure with no route to it: the field's *name* leaks (it is the
 JSON property, the mapping path and the query key), and every other tenant gains a governed
@@ -18,10 +17,11 @@ The distinction matters twice:
   system-block pickers. A picker that merely hides them still lets a crafted request
   reference one, which is why the plan's risk table says "**both, not either**".
 
-**Where extension actually goes.** A tenant reaches a system block through its declared
-extension slot and nowhere else. That is what keeps the disjoint-namespace property
-true, and what makes platform field additions unconditionally safe — the platform can add a
-field to a system block knowing no tenant field can collide with the name.
+**Where extension actually goes.** A tenant extends a system type with an **extension block**
+of its own (an entity block with a non-empty ``applies_to``) and nowhere else. That is what
+keeps the disjoint-namespace property true, and what makes platform field additions
+unconditionally safe — the platform can add a field to a system block knowing no tenant field
+can collide with the name.
 
 Every function here takes **resolved fields**, never ids, because origin is an attribute of
 the field record. A caller holding only ``BlockFieldReference`` objects cannot answer the
@@ -56,12 +56,10 @@ def owning_tenant_for(record: object, *, caller_tenant_id: str, system_tenant_id
     tenant a different definition of a shared record than every other tenant gets.
 
     Observed on a fresh deployment, and the damage was worse than a stale name. A platform admin
-    renamed the seeded ``video`` profile through ``PATCH /schemas/profiles/{id}``; the row landed
-    under ``TENANT#default`` and the profile came back with **no mounts at all**. Nothing was lost
-    — the nine mount rows were still in the system partition — but ``get_profile`` reads mounts
-    from the partition the profile row came from, which is the correct rule and is precisely what
-    made the shadow empty. So the merge's own guard turned against it: one edit silently reduced a
-    nine-mount profile to a profile that composes to nothing, for one tenant, with a ``200``.
+    renamed a seeded record through its ``PATCH`` route; the row landed under ``TENANT#default``
+    and the record came back without the rows that belong to the system partition. Nothing was
+    lost, but one edit silently reduced a shared record to a shadow that only that tenant saw,
+    with a ``200``.
 
     This is the write-side counterpart of the read-side rule ``permissions.read_tenant_for_record``
     already states for previously seeded schemas. Stated as its own function because a caller that has
@@ -95,13 +93,12 @@ def assert_tenant_may_mutate(
 
     The catalog is seeded once into ``TENANT#SYSTEM`` and every tenant sees it through a
     repository merge (``_get_with_system_fallback`` / ``_list_with_system``), which is what
-    replaced per-tenant copies of the same 59 fields, 14 blocks and 9 profiles. Before that
-    merge, ``_load_profile(tenant, <a system profile id>)`` returned ``None`` and every route
-    answered ``404`` — so the mutation routes were fenced by accident, by the record simply not
-    being visible.
+    replaced per-tenant copies of the same fields and blocks. Before that merge, loading a
+    system record under a tenant returned ``None`` and every route answered ``404`` — so the
+    mutation routes were fenced by accident, by the record simply not being visible.
 
-    The merge removed that accident and nothing replaced it. A tenant could then ``PATCH`` a
-    system profile, add a mount to it, or edit a system block, and the write would land in the
+    The merge removed that accident and nothing replaced it. A tenant could then ``PATCH``
+    a system block or field, and the write would land in the
     tenant's own partition: a tenant-owned row shadowing a platform record, at a sort key the
     platform seeder will collide with on its next additive run. Worse for reads — the shadow
     wins the merge, so one tenant's edit silently redefines what that tenant sees of the shared
@@ -118,7 +115,7 @@ def assert_tenant_may_mutate(
         record: Any catalog record carrying an ``origin``. A record without one is treated as
             tenant-owned and permitted — this fence refuses only what it can positively
             identify as system-defined, so a new record type cannot be locked out by omission.
-        record_kind: Human word for the error message (``"profile"``, ``"block"``, ``"field"``).
+        record_kind: Human word for the error message (``"block"`` or ``"field"``).
         record_id: The id, so the message names what was refused.
         has_platform_authority: Whether the caller may act on the platform's behalf. The
             platform authors this catalog, so it must be able to edit it through the same
@@ -138,8 +135,8 @@ def assert_tenant_may_mutate(
         return
     raise TenantMayNotMutateSystemRecordError(
         f"Cannot modify {record_kind} {record_id!r}: it is system-defined and shared by every "
-        "tenant. Compose it instead — mount it on a profile you own, or extend it through its "
-        "declared extension slot."
+        "tenant. Make a copy of it in your tenant to get a block of your own, or extend it with an "
+        "extension block (an entity block whose appliesTo names the type)."
     )
 
 
@@ -183,10 +180,10 @@ def assert_block_fields_respect_origin(block: Block, fields: Iterable[Field]) ->
     offenders = ", ".join(f"{f.field_id} (owner {f.owner_tenant_id or '<unset>'})" for f in tenant)
     raise TenantFieldInSystemBlockError(
         f"System block {block.namespace!r} references {len(tenant)} tenant-origin "
-        f"field(s): {offenders}. A system block is mounted by every profile that "
-        "carries it, so a tenant field inside one appears in every tenant's compiled "
-        f"artifact. Tenant additions reach a system block through its extension slot "
-        f"({block.extension_slot!r}) and nowhere else (SCHEMA-062)."
+        f"field(s): {offenders}. A system block is shared by every tenant, so a "
+        "tenant field inside one appears in every tenant's compiled artifact. A tenant "
+        "extends a system type with an extension block of its own (an entity block "
+        "with a non-empty appliesTo) and nowhere else (SCHEMA-062)."
     )
 
 

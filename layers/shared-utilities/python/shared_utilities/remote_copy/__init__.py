@@ -6,10 +6,11 @@ Knows nothing about any one source system (decision R5.48). See ``runner`` for t
 from .ledger import CopyLedger, CopyState, DynamoCopyLedger, PartRecord
 from .planner import CopyPlan, plan_copy
 from .runner import CopyResult, copy_to_s3
-from .source import ByteSource, SourceChanged, SourceObject
+from .source import ByteSource, Checksum, SourceChanged, SourceObject
 
 __all__ = [
     "ByteSource",
+    "Checksum",
     "CopyLedger",
     "CopyPlan",
     "CopyResult",

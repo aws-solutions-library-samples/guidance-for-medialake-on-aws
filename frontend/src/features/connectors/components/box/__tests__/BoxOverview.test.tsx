@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   stats: undefined as unknown,
   statsState: { isLoading: false, isError: false },
   refetch: vi.fn(),
-  destinationName: 'Media intake' as string | undefined,
   retryMutate: vi.fn(),
   retryPending: false,
 }));
@@ -17,20 +16,6 @@ vi.mock('@/i18n', () => ({
     t: (key: string, params?: Record<string, unknown>) =>
       params && !('defaultValue' in params) ? `${key}:${JSON.stringify(params)}` : key,
   }),
-}));
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({
-    children,
-    params,
-    ...rest
-  }: {
-    children: ReactNode;
-    params: { connectorId: string };
-  }) => (
-    <a href={`/settings/connectors/${params.connectorId}`} {...rest}>
-      {children}
-    </a>
-  ),
 }));
 vi.mock('@/authorization', () => ({
   PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -47,12 +32,6 @@ vi.mock('@/shared/components/ui/primitives', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, toast: { success: vi.fn(), error: vi.fn() } };
 });
-vi.mock('../../../api', () => ({
-  useConnector: (id: string) => ({
-    data:
-      id && mocks.destinationName ? { connectorId: id, name: mocks.destinationName } : undefined,
-  }),
-}));
 vi.mock('@/shared/components/integrations/IntegrationSignInState', () => ({
   IntegrationSignInState: ({ integrationId }: { integrationId: string }) => (
     <div data-testid="sign-in" data-integration={integrationId} />
@@ -70,21 +49,17 @@ const connector = {
   connectorId: 'box-1',
   connectorType: 'box',
   status: 'active',
-  config: { integrationId: 'int-box', destinationConnectorId: 's3-1' },
+  config: { integrationId: 'int-box' },
 } as unknown as Connector;
 
 const stats = {
   files: {
     tracked: 1200,
-    copied: 1000,
-    copying: 150,
-    failed: 7,
     removedAtSource: 43,
     notCopied: 0,
-    bytesCopied: 5 * 1024 * 1024,
     exact: true,
   },
-  openCopies: 4,
+  copies: { copied: 1000, waiting: 150, failed: 7, bytesCopied: 5 * 1024 * 1024 },
   changes: {
     lastCheckedAt: new Date(Date.now() - 120_000).toISOString(),
     behindSeconds: 120,
@@ -103,7 +78,6 @@ const stats = {
     problems: [],
     fallback: null,
   },
-  destination: { connectorId: 's3-1', bucket: 'intake-bucket', prefix: 'shared/box/ab12/' },
 };
 
 function renderOverview(history: SyncHistoryEntry[] = [], overrides = {}) {
@@ -123,25 +97,27 @@ afterEach(() => {
   cleanup();
   mocks.stats = undefined;
   mocks.statsState = { isLoading: false, isError: false };
-  mocks.destinationName = 'Media intake';
   mocks.refetch.mockClear();
   mocks.retryMutate.mockReset();
   mocks.retryPending = false;
 });
 
 describe('BoxOverview', () => {
-  it('shows the counts by state, the data copied and the open copies', () => {
+  it("shows Box's own counts and leaves the copy counts to the shared overview", () => {
     mocks.stats = stats;
     renderOverview();
 
     expect(screen.getByTestId('box-files-tracked')).toHaveTextContent('1,200');
-    expect(screen.getByTestId('box-files-copied')).toHaveTextContent('1,000');
-    expect(screen.getByTestId('box-files-copying')).toHaveTextContent('150');
-    expect(screen.getByTestId('box-files-copying')).toHaveTextContent('"count":4');
-    expect(screen.getByTestId('box-files-failed')).toHaveTextContent('7');
     expect(screen.getByTestId('box-files-removed')).toHaveTextContent('43');
-    expect(screen.getByTestId('box-bytes-copied')).toHaveTextContent('5');
     expect(screen.getByTestId('box-watched-folders')).toHaveTextContent('3');
+    for (const gone of [
+      'box-files-copied',
+      'box-files-copying',
+      'box-files-failed',
+      'box-bytes-copied',
+    ]) {
+      expect(screen.queryByTestId(gone)).toBeNull();
+    }
   });
 
   it('says a count is a floor when the worker capped it', () => {
@@ -152,16 +128,12 @@ describe('BoxOverview', () => {
     );
   });
 
-  it('shows the destination connector by name, linked, with the bucket and path', () => {
+  it('has no destination panel and no link to another connector', () => {
     mocks.stats = stats;
     renderOverview();
 
-    const link = screen.getByTestId('box-destination-link');
-    expect(link).toHaveTextContent('Media intake');
-    expect(link).toHaveAttribute('href', '/settings/connectors/s3-1');
-    const panel = screen.getByTestId('box-destination');
-    expect(panel).toHaveTextContent('intake-bucket');
-    expect(panel).toHaveTextContent('shared/box/ab12/');
+    expect(screen.queryByTestId('box-destination')).toBeNull();
+    expect(screen.queryByTestId('box-destination-link')).toBeNull();
   });
 
   it('shows the change check interval and says never when nothing has been walked', () => {

@@ -160,11 +160,11 @@ class TestASLGenerationValidity:
 
     @settings(max_examples=200, deadline=None)
     @given(dag=valid_dag_non_trigger_strategy())
-    def test_every_task_state_has_retry_and_catch(self, dag):
+    def test_every_task_state_has_retry_and_no_catch(self, dag):
         """
-
-        For any valid DAG, every Task state in the generated ASL has
-        Retry and Catch blocks (excluding error handler Fail states).
+        For any valid DAG, every Task state in the generated ASL has a Retry block and no
+        Catch: an exhausted failure ends the run at the node's own state, which is the
+        state a Resume (native redrive) restarts.
         """
         nodes, edges = dag
         gen = SfnDefinitionGenerator()
@@ -172,15 +172,10 @@ class TestASLGenerationValidity:
 
         for state_name, state_def in asl["States"].items():
             if state_def["Type"] == "Task":
-                # Error handler Fail states are not Task states, but
-                # skip any state that is an error handler (Handle_*_Error)
-                if state_name.startswith("Handle_") and state_name.endswith("_Error"):
-                    continue
-
                 assert "Retry" in state_def or state_def.get("_no_retry"), (
                     f"Task state '{state_name}' missing Retry block"
                 )
-                assert "Catch" in state_def, f"Task state '{state_name}' missing Catch block"
+                assert "Catch" not in state_def, f"Task state '{state_name}' has a Catch block"
 
     @settings(max_examples=200, deadline=None)
     @given(dag=valid_dag_non_trigger_strategy())
@@ -399,60 +394,24 @@ class TestResultSelectorStripsRawPayload:
 class TestCatchBlockInvariants:
     """Error handling.
 
-    Every Task state has a ``Catch`` block routing the contract error
-    taxonomy to the per-node terminal error handler.
+    No Task state routes its failure to a ``Fail`` state. A redrive restarts at the state
+    that failed last, so a ``Catch`` into a ``Fail`` state made every Resume fail again.
     """
-
-    # The wave generator routes the contract error taxonomy (per-class names +
-    # aliases) plus the NodeExecutionError catch-all to the per-node failure
-    # handler — see domain.retry_taxonomy.catch_error_equals.
-    _REQUIRED_CATCH_MEMBERS = {
-        "NodeTimeoutError",
-        "NodeExecutionError",
-        "NodeContractError",
-        "NodePermanentError",
-        "NodeCredentialError",
-        "NodeThrottledError",
-        "NodeTransientError",
-    }
 
     @settings(max_examples=30, deadline=None)
     @given(dag=valid_dag_non_trigger_strategy())
-    def test_catch_block_has_node_specific_error_codes(self, dag) -> None:
-        """Every Task state's Catch lists the contract error classes."""
+    def test_no_state_catches_into_a_fail_state(self, dag) -> None:
         nodes, edges = dag
         gen = SfnDefinitionGenerator()
         asl = gen.generate(nodes, edges, PipelineSettings())
 
-        for state_name, state_def in asl["States"].items():
-            if state_def["Type"] != "Task":
-                continue
-            if state_name.startswith("Handle_") and state_name.endswith("_Error"):
-                continue
-
-            assert "Catch" in state_def, f"Task state '{state_name}' missing Catch block"
-            catch_blocks = state_def["Catch"]
-            assert isinstance(catch_blocks, list) and len(catch_blocks) >= 1
-
-            # The node-error catch (last block) must include the taxonomy classes.
-            node_catch = catch_blocks[-1]
-            error_equals = set(node_catch.get("ErrorEquals", []))
-            missing = self._REQUIRED_CATCH_MEMBERS - error_equals
-            assert not missing, (
-                f"State '{state_name}' node-error Catch is missing taxonomy classes: {missing}"
-            )
-            # The old buggy spelling must be gone.
-            assert "NodeTimeout" not in error_equals
-
-            # Route target must exist in the ASL.
-            next_target = node_catch.get("Next", "")
-            assert next_target, f"State '{state_name}' Catch.Next is empty"
-            assert next_target in asl["States"], (
-                f"State '{state_name}' Catch.Next={next_target!r} does not exist in States"
-            )
-            assert next_target.startswith("Handle_") and next_target.endswith("_Error"), (
-                f"State '{state_name}' Catch routes to non-handler state: {next_target}"
-            )
+        states = asl["States"]
+        assert not [n for n, d in states.items() if d["Type"] == "Fail"]
+        for state_name, state_def in states.items():
+            for catch in state_def.get("Catch", []) or []:
+                assert states[catch["Next"]]["Type"] != "Fail", (
+                    f"State '{state_name}' catches into a Fail state"
+                )
 
     @settings(max_examples=30, deadline=None)
     @given(dag=valid_dag_non_trigger_strategy())

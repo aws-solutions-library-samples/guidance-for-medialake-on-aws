@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -32,18 +33,22 @@ __all__ = [
     "CONNECTOR_KEY_HEADER",
     "CONNECTOR_SECRET_REF",
     "DELETED_DEDUPE_WINDOW_SECONDS",
+    "GROUP_BUCKETS",
+    "MAX_OBJECT_NAME_BYTES",
     "Hint",
     "NotificationInvalid",
     "SUBSCRIBED_EVENT_TYPES",
     "build_hint",
     "build_message",
     "deduplication_id",
+    "group_bucket",
+    "has_control_character",
     "received_at_wire",
 ]
 
 #: The secret ref and header of a connector endpoint's system-assigned ``bearer`` policy:
 #: the TAMS webhook standard's ``api_key_name`` / ``api_key_value`` header key.
-CONNECTOR_SECRET_REF = "tams-key"
+CONNECTOR_SECRET_REF = "tams-key"  # lambda-security: not-a-secret (the name of a secret ref)
 CONNECTOR_KEY_HEADER = "x-api-key"
 
 #: The eight store events the connector subscribes to: every event type the TAMS
@@ -185,6 +190,22 @@ def build_hint(body: bytes, content_type: str) -> Hint:
         source_id=source_id,
         timerange=timerange,
     )
+
+
+#: Object-store profiles spread one connector over this many FIFO message groups.
+GROUP_BUCKETS = 64
+#: Most bytes of an object name or blob address a hint carries (the stores' own limit).
+MAX_OBJECT_NAME_BYTES = 1024
+
+
+def group_bucket(text: str) -> str:
+    """``0`` to ``63``, from the first byte of SHA-256 of ``text`` (stable, uniform)."""
+    return str(hashlib.sha256(text.encode("utf-8")).digest()[0] % GROUP_BUCKETS)
+
+
+def has_control_character(text: str) -> bool:
+    """``True`` for any C0/C1 control character, DEL, or a lone surrogate in ``text``."""
+    return any(unicodedata.category(ch) in ("Cc", "Cs") for ch in text)
 
 
 def received_at_wire(received: datetime) -> str:

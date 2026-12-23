@@ -118,7 +118,9 @@ resource still has a live pointer, because the removal events of platform-scope 
 not the installing tenant. A resource that is not live is marked removed and restored.
 
 An install by hydration refuses an entry that would park, whether for a missing variable or a binding
-(`TEMPLATE-004`), because nobody is present to resume it. An upgrade by hydration keeps the tenant's edit on every
+(`TEMPLATE-004`), because nobody is present to resume it. It also refuses an entry whose plan needs a self-hosted
+model (`TEMPLATE-004`), including a model that a pulled-in dependency declares, because installing a model takes
+longer than the deploy waits for each entry. Publish refuses `hydration.auto` content that declares a model. An upgrade by hydration keeps the tenant's edit on every
 conflicted resource (`keep_mine`), and an upgrade that adds variables the deploy does not supply is `TEMPLATE-004`.
 
 ### The reconciliation sweep
@@ -140,6 +142,9 @@ The shipped content is held to rules that tests and publish-time validation enfo
   they carry. A listed entry stays in the repository with its tests, and no deployment publishes or hydrates it. A
   deployment that published one earlier keeps it, and an installation keeps working. A test computes the set of resources that only the listed packages carry and fails when the file drifts from
   it, when another template depends on or names an entry, or when a README lacks the notice.
+- **Model lists.** The newest version of every shipped pipeline declares exactly the self-hosted models its nodes
+  call, and the newest version of every package declares exactly the models of its pipelines. A test derives both
+  sets from the nodes the pipelines pin.
 - **Release floors.** Every maintained package names the newest shipped version of each resource it lists, and every
   pipeline template names the newest patch of each node it pins. `scripts/bump-node-deps.py --write --floors` raises
   the node floors. A template whose newest `release.yaml` has a `pin_reason` is held back from that script.
@@ -160,7 +165,7 @@ The shipped content is held to rules that tests and publish-time validation enfo
 |---|---|---|
 | `TEMPLATE-001`, `TEMPLATE-011`, `TEMPLATE-012`, `TEMPLATE-025` | 404, 409, 422, 409 | The entry is not visible or fails an environment gate. These are the checks of a user submit, see [Imports](imports.md). |
 | `TEMPLATE-003` | 403 | A user called `POST /templates/hydrate`. |
-| `TEMPLATE-004` | 400 | The entry would park, a variable is a credential, or an upgrade adds variables the deploy does not supply. |
+| `TEMPLATE-004` | 400 | The entry would park, needs a self-hosted model, a variable is a credential, or an upgrade adds variables the deploy does not supply. |
 | `TEMPLATE-033` | 409 | Resolution has blockers. Hydration reports them as `blocked` and does not raise. |
 
 ## Limits

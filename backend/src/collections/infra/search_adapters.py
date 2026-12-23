@@ -62,10 +62,14 @@ class OpenSearchCollectionSearcher:
         return roots
 
     def build_query(self, tenant_id: str, query: ListQuery, deleted_roots: Sequence[str]) -> dict:
-        filters: list[dict[str, Any]] = [
-            {"term": {"tenantId": tenant_id}},
-            {"term": {"status": "active"}},
-        ]
+        # With deleted ones asked for, a deleted row and the rows under it are candidates
+        # too (``deleted_roots`` is then empty). A purged row never is.
+        status = (
+            {"terms": {"status": ["active", "deleted"]}}
+            if query.include_deleted
+            else {"term": {"status": "active"}}
+        )
+        filters: list[dict[str, Any]] = [{"term": {"tenantId": tenant_id}}, status]
         must_not: list[dict[str, Any]] = []
         if query.parent_id:
             filters.append({"term": {"parentId": query.parent_id}})
@@ -104,7 +108,11 @@ class OpenSearchCollectionSearcher:
             "size": size,
             "_source": False,
             "docvalue_fields": ["collectionId"],
-            "query": self.build_query(tenant_id, query, self._deleted_roots(tenant_id)),
+            "query": self.build_query(
+                tenant_id,
+                query,
+                [] if query.include_deleted else self._deleted_roots(tenant_id),
+            ),
             "sort": sort_clause(query.sort),
         }
         if after:

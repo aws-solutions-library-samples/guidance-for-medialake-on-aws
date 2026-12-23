@@ -55,9 +55,9 @@ class ServicePaths:
     with no corresponding authorizer route is denied as an unmapped route.
     """
 
+    ACTIVITY = "/activity"
     AGENTS = "/agents"
     ASSETS = "/assets"
-    AUDIT = "/audit"
     COLLECTIONS = "/collections"
     CONFIG = "/config"
     CONNECTORS = "/connectors"
@@ -65,6 +65,7 @@ class ServicePaths:
     ENTITIES = "/entities"
     INDEXES = "/indexes"
     INTEGRATIONS = "/integrations"
+    MEDIA = "/media"
     MODELS = "/models"
     NODES = "/nodes"
     NOTIFICATIONS = "/notifications"

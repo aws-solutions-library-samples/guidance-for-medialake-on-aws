@@ -23,6 +23,7 @@ import {
   type HealthBand,
   type Lifecycle,
 } from '@/shared/types/health';
+import { AWAITING_SETUP_STATUS } from '../model/setup';
 import type { Connector } from '../types';
 
 export interface ConnectorFleetStatus {
@@ -59,7 +60,11 @@ const EMPTY_COUNTS = (): FleetHealthCounts => ({
  * connector whose DLQ signal had simply not loaded yet.
  */
 export function deriveConnectorFleetStatus(status: string): ConnectorFleetStatus {
-  const lifecycle = resolveLifecycle(status);
+  // A connector that waits for its customer-side setup is not configured yet: it is out
+  // of the rollup and shows a neutral chip, like a paused one. (The shared lifecycle
+  // aliases are fixed by the health contract, so the status is mapped here.)
+  const lifecycle: Lifecycle =
+    status === AWAITING_SETUP_STATUS ? 'not_configured' : resolveLifecycle(status);
   if (status === 'error') {
     return { band: 'error', lifecycle, showsBand: true };
   }

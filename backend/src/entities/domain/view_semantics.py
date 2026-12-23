@@ -375,6 +375,10 @@ class ComponentContract:
     numeric_bindings: tuple[str, ...] = ()
     #: Does this component read ``relationshipProfile``?
     consumes_relationship_profile: bool = False
+    #: Does this component draw ``relationshipProfile.tableColumns``? Only the table: every
+    #: other relationship component draws a card, a chip or a mark, and has no column to
+    #: put a value in. Anywhere else the list is inert configuration (rule 012).
+    draws_table_columns: bool = False
     #: Does it read ``savedFilters``?
     consumes_saved_filters: bool = False
     #: Does it read ``helpText``? (structural validation already fences this one)
@@ -413,6 +417,16 @@ class ComponentContract:
     #: Does this component draw POINTS (pins), so that a relationship source is only
     #: useful when the far side of the relationship can carry a geo value? The ``map``.
     plots_points: bool = False
+    #: Does this component drop EMPTY things inside itself when ``hideEmptyFields`` is on
+    #: (metadata fields with no value, table columns no loaded row fills)? Only the
+    #: components that draw fields or authored table columns. Anywhere else the flag is
+    #: inert configuration (rule 012): it would validate and change nothing.
+    honours_hide_empty_fields: bool = False
+    #: Does this component tell the page it has nothing to show, so ``hideWhenEmpty`` can
+    #: take the whole section off the page? The six that read rows or fields and so know
+    #: when they are empty. A map, timeline or graph draws something even with no rows (an
+    #: anchor pin, a launcher), so it never reports empty and the flag would do nothing.
+    honours_hide_when_empty: bool = False
 
 
 #: Field type tokens the map component accepts. ``geoPoint`` is the geo field type
@@ -428,11 +442,36 @@ GEO_FIELD_TYPES = ("geoPoint",)
 TIMELINE_FIELD_TYPES = ("date", "datetime", "timerange")
 
 COMPONENT_CONTRACTS: dict[str, ComponentContract] = {
-    "metadata-table": ComponentContract(namespace_bindings=("namespace",)),
-    "field-group": ComponentContract(field_bindings=("fields",), namespace_bindings=("namespace",)),
+    # ``fields`` is OPAQUE here, not a ``field_binding``: its names are fields of the bound
+    # NAMESPACE, which need not be fields of the entity type, so the field-exists rule
+    # (which checks the type's own field set) would refuse a correct selection.
+    "metadata-table": ComponentContract(
+        namespace_bindings=("namespace",),
+        opaque_bindings=("fields",),
+        honours_hide_empty_fields=True,
+        honours_hide_when_empty=True,
+    ),
+    "field-group": ComponentContract(
+        field_bindings=("fields",),
+        namespace_bindings=("namespace",),
+        honours_hide_empty_fields=True,
+        honours_hide_when_empty=True,
+    ),
+    # One compact, READ-ONLY row of key facts. Same two bindings as ``field-group`` and
+    # the same field resolution, so a fact bound to a field the type does not have is
+    # refused by the same ``field-exists`` rule. At most six facts are drawn (the renderer
+    # takes the first six); there is no inline editing, so ``inlineEditing`` is not read.
+    # It always leaves an empty fact out, so ``hideEmptyFields`` has nothing to switch; with no
+    # fact left it reports itself empty, so ``hideWhenEmpty`` can drop the whole strip.
+    "facts-strip": ComponentContract(
+        field_bindings=("fields",),
+        namespace_bindings=("namespace",),
+        honours_hide_when_empty=True,
+    ),
     "asset-gallery": ComponentContract(
         consumes_saved_filters=True,
         is_asset=True,
+        honours_hide_when_empty=True,
         opaque_bindings=("assetType",),
         numeric_bindings=("previewSize", "pageSize"),
     ),
@@ -440,14 +479,24 @@ COMPONENT_CONTRACTS: dict[str, ComponentContract] = {
         consumes_saved_filters=True,
         is_asset=True,
         offers_rows=True,
+        honours_hide_empty_fields=True,
+        honours_hide_when_empty=True,
         opaque_bindings=("assetType",),
         numeric_bindings=("previewSize", "pageSize"),
     ),
     "relationship-list": ComponentContract(
-        consumes_relationship_profile=True, opaque_bindings=("direction",)
+        consumes_relationship_profile=True,
+        opaque_bindings=("direction",),
+        honours_hide_empty_fields=True,
+        honours_hide_when_empty=True,
     ),
     "relationship-table": ComponentContract(
-        consumes_relationship_profile=True, offers_rows=True, opaque_bindings=("direction",)
+        consumes_relationship_profile=True,
+        draws_table_columns=True,
+        offers_rows=True,
+        opaque_bindings=("direction",),
+        honours_hide_empty_fields=True,
+        honours_hide_when_empty=True,
     ),
     "sequence-strip": ComponentContract(
         consumes_relationship_profile=True, opaque_bindings=("direction",)
@@ -483,6 +532,17 @@ COMPONENT_CONTRACTS: dict[str, ComponentContract] = {
         consumes_relationship_profile=True,
         consumes_size_preset=True,
         plots_points=True,
+    ),
+    # WHEN things happen: one track per counterpart of the relationship, each link a
+    # segment placed on one shared time bar. ``startField`` / ``endField`` name the edge
+    # fields that carry a link's start and end (defaults ``startTime`` / ``endTime``, which
+    # is what ``has-participant`` links carry); ``direction`` is the usual override. All
+    # three are opaque: edge fields are free text on the wire (no vocabulary is exposed
+    # for them), so there is nothing to check a value against.
+    "segment-bar": ComponentContract(
+        consumes_relationship_profile=True,
+        honours_hide_when_empty=True,
+        opaque_bindings=("direction", "startField", "endField"),
     ),
     # Chrome, not content: a page whose only visible section is the graph
     # launcher has nothing to read, which is why it does not count as content.
@@ -530,6 +590,23 @@ CODE_TITLE_BINDING = "ENTITYVIEW-026"
 CODE_WORKFLOW_REF = "ENTITYVIEW-027"
 CODE_EDGE_FIELD = "ENTITYVIEW-028"
 CODE_UNKNOWN_BINDING_KEY = "ENTITYVIEW-029"
+#: A section's ``placement.zone`` or ``placement.span`` that its region's column preset
+#: cannot honour (zone ``c`` under ``two``, ``span: 3`` under ``wide-left``). ADVISORY: the
+#: renderer never drops the section, it draws it in the last zone the preset has and clamps
+#: the span, so the document is valid and merely says more than the layout can show.
+CODE_LAYOUT_CLAMPED = "ENTITYVIEW-048"
+#: A ``tableColumns`` entry of source ``target`` or ``length`` whose field list names no
+#: field that any type the rows can reach declares. The table draws one column per entry, so the column would
+#: always be empty: the twin of ``028``, which judges the ``edge`` columns against the
+#: relationship's own fields. Blocking, and only when EVERY reachable type's field set
+#: resolved; one unresolved type could be the one that declares the name.
+CODE_TARGET_FIELD = "ENTITYVIEW-049"
+#: The same column when only SOME reachable types are known (the tenant has not installed
+#: the others) and no known type declares any name in the list. ADVISORY, with its own code
+#: like ``029``: the missing type may be the one the column is for, so a write is never
+#: refused, but the author is told the list was checked against fewer types than the rows
+#: can be, which is what a misspelt name looks like on such a tenant.
+CODE_TARGET_FIELD_PARTIAL = "ENTITYVIEW-050"
 #: A ``row`` action slot on a section whose component renders no rows.
 CODE_ACTION_ROW = "ENTITYVIEW-039"
 
@@ -626,6 +703,7 @@ def validate_semantics(
     findings.extend(_duplicate_section_findings(definition))
     findings.extend(_section_findings(definition, inputs, field_set, entity_type_id))
     findings.extend(_grouping_findings(definition))
+    findings.extend(_layout_findings(definition))
     findings.extend(_graph_findings(definition, inputs))
     findings.extend(_action_findings(definition, inputs))
     return findings
@@ -823,6 +901,23 @@ def _inert_config_findings(
                 ),
             )
         )
+    if (
+        isinstance(profile, dict)
+        and profile.get("tableColumns") is not None
+        and contract.consumes_relationship_profile
+        and not contract.draws_table_columns
+    ):
+        out.append(
+            SemanticFinding(
+                code=CODE_INERT_CONFIG,
+                field=f"{path}.relationshipProfile.tableColumns",
+                rule="inert-configuration",
+                message=(
+                    f"component '{component}' draws no table; "
+                    "relationshipProfile.tableColumns is inert"
+                ),
+            )
+        )
     style = section.get("style")
     if (
         isinstance(style, dict)
@@ -837,6 +932,23 @@ def _inert_config_findings(
                 message=f"component '{component}' does not read style.size",
             )
         )
+    # The two empty-handling flags. ``is not None`` again: an authored ``false`` on a
+    # component that cannot honour either value is as inert as an authored ``true``.
+    # The page-wide ``sectionDefaults`` are NOT checked here: a default that some
+    # sections cannot honour is the normal case, not a mistake.
+    for flag, honoured in (
+        ("hideEmptyFields", contract.honours_hide_empty_fields),
+        ("hideWhenEmpty", contract.honours_hide_when_empty),
+    ):
+        if section.get(flag) is not None and not honoured:
+            out.append(
+                SemanticFinding(
+                    code=CODE_INERT_CONFIG,
+                    field=f"{path}.{flag}",
+                    rule="inert-configuration",
+                    message=f"component '{component}' does not read {flag}",
+                )
+            )
     # ``is not None``, symmetric with ``relationshipProfile`` above: an empty
     # ``savedFilters`` block on a timeline is inert configuration too, and one rule
     # reading truthiness while its twin reads presence is how the two drift.
@@ -1136,9 +1248,18 @@ def _relationship_findings(
     if isinstance(via, dict):
         # The rows are the SECOND hop's edges: the edge fields and the counterpart filter
         # describe that hop, so they are judged there, not against the first contract.
-        out.extend(_via_findings(via, profile, contract_row, path, catalog, entity_type_id))
+        out.extend(
+            _via_findings(
+                via, profile, contract_row, path, catalog, entity_type_id, inputs.field_sets
+            )
+        )
         return out
     out.extend(_edge_field_findings(profile, contract_row, path))
+    out.extend(
+        _target_column_findings(
+            profile, far_side_types(contract_row, entity_type_id), inputs.field_sets, path
+        )
+    )
     # The counterpart filter must name types the relationship can actually put on the
     # far side. Judged against the WHOLE endpoint set rather than one side, for the same
     # reason the rule above is: direction is derived at render, so a filter written for
@@ -1217,8 +1338,9 @@ def _via_findings(
     path: str,
     catalog: dict[str, RelationshipContract],
     entity_type_id: str,
+    field_sets: dict[str, FieldSet] | None = None,
 ) -> list[SemanticFinding]:
-    """The second hop of a ``via`` profile, judged like the first (019/020/028/045).
+    """The second hop of a ``via`` profile, judged like the first (019/020/028/045/049).
 
     Its near side is the first hop's FAR side, so legality reads "can a counterpart of the
     first hop sit at the ``via.direction`` end of the second contract". That check is
@@ -1254,6 +1376,9 @@ def _via_findings(
 
     direction = via.get("direction")
     near, far = _via_sides(via_row, direction)
+    # The rows' counterparts are the SECOND hop's far side, so that is whose fields a
+    # ``target`` column reads.
+    out.extend(_target_column_findings(profile, frozenset(far), field_sets, path))
     first_far = far_side_types(first_row, entity_type_id)
     if first_far and near and not first_far & near:
         out.append(
@@ -1350,18 +1475,232 @@ def _edge_field_findings(
     if declared is None:
         return []
     out: list[SemanticFinding] = []
-    for i, name in enumerate(profile.get("edgeFields") or []):
+    # The two places an edge field is named: the plain list, and a table column that
+    # reads the link. Same rule, same code; the path says which one.
+    named = [(f"edgeFields.{i}", name) for i, name in enumerate(profile.get("edgeFields") or [])]
+    for c, column in enumerate(_table_columns(profile)):
+        if column.get("source") == "edge":
+            named.extend(
+                (f"tableColumns.{c}.fields.{j}", name)
+                for j, name in enumerate(column.get("fields") or [])
+            )
+    for where, name in named:
         if isinstance(name, str) and name not in declared:
             out.append(
                 SemanticFinding(
                     code=CODE_EDGE_FIELD,
-                    field=f"{path}.relationshipProfile.edgeFields.{i}",
+                    field=f"{path}.relationshipProfile.{where}",
                     rule="edge-field-exists",
                     message=(
                         f"'{name}' is not edge metadata on relationship "
                         f"'{contract_row.id}' (it carries {sorted(declared) or 'none'}), so this "
                         "column would always be empty"
                     ),
+                )
+            )
+    return out
+
+
+def _table_columns(profile: dict[str, Any]) -> list[dict[str, Any]]:
+    """``relationshipProfile.tableColumns`` as a list of dicts, tolerant of a stored body."""
+    columns = profile.get("tableColumns")
+    if not isinstance(columns, list):
+        return []
+    return [column if isinstance(column, dict) else {} for column in columns]
+
+
+#: The one relationship endpoint that is not an entity type. A row whose counterpart is an
+#: asset has no entity fields to read, so it can never fill a ``target`` column and is not
+#: one of the types such a column's names are judged against.
+_ASSET_ENDPOINT = "asset"
+
+
+def _row_types(far_types: frozenset[str], profile: dict[str, Any]) -> list[str]:
+    """The ENTITY types a section's rows can be: the far side, narrowed by its filter."""
+    wanted = _string_list(profile.get("counterpartTypes"))
+    types = far_types & set(wanted) if wanted else far_types
+    return sorted(types - {_ASSET_ENDPOINT})
+
+
+def table_row_types(
+    definition: Any, catalog: dict[str, RelationshipContract] | None, entity_type_id: str
+) -> frozenset[str]:
+    """Every entity type whose fields a ``target`` or ``length`` table column names.
+
+    What the resolver needs a field set for, beyond the page's own type, so that
+    ``ENTITYVIEW-049`` can judge those names. Empty when no section authors such a column,
+    so a definition without one costs no extra read.
+    """
+    out: set[str] = set()
+    for section in _sections(definition):
+        profile = section.get("relationshipProfile")
+        if not isinstance(profile, dict) or catalog is None:
+            continue
+        if not any(c.get("source") in ("target", "length") for c in _table_columns(profile)):
+            continue
+        via = profile.get("via")
+        if isinstance(via, dict):
+            via_row = catalog.get(str(via.get("relationshipType") or ""))
+            far = frozenset(_via_sides(via_row, via.get("direction"))[1]) if via_row else None
+        else:
+            row = catalog.get(str(profile.get("relationshipType") or ""))
+            far = far_side_types(row, entity_type_id) if row else None
+        if far:
+            out.update(_row_types(far, profile))
+    return frozenset(out)
+
+
+def _target_column_findings(
+    profile: dict[str, Any],
+    far_types: frozenset[str],
+    field_sets: dict[str, FieldSet] | None,
+    path: str,
+) -> list[SemanticFinding]:
+    """A ``target`` or ``length`` column names fields of the LINKED entity (ENTITYVIEW-049).
+
+    The rows' counterparts are the relationship's far side, narrowed by
+    ``counterpartTypes`` when the section filters. A list of names NONE of which any of
+    those types declares can never have a value, so its column (or its half of a length)
+    is always empty. One declared name is enough: the others are alternatives for other
+    types, which is what the list is for.
+
+    Three cases, by how many of the reachable types have a resolved field set (a type this
+    tenant has not installed, or a row written before the field summary existed, has none):
+
+    * every type known and no name declared: ``ENTITYVIEW-049``, a refusal;
+    * some type unknown and no KNOWN type declares a name: ``ENTITYVIEW-050``, a warning
+      naming the types that could not be checked. The unknown type could be the one the
+      column is for (a column meant for scenes, on a tenant that will install scenes
+      later), so the write stands; but a misspelt name looks exactly the same, so it is
+      said out loud instead of passing clean;
+    * some type unknown and a known type declares a name: clean.
+
+    When no reachable type is known at all (or the field sets were not read) nothing is
+    judged. Only the tenant's own installed types count: an uninstalled type is never
+    resolved from the shipped catalogue. ``asset`` is not one of the reachable types: it is
+    not an entity type, and a row whose counterpart is an asset has no entity fields.
+    """
+    reachable = _row_types(far_types, profile)
+    if not reachable or not field_sets:
+        return []
+    known = [t for t in reachable if t in field_sets]
+    if not known:
+        return []
+    unchecked = [t for t in reachable if t not in field_sets]
+    declared = frozenset().union(*(field_sets[t].names for t in known))
+    out: list[SemanticFinding] = []
+    for c, column in enumerate(_table_columns(profile)):
+        if column.get("source") not in ("target", "length"):
+            continue
+        for key in ("fields", "endFields"):
+            names = [name for name in column.get(key) or [] if isinstance(name, str)]
+            # The list is tried in order and the cell shows the first name that has a
+            # value, so it is judged as a WHOLE: `startTime, startAt, startsAt` on a table
+            # of interviews is correct, with two names that are there for other types.
+            # Only a list with no declared name at all can never show anything.
+            if not names or any(name in declared for name in names):
+                continue
+            where = f"{path}.relationshipProfile.tableColumns.{c}.{key}"
+            if unchecked:
+                not_checked = (
+                    f"{unchecked[0]} is not installed and was not checked"
+                    if len(unchecked) == 1
+                    else f"{unchecked} are not installed and were not checked"
+                )
+                out.append(
+                    SemanticFinding(
+                        code=CODE_TARGET_FIELD_PARTIAL,
+                        field=where,
+                        rule="target-field-exists-partial",
+                        message=(
+                            f"no installed type declares any of {names} (checked {known}); "
+                            f"{not_checked}"
+                        ),
+                        severity=SEVERITY_WARNING,
+                    )
+                )
+                continue
+            out.append(
+                SemanticFinding(
+                    code=CODE_TARGET_FIELD,
+                    field=where,
+                    rule="target-field-exists",
+                    message=(
+                        f"none of {names} is a field of {reachable}, the types this "
+                        "section's rows can be, so this column would always be empty"
+                    ),
+                )
+            )
+    return out
+
+
+#: The zones each column preset draws, in column order. The contract's ``columns`` enum,
+#: restated here because jsonschema applies no defaults: ``two`` is what a region without the
+#: property means.
+COLUMN_PRESET_ZONES: dict[str, tuple[str, ...]] = {
+    "one": ("a",),
+    "two": ("a", "b"),
+    "three": ("a", "b", "c"),
+    "wide-left": ("a", "b"),
+    "wide-right": ("a", "b"),
+}
+DEFAULT_COLUMN_PRESET = "two"
+
+
+def _region_zones(preset: Any) -> tuple[str, ...]:
+    return COLUMN_PRESET_ZONES.get(str(preset), COLUMN_PRESET_ZONES[DEFAULT_COLUMN_PRESET])
+
+
+def _layout_findings(definition: Any) -> list[SemanticFinding]:
+    """A zone or span the region's column preset cannot honour (ENTITYVIEW-048, advisory).
+
+    A region is a group's body, or the page-level zone grid of a groupless view. The renderer
+    draws a section whose zone the preset lacks in the LAST zone the preset has and clamps a
+    too-wide span, in authored order, so nothing is dropped; this only tells the author that
+    the placement they stored is not what the layout will show. Always a warning, following
+    how inert configuration is treated (ENTITYVIEW-012): the document stays publishable, and
+    changing a region's preset therefore never turns stored placements into an error.
+    """
+    out: list[SemanticFinding] = []
+    group_presets = {
+        g.get("id"): g.get("columns") for g in _groups(definition) if isinstance(g.get("id"), str)
+    }
+    page_preset = (definition or {}).get("columns")
+    for index, section in enumerate(_sections(definition)):
+        placement = section.get("placement")
+        if not isinstance(placement, dict) or placement.get("rail") is not None:
+            continue
+        group_id = placement.get("group")
+        preset = group_presets.get(group_id) if group_id in group_presets else page_preset
+        zones = _region_zones(preset)
+        zone = placement.get("zone")
+        if isinstance(zone, str) and zone not in zones:
+            out.append(
+                SemanticFinding(
+                    code=CODE_LAYOUT_CLAMPED,
+                    field=f"sections.{index}.placement.zone",
+                    rule="zone-not-in-preset",
+                    message=(
+                        f"zone '{zone}' does not exist in this region's "
+                        f"'{preset or DEFAULT_COLUMN_PRESET}' layout; the section is drawn "
+                        f"in zone '{zones[-1]}' instead"
+                    ),
+                    severity=SEVERITY_WARNING,
+                )
+            )
+        span = placement.get("span")
+        if isinstance(span, int) and not isinstance(span, bool) and span > len(zones):
+            out.append(
+                SemanticFinding(
+                    code=CODE_LAYOUT_CLAMPED,
+                    field=f"sections.{index}.placement.span",
+                    rule="span-clamped",
+                    message=(
+                        f"span {span} is wider than this region's "
+                        f"'{preset or DEFAULT_COLUMN_PRESET}' layout ({len(zones)} "
+                        f"column{'s' if len(zones) != 1 else ''}); it is drawn {len(zones)} wide"
+                    ),
+                    severity=SEVERITY_WARNING,
                 )
             )
     return out

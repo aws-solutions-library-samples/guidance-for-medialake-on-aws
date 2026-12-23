@@ -20,9 +20,9 @@ The handler:
      to a signed URL.
 
 2. Resolves the tagged ``model`` reference and the ``prompt`` reference
-   (``{promptId, alias}``) from config, and builds the prompt **slots**
+   (``{promptId, range | label | version}``) from config, and builds the prompt **variables**
    (``{{path}}`` interpolation against the upstream payload).
-3. Feeds the signed URL in as a slot value and calls
+3. Feeds the image in as the ``image`` variable (an asset reference, or the signed URL of an explicit frame) and calls
    ``ctx.models.invoke(mode="chat", ...)`` with the prompt reference alone.
    Returns the assistant text as ``analysis``.
 
@@ -60,18 +60,15 @@ answer. 1.1.0's default, Claude 3.5 Sonnet (20240620), has been shut down.
   safe write scope in the manifest, ``map-items`` fails closed (undeclared
   defaults to ``shared_resource``), so a Map could not drive this node at all.
 
-**How the image reaches the model (v2).** It travels as a *slot value*, not as an
-``input.messages`` media block. Under v2 the Prompt Service owns the whole
-message structure: the Models Service translates the compiled IR and **ignores
+**How the image reaches the model (v3).** It travels as the ``image`` *media
+variable*, never as a message part: the Models Service **ignores
 ``input.messages`` entirely when a prompt is compiled**, so a media block passed
-that way would be silently dropped and the model would answer about an image it
-never saw. The prompt instead declares an ``image_ref`` segment whose body is
-``{{image_url}}`` plus a matching slot; this node fills that slot. The upside is
-that the *prompt author* decides where the image sits relative to the
-instructions — which is exactly the ordering that vision quality depends on.
-
-The slot name is configurable (``imageSlot``, default ``image_url``) so a prompt
-is free to name it something else without a node change.
+there would be dropped and the model would answer a prompt whose image it never
+saw. The prompt places the image with ``{{media image}}``; this node supplies the
+variable (its manifest's ``supplied_variables``), so an author never maps it. The
+*prompt author* decides where the image sits relative to the instructions. An
+asset goes as a reference and the Models Service resolves the representation
+the variable's purpose asks for; an explicit frame goes as a fetchable URL.
 
 Requirements: references the prompt by id; invokes only via the Models Service;
 never embeds provider SDKs.
@@ -113,11 +110,15 @@ except ImportError:  # pragma: no cover - only hits when running outside Lambda
 logger = logging.getLogger(__name__)
 
 _VARIABLE_PATTERN = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
-_DEFAULT_ALIAS = "production"
 
-# Slot the resolved image URL is written into. The prompt's ``image_ref`` segment
-# reads ``{{image_url}}`` unless the node is configured with another name.
-_DEFAULT_IMAGE_SLOT = "image_url"
+# The prompt variable this node fills itself (its manifest's ``supplied_variables``):
+# the image under analysis, as an asset reference when the subject is an asset or
+# as a fetchable URL for an explicit frame. The Models service resolves an asset
+# reference to the representation the variable's purpose asks for.
+_IMAGE_VARIABLE = "image"
+
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
 
 #: How long the presigned fallback URL stays valid. The Models Service fetches
 #: the image immediately after compile, so a short window is plenty.
@@ -131,7 +132,7 @@ _PRESIGN_EXPIRES_IN = 900
 #
 # This is an ``input`` concern, not a prompt one: the prompt supplies the turns,
 # ``input`` carries the provider knobs (``InvokeRequestSchema.input.maxTokens``
-# is ``int().min(1).max(1000000).optional()``), so it survives the v2 slots
+# is ``int().min(1).max(1000000).optional()``), so it survives the prompt variables
 # change untouched. Kept byte-for-byte consistent with ``analyze-text`` so the
 # two analysis nodes cannot drift apart on the same knob.
 _DEFAULT_MAX_TOKENS = 4096
@@ -275,32 +276,6 @@ def _presign_s3_uri(uri: Any) -> str | None:
 _IMAGE_ACCEPTS = ("proxy/viewing", "source/original")
 
 
-def _fetchable_url(subject: Any, component: Any) -> str | None:
-    """Return an anonymously fetchable URL for a resolved representation.
-
-    A managed origin resolves to a CloudFront URL that only works with the caller's
-    tenant media cookie — the Models Service fetches the image server-side with no
-    cookie and gets a 403 (found live). When the delivery plane is CloudFront,
-    presign the underlying ``s3://`` URI instead, exactly as ``presign-url`` does.
-    """
-    # Sign FIRST, then judge the delivery plane. ``delivery`` is only populated on
-    # the component once the subject has been signed (``ResolvedSubject.url`` →
-    # ``_sign`` replaces the components); read before that it is always ``None``,
-    # so the old order took the "not cloudfront" branch for every managed asset
-    # and handed the Models Service the cookie-gated URL it cannot fetch. Found
-    # live a second time on <prefix>-dev: every image pipeline failed with
-    # "Failed to download https://…/media/proxy/…: 403".
-    signed = subject.url(component.component_id)
-    component = subject.component(component.component_id)
-    if getattr(component, "delivery", None) != "cloudfront" and signed:
-        return signed
-    presigned = _presign_s3_uri(getattr(component, "uri", None))
-    if presigned:
-        return presigned
-    # Last resort: the cookie-gated URL (we could not sign anything better).
-    return subject.url(component.component_id)
-
-
 def _parse_json_object(text: str) -> dict[str, Any] | None:
     """Best-effort parse of a JSON object from a model response.
 
@@ -381,17 +356,41 @@ def _interpolate(value: Any, data: dict[str, Any]) -> Any:
     return _VARIABLE_PATTERN.sub(_replace, value)
 
 
-def _build_slots(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
-    """Resolve the prompt slot values passed to the Prompt Service.
+def _build_variables(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """Resolve the prompt variable values passed to the Prompt Service.
 
-    Configured ``slots`` values are ``{{path}}``-interpolated against the
+    Configured ``variables`` values are ``{{path}}``-interpolated against the
     upstream payload; when empty, the upstream payload is passed through so a
-    prompt's slots can be filled from its keys directly.
+    prompt's variables can be filled from its keys directly.
     """
-    raw_slots = config.get("slots")
-    if isinstance(raw_slots, dict) and raw_slots:
-        return {key: _interpolate(value, data) for key, value in raw_slots.items()}
+    raw = config.get("variables")
+    if isinstance(raw, dict) and raw:
+        return {key: _interpolate(value, data) for key, value in raw.items()}
     return dict(data)
+
+
+def _prompt_reference(config: dict[str, Any]) -> dict[str, Any]:
+    """The ``promptRef`` the Models service compiles: id plus ONE of range, label, version.
+
+    A reference with none of the three binds the current major (``^1``), never a
+    moving ``latest``: a prompt's major is its contract with the node.
+    """
+    prompt_cfg = config.get("prompt")
+    if not isinstance(prompt_cfg, dict) or not prompt_cfg.get("promptId"):
+        raise ValueError("analyze-image: 'prompt' must reference a prompt by promptId")
+    ref: dict[str, Any] = {"promptId": prompt_cfg["promptId"]}
+    for key in ("version", "label", "range"):
+        value = prompt_cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            return ref
+    ref["range"] = _DEFAULT_RANGE
+    return ref
+
+
+def _prompt_label(ref: dict[str, Any]) -> str:
+    """How the binding is described in logs and attribution (``^1``, ``production``, ``1.2.0``)."""
+    return str(ref.get("version") or ref.get("label") or ref.get("range") or "")
 
 
 def _prompt_diagnostics(result: dict[str, Any]) -> dict[str, Any]:
@@ -474,6 +473,14 @@ def _explicit_image_url(image_uri: str) -> str:
     )
 
 
+def _invoke_metadata(config: dict[str, Any]) -> dict[str, Any]:
+    """Request metadata: the safety-checker setting rides with the call."""
+    metadata: dict[str, Any] = {}
+    if config.get("safetyChecker") is False:
+        metadata["safetyChecker"] = False
+    return metadata
+
+
 @node_handler
 def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     """Analyze an image via a vision model and return the result as ``analysis``."""
@@ -484,11 +491,9 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if not model_ref:
         raise ValueError("analyze-image: 'model' config field is required")
 
-    prompt_cfg = config.get("prompt")
-    prompt_id = prompt_cfg.get("promptId") if isinstance(prompt_cfg, dict) else None
-    if not prompt_id:
-        raise ValueError("analyze-image: 'prompt' must reference a prompt by promptId")
-    alias = (prompt_cfg.get("alias") if isinstance(prompt_cfg, dict) else None) or _DEFAULT_ALIAS
+    prompt_ref = _prompt_reference(config)
+    prompt_id = prompt_ref["promptId"]
+    binding = _prompt_label(prompt_ref)
 
     # An explicit ``imageUri`` wins outright: it is the only way to analyze a
     # still that is not an asset representation (a video frame, a crop). The
@@ -517,31 +522,21 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             },
         )
     else:
-        # Resolve the asset's image to a usable URL for the vision model. A
-        # representation is eligible only when the requested purpose is one of
-        # its tagged purposes (resolver ranks on `purpose in rep.purposes`), so
-        # we try the displayable image first (viewing_proxy) and fall back to
-        # the original. "analysis" is NOT a real representation purpose — do not
-        # request it. The URL must be anonymously fetchable (the Models Service
-        # downloads it server-side), so cookie-gated CloudFront URLs are swapped
-        # for presigned S3 URLs by ``_fetchable_url``.
-        # ONE call carrying the ordered preference: the displayable image first, the
-        # ingested original as the fallback. The loop this replaces existed only
-        # because every refusal used to arrive as an indistinguishable "pending".
+        # Preflight: the asset must have an image the model can read. The URL is
+        # NOT built here any more — the asset goes to the Models Service as a
+        # reference and the service resolves the representation the prompt's
+        # variable asks for, so cookie-gated CloudFront URLs never reach a
+        # provider. One call carrying the ordered preference: the displayable image
+        # first, the ingested original as the fallback.
         try:
             subject = ctx.assets.resolve_subject(asset_id, accepts=_IMAGE_ACCEPTS)
             component = subject.primary()
-            image_url = _fetchable_url(subject, component)
         except SubjectUnavailableError as exc:
             raise ValueError(
                 f"analyze-image: no usable image representation for asset {asset_id} "
                 f"(accepts={list(_IMAGE_ACCEPTS)}): {exc}"
             ) from exc
-        if not image_url:
-            raise ValueError(
-                f"analyze-image: resolved {subject.purpose} on asset {asset_id} but "
-                "could not produce a fetchable URL for it"
-            )
+        image_url = None
         ctx.logger.info(
             "analyze-image: resolved image representation",
             extra={
@@ -551,25 +546,24 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             },
         )
 
-    slots = _build_slots(config, data)
+    variables = _build_variables(config, data)
     max_tokens = _resolve_max_tokens(config)
 
-    # The image travels as a slot value, so the prompt's ``image_ref`` segment
-    # renders to the signed URL. Written last and unconditionally: a stale
-    # upstream key of the same name must never win over the URL we just
-    # resolved, or the model reads the wrong image.
-    image_slot = config.get("imageSlot")
-    if not isinstance(image_slot, str) or not image_slot.strip():
-        image_slot = _DEFAULT_IMAGE_SLOT
-    slots[image_slot] = image_url
+    # The image travels as the ``image`` media variable, so the prompt's
+    # ``{{media image}}`` renders to it. An asset goes as a reference and the
+    # Models service picks the representation; an explicit frame goes as
+    # the fetchable URL. Written last and unconditionally: a stale upstream key
+    # of the same name must never win over the image we just resolved.
+    variables[_IMAGE_VARIABLE] = (
+        image_url if image_source == "explicit_uri" else {"assetId": asset_id, "accepts": "proxy"}
+    )
 
     ctx.logger.info(
         "analyze-image: invoking Models Service (vision)",
         extra={
             "prompt_id": prompt_id,
-            "alias": alias,
+            "binding": binding,
             "asset_id": asset_id,
-            "image_slot": image_slot,
             "image_source": image_source,
             "max_tokens": max_tokens,
         },
@@ -599,11 +593,12 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": slots,
+            "promptRef": prompt_ref,
+            "variables": variables,
         },
+        metadata=_invoke_metadata(config),
     )
-    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
 
     output = result.get("output") or {}
     messages = output.get("messages") or []

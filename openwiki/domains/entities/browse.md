@@ -133,6 +133,17 @@ consistent with writes. Detail reads (`GET /entities/{id}`) go to DynamoDB.
   `SYSTEM`, no relationship document belongs to that partition, and `content_indexes.search`
   refuses it as a tenant, so a sweep would fail every delivery and dead-letter the event. A
   platform publish is not fanned out to real tenants here.
+- `ContentIndexReconciled` with `trigger` `platform-publish`, which the Indexes domain emits for each
+  tenant when it fans out a block published under `SYSTEM`, is how a tenant catches up after that
+  publish. Family `assets` in state `active` refreshes that tenant's predicate field set and
+  linked-asset snapshots. Family `entities` in state `active` re-displays the entities of every type
+  the tenant resolves, its own types first and the shared platform types after, each slug once.
+  Every other trigger is acknowledged and ignored, because the event is also published by every
+  15-minute sweep and a tenant's own publish already reaches this worker. The event names no type
+  and carries no timestamp, so these display sweeps are not ordered against the per-type
+  presentation watermark and do not advance it. Other families, and runs that mapped nothing, are
+  ignored. The rule (`ReadPlaneContentIndexReconciledRule`) is in
+  `infra/stacks/entity_service_stack.py`.
 - Asset events (`AssetMetadataUpdated`, `AssetReclassified`, `AssetRestoredFromTrash`,
   `RepresentationRegistered`) refresh the snapshot, predicates and search text of the edges an asset
   sources. `AssetMovedToTrash` and `AssetPermanentlyDeleted` tombstone the asset's snapshot and repoint the
@@ -144,10 +155,13 @@ consistent with writes. Detail reads (`GET /entities/{id}`) go to DynamoDB.
 
 - `BlockVersionPublished` with scope `entity` upserts the `ENTITYTYPE#` row and records the published
   major as resolvable. Scope `relationship` upserts the `RELTYPE#` row with the contract (source and
-  target types, cardinality, reverse label, circularity, endpoint constraints). Other scopes are
-  ignored.
+  target types, cardinality, reverse label, circularity, endpoint constraints) and records its
+  major the same way, so a relationship row also carries `major_statuses` and `resolvable_major`.
+  Other scopes are ignored.
 - `BlockPresentationUpdated` for an entity scope block re-labels the `ENTITYTYPE#` row (title, subtitle and thumbnail pointers, plural, columns) without a new major.
-- `BlockVersionDeprecated` and `BlockVersionArchived` demote that major on the entity-type row.
+- `BlockVersionDeprecated` and `BlockVersionArchived` demote that major on the entity-type row, or on
+  the relationship-type row when the block is a relationship block. The view validator reads a
+  relationship type's edge fields from its artifact at that row's `resolvable_major`.
   `resolvable_major` is the highest active major, otherwise the highest deprecated one.
 - `BlockDeprecated` and `BlockArchived` remove the row from both prefixes, because those events carry
   no scope.
@@ -202,7 +216,7 @@ flags and up to 50 value counts (a field's own selection does not narrow its own
 |---|---|
 | `GET /entities/{id}` | The entity from DynamoDB, with `coreVersion`, trash fields, the resolved display image and live `assetCount` and `relationshipCount`. `?resolve=true` follows `mergedInto`. |
 | `GET /entities/{id}/context-summary` | Counts per relationship type and direction and per asset type, ancestry chains from hierarchy relationship types, a server-evaluated action set, and the resolved view echo. `Cache-Control: private`, no `ETag`. |
-| `GET /entities/{id}/sections/relationships` | One group of relationship rows for a (type, direction), paged from the read plane. |
+| `GET /entities/{id}/sections/relationships` | One group of relationship rows for a (type, direction), paged from the read plane. Each row carries `createdBy`, the bare actor id, and `linkedBy`, which names it: the actor's type and its name. A pipeline's or an agent's name is the one it had when the link was written, with the run to open. A person's name is looked up when the row is read, by the entity service on its own identity (`backend/src/entities/infra/people_directory.py`, the `entity-service` ceiling's `users:list`), so a reader who may not list the tenant's users still sees who made the link; it is empty when the directory cannot name them. `linkedBy` is `null` for a link written before stamping. An optional `targetFields` query (comma-separated, at most 24 plain field names, a typed 400 otherwise) names fields of each linked entity to carry on its row as `counterpart.fields`; it holds only the names that have a scalar value, read from the linked entity's `metadata` in the same pass that reads its status (`backend/src/entities/api/routes/section_relationships.py`). A relationship table sends the names its `target` and `length` columns read. |
 | `GET /entities/{id}/sections/assets` | Asset-link rows from the read plane, with `assetType` and `predicates` filters (at most 10 keys, scalar values). |
 | `GET /entities/assets/{assetId}/relationships`, `GET /entities/assets/{assetId}/graph`, `GET /entities/assets/{assetId}/rollups` | The asset side: its links, its graph neighbourhood and who appears in it. |
 | `GET /entities/types`, `GET /entities/relationship-types` | The type catalogs, system and tenant types merged. They need `entities:read`, not Schema permissions. |

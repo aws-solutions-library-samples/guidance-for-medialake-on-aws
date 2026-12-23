@@ -57,11 +57,16 @@ def _event(
     body: dict | None = None,
     query: dict | None = None,
 ) -> dict[str, Any]:
+    headers = {"Content-Type": "application/json"}
+    if method.upper() == "PATCH":
+        # `If-Match` is required on PATCH field. `*` satisfies it so these tests stay about what
+        # they name; the 428 and 412 cases live in test_list_filters_and_conditional_patches.
+        headers["If-Match"] = "*"
     return {
         "httpMethod": method.upper(),
         "path": path,
         "resource": path,
-        "headers": {"Content-Type": "application/json"},
+        "headers": headers,
         "queryStringParameters": query or {},
         "pathParameters": None,
         "body": json.dumps(body) if body is not None else None,
@@ -117,13 +122,11 @@ def _field(
 def _no_platform_authority():
     """The default posture for a tenant caller.
 
-    Patched to RAISE, because that is what `require_platform_schema_authority` does for a
-    caller without it — a version returning False would let the create path's
-    `try/except` fall through in a way production never does.
+    The authority check is a pure in-memory boolean, so the patch returns ``False``.
     """
     return patch(
-        "api.routes.fields.require_platform_schema_authority",
-        side_effect=PermissionError("no platform authority"),
+        "api.routes.fields.has_platform_schema_authority",
+        return_value=False,
     )
 
 
@@ -206,7 +209,7 @@ class TestSuppliedOrMintedIds:
 
     def test_platform_authority_puts_a_supplied_id_in_the_system_partition(self, context):
         with (
-            patch("api.routes.fields.require_platform_schema_authority", return_value=None),
+            patch("api.routes.fields.has_platform_schema_authority", return_value=True),
             patch("api.routes.fields._repository.put_field", side_effect=lambda t, f, **k: f),
         ):
             status, body = _resolve(
@@ -389,6 +392,9 @@ class TestReads:
             "origin",
             "ownerTenantId",
             "displayName",
+            "displayNames",
+            "valueNames",
+            "itemLabel",
             "description",
             "unit",
             "constraints",

@@ -41,12 +41,13 @@ _VERBS = {"get", "post", "patch", "put", "delete"}
 _PARAM_NAMES: dict[str, str] = {
     "typed_schema": "typedSchema",
     "schema_id": "id",
-    "version": "v",
+    # A block version segment: a major (`2`) or a full `MAJOR.MINOR.PATCH`.
+    "version": "version",
     "migration_id": "migId",
     "namespace": "ns",
     # V2 field registry. Spelled `{fieldId}` in the table because that is
     # what the frozen contract spells it — the V2 paths name their own resource
-    # (`{fieldId}`, `{blockId}`, `{profileId}`) rather than reusing the bare `{id}` the
+    # (`{fieldId}`, `{blockId}`) rather than reusing the bare `{id}` the
     # V1 typed-collection paths use, since a V2 route can carry two record ids at once
     # (`/blocks/{blockId}/versions/{major}`) and `{id}` would be ambiguous the moment it
     # did.
@@ -56,9 +57,6 @@ _PARAM_NAMES: dict[str, str] = {
     # V1 "version" is a SemVer string ("1.0.0") and a V2 major is an integer, so one
     # name for both would hide a real difference in what the segment accepts.
     "major": "major",
-    "axis_id": "axisId",
-    "profile_id": "profileId",
-    "mount_id": "mountId",
 }
 
 

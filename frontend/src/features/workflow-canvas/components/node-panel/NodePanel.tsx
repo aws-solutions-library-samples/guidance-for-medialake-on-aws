@@ -696,6 +696,7 @@ function NodePanelBody({
                   ownInstanceId: instanceId,
                   ownNodeType: data.nodeId,
                   upstream,
+                  suppliedVariables: shown.suppliedVariables?.map((v) => v.name),
                   stepLabel,
                 }}
                 expanded={expanded}

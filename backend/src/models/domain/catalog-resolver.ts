@@ -53,6 +53,25 @@ export interface TriedRoute {
  * Thrown when all routes in a router have been exhausted without finding
  * an active, matching model.
  */
+/**
+ * Thrown when the alias exists but may not be used: `enabled: false`, or a
+ * `status` of `removed`. A deprecated alias still resolves; the caller
+ * warns, as it does for a deprecated model.
+ */
+export class AliasUnavailableError extends Error {
+    public readonly code = 'ALIAS_UNAVAILABLE';
+    public readonly statusCode = 410;
+
+    constructor(aliasId: string, reason: 'disabled' | 'removed' | 'not_ready', detail?: string) {
+        super(
+            reason === 'not_ready'
+                ? `Alias '${aliasId}' is not ready${detail ? `: ${detail}` : ''}`
+                : `Alias '${aliasId}' is ${reason}`,
+        );
+        this.name = 'AliasUnavailableError';
+    }
+}
+
 export class AllRoutesFailedError extends Error {
     public readonly code = 'ALL_ROUTES_FAILED';
     public readonly statusCode = 503;
@@ -265,7 +284,7 @@ export function deriveCapabilities(pm: ProviderModel, declared?: Capability): Ca
  *
  * @throws {NotFoundError} when the provider model is not in the synced catalog
  */
-async function hydratePointer(
+export async function hydratePointer(
     pointer: ProviderModelPointer,
     context: RequestContext,
     source: ResolvedSource,
@@ -387,6 +406,19 @@ export async function resolveModelReference(
     if (!alias) {
         throw new NotFoundError(norm.aliasId);
     }
+    // The alias's own switch and lifecycle were stored and never read, so a
+    // disabled or removed alias kept routing. `deprecated` resolves; it is a warning.
+    if (alias.enabled === false) {
+        throw new AliasUnavailableError(alias.aliasId, 'disabled');
+    }
+    if (alias.status === 'removed') {
+        throw new AliasUnavailableError(alias.aliasId, 'removed');
+    }
+    // A built-in alias still waiting for its default model: visible in the
+    // catalog, refused here with the reason, ready once a sync finds the model.
+    if (alias.builtIn && alias.readiness === 'not_ready') {
+        throw new AliasUnavailableError(alias.aliasId, 'not_ready', alias.readinessReason);
+    }
 
     const meta = {
         capability: alias.capability,
@@ -395,8 +427,14 @@ export async function resolveModelReference(
         description: alias.description,
     };
 
-    // Passthrough: single route, no conditions ⇒ no rule evaluation
-    if (alias.routes.length === 1 && !alias.routes[0]?.conditions) {
+    // Passthrough: single enabled route, no conditions ⇒ no rule evaluation. A
+    // disabled single route falls through to the routed branch, which filters it
+    // out and reports the alias exhausted.
+    if (
+        alias.routes.length === 1 &&
+        !alias.routes[0]?.conditions &&
+        alias.routes[0]?.enabled !== false
+    ) {
         return hydratePointer(
             alias.routes[0].target,
             context,

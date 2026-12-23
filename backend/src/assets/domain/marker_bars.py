@@ -63,7 +63,7 @@ MARKER_COLOR_TOKENS: frozenset[str] = frozenset(
 )
 
 #: The token an unknown or absent namespace resolves to.
-FALLBACK_MARKER_TOKEN = "neutral"
+FALLBACK_MARKER_TOKEN = "neutral"  # lambda-security: not-a-secret (a style token name)
 
 #: The tokens a lane is painted from automatically, in a FIXED order both this service
 #: and the client mirror use. Two are left out:

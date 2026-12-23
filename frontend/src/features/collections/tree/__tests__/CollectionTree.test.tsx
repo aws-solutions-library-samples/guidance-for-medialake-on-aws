@@ -147,6 +147,26 @@ describe('CollectionTree move confirmation', () => {
   });
 });
 
+describe('CollectionTree show deleted', () => {
+  const rootRequests = () =>
+    h.get.mock.calls.map((call) => String(call[0])).filter((path) => path.includes('rootOnly'));
+
+  it('re-reads the open levels when Show deleted changes, asking for deleted ones', async () => {
+    renderTree();
+    // Mounting reads nothing: the roots are already in the store.
+    expect(rootRequests()).toEqual([]);
+
+    act(() => useTreeStore.getState().setShowDeleted(true));
+    await waitFor(() => expect(rootRequests()).toHaveLength(1));
+    expect(rootRequests()[0]).toContain('includeDeleted=true');
+
+    // Switching it off re-reads without them, which is what drops the deleted rows.
+    act(() => useTreeStore.getState().setShowDeleted(false));
+    await waitFor(() => expect(rootRequests()).toHaveLength(2));
+    expect(rootRequests()[1]).not.toContain('includeDeleted');
+  });
+});
+
 describe('CollectionTree delete', () => {
   it('explains that descendants go with the deleted root', async () => {
     useTreeStore.getState().upsert({ id: 'a', descendantCount: 7 });

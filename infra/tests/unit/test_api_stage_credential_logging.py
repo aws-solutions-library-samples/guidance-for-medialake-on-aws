@@ -122,6 +122,7 @@ def test_only_the_credential_download_identity_and_reset_routes_are_excepted():
         | {(p, m) for p, methods in _ME_IDENTITY_ROUTES.items() for m in methods}
         | {(p, "POST") for p in _PASSWORD_RESET_PATHS}
         | {(_ASSETS_PROXY, m) for m in ("GET", "POST")}
+        | {(_CONNECTORS_PROXY, "POST")}
     )
     assert untraced == expected
 
@@ -189,6 +190,30 @@ def test_the_assets_proxy_is_untraced_only_for_the_methods_that_return_signed_ur
         assert (_ASSETS_PROXY, method) not in by_key, method
     # The /assets root (list, create) returns no signed URL and keeps its trace.
     assert not [key for key in by_key if key[0] == "/~1assets"]
+
+
+_CONNECTORS_PROXY = "/~1connectors~1{proxy+}"
+
+
+def test_connectors_post_is_untraced_because_the_setup_key_is_in_its_response():
+    # POST /connectors/{id}/setup/secret answers a new key once (design A.10). The
+    # connectors API is mounted as /connectors/{proxy+} and no explicit resource below
+    # it serves that route, so the proxy's POST is the setting that must be off.
+    by_key = _by_key(_stage_method_settings())
+    default = by_key[("/*", "*")]
+    setting = by_key[(_CONNECTORS_PROXY, "POST")]
+    assert setting["DataTraceEnabled"] is False
+    for key in ("LoggingLevel", "MetricsEnabled", "ThrottlingRateLimit", "ThrottlingBurstLimit"):
+        assert setting[key] == default[key], key
+    assert default["DataTraceEnabled"] is True
+
+
+def test_the_other_connectors_methods_and_the_root_keep_their_trace():
+    # They return no key. Only POST below the proxy is excepted.
+    by_key = _by_key(_stage_method_settings())
+    for method in ("DELETE", "GET", "PATCH", "PUT"):
+        assert (_CONNECTORS_PROXY, method) not in by_key, method
+    assert not [key for key in by_key if key[0] == "/~1connectors"]
 
 
 #: The public password-reset routes carry an email, a code and a new password.

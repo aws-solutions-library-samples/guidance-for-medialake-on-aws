@@ -86,6 +86,94 @@ export function useWidgetFilterPersistence({ activeDashboard }: UseWidgetFilterP
   // instead of being silently dropped.
   const pendingRef = useRef<{ widgetId: string; filterKey: string; value: unknown } | null>(null);
 
+  // Declared before its caller; stable across renders (it reads refs and the query client
+  // only), and named so it can flush a pending payload by calling itself.
+  const performFilterSave = useCallback(
+    async function save(
+      dashboardId: string,
+      version: number,
+      widgets: ActiveDashboard['widgets'],
+      widgetId: string,
+      filterKey: string,
+      value: unknown
+    ): Promise<void> {
+      if (isSavingRef.current) {
+        // A save is already in flight — remember the latest payload so it is
+        // persisted (with a fresh version) once the current PUT settles.
+        pendingRef.current = { widgetId, filterKey, value };
+        return;
+      }
+      isSavingRef.current = true;
+
+      try {
+        await api.put<ApiResponse<Dashboard>>(`dashboards/${dashboardId}`, { widgets, version });
+        void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.activePrefix() });
+      } catch (error: unknown) {
+        if (ApiError.isApiError(error) && error.status === HTTP_CONFLICT) {
+          logger.warn('[Dashboard] Filter save version conflict — refetching and reapplying');
+          await queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.activePrefix() });
+
+          // Re-read the fresh active dashboard and reapply the filter
+          const fresh = queryClient.getQueryData<ActiveDashboard>(
+            dashboardQueryKeys.active(userId, tenantId)
+          );
+          if (fresh) {
+            const retriedWidgets = applyFilterToWidgets(fresh.widgets, widgetId, filterKey, value);
+            try {
+              await api.put<ApiResponse<Dashboard>>(`dashboards/${fresh.dashboardId}`, {
+                widgets: retriedWidgets,
+                version: fresh.version,
+              });
+              void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.activePrefix() });
+            } catch (retryError: unknown) {
+              logger.error('[Dashboard] Filter save retry failed', {
+                error: retryError instanceof Error ? retryError.message : String(retryError),
+              });
+            }
+          }
+        } else {
+          logger.error('[Dashboard] Filter save failed', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      } finally {
+        isSavingRef.current = false;
+
+        // Flush any filter change that arrived while this save was in flight,
+        // using the fresh active dashboard from the query cache so the PUT
+        // carries the latest version number.
+        const pending = pendingRef.current;
+        if (pending) {
+          pendingRef.current = null;
+          const fresh = queryClient.getQueryData<ActiveDashboard>(
+            dashboardQueryKeys.active(userId, tenantId)
+          );
+          if (fresh) {
+            const pendingWidgets = applyFilterToWidgets(
+              fresh.widgets,
+              pending.widgetId,
+              pending.filterKey,
+              pending.value
+            );
+            void save(
+              fresh.dashboardId,
+              fresh.version,
+              pendingWidgets,
+              pending.widgetId,
+              pending.filterKey,
+              pending.value
+            );
+          } else {
+            logger.warn(
+              '[Dashboard] Dropping pending filter save — active dashboard missing from cache'
+            );
+          }
+        }
+      }
+    },
+    [queryClient, userId, tenantId]
+  );
+
   const saveWidgetFilter = useCallback(
     (widgetId: string, filterKey: string, value: unknown) => {
       if (!activeDashboard) return;
@@ -135,92 +223,8 @@ export function useWidgetFilterPersistence({ activeDashboard }: UseWidgetFilterP
         );
       }, DEBOUNCE_MS);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- performFilterSave uses refs and queryClient; including it would cause infinite re-renders
-    [activeDashboard, draft, actions, queryClient, userId, tenantId]
+    [activeDashboard, draft, actions, queryClient, userId, tenantId, performFilterSave]
   );
-
-  const performFilterSave = async (
-    dashboardId: string,
-    version: number,
-    widgets: ActiveDashboard['widgets'],
-    widgetId: string,
-    filterKey: string,
-    value: unknown
-  ) => {
-    if (isSavingRef.current) {
-      // A save is already in flight — remember the latest payload so it is
-      // persisted (with a fresh version) once the current PUT settles.
-      pendingRef.current = { widgetId, filterKey, value };
-      return;
-    }
-    isSavingRef.current = true;
-
-    try {
-      await api.put<ApiResponse<Dashboard>>(`dashboards/${dashboardId}`, { widgets, version });
-      void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.activePrefix() });
-    } catch (error: unknown) {
-      if (ApiError.isApiError(error) && error.status === HTTP_CONFLICT) {
-        logger.warn('[Dashboard] Filter save version conflict — refetching and reapplying');
-        await queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.activePrefix() });
-
-        // Re-read the fresh active dashboard and reapply the filter
-        const fresh = queryClient.getQueryData<ActiveDashboard>(
-          dashboardQueryKeys.active(userId, tenantId)
-        );
-        if (fresh) {
-          const retriedWidgets = applyFilterToWidgets(fresh.widgets, widgetId, filterKey, value);
-          try {
-            await api.put<ApiResponse<Dashboard>>(`dashboards/${fresh.dashboardId}`, {
-              widgets: retriedWidgets,
-              version: fresh.version,
-            });
-            void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.activePrefix() });
-          } catch (retryError: unknown) {
-            logger.error('[Dashboard] Filter save retry failed', {
-              error: retryError instanceof Error ? retryError.message : String(retryError),
-            });
-          }
-        }
-      } else {
-        logger.error('[Dashboard] Filter save failed', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    } finally {
-      isSavingRef.current = false;
-
-      // Flush any filter change that arrived while this save was in flight,
-      // using the fresh active dashboard from the query cache so the PUT
-      // carries the latest version number.
-      const pending = pendingRef.current;
-      if (pending) {
-        pendingRef.current = null;
-        const fresh = queryClient.getQueryData<ActiveDashboard>(
-          dashboardQueryKeys.active(userId, tenantId)
-        );
-        if (fresh) {
-          const pendingWidgets = applyFilterToWidgets(
-            fresh.widgets,
-            pending.widgetId,
-            pending.filterKey,
-            pending.value
-          );
-          void performFilterSave(
-            fresh.dashboardId,
-            fresh.version,
-            pendingWidgets,
-            pending.widgetId,
-            pending.filterKey,
-            pending.value
-          );
-        } else {
-          logger.warn(
-            '[Dashboard] Dropping pending filter save — active dashboard missing from cache'
-          );
-        }
-      }
-    }
-  };
 
   return { saveWidgetFilter };
 }

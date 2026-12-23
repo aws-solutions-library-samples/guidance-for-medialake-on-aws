@@ -1,0 +1,9 @@
+# The first-party Space ids. A Space with one of these ids is first-party; if a customer
+# Space carries the same id, the first-party Space wins and the sync step drops the
+# customer one with a warning. Sorted, unique. Checked by gate G29.
+first_party:
+  - agents
+  - console
+  - feed-triage
+  - library
+  - starter

@@ -3,7 +3,7 @@
  *
  * This is not hypothetical. `__tests__/routes/invoke.test.ts` mocks
  * `infra/prompt-resolver.js` and exports `PromptVariableError` but NOT
- * `PromptSlotError`. Vitest's ESM mocks THROW on access to an export the mock
+ * `PromptVariableError`. Vitest's ESM mocks THROW on access to an export the mock
  * does not define — so if `error-outcome.ts` imported the class in order to use
  * `instanceof`, merely reading the symbol would crash the mapper, and a
  * `typeof x === 'function'` guard could not prevent it because evaluating the
@@ -22,7 +22,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-// Deliberately incomplete: no `PromptSlotError`, exactly like the invoke suite.
+// Deliberately incomplete: no `PromptVariableError`, exactly like the invoke suite.
 vi.mock('../../infra/prompt-resolver.js', () => ({
     resolvePrompt: vi.fn(),
     PromptNotFoundError: class PromptNotFoundError extends Error {
@@ -53,16 +53,16 @@ describe('toErrorOutcome with a partially mocked module', () => {
 
     it('classifies the omitted class from a name-alike, since identity is not used', () => {
         // A caller in this module graph literally cannot construct the real
-        // `PromptSlotError`. Name-based dispatch still routes it correctly, which
+        // `PromptVariableError`. Name-based dispatch still routes it correctly, which
         // is the whole point: the worker must classify a slot failure the same way
         // the route does even when the two run in different bundles.
         const lookalike = Object.assign(new Error('slot missing'), {
-            name: 'PromptSlotError',
-            code: 'PROMPT_SLOT_ERROR',
+            name: 'PromptVariableError',
+            code: 'PROMPT_VARIABLE_ERROR',
         });
         const outcome = toErrorOutcome(lookalike);
         expect(outcome.recognised).toBe(true);
         expect(outcome.httpStatus).toBe(400);
-        expect(outcome.code).toBe('PROMPT_SLOT_ERROR');
+        expect(outcome.code).toBe('PROMPT_VARIABLE_ERROR');
     });
 });

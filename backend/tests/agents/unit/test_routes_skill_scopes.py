@@ -26,16 +26,16 @@ def switches_on(agents_backend):
 
 @pytest.fixture
 def team_admins(monkeypatch):
-    import infra.team_rows as tr
+    import infra.teams_client as tc
 
     admins = {("team-a", "lead")}
     calls = []
 
-    def is_team_admin(self, *, tenant_id, team_id, user_id):
+    def is_team_admin(self, team_id, user_id, *, tenant_id):
         calls.append((tenant_id, team_id, user_id))
         return (team_id, user_id) in admins
 
-    monkeypatch.setattr(tr.TeamRows, "is_team_admin", is_team_admin)
+    monkeypatch.setattr(tc.TeamsClient, "is_team_admin", is_team_admin)
     return calls
 
 
@@ -82,12 +82,10 @@ def test_teams_lookup_failure_is_retryable(
 ):
     import infra.teams_client as tc
 
-    def down(self, **_):
+    def down(self, *_a, **_kw):
         raise tc.TeamsUnavailable()
 
-    import infra.team_rows as tr
-
-    monkeypatch.setattr(tr.TeamRows, "is_team_admin", down)
+    monkeypatch.setattr(tc.TeamsClient, "is_team_admin", down)
     lead = claims(user="lead", permissions=EDITOR, groups="team-a")
     resp = _post(
         invoke,

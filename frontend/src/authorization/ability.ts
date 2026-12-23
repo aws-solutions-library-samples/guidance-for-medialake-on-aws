@@ -38,6 +38,7 @@ import { createContextualCan } from '@casl/react';
 import type { Action, Subject } from './constants';
 import type { AppAbility, MediaLakeUser, PermissionCheckResult, AnySubjectInstance } from './types';
 import { defineAllRules } from './rules';
+import { intersectScopes } from './utils/spaceAccess';
 
 /**
  * Detects the subject type from an object or string.
@@ -84,9 +85,15 @@ export function createEmptyAbility(): AppAbility {
  * Creates a CASL ability based on user context.
  *
  * @param user - The user to create ability for (null for unauthenticated)
+ * @param spaceScopes - Inside a Space: the scopes its manifest declares. An action is then
+ *   allowed only when the user's claims AND at least one of these scopes grant it (each side
+ *   matched with the server's matcher; both may hold wildcards). Omitted outside a Space.
  * @returns Configured CASL ability
  */
-export function createAbilityFor(user: MediaLakeUser | null): AppAbility {
+export function createAbilityFor(
+  user: MediaLakeUser | null,
+  spaceScopes?: readonly string[]
+): AppAbility {
   // Return empty ability for null user
   if (!user) {
     return createEmptyAbility();
@@ -100,8 +107,14 @@ export function createAbilityFor(user: MediaLakeUser | null): AppAbility {
   // Create ability builder
   const builder = new AbilityBuilder<AppAbility>(createMongoAbility);
 
+  // Inside a Space the claims are narrowed to what the Space's manifest also grants.
+  const effectiveUser =
+    spaceScopes === undefined
+      ? user
+      : { ...user, scopes: intersectScopes(user.scopes ?? [], spaceScopes) };
+
   // Define rules based on user context
-  defineAllRules(builder, user);
+  defineAllRules(builder, effectiveUser);
 
   return builder.build({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

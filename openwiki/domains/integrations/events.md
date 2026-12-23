@@ -86,9 +86,9 @@ function publishes the dataclasses, whose field names are snake_case. A consumer
 
 ### Defined but not published
 
-`events.py` also defines `CredentialAccessed` and `HealthStatusChanged`. No code publishes either.
-Credential access is recorded only as an audit row, not as an event. The service computes no health
-transitions.
+`events.py` also defines `CredentialAccessed`. No code publishes it. Credential access is recorded
+only as an audit row, not as an event. The service computes no health transitions; the unused
+`HealthStatusChanged` class was deleted.
 
 ## Delivery
 

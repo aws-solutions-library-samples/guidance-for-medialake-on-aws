@@ -148,8 +148,10 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
   const [resolveError, setResolveError] = useState(false);
 
   // Reset per-model state when a new model is opened.
-  useEffect(() => {
-    if (!model) return;
+  const modelKey = model ? `${model.providerId}|${model.providerModelId}` : null;
+  const [seenModelKey, setSeenModelKey] = useState<string | null>(null);
+  if (model && modelKey !== seenModelKey) {
+    setSeenModelKey(modelKey);
     const types = deriveTestTypes(model);
     // Default to the first type that runs without media (a bare "Run" works),
     // falling back to the most specific one — or to none when the list is empty.
@@ -159,9 +161,12 @@ export function TestModelDialog({ model, onClose }: TestModelDialogProps) {
     setSelectedAsset(null);
     setResult(null);
     setResolveError(false);
+  }
+  useEffect(() => {
+    if (!modelKey) return;
     testModel.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model?.providerId, model?.providerModelId]);
+  }, [modelKey]);
 
   const needsMedia = testType !== null && NEEDS_MEDIA.includes(testType);
   const mediaType = model && testType ? mediaTypeFor(testType, model) : 'image';

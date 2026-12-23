@@ -44,7 +44,7 @@ from infra.person_resolution_repository import PersonResolutionRepository
 from infra.repositories import EntityRepository
 from infra.search_gateway import SearchUnavailableError, search_entities
 from routes._provenance import activity_context, verify_run
-from routes.create_entity import mint_entity
+from routes.create_entity import mint_entity, require_governed_entity_type
 
 from models import CreateEntityRequest, ResolvePeopleRequest
 from shared_utilities import get_current_context, json_response, parse_request_body
@@ -92,6 +92,8 @@ def resolve_people():
 def resolve(ctx, req: ResolvePeopleRequest) -> dict[str, Any]:
     """The serialized section, without the HTTP envelope (a test drives it per thread)."""
     run_id, _writer = verify_run(ctx, req.run)
+    # The type must be governed before a lease is taken or anything is minted (422 / 503).
+    require_governed_entity_type(ctx.tenant_id, req.entity_type_id)
 
     forms = sorted({f for o in req.observations for f in name_forms(o.name, o.aliases)})
     if not forms:

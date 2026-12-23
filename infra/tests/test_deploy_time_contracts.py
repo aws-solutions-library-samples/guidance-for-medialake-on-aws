@@ -348,11 +348,20 @@ _NEEDS_SLR = {
         "network.bedrock-agentcore.amazonaws.com",
         lambda p: (p.get("NetworkConfiguration") or {}).get("NetworkMode") == "VPC",
     ),
+    # A managed private endpoint: AgentCore Gateway builds VPC Lattice resources with
+    # AWSServiceRoleForBedrockAgentCoreGatewayNetwork.
+    "AWS::BedrockAgentCore::GatewayTarget": (
+        "bedrock-agentcore.amazonaws.com",
+        lambda p: bool((p.get("PrivateEndpoint") or {}).get("ManagedVpcResource")),
+    ),
 }
 
 
 def test_every_service_needing_a_service_linked_role_is_in_the_list(templates):
-    from constructs.core.service_linked_roles import DEFAULT_SERVICE_PRINCIPALS
+    from constructs.core.service_linked_roles import (
+        DEFAULT_SERVICE_PRINCIPALS,
+        PRIVATE_DEPLOYMENT_SERVICE_PRINCIPALS,
+    )
 
     needed: dict[str, set[str]] = {}
     for stack, template in templates.items():
@@ -361,7 +370,20 @@ def test_every_service_needing_a_service_linked_role_is_in_the_list(templates):
             if rule and rule[1](resource.get("Properties") or {}):
                 needed.setdefault(rule[0], set()).add(f"{stack}::{logical_id}")
     assert "rds.amazonaws.com" in needed, "the Neptune cluster is no longer detected"
-    missing = {p: sorted(v) for p, v in needed.items() if p not in DEFAULT_SERVICE_PRINCIPALS}
+    # network.private_deployment adds a load balancer and network.private_deployment VPC runtimes and
+    # Lattice gateway targets, each with its role (CoreStack). Count one as provided only
+    # when the synthesized app really creates it, so the check holds for whichever deploy
+    # config the app was synthesized with.
+    provided = set(DEFAULT_SERVICE_PRINCIPALS) | {
+        principal
+        for principal in PRIVATE_DEPLOYMENT_SERVICE_PRINCIPALS
+        if any(
+            f'"AWSServiceName":"{principal}"' in text
+            for template in templates.values()
+            for text in _strings(template)
+        )
+    }
+    missing = {p: sorted(v) for p, v in needed.items() if p not in provided}
     assert not missing, (
         "Resources whose service-linked role nothing creates before they deploy. Add the "
         "principal to DEFAULT_SERVICE_PRINCIPALS (infra/constructs/core/"
@@ -472,3 +494,46 @@ def test_no_docker_image_assets(assembly):
         for asset_id in json.loads(path.read_text()).get("dockerImages", {})
     }
     assert not images, f"Docker image assets would build locally: {sorted(images)}"
+
+
+# --- A private deployment has no WebSocket ------------------------------------------
+
+
+def _rest_api_is_private(templates) -> bool:
+    return any(
+        resource.get("Type") == "AWS::ApiGateway::RestApi"
+        and "PRIVATE"
+        in ((resource.get("Properties") or {}).get("EndpointConfiguration") or {}).get("Types", [])
+        for template in templates.values()
+        for resource in (template.get("Resources") or {}).values()
+    )
+
+
+def test_a_private_api_deploys_no_websocket(templates):
+    """An API Gateway WebSocket API cannot be private, so network.private_deployment leaves it out.
+
+    Holds for whichever deploy config the app was synthesized with: a private REST API
+    means no WebSocket stack, no WebSocket API anywhere, and a web app built with no
+    WebSocket endpoint (it polls); a public one keeps all three.
+    """
+    websocket_stacks = [name for name in templates if name.endswith("WebsocketTransportStack")]
+    websocket_apis = [
+        f"{stack}::{logical_id}"
+        for stack, template in templates.items()
+        for logical_id, resource in (template.get("Resources") or {}).items()
+        if resource.get("Type") == "AWS::ApiGatewayV2::Api"
+        and (resource.get("Properties") or {}).get("ProtocolType") == "WEBSOCKET"
+    ]
+    (ui_stack,) = [name for name in templates if name.endswith("-UIStack")]
+    ui_text = json.dumps(templates[ui_stack])
+    builds_with_endpoint = "VITE_WS_ENDPOINT" in ui_text
+
+    if _rest_api_is_private(templates):
+        assert not websocket_stacks, websocket_stacks
+        assert not websocket_apis, websocket_apis
+        assert not builds_with_endpoint, "the web app is built with a WebSocket endpoint"
+        assert "notifications/websocket-endpoint" not in ui_text
+    else:
+        assert len(websocket_stacks) == 1
+        assert websocket_apis
+        assert builds_with_endpoint

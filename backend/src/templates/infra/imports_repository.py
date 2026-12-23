@@ -626,8 +626,13 @@ class ImportsRepository:
         note: str | None = None,
         clear_error: bool = False,
         create_attempted: bool | None = None,
+        waiting_for_models: Sequence[str] | None = None,
     ) -> ImportJob:
         """Write one resource's axes without touching the job state or other rows.
+
+        ``waiting_for_models`` names the self-hosted models a resource is held back for
+        (its activation, or on an upgrade its update, runs once they are ready). An empty
+        sequence removes the attribute.
 
         ``create_attempted`` marks that a create request has been sent for the row. A
         later attempt that is told the identity is already held can then tell "an earlier
@@ -743,6 +748,12 @@ class ImportsRepository:
             for attribute in ("error_code", "error_message"):
                 names[f"#{attribute}"] = attribute
                 removes.append(f"{base}.#{attribute}")
+        if waiting_for_models is not None:
+            if waiting_for_models:
+                assign("waiting_for_models", sorted({str(m) for m in waiting_for_models}))
+            else:
+                names["#waiting_for_models"] = "waiting_for_models"
+                removes.append(f"{base}.#waiting_for_models")
 
         if not sets and not removes:
             raise ValueError("set_resource_state requires at least one attribute")
@@ -919,6 +930,49 @@ class ImportsRepository:
                     f"import job {job_id} is no longer parked; refusing to store a "
                     "resume credential on it"
                 ) from exc
+            raise
+        updated = self.get_job(tenant_id, job_id)
+        if updated is None:  # pragma: no cover — the write above just succeeded
+            raise JobNotFoundError(f"import job {job_id} not found")
+        return updated
+
+    def set_model_states(
+        self,
+        *,
+        tenant_id: str,
+        job_id: str,
+        model_states: dict[str, dict[str, Any]],
+        wait_started_at: str | None = None,
+        reset_wait: bool = False,
+    ) -> ImportJob:
+        """Write the job's model states, whole, and optionally its wait clock.
+
+        Written only by the job's own ``ensure_models`` and ``check_models`` steps, which
+        run one at a time in one execution, so the whole map is the unit. ``reset_wait``
+        clears the clock (a new request starts a new wait); ``wait_started_at`` stamps it,
+        and is a no-op when it is already set, so a retried check never restarts the clock.
+        """
+        sets = ["model_states = :states", "version = version + :one", "updated_at = :now"]
+        values: dict[str, Any] = {":states": model_states, ":one": 1, ":now": _now_iso()}
+        removes: list[str] = []
+        if reset_wait:
+            removes.append("models_wait_started_at")
+        elif wait_started_at is not None:
+            sets.append("models_wait_started_at = if_not_exists(models_wait_started_at, :started)")
+            values[":started"] = wait_started_at
+        expression = "SET " + ", ".join(sets)
+        if removes:
+            expression += " REMOVE " + ", ".join(removes)
+        try:
+            self.table.update_item(
+                Key={"PK": build_tenant_pk(tenant_id), "SK": job_sk(job_id)},
+                UpdateExpression=expression,
+                ConditionExpression="attribute_exists(PK)",
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                raise JobNotFoundError(f"import job {job_id} not found") from exc
             raise
         updated = self.get_job(tenant_id, job_id)
         if updated is None:  # pragma: no cover — the write above just succeeded

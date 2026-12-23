@@ -30,7 +30,7 @@ from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 
-from constants import CloudWatch, Lambda, is_unresolved_cdk_token
+from constants import BuildPlaceholders, CloudWatch, Lambda, is_unresolved_cdk_token
 
 from .._cdk import Construct
 from ..compute.custom_resource_provider import (
@@ -114,6 +114,11 @@ class CodeBuildTriggerProps:
     #: Extra resource properties the handler ignores — labels for operators reading
     #: the stack, and change-detection inputs.
     extra_properties: dict[str, str] | None = None
+    #: SSM parameter names the build must have written. After the build succeeds the
+    #: trigger reads each one and fails when it is missing or still starts with a
+    #: :attr:`BuildPlaceholders.FORBIDDEN_PREFIXES` value. More can be added later with
+    #: :meth:`CodeBuildTriggerConstruct.require_written`.
+    postcondition_parameters: list[str] | None = None
 
 
 def _project_role_policies(scope: Construct, project_name: str) -> list[Construct]:
@@ -206,6 +211,37 @@ class CodeBuildTriggerConstruct(Construct):
         for policy in _project_role_policies(self, props.project_name):
             self._resource.node.add_dependency(policy)
 
+        self._postconditions: list[str] = []
+        self._shared = shared
+        if props.postcondition_parameters:
+            self.require_written(props.postcondition_parameters)
+
+    def require_written(self, parameter_names: list[str]) -> None:
+        """Fail the trigger unless the build has written each of ``parameter_names``.
+
+        After the build succeeds the handler reads each parameter and fails the custom
+        resource when one is missing or still starts with a
+        ``BuildPlaceholders.FORBIDDEN_PREFIXES`` value. Rendered only when there is at
+        least one name, so a trigger without postconditions keeps its old properties and
+        is not re-triggered by this feature.
+        """
+        for name in parameter_names:
+            if name not in self._postconditions:
+                self._postconditions.append(name)
+        if not self._postconditions:
+            return
+        cfn = self._resource.node.default_child
+        cfn.add_property_override("PostconditionParameters", list(self._postconditions))  # type: ignore[union-attr]
+        cfn.add_property_override(  # type: ignore[union-attr]
+            "PlaceholderPrefixes", list(BuildPlaceholders.FORBIDDEN_PREFIXES)
+        )
+        self._shared.grant_parameter_read()
+
+    @property
+    def postcondition_parameters(self) -> list[str]:
+        """The SSM parameter names this trigger checks after the build."""
+        return list(self._postconditions)
+
     @property
     def resource(self) -> CustomResource:
         """The custom resource that starts (and waits for) this build."""
@@ -293,6 +329,49 @@ _BOTO_CONFIG = Config(
     read_timeout=30,
 )
 codebuild = boto3.client("codebuild", config=_BOTO_CONFIG)
+ssm = boto3.client("ssm", config=_BOTO_CONFIG)
+
+
+def placeholder_violations(values, prefixes):
+    """Lines naming each parameter that is missing (None) or still a placeholder."""
+    prefixes = tuple(prefixes)
+    out = []
+    for name in sorted(values):
+        value = values[name]
+        if value is None:
+            out.append(f"{name} (missing)")
+        elif prefixes and value.startswith(prefixes):
+            out.append(f"{name} = {value}")
+    return out
+
+
+def _read_parameter(name):
+    try:
+        return ssm.get_parameter(Name=name)["Parameter"]["Value"]
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") == "ParameterNotFound":
+            return None
+        raise
+
+
+def _assert_postconditions(props, build_id):
+    """Fail when the build left any declared SSM output missing or on its placeholder.
+
+    A SUCCEEDED build whose outputs are still the seeded placeholders makes the deploy
+    go green and the first consumer fail far away (CreateFunction rejects the layer ARN).
+    """
+    names = props.get("PostconditionParameters") or []
+    if not names:
+        return
+    bad = placeholder_violations(
+        {name: _read_parameter(name) for name in names},
+        props.get("PlaceholderPrefixes") or [],
+    )
+    if bad:
+        raise Exception(
+            f"Build {build_id} succeeded but left its outputs missing or on the seeded "
+            "placeholder: " + "; ".join(bad)
+        )
 
 # Errors that mean "try again later" rather than "the build failed".
 _THROTTLE_CODES = {
@@ -457,6 +536,7 @@ def handler(event, context):
 
             if status == "SUCCEEDED":
                 logger.info(f"Build completed successfully: {build_id}")
+                _assert_postconditions(props, build_id)
                 return {
                     "PhysicalResourceId": build_id,
                     "Data": {
@@ -556,6 +636,13 @@ def is_complete(event, context):
 
     if status == "SUCCEEDED":
         logger.info(f"Build completed successfully: {build_id}")
+        try:
+            _assert_postconditions(event["ResourceProperties"], build_id)
+        except (ClientError, BotoCoreError) as e:
+            if not _is_throttle(e):
+                raise
+            logger.warning(f"GetParameter throttled after {build_id}; checking on next poll")
+            return {"IsComplete": False}
         return {
             "IsComplete": True,
             "Data": {"BuildId": build_id, "BuildStatus": status},
@@ -608,6 +695,8 @@ class SharedCodeBuildTriggerProvider(Construct):
         stack = Stack.of(self)
         self._async_wait = wait_timeout_minutes is not None
         self._prefix = f"{resource_prefix}-{environment}-"
+        self._parameter_arn = f"arn:aws:ssm:{stack.region}:{stack.account}:parameter/{resource_prefix}/{environment}/*"
+        self._parameter_read_granted = False
         self._grant_count = 0
         self._project_arn_prefix = f"arn:aws:codebuild:{stack.region}:{stack.account}:project/"
         code = lambda_.Code.from_inline(CodeBuildTriggerConstruct._get_handler_code())
@@ -724,6 +813,26 @@ class SharedCodeBuildTriggerProvider(Construct):
     @property
     def service_token(self) -> str:
         return self._provider.service_token
+
+    def grant_parameter_read(self) -> None:
+        """Let the Lambda that sees SUCCEEDED read the deployment's own SSM parameters.
+
+        Synchronous mode: the one handler. Asynchronous mode: only the poller, which is
+        the entry point that observes the finished build. Read-only and scoped to
+        ``/{prefix}/{env}/*``, the namespace every build output is written under.
+        Added once per provider, on the first trigger that declares postconditions.
+        """
+        if self._parameter_read_granted:
+            return
+        self._parameter_read_granted = True
+        reader = self.poll_handler if self.poll_handler is not None else self.handler
+        reader.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ReadBuildOutputs",
+                actions=["ssm:GetParameter"],
+                resources=[self._parameter_arn],
+            )
+        )
 
     def grant_project(self, project_name: str) -> iam.Policy | None:
         """Grant access to a project the prefix statement does not cover.

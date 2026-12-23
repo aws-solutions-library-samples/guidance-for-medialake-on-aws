@@ -74,6 +74,12 @@ export type IdentityProposalKind =
   | 'name.variant'
   | 'evidence.conflict';
 
+/** A family of kinds: the part of a kind before the dot. */
+export type IdentityProposalGroup = 'voice' | 'face' | 'name' | 'evidence';
+
+/** How many questions each family holds (`meta.proposalGroups` of the identity list). */
+export type IdentityProposalGroupCounts = Partial<Record<IdentityProposalGroup, number>>;
+
 /** What a reviewer may conclude; which apply depends on the item's kind and row shape. */
 export type IdentityProposalDecisionVerb =
   'merge' | 'keep_distinct' | 'dismiss' | 'bind_to' | 'confirm' | 'reject' | 'choose';
@@ -127,11 +133,21 @@ export interface IdentityProposalDecisionInput {
   rationale?: string | null;
 }
 
-/** Filters of the identity queue (`GET reviews?type=identity&status=…&proposalKind=…`). */
+/**
+ * Filters of the identity queue
+ * (`GET reviews?type=identity&status=…&proposalGroup=…&proposalKind=…`).
+ */
 export interface IdentityProposalFilters {
   type: 'identity';
-  status?: ReviewStatus | null;
+  /** One status, or several joined by commas (`approved,rejected,cancelled`). */
+  status?: string | null;
+  /** The caller's open reviews (`me`), or the open reviews nobody holds. */
+  assignee?: Exclude<FilterAssignee, 'any'> | null;
+  /** One family of kinds (`voice`); a kind narrows it further. */
+  proposalGroup?: IdentityProposalGroup | null;
   proposalKind?: IdentityProposalKind | null;
+  /** Free text over the review titles (which carry the sides' names). */
+  q?: string | null;
 }
 
 /** Provenance of the candidate a naming review came from — audit, not a live pointer. */

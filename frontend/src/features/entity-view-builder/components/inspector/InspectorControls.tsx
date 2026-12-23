@@ -288,12 +288,19 @@ export function FieldRowList({
   values,
   onChange,
   testId,
+  unresolvedKey = 'VIEW_BUILDER.INSPECTOR.ROWS_UNRESOLVED',
 }: {
   label: string;
   options: FieldOption[] | null;
   values: readonly string[];
   onChange: (fields: string[]) => void;
   testId: string;
+  /**
+   * The note under rows the vocabulary does not resolve. The default says saving flags
+   * them, which is true of a binding. A table column's list of alternatives is judged as
+   * a whole, so its caller passes a note that does not promise a refusal.
+   */
+  unresolvedKey?: string;
 }) {
   const { t } = useI18n('entities');
   const remaining = (options ?? []).filter((option) => !values.includes(option.name));
@@ -348,7 +355,7 @@ export function FieldRowList({
       )}
       {unresolved.length > 0 ? (
         <Hint testId={`${testId}-unresolved`}>
-          {t('VIEW_BUILDER.INSPECTOR.ROWS_UNRESOLVED', { fields: unresolved.join(', ') })}
+          {t(unresolvedKey, { fields: unresolved.join(', ') })}
         </Hint>
       ) : null}
       {options === null ? (

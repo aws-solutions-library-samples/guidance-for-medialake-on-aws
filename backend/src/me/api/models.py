@@ -20,6 +20,11 @@ from pydantic import (
 )
 
 from shared_utilities.models import BaseRequest, BaseResponse
+from shared_utilities.space_manifest import (
+    SPACE_ID_MAX_LENGTH,
+    SPACE_ID_MIN_LENGTH,
+    SPACE_ID_SHAPE_RE,
+)
 
 # =============================================================================
 # Constants
@@ -554,3 +559,47 @@ class CreateSavedSearchRequest(BaseRequest):
         if not v.strip():
             raise ValueError("query must not be empty")
         return v
+
+
+# =============================================================================
+# Space preferences (``SK=SPACEPREF#{spaceId}#{key}``)
+# =============================================================================
+
+#: One item holds at most 16 KB of JSON (compact UTF-8), and a person at most 200 items
+#: per Space (requirement 35).
+SPACE_PREF_MAX_BYTES = 16 * 1024
+SPACE_PREF_MAX_ITEMS = 200
+#: A preference key. No ``#`` (the sort key's separator), so ``SPACEPREF#a#`` can never
+#: match the items of Space ``a-b``; no slash (it is a path segment).
+SPACE_PREF_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+#: A list prefix: the same characters, and empty means every key.
+SPACE_PREF_PREFIX_RE = re.compile(r"^[A-Za-z0-9_.:-]{0,128}$")
+
+
+def check_space_id(space_id: str) -> str:
+    """A Space id by shape. The reserved id ``shell`` is allowed here: the shell stores
+    its own items under it. Only a customer Space is barred from it (the manifest)."""
+    if not (
+        SPACE_ID_MIN_LENGTH <= len(space_id) <= SPACE_ID_MAX_LENGTH
+        and SPACE_ID_SHAPE_RE.fullmatch(space_id)
+    ):
+        raise ValueError("Invalid Space id")
+    return space_id
+
+
+def check_space_pref_key(key: str) -> str:
+    if not SPACE_PREF_KEY_RE.fullmatch(key):
+        raise ValueError("Invalid preference key")
+    return key
+
+
+def check_space_pref_prefix(prefix: str) -> str:
+    if not SPACE_PREF_PREFIX_RE.fullmatch(prefix):
+        raise ValueError("Invalid preference prefix")
+    return prefix
+
+
+class PutSpacePreferenceRequest(BaseRequest):
+    """The body of ``PUT /me/spaces/{spaceId}/prefs/{key}``: any JSON value."""
+
+    value: Any

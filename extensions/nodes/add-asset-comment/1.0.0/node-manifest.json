@@ -1,0 +1,259 @@
+{
+  "node_id": "add-asset-comment",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Add Asset Comment",
+  "summary": "Posts a comment on each asset or picked representation as the pipeline.",
+  "description": "Posts a comment on the run's assets, or one per picked representation, as the pipeline. The author shows as Pipeline: <name>, and a retried step posts no second comment.",
+  "icon": "scroll-text",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "An upstream output naming assets or representations: produced, representations[] or a trigger payload.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "comment",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Comment",
+        "description": "The comments posted, one per asset or picked representation, and the items acted on.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "comments",
+            "type": "array",
+            "description": "One row per comment posted."
+          },
+          {
+            "path": "comments[].comment_id",
+            "type": "string",
+            "description": "The comment id."
+          },
+          {
+            "path": "comments[].asset_id",
+            "type": "string",
+            "description": "The asset the comment is on."
+          },
+          {
+            "path": "comments[].representation_id",
+            "type": "string",
+            "description": "The picked representation the comment is about; null for a whole asset."
+          },
+          {
+            "path": "comments[].subject",
+            "type": "object",
+            "description": "The platform ref the comment is attached to: the asset or a segment of it."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The targets in the shared items form, for the next asset step."
+          },
+          {
+            "path": "items[].asset_id",
+            "type": "string",
+            "description": "Asset id."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted when a comment is refused or denied, or the settings name nothing to comment on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "Assets or representations to act on. Empty reads the previous step's output.",
+      "help": "Assets or representations to act on. Empty reads the previous step's output.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, asset id strings, or an object holding one under produced/representations."
+      }
+    },
+    {
+      "name": "scope",
+      "type": "select",
+      "label": "Act On",
+      "description": "Act on whole assets or on picked representations.",
+      "help": "Act on whole assets or on picked representations.",
+      "required": false,
+      "default": "asset",
+      "face": true,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Whole asset"
+        },
+        {
+          "value": "representations",
+          "label": "Picked representations"
+        }
+      ]
+    },
+    {
+      "name": "purposes",
+      "type": "representation_type",
+      "label": "Purposes",
+      "description": "Keep representations with one of these purposes.",
+      "help": "Keep representations with one of these purposes.",
+      "required": false,
+      "face": false,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "representation_ids",
+      "type": "array",
+      "label": "Representation IDs",
+      "description": "Exact representation ids. Wins over purposes.",
+      "help": "Exact representation ids. Wins over purposes.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      }
+    },
+    {
+      "name": "body",
+      "type": "textarea",
+      "label": "Comment",
+      "description": "The comment text, 1 to 10000 characters. {{representation.purpose}} and {{representation.id}} are filled per representation.",
+      "help": "The comment text. May use {{representation.purpose}} and {{representation.id}}.",
+      "required": true,
+      "face": true,
+      "min_length": 1,
+      "max_length": 10000
+    },
+    {
+      "name": "segment",
+      "type": "json",
+      "label": "Segment",
+      "description": "Comment on part of the asset: {start, end} in seconds, or a wired ref to a segment of the asset.",
+      "help": "Part of the asset: start and end in seconds, or a wired ref. Empty: whole asset.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "{\"start\": seconds, \"end\": seconds}, {\"ref\": <asset_segment ref>}, or the ref itself."
+      }
+    },
+    {
+      "name": "mentions",
+      "type": "json",
+      "label": "Mentions",
+      "description": "People and teams to mention, at most 50: a list of {kind: user | team, id}.",
+      "help": "People and teams to mention: a list of {kind: user or team, id}.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "required": [
+            "kind",
+            "id"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team"
+              ]
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "reply_to",
+      "type": "text",
+      "label": "Reply To",
+      "description": "A comment id on the same asset; the new comment is posted as its reply.",
+      "help": "A comment id to reply to. Empty posts a new thread.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true
+    },
+    {
+      "name": "max_items",
+      "type": "number",
+      "integer": true,
+      "label": "Max Items",
+      "description": "Lowers the tenant limit for this step. It cannot raise it.",
+      "required": false,
+      "face": true,
+      "min": 1,
+      "max": 500,
+      "help": "Fail when more items arrive. Can only go below the tenant limit."
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when no items are given (the default). Off: the step succeeds with an empty items list, zero counts and nothing changed.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "comments",
+    "collaboration",
+    "review",
+    "assets"
+  ]
+}

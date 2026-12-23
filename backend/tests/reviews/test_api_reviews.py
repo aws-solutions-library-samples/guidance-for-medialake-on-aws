@@ -352,6 +352,190 @@ def test_list_reviews_requested_by_me(api, reviews_table, monkeypatch):
     assert captured["filters"]["requested_by"] == "creator"
 
 
+def test_identity_list_carries_group_counts_and_passes_the_group_filter(
+    api, reviews_table, monkeypatch
+):
+    handler, ctx, _ = api
+    from infra import search_gateway
+
+    captured = {}
+
+    def _fake_search(ctx_arg, *, request_filters, **_):
+        captured["filters"] = request_filters
+        return {"items": [], "next_cursor": None}
+
+    monkeypatch.setattr(search_gateway, "search_reviews", _fake_search)
+    monkeypatch.setattr(
+        search_gateway,
+        "proposal_group_counts",
+        lambda *a, **k: {"voice": 12, "face": 8, "name": 5, "evidence": 0},
+    )
+    resp = handler(
+        _event(
+            "GET",
+            "/reviews",
+            claims=_perms("reviews:list"),
+            query={
+                "type": "identity",
+                "status": "pending",
+                "proposalGroup": "voice",
+                "include": "proposalGroups",
+            },
+        ),
+        ctx,
+    )
+    assert resp["statusCode"] == 200
+    assert captured["filters"]["proposal_group"] == "voice"
+    meta = json.loads(resp["body"])["meta"]
+    assert meta["proposalGroups"] == {"voice": 12, "face": 8, "name": 5, "evidence": 0}
+
+
+def test_identity_list_computes_no_group_counts_unless_asked(api, reviews_table, monkeypatch):
+    handler, ctx, _ = api
+    from infra import search_gateway
+
+    monkeypatch.setattr(
+        search_gateway, "search_reviews", lambda *a, **k: {"items": [], "next_cursor": None}
+    )
+
+    def _must_not_run(*a, **k):
+        raise AssertionError("a plain page of the list must not pay for the counts")
+
+    monkeypatch.setattr(search_gateway, "proposal_group_counts", _must_not_run)
+    resp = handler(
+        _event(
+            "GET",
+            "/reviews",
+            claims=_perms("reviews:list"),
+            query={"type": "identity", "status": "pending"},
+        ),
+        ctx,
+    )
+    assert resp["statusCode"] == 200
+    assert "proposalGroups" not in json.loads(resp["body"])["meta"]
+
+
+def test_list_of_another_type_carries_no_group_counts(api, reviews_table, monkeypatch):
+    handler, ctx, _ = api
+    from infra import search_gateway
+
+    monkeypatch.setattr(
+        search_gateway, "search_reviews", lambda *a, **k: {"items": [], "next_cursor": None}
+    )
+
+    def _must_not_run(*a, **k):
+        raise AssertionError("group counts are for the identity listing only")
+
+    monkeypatch.setattr(search_gateway, "proposal_group_counts", _must_not_run)
+    resp = handler(
+        _event(
+            "GET",
+            "/reviews",
+            claims=_perms("reviews:list"),
+            query={"type": "editorial", "include": "proposalGroups"},
+        ),
+        ctx,
+    )
+    assert resp["statusCode"] == 200
+    assert "proposalGroups" not in json.loads(resp["body"])["meta"]
+
+
+def test_identity_list_survives_a_counts_outage(api, reviews_table, monkeypatch):
+    handler, ctx, _ = api
+    from domain.errors import SearchUnavailableError
+    from infra import search_gateway
+
+    monkeypatch.setattr(
+        search_gateway, "search_reviews", lambda *a, **k: {"items": [], "next_cursor": None}
+    )
+
+    def _down(*a, **k):
+        raise SearchUnavailableError("down")
+
+    monkeypatch.setattr(search_gateway, "proposal_group_counts", _down)
+    resp = handler(
+        _event(
+            "GET",
+            "/reviews",
+            claims=_perms("reviews:list"),
+            query={"type": "identity", "include": "proposalGroups"},
+        ),
+        ctx,
+    )
+    assert resp["statusCode"] == 200
+    assert "proposalGroups" not in json.loads(resp["body"])["meta"]
+
+
+def _captured_list_filters(api, monkeypatch, query):
+    handler, ctx, _ = api
+    from infra import search_gateway
+
+    captured = {}
+
+    def _fake_search(ctx_arg, *, request_filters, **_):
+        captured["filters"] = request_filters
+        return {"items": [], "next_cursor": None}
+
+    monkeypatch.setattr(search_gateway, "search_reviews", _fake_search)
+    resp = handler(_event("GET", "/reviews", claims=_perms("reviews:list"), query=query), ctx)
+    return resp, captured.get("filters")
+
+
+def test_list_status_takes_one_status_or_a_list(api, reviews_table, monkeypatch):
+    resp, filters = _captured_list_filters(api, monkeypatch, {"status": "pending"})
+    assert resp["statusCode"] == 200
+    assert filters["statuses"] == ["pending"]
+
+    resp, filters = _captured_list_filters(
+        api, monkeypatch, {"status": "approved, rejected,cancelled"}
+    )
+    assert resp["statusCode"] == 200
+    assert filters["statuses"] == ["approved", "rejected", "cancelled"]
+
+    resp, filters = _captured_list_filters(api, monkeypatch, {})
+    assert filters["statuses"] == []
+
+
+def test_an_unknown_list_status_is_refused(api, reviews_table, monkeypatch):
+    resp, _ = _captured_list_filters(api, monkeypatch, {"status": "pending,finished"})
+    assert resp["statusCode"] == 422
+    assert "finished" in json.loads(resp["body"])["error"]["message"]
+
+
+def test_list_assignee_me_is_the_caller(api, reviews_table, monkeypatch):
+    resp, filters = _captured_list_filters(api, monkeypatch, {"assignee": "me"})
+    assert resp["statusCode"] == 200
+    assert filters["assignee_user"] == "creator"
+    assert filters["unassigned"] is False
+
+
+def test_list_assignee_unassigned(api, reviews_table, monkeypatch):
+    resp, filters = _captured_list_filters(api, monkeypatch, {"assignee": "unassigned"})
+    assert resp["statusCode"] == 200
+    assert filters["assignee_user"] is None
+    assert filters["unassigned"] is True
+
+
+def test_an_unknown_list_assignee_is_refused(api, reviews_table, monkeypatch):
+    resp, _ = _captured_list_filters(api, monkeypatch, {"assignee": "someone-else"})
+    assert resp["statusCode"] == 422
+
+
+def test_an_unknown_proposal_group_is_refused(api, reviews_table, monkeypatch):
+    handler, ctx, _ = api
+    resp = handler(
+        _event(
+            "GET",
+            "/reviews",
+            claims=_perms("reviews:list"),
+            query={"type": "identity", "proposalGroup": "nope"},
+        ),
+        ctx,
+    )
+    # A closed set, so a typo is a validation error rather than an empty page.
+    assert resp["statusCode"] == 422
+
+
 def test_list_requested_by_other_requires_admin(api, reviews_table, monkeypatch):
     handler, ctx, _ = api
     from infra import search_gateway

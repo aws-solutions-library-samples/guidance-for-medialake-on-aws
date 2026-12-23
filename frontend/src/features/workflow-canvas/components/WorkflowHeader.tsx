@@ -7,6 +7,7 @@ import {
   Rocket,
   Save,
   Undo2,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { Button, Input, Tooltip, Spinner, Dialog, Badge } from '@/shared/components/ui/primitives';
@@ -14,6 +15,8 @@ import { useNavigateBack } from '@/shared/components/navigation';
 import { VersionBadge } from './VersionBadge';
 import { DeploymentStatusBadge } from './DeploymentStatusBadge';
 import { PipelineScopeControl } from './PipelineScopeControl';
+import { PipelineRunAsControl } from './PipelineRunAsControl';
+import { useAuthUser } from '@/features/auth';
 import { useWorkflowMetadata, useWorkflowActions, useDeploymentStatus, useIsDirty } from '../store';
 import { useI18n } from '@/i18n';
 import { usePermission, useWorkflowPermissions } from '@/authorization';
@@ -73,7 +76,12 @@ export const WorkflowHeader = memo(
     const { t } = useI18n(['workflows', 'common']);
     const metadata = useWorkflowMetadata();
     const deploymentStatus = useDeploymentStatus(pipelineId ?? '');
-    const { setWorkflowName, setWorkflowTeamId } = useWorkflowActions();
+    const { setWorkflowName, setWorkflowTeamId, setWorkflowRunAs } = useWorkflowActions();
+    // Run-as: who the pipeline's collection steps act as when nobody started
+    // the run. Edited in its own small dialog; persisted with the next Save.
+    const [isRunAsDialogOpen, setIsRunAsDialogOpen] = useState(false);
+    const openRunAsDialog = () => setIsRunAsDialogOpen(true);
+    const currentUser = useAuthUser();
     // Team scope: edited in a small dialog off the header
     // pill (the least invasive metadata surface — the header already owns the
     // pipeline name). Persisted with the next Save/Deploy.
@@ -234,6 +242,30 @@ export const WorkflowHeader = memo(
             </Badge>
           )
         )}
+
+        {/* Run-as: only for a saved pipeline (the create call takes none), and
+            only where the caller may edit. A badge shows when one is set. */}
+        {pipelineId &&
+          (canUpdate ? (
+            <Tooltip content={t('PIPELINES.RUN_AS.LABEL')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={openRunAsDialog}
+                aria-label={t('PIPELINES.RUN_AS.LABEL')}
+              >
+                <UserCog className="w-4 h-4" />
+                {metadata.runAs && <Badge variant="primary">{t('PIPELINES.RUN_AS.BADGE')}</Badge>}
+              </Button>
+            </Tooltip>
+          ) : (
+            metadata.runAs && (
+              <Badge variant="primary">
+                <UserCog className="w-3 h-3 mr-1" />
+                {t('PIPELINES.RUN_AS.BADGE')}
+              </Badge>
+            )
+          ))}
 
         <div className="h-5 w-px bg-[var(--surface-border)]" aria-hidden="true" />
 
@@ -444,6 +476,28 @@ export const WorkflowHeader = memo(
           />
           <div className="flex justify-end pt-4">
             <Button variant="primary" onPress={() => setIsScopeDialogOpen(false)}>
+              {t('common:ACTIONS.CLOSE')}
+            </Button>
+          </div>
+        </Dialog>
+
+        {/* Run-as dialog. Applies to the canvas store immediately and persists
+            with the next Save, where the server decides who may set it
+            (403 PIPE_RUN_AS_DENIED). */}
+        <Dialog
+          isOpen={isRunAsDialogOpen}
+          onClose={() => setIsRunAsDialogOpen(false)}
+          size="sm"
+          aria-label={t('PIPELINES.RUN_AS.LABEL')}
+        >
+          <h2 className="text-lg font-semibold text-text mb-4">{t('PIPELINES.RUN_AS.LABEL')}</h2>
+          <PipelineRunAsControl
+            runAs={metadata.runAs}
+            currentUserId={currentUser?.id}
+            onChange={(runAs) => setWorkflowRunAs(runAs)}
+          />
+          <div className="flex justify-end pt-4">
+            <Button variant="primary" onPress={() => setIsRunAsDialogOpen(false)}>
               {t('common:ACTIONS.CLOSE')}
             </Button>
           </div>

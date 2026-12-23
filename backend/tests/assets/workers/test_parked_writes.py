@@ -31,8 +31,20 @@ class FakeSqs:
     def __init__(self) -> None:
         self.sent: list[dict[str, Any]] = []
 
-    def send_message(self, *, QueueUrl: str, MessageBody: str) -> dict:  # noqa: N803
-        self.sent.append({"url": QueueUrl, "body": json.loads(MessageBody)})
+    def send_message(
+        self,
+        *,
+        QueueUrl: str,
+        MessageBody: str,
+        MessageAttributes: dict,  # noqa: N803
+    ) -> dict:
+        self.sent.append(
+            {
+                "url": QueueUrl,
+                "body": json.loads(MessageBody),
+                "tenant": MessageAttributes["tenant_id"]["StringValue"],
+            }
+        )
         return {"MessageId": "m"}
 
 
@@ -70,6 +82,7 @@ def test_a_missing_index_parks_the_message_and_succeeds_the_record(sqs, monkeypa
     assert len(sqs.sent) == 1
     sent = sqs.sent[0]
     assert sent["url"] == PARKED_QUEUE
+    assert sent["tenant"] == "default"
     body, envelope = shared.unwrap(sent["body"])
     assert body == ENVELOPE
     assert envelope is not None and envelope.tenant == "default"

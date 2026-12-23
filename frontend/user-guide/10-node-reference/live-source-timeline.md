@@ -1,6 +1,6 @@
 # Live Source Timeline
 
-`live-source-timeline` · latest **1.0.0** · runs as `lambda`
+`live-source-timeline` · latest **1.0.1** · runs as `lambda`
 
 > Writes a TAMS media event onto the source asset's timeline, mints and times the derived assets the head moved through, and passes on a closed write-back range left without its own store Source.
 
@@ -54,6 +54,7 @@ because its body holds this node.
 
 | Version | Released | Change | Notes |
 |---|---|---|---|
+| `1.0.1` | 2026-12-20 | fix | Reads the clock from the watched source instead of assuming TAI. The TAMS connector |
 | `1.0.0` | 2026-11-30 | feature | Initial release. Writes a TAMS media event onto the source asset's timeline, mints and |
 
 ---

@@ -11,13 +11,18 @@ function at least 1.5 GiB. For files so large the part size is raised (over 1.28
 the part size in the formula is the raised size. A file below one part is read whole for one
 ``PutObject`` (at most ``part_size``).
 
-Whole-file SHA-1 (sources that supply one, files under 5 GiB, or any size with
-``deep_verify``): a run that does every part of the file itself hashes the parts in order
+Whole-file checksum (sources that supply one: ``sha1``, ``md5`` or ``crc32c``). SHA-1 and MD5
+are checked for files under 5 GiB, or any size with ``deep_verify``; CRC32C is checked for
+every size. A run that does every part of the file itself hashes the parts in order
 as they finish, holding no more than the ``parallelism`` buffers already in memory, and
-compares before ``CompleteMultipartUpload``, so a mismatch aborts the upload. SHA-1 state cannot be
-saved between runs, so a copy that was split across runs or side by side is hashed by reading
-the finished object back from S3 once (the "re-read"), and a mismatch there deletes the
-object. A re-read must fit in the run's time. Part and total sizes are always checked.
+compares before ``CompleteMultipartUpload``, so a mismatch aborts the upload. Hash state cannot be
+saved between runs, so a SHA-1 or MD5 copy that was split across runs or side by side is hashed
+by reading the finished object back from S3 once (the "re-read"), and a mismatch there deletes
+the object. A re-read must fit in the run's time. CRC32C never re-reads and never waits for
+part order: each part's CRC32C is computed as the part is uploaded and stored with the part in
+the ledger (any order, any run); at finalize the CRCs are combined in part order
+(``crc32c_combine``) and compared before ``CompleteMultipartUpload``, so a mismatch aborts the
+upload. Part and total sizes are always checked.
 
 IAM the supplied S3 client needs: s3:PutObject, s3:PutObjectTagging, s3:AbortMultipartUpload,
 s3:ListMultipartUploadParts; s3:GetObject and s3:DeleteObject for the re-read.
@@ -26,7 +31,6 @@ Never logged: object bytes, credentials, or source error text (only exception ty
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import threading
 import time
@@ -37,6 +41,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
+from ..checksum import CRC32C, crc32c_combine, crc32c_update, digest_of, new_hasher
 from .ledger import (
     DONE,
     FAILED,
@@ -67,18 +72,37 @@ class CopyResult:
     parts_done: int = 0
     parts_total: int = 0  # 0 for a single PutObject
     bytes_this_run: int = 0
-    verified: str = ""  # "sha1", "sha1_reread" or "size" (sizes only)
+    # "sha1", "sha1_reread", "md5", "md5_reread", "crc32c" or "size" (sizes only)
+    verified: str = ""
 
 
 class _SliceError(Exception):
     pass
 
 
-class _OrderedSha1:
-    """Feeds parts to SHA-1 in part order; a part waits (holding its buffer) for its turn."""
+def _must_check(obj: SourceObject, deep_verify: bool) -> bool:
+    """Whether the whole-file checksum is verified: CRC32C always, SHA-1 and MD5 under
+    5 GiB or with ``deep_verify``."""
+    found = obj.checksum
+    if found is None:
+        return False
+    return found.algorithm == CRC32C or obj.size < SHA1_AUTO_VERIFY_MAX_BYTES or deep_verify
 
-    def __init__(self) -> None:
-        self._h = hashlib.sha1()
+
+def _chain_wanted(obj: SourceObject) -> bool:
+    """Whether a run that does every part can hash them as they finish: CRC32C at any
+    size, SHA-1 and MD5 under 5 GiB (above it they are re-read, with ``deep_verify``)."""
+    found = obj.checksum
+    if found is None or found.algorithm == CRC32C:  # CRC32C: per-part CRCs, no chain
+        return False
+    return obj.size < SHA1_AUTO_VERIFY_MAX_BYTES
+
+
+class _OrderedHash:
+    """Feeds parts to a hash in part order; a part waits (holding its buffer) for its turn."""
+
+    def __init__(self, algorithm: str) -> None:
+        self._h = new_hasher(algorithm)
         self._next = 1
         self._broken = False
         self._cv = threading.Condition()
@@ -188,12 +212,13 @@ def copy_to_s3(
         return _fail(s3, bucket, key, ledger, state, "source_changed")
 
     plan = CopyPlan(state.size, state.part_size, -(-state.size // state.part_size))
-    check_sha1 = obj.sha1 is not None and (obj.size < SHA1_AUTO_VERIFY_MAX_BYTES or deep_verify)
+    check = _must_check(obj, deep_verify)
     hasher = (
-        _OrderedSha1()
-        if check_sha1 and obj.size < SHA1_AUTO_VERIFY_MAX_BYTES and not state.parts
+        _OrderedHash(obj.checksum.algorithm)
+        if obj.checksum is not None and _chain_wanted(obj) and not state.parts
         else None
     )
+    crc_wanted = obj.checksum is not None and obj.checksum.algorithm == CRC32C
     moved = 0
     moved_lock = threading.Lock()
 
@@ -221,7 +246,13 @@ def copy_to_s3(
             else:
                 raise _SliceError(type(last).__name__)
             ledger.complete_part(
-                copy_id, number, PartRecord(etag=resp["ETag"].strip('"'), size=len(buf))
+                copy_id,
+                number,
+                PartRecord(
+                    etag=resp["ETag"].strip('"'),
+                    size=len(buf),
+                    crc=crc32c_update(buf) if crc_wanted else None,
+                ),
             )
             with moved_lock:
                 moved += len(buf)
@@ -298,7 +329,7 @@ def copy_to_s3(
             parts_total=plan.part_count,
             bytes_this_run=moved,
         )
-    return _finalize(s3, bucket, key, ledger, fresh, plan, obj, check_sha1, hasher, moved)
+    return _finalize(s3, bucket, key, ledger, fresh, plan, obj, check, hasher, moved)
 
 
 def _finalize(
@@ -309,8 +340,8 @@ def _finalize(
     state: CopyState,
     plan: CopyPlan,
     obj: SourceObject,
-    check_sha1: bool,
-    hasher: _OrderedSha1 | None,
+    check: bool,
+    hasher: _OrderedHash | None,
     moved: int,
 ) -> CopyResult:
     total = 0
@@ -322,9 +353,22 @@ def _finalize(
     if total != obj.size:
         return _fail(s3, bucket, key, ledger, state, "size_mismatch")
 
+    expected = obj.checksum.value if obj.checksum else None
+    algorithm = obj.checksum.algorithm if obj.checksum else ""
     chained = hasher.hexdigest_if_complete(plan.part_count) if hasher else None
-    if chained is not None and chained != obj.sha1:
+    if chained is not None and chained != expected:
         return _fail(s3, bucket, key, ledger, state, "checksum_mismatch")
+    if algorithm == CRC32C:
+        # Combine the parts' CRCs in part order: no bytes, no re-read, and a mismatch
+        # aborts the upload before CompleteMultipartUpload.
+        combined = 0
+        for n in range(1, plan.part_count + 1):
+            part_crc = state.parts[n].crc
+            if part_crc is None:
+                return _fail(s3, bucket, key, ledger, state, f"part_crc_missing:{n}")
+            combined = crc32c_combine(combined, part_crc, state.parts[n].size)
+        if f"{combined:08x}" != expected:
+            return _fail(s3, bucket, key, ledger, state, "checksum_mismatch")
 
     # S3's own part list, not the ledger's, names the ETags: a run that overran its
     # claim and uploaded a part a second time leaves S3 holding the later ETag, and
@@ -357,17 +401,17 @@ def _finalize(
         return _fail(s3, bucket, key, ledger, state, "size_mismatch", abort=False)
 
     verified = "size"
-    if chained is not None:
-        verified = "sha1"
-    elif check_sha1:
-        h = hashlib.sha1()
+    if chained is not None or algorithm == CRC32C:
+        verified = algorithm
+    elif check:
+        h = new_hasher(algorithm)
         body = s3.get_object(Bucket=bucket, Key=key, **_version(version_id))["Body"]
         for chunk in body.iter_chunks(MIB):
             h.update(chunk)
-        if h.hexdigest() != obj.sha1:
+        if h.hexdigest() != expected:
             _delete_copy(s3, bucket, key, version_id)
             return _fail(s3, bucket, key, ledger, state, "checksum_mismatch", abort=False)
-        verified = "sha1_reread"
+        verified = f"{algorithm}_reread"
 
     ledger.finish(state.copy_id, DONE)
     return CopyResult(
@@ -419,12 +463,17 @@ def _put_single(
         body = _read_range(source, obj, 0, obj.size)
     except SourceChanged:
         return CopyResult(STATUS_FAILED, "source_changed")
-    if obj.sha1 is not None and hashlib.sha1(body).hexdigest() != obj.sha1:
+    checksum = obj.checksum
+    if checksum is not None and digest_of(checksum.algorithm, body) != checksum.value:
         return CopyResult(STATUS_FAILED, "checksum_mismatch")
     s3.put_object(
         Bucket=bucket, Key=key, Body=body, **_tagging(tags), **_content_type(content_type)
     )
-    return CopyResult(STATUS_DONE, bytes_this_run=obj.size, verified="sha1" if obj.sha1 else "size")
+    return CopyResult(
+        STATUS_DONE,
+        bytes_this_run=obj.size,
+        verified=checksum.algorithm if checksum else "size",
+    )
 
 
 def _abort_upload(s3: Any, bucket: str, key: str, upload_id: str) -> None:

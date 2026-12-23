@@ -8,7 +8,7 @@
  */
 
 import { useCallback } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { Heart, Info, Trash2 } from 'lucide-react';
 import { useAddFavorite, useRemoveFavorite } from '@/features/me/api/meHooks';
 import { useFavoriteStatus } from '@/features/me/hooks/useFavoriteStatus';

@@ -733,3 +733,41 @@ class TestApiGatewayLookupDataclass:
             stage_arn="arn:aws:apigateway:us-east-1::/restapis/abc123/stages/dev",
         )
         assert lookup.waf_acl_arn is None
+
+
+class TestSpaceIdHeaderCors:
+    """The API accepts ``X-Space-Id`` across origins, and nothing else changed."""
+
+    def test_constant_lists_the_space_header_once(self):
+        assert ApiGateway.CORS_ALLOWED_HEADERS.count("X-Space-Id") == 1
+
+    @pytest.mark.parametrize("deploy_api", [True, False])
+    def test_preflight_response_allows_the_space_header(self, deploy_api: bool):
+        stack = Stack(App(), "SpaceHeaderStack")
+        props = BaseApiGatewayProps(
+            resource_prefix="ml2",
+            app_name="medialake",
+            environment="dev",
+            deploy_api=deploy_api,
+            allowed_origins=["https://app.example.test"],
+        )
+        BaseApiGateway(stack, "Api", props)
+        template = assertions.Template.from_stack(stack)
+
+        options = template.find_resources(
+            "AWS::ApiGateway::Method", {"Properties": {"HttpMethod": "OPTIONS"}}
+        )
+        assert options, "the root OPTIONS method must exist"
+        allowed = [
+            params["method.response.header.Access-Control-Allow-Headers"]
+            for method in options.values()
+            for response in method["Properties"]["Integration"]["IntegrationResponses"]
+            for params in [response["ResponseParameters"]]
+        ]
+        assert allowed
+        for value in allowed:
+            assert "X-Space-Id" in value
+            # The rest of the list is untouched: nothing was dropped, and no wildcard was added.
+            for name in ("Content-Type", "Authorization", "X-Origin-Verify", "X-Api-Key"):
+                assert name in value
+            assert "*" not in value

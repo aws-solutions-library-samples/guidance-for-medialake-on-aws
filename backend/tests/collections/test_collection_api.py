@@ -158,6 +158,29 @@ class TestRoutes:
         assert status == 200
         assert [i["id"] for i in body["data"]["items"]] == [c["id"], a["id"]]
 
+    def test_include_deleted_lists_a_deleted_collection_and_what_is_under_it(self, api, searcher):
+        a = create(api, name="A")
+        b = create(api, name="B", parentId=a["id"])
+        assert api("DELETE", f"/collections/{a['id']}")[0] == 200
+        searcher.ids = [a["id"]]
+
+        assert api("GET", "/collections")[1]["data"]["items"] == []
+        status, body = api("GET", "/collections", query={"includeDeleted": "true"})
+        assert status == 200
+        listed = body["data"]["items"]
+        assert [(i["id"], i["status"]) for i in listed] == [(a["id"], "deleted")]
+        # Only the deleted root carries when it was deleted: that is the one to recover.
+        assert listed[0]["deletedAt"]
+
+        assert api("GET", f"/collections/{a['id']}/children")[0] == 404
+        status, body = api(
+            "GET", f"/collections/{a['id']}/children", query={"includeDeleted": "true"}
+        )
+        assert status == 200
+        under = body["data"]["items"]
+        assert [(i["id"], i["status"]) for i in under] == [(b["id"], "deleted")]
+        assert "deletedAt" not in under[0]
+
     def test_bad_limit_and_sort(self, api):
         assert api("GET", "/collections", query={"limit": "0"})[0] == 400
         assert api("GET", "/collections", query={"sort": "owner"})[0] == 400
@@ -245,6 +268,23 @@ class TestOpenSearchAdapters:
         assert sent["body"]["sort"][0] == {"name.keyword": {"order": "asc", "missing": "_last"}}
         assert "readable_by" not in json.dumps(sent["body"])
 
+    def test_search_with_deleted_ones_asks_for_both_statuses_and_hides_no_subtree(self):
+        from domain.ports import ListQuery
+        from infra.search_adapters import OpenSearchCollectionSearcher
+
+        client = FakeOpenSearch(
+            [{"hits": {"hits": [{"fields": {"collectionId": ["c1"]}, "sort": ["a", "c1"]}]}}]
+        )
+        searcher = OpenSearchCollectionSearcher(client, "idx")
+        hits = searcher.search(TENANT, ListQuery(root_only=True, include_deleted=True), size=5)
+        assert [h.collection_id for h in hits] == ["c1"]
+        # One query: the deleted roots are not looked up, because nothing is excluded by them.
+        assert len(client.calls) == 1
+        query = client.calls[0]["body"]["query"]["bool"]
+        assert {"terms": {"status": ["active", "deleted"]}} in query["filter"]
+        assert {"term": {"status": "active"}} not in query["filter"]
+        assert query["must_not"] == [{"exists": {"field": "parentId"}}]
+
     def test_subtree_depth(self):
         from infra.search_adapters import OpenSearchSubtreeDepth
 
@@ -272,12 +312,23 @@ class TestRoutePermissions:
         ],
     )
     def test_declared(self, method, path, permission):
-        import sys
+        # Load the authorizer's table by file path. Putting the authorizer's directory on
+        # sys.path would leave it there for the rest of the xdist worker, and a later
+        # `from handler import app` would find the authorizer's handler.py (which needs
+        # cachetools) instead of the collections one.
+        import importlib.util
         from pathlib import Path
 
-        root = str(Path(__file__).resolve().parents[2] / "src" / "auth" / "custom_authorizer")
-        if root not in sys.path:
-            sys.path.insert(0, root)
-        from route_permissions import get_required_permission
+        table = (
+            Path(__file__).resolve().parents[2]
+            / "src"
+            / "auth"
+            / "custom_authorizer"
+            / "route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("_authorizer_route_permissions", table)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
 
-        assert get_required_permission(method, path) == permission
+        assert module.get_required_permission(method, path) == permission

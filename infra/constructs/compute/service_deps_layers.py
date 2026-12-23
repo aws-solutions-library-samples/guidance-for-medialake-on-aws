@@ -25,7 +25,7 @@ from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_ssm as ssm
 
-from constants import LambdaLayers
+from constants import BuildPlaceholders, LambdaLayers
 from repo_paths import repo_path
 
 from .._cdk import Construct
@@ -33,7 +33,7 @@ from .layer_build_matrix import LayerBuildMatrixConstruct, LayerBuildMatrixProps
 
 #: Same placeholder every other layer seeds, so ``cdk synth`` and a fresh deploy work
 #: before the first build publishes the real ARN.
-PLACEHOLDER_LAYER_ARN = "arn:aws:lambda:REGION:PLACEHOLDER:layer:pending:1"
+PLACEHOLDER_LAYER_ARN = BuildPlaceholders.LAYER_ARN
 
 
 @dataclass

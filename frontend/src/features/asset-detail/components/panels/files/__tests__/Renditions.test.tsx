@@ -22,6 +22,9 @@ vi.mock('@/i18n', () => ({
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
 }));
+vi.mock('../../../../api/namespace-catalog', () => ({
+  useNamespaceFormats: () => new Map(),
+}));
 vi.mock('../../../../api/storageTiering', () => ({
   useAssetStorage: () => ({ data: undefined }),
 }));

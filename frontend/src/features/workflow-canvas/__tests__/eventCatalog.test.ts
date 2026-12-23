@@ -46,6 +46,16 @@ describe('SERVICE_EVENT_CATALOG', () => {
     });
   });
 
+  it('offers the reviews service with its four events', () => {
+    const reviews = SERVICE_EVENT_CATALOG['media-lake.reviews'];
+    expect(reviews.map((e) => e.value)).toEqual([
+      'ReviewCreated',
+      'ReviewSubjectDecided',
+      'ReviewChangesRequested',
+      'ReviewSlaBreached',
+    ]);
+  });
+
   it('gives every event a value and a human label', () => {
     for (const [source, events] of Object.entries(SERVICE_EVENT_CATALOG)) {
       expect(events.length, source).toBeGreaterThan(0);

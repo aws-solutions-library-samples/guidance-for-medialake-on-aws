@@ -463,6 +463,22 @@ class TestScheduler:
         ]
         assert result == {"queued": 2, "failed": 0}
 
+    def test_each_message_carries_its_own_tenant(self, scheduled_table):
+        _scheduled(scheduled_table, "t1", "a", 60)
+        _scheduled(scheduled_table, "t2", "b", 60)
+        sqs = MagicMock()
+        sqs.send_message_batch.return_value = {}
+        with patch(f"{S}._table", scheduled_table), patch(f"{S}._sqs", sqs):
+            from integrations.workers.token_refresh_scheduler.handler import handler
+
+            handler({}, MagicMock())
+
+        for call in sqs.send_message_batch.call_args_list:
+            for entry in call.kwargs["Entries"]:
+                stamped = entry["MessageAttributes"]["tenant_id"]["StringValue"]
+                assert stamped == json.loads(entry["MessageBody"])["tenant_id"]
+        assert len(sqs.send_message_batch.call_args_list) == 2
+
     def test_a_failed_send_is_counted_not_hidden(self, scheduled_table):
         _scheduled(scheduled_table, "t1", "due", 60)
         sqs = MagicMock()

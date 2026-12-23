@@ -91,16 +91,16 @@ _LATEST = _latest_bodies()
 #: standalone news persona template runs its own native diarization. Each reader pins the
 #: WAV by `versionId` through the representation version-id nodes.
 READERS = {
-    "content-routing-pipeline": "1.0.0",
+    "content-routing-pipeline": "1.0.1",
     "music-compliance-pipeline": "1.0.0",
     "speaker-turns-pipeline": "1.0.0",
     "lyrics-alignment-pipeline": "1.0.0",
     "dialogue-music-effects-pipeline": "1.0.0",
     "audio-intelligence-pipeline": "1.0.0",
-    "lyrics-aws-transcribe-pipeline": "1.0.0",
-    "lyrics-full-mix-pipeline": "1.0.0",
-    "lyrics-vad-segmentation-pipeline": "1.0.0",
-    "news-persona-native-diarization-async-pipeline": "1.0.0",
+    "lyrics-aws-transcribe-pipeline": "1.0.1",
+    "lyrics-full-mix-pipeline": "1.0.1",
+    "lyrics-vad-segmentation-pipeline": "1.0.1",
+    "news-persona-native-diarization-async-pipeline": "1.1.0",
 }
 
 NEWS_PERSONA = sorted(t for t in READERS if t.startswith("news-persona-native-diarization"))

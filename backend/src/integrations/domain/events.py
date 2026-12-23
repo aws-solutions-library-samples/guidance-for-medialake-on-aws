@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import ClassVar
 
 from shared_utilities.event_constants import EventSources
 
@@ -20,6 +21,13 @@ class IntegrationCreated:
     occurred_at: datetime | None = None
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="IntegrationCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "integration",
+        "resource_id": "integration_id",
+        "resource_label": "integration_name",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -35,6 +43,13 @@ class IntegrationUpdated:
     occurred_at: datetime | None = None
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="IntegrationUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "integration",
+        "resource_id": "integration_id",
+        "resource_label": "integration_name",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -49,6 +64,13 @@ class IntegrationDeleted:
     occurred_at: datetime | None = None
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="IntegrationDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "integration",
+        "resource_id": "integration_id",
+        "resource_label": "integration_name",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -66,6 +88,12 @@ class CredentialRotated:
     reason: str = ""
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="CredentialRotated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "rotated",
+        "resource_type": "credential",
+        "resource_id": "integration_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -82,22 +110,9 @@ class CredentialAccessed:
     occurred_at: datetime | None = None
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="CredentialAccessed", init=False)
-
-
-@dataclass
-class HealthStatusChanged:
-    """Published when an integration's health status transitions between levels."""
-
-    integration_id: str = ""
-    previous_status: str = ""
-    new_status: str = ""
-    error_rate: float = 0.0
-    tenant_id: str = ""
-    correlation_id: str = ""
-    performed_by: str = ""
-    occurred_at: datetime | None = None
-    source: str = field(default=EventSources.INTEGRATIONS, init=False)
-    detail_type: str = field(default="HealthStatusChanged", init=False)
+    # Machine-to-machine credential fetch (per pipeline-node execution); the
+    # security trail is the integration audit record, not the activity page.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -114,3 +129,7 @@ class RotationReminderDue:
     occurred_at: datetime | None = None
     source: str = field(default=EventSources.INTEGRATIONS, init=False)
     detail_type: str = field(default="RotationReminderDue", init=False)
+    # Scheduler-emitted notification trigger for the Notifications Service; the
+    # resulting notification is the user-visible surface, and it repeats per
+    # reminder threshold rather than recording an act on the integration.
+    activity: ClassVar[None] = None

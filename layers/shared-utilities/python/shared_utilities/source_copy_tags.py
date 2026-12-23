@@ -16,6 +16,8 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from .checksum import Checksum, parse_checksum
+
 #: Every key of the contract starts with this. No other Media Lake tag does.
 TAG_PREFIX = "medialake-copy-"
 
@@ -23,7 +25,8 @@ TAG_SOURCE_SYSTEM = "medialake-copy-source-system"
 TAG_CONNECTOR_ID = "medialake-copy-connector-id"
 TAG_FILE_ID = "medialake-copy-file-id"
 TAG_VERSION_ID = "medialake-copy-version-id"
-TAG_SHA1 = "medialake-copy-sha1"
+#: ``{algorithm}:{value}``; algorithm is sha1, crc32c or md5 and the value has its shape.
+TAG_CHECKSUM = "medialake-copy-checksum"
 
 REQUIRED_TAGS: tuple[str, ...] = (
     TAG_SOURCE_SYSTEM,
@@ -31,7 +34,7 @@ REQUIRED_TAGS: tuple[str, ...] = (
     TAG_FILE_ID,
     TAG_VERSION_ID,
 )
-ALL_TAGS: tuple[str, ...] = (*REQUIRED_TAGS, TAG_SHA1)
+ALL_TAGS: tuple[str, ...] = (*REQUIRED_TAGS, TAG_CHECKSUM)
 
 #: How many of S3's 10 tags per object the contract uses.
 TAGS_USED = len(ALL_TAGS)
@@ -39,18 +42,17 @@ TAGS_USED = len(ALL_TAGS)
 _SYSTEM = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 _CONNECTOR_ID = re.compile(r"^[A-Za-z0-9._:@+=-]{1,128}$")
 _REF = re.compile(r"^[A-Za-z0-9._:@+=-]{1,256}$")
-_SHA1 = re.compile(r"^[0-9a-f]{40}$")
 
 
 @dataclass(frozen=True)
 class SourceCopyTags:
-    """The facts the tags carry. ``sha1`` is ``None`` when the source reported none."""
+    """The facts the tags carry. ``checksum`` is ``None`` when the source reported none."""
 
     source_system: str
     connector_id: str
     file_id: str
     version_id: str
-    sha1: str | None = None
+    checksum: Checksum | None = None
 
 
 def build_source_copy_tags(tags: SourceCopyTags) -> dict[str, str]:
@@ -62,8 +64,10 @@ def build_source_copy_tags(tags: SourceCopyTags) -> dict[str, str]:
         TAG_FILE_ID: tags.file_id,
         TAG_VERSION_ID: tags.version_id,
     }
-    if tags.sha1 is not None:
-        tag_set[TAG_SHA1] = tags.sha1
+    if tags.checksum is not None:
+        if not tags.checksum.is_valid():
+            raise ValueError("the checksum does not satisfy contracts/source-copy-tags")
+        tag_set[TAG_CHECKSUM] = tags.checksum.encode()
     if parse_source_copy_tags(tag_set) is None:
         raise ValueError("the source copy tags do not satisfy contracts/source-copy-tags")
     return tag_set
@@ -71,7 +75,7 @@ def build_source_copy_tags(tags: SourceCopyTags) -> dict[str, str]:
 
 def parse_source_copy_tags(object_tags: Mapping[str, str] | None) -> SourceCopyTags | None:
     """The copy tags of an object's tag set, or ``None`` unless the four required tags are
-    all present and valid. A malformed SHA-1 is dropped, not fatal: it is advisory."""
+    all present and valid. A malformed checksum is dropped, not fatal: it is advisory."""
     if not object_tags:
         return None
     system = object_tags.get(TAG_SOURCE_SYSTEM)
@@ -89,11 +93,10 @@ def parse_source_copy_tags(object_tags: Mapping[str, str] | None) -> SourceCopyT
         and _REF.match(version_id)
     ):
         return None
-    sha1 = object_tags.get(TAG_SHA1)
     return SourceCopyTags(
         source_system=system,
         connector_id=connector_id,
         file_id=file_id,
         version_id=version_id,
-        sha1=sha1 if isinstance(sha1, str) and _SHA1.match(sha1) else None,
+        checksum=parse_checksum(object_tags.get(TAG_CHECKSUM)),
     )

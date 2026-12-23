@@ -137,7 +137,7 @@ export function PageHeader({
           ))}
         {/*
           The count sits BESIDE the h1, not inside it.
-          
+
           Inside, it became part of the heading's accessible name — "Pipelines 9" —
           which fights the guidance that a page's heading should match the link that
           led to it (NHS service manual, Ontario Design System) and that the h1 should

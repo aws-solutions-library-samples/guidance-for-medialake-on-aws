@@ -7,6 +7,31 @@ Edit the class here; it is re-exported from the ``constants`` package unchanged.
 from __future__ import annotations
 
 # =============================================================================
+# Build placeholders
+# =============================================================================
+
+
+class BuildPlaceholders:
+    """Values seeded into SSM before a deploy-time build overwrites them.
+
+    A consumer that reads one of these still holding its seed fails later and far away
+    (``CreateFunction`` rejects the layer ARN; the image URI is not pullable). So every
+    CodeBuild trigger reads its build's parameters back once the build succeeds and fails
+    the deploy when one still starts with a value in :attr:`FORBIDDEN_PREFIXES`.
+    """
+
+    #: Seed of every layer ``…/arn`` parameter until the layer build publishes.
+    LAYER_ARN = "arn:aws:lambda:REGION:PLACEHOLDER:layer:pending:1"
+
+    #: Prefix of every seeded pipeline image ``image-uri`` parameter
+    #: (``IMAGE-NOT-YET-PUBLISHED-BY-BUILD:<image_id>@<version>``).
+    IMAGE_URI_PREFIX = "IMAGE-NOT-YET-PUBLISHED-BY-BUILD:"
+
+    #: A parameter whose value starts with one of these was never written by its build.
+    FORBIDDEN_PREFIXES: tuple[str, ...] = (LAYER_ARN, IMAGE_URI_PREFIX)
+
+
+# =============================================================================
 # Lifecycle Configuration
 # =============================================================================
 
@@ -183,7 +208,7 @@ class LambdaLayers:
 
     #: Domains that exist but ship no Python domain layer.
     #:
-    #: ``models`` is Node.js. It has the same API surface, queues, DLQs and dashboards
+    #: ``models`` is Node.js. It has the same API surface, queues and DLQs
     #: as any other domain, but no layer — and because the platform console's domain
     #: list was derived from :data:`DOMAIN_LAYER_NAMES` alone, it was invisible on the
     #: health page along with everything it owns, including its async-jobs dead-letter

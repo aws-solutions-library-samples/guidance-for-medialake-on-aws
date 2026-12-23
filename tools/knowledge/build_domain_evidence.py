@@ -15,7 +15,11 @@ Captures:
 Output: /tmp/domain_evidence.json
 """
 from __future__ import annotations
-import ast, json, pathlib, re
+
+import ast
+import json
+import pathlib
+import re
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SRC = REPO / "backend/src"

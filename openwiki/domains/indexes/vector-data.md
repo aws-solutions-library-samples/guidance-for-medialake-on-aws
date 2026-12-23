@@ -18,9 +18,6 @@ sources:
 - id: indexes-vectors-domain
   title: backend/src/indexes/domain/vectors.py
   resource: ../../../backend/src/indexes/domain/vectors.py
-- id: indexes-temporal
-  title: backend/src/indexes/domain/temporal.py
-  resource: ../../../backend/src/indexes/domain/temporal.py
 - id: indexes-vector-mappings
   title: backend/src/indexes/infra/vector_mappings.py
   resource: ../../../backend/src/indexes/infra/vector_mappings.py
@@ -145,7 +142,7 @@ documents:
 
 The write route stores a key exactly as the caller sends it. The domain layer defines the
 conventions that producers follow. No route in the service calls the helpers named here
-(`build_vector_key`, `normalize_temporal` and `document_id`); the pipeline nodes implement the
+(`build_vector_key` and `document_id`); the pipeline nodes implement the
 same rules:
 
 - The key is the identity of a vector. Both backends replace the entry of an existing key, so a
@@ -158,13 +155,8 @@ same rules:
   or an empty asset identifier raises an error. The embedding option is lowercased.
 - The `document_id` helper in `vector_mappings.py` builds a second format with `#gran:`, `#kind:`
   and `#model:` parts. No route calls it.
-- Integer milliseconds are the canonical time. `normalize_temporal` accepts each bound as
-  milliseconds, seconds or a timecode, and always computes the duration and the seconds fields. It
-  computes timecodes only when a frame rate is known. A bound supplied in several encodings must
-  agree within one millisecond, and a conflict is an error. A
-  whole-asset vector starts at 0 and ends at the asset duration when it is known, and the end is
-  omitted otherwise. A segment needs both bounds. A frame needs equal bounds. A timecode requires a
-  frame rate, and drop-frame notation is refused.
+- Integer milliseconds are the canonical time. The service does not normalize time bounds: the
+  producer sends them as stored fields.
 
 ## Interfaces
 

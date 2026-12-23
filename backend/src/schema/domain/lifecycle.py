@@ -181,19 +181,19 @@ def is_mutable(lifecycle: str, state: str) -> bool:
 
 
 def is_pinnable(lifecycle: str, state: str) -> bool:
-    """Whether a mount may newly pin this state.
+    """Whether new records may bind to this state.
 
     ``pinnable`` and ``resolvable`` are **different** flags and both matter: ``deprecated``
     is resolvable but NOT pinnable, which is precisely what makes deprecation different
-    from archival — existing mounts keep working while new ones are refused. Collapsing
-    the two would either break every deprecated mount or let new mounts land on a
-    deprecated major.
+    from archival — existing records keep validating while new bindings are refused.
+    Collapsing the two would either break every record on a deprecated major or let new
+    records land on one.
     """
     return bool(_flag(lifecycle, state, "pinnable"))
 
 
 def is_resolvable(lifecycle: str, state: str) -> bool:
-    """Whether a mount pinning this state still resolves."""
+    """Whether a record bound to this state still resolves."""
     return bool(_flag(lifecycle, state, "resolvable"))
 
 
@@ -275,7 +275,7 @@ def preconditions_for(lifecycle: str, action: str) -> tuple[str, ...]:
     this tenant" needs a repository and a tenant context; "status == draft" does not. A
     function that evaluated the cheap ones and silently skipped the rest would give a
     caller no way to know which half it got, and the expensive ones are the ones that
-    matter — archiving out from under a live mount leaves instances validating against a
+    matter — archiving out from under live records leaves instances validating against a
     major that can no longer be resolved.
     """
     return transition_for_action(lifecycle, action).preconditions

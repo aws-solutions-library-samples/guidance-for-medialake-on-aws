@@ -84,7 +84,7 @@
  */
 
 import { getEntityTrashRetentionDays } from '@/config/awsConfig';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import { useMemo, useState } from 'react';
 import { ChevronRight, History, Pencil, Trash2 } from 'lucide-react';

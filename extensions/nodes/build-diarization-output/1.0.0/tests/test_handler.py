@@ -932,8 +932,8 @@ class TestSegmentsOutput:
             "label": "Sentence 0.",
             "speaker": "SPEAKER_00",
             "confidence": 0.5,
-            "source_sentence_count": 1,
-            "source_sentence_ids": [0],
+            "sourceSentenceCount": 1,
+            "sourceSentenceIds": [0],
         }
         assert set(first) == {"timeRange", "payload"}
 

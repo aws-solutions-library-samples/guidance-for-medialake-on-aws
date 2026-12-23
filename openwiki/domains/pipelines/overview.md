@@ -229,6 +229,49 @@ does not. Collections uses `trigger` to run a collection type's pipeline action 
 (`POST /collections/<id>/actions/<actionId>/run`) and relays the caller's team ids, so a team member can run an
 action whose pipeline belongs to their team. The admin flag is not relayed on this call.
 
+### Who a run acts as on collections
+
+A node's call to a Collections route is decided as one actor. The custom authorizer resolves it for
+each call, in this order (see [strategies](../auth/strategies.md)):
+
+1. The person who started the run. The trigger worker writes `started_by_user_id` on the execution
+   row before it calls `StartExecution` (`record_run_starter`, written once with `if_not_exists`).
+   A test run records the person who deployed. When the write fails, the run does not start.
+2. The pipeline's run-as, one user or one team, held as `run_as_kind` and `run_as_id` on the
+   pipeline's row and nowhere else. The authorizer reads the row on every such call.
+3. The pipeline itself, when nobody started the run and it has no run-as.
+
+Only Collections routes resolve an actor. Every other call a node makes keeps the full
+`pipeline-node` ceiling.
+
+`PATCH /pipelines/{id}` takes `runAs` (`{kind, id}`, or null to clear) and `GET /pipelines/{id}`
+returns it. A user may name themselves, a team's admin may name the team, and a tenant admin may
+name anyone (`authorize_run_as`). The team answer comes from a signed call to
+`GET /teams/{id}/admin-check` as `pipelines-api`; when Teams does not answer, the change is refused.
+A caller with no person behind it may set no run-as. A refusal is `PIPE_RUN_AS_DENIED` (403) and a
+malformed value is `PIPE_RUN_AS_INVALID` (400).
+
+While a run-as is set, the same rule guards a change of steps, a change of variables, a rollback, an
+alias change and a deploy, so that editing the pipeline cannot borrow the named actor's access. A
+change of name, description or tags is not guarded. Anyone who may edit the pipeline may clear the
+run-as, and clearing it in the same request lifts the guard. A clone does not copy the run-as.
+
+A set or cleared run-as applies as soon as the save commits. The row is its only home: nothing
+copies it to the node role, and no deploy or sync carries it. The authorizer reads it from the row
+with a consistent read on every collections call a node makes and does not cache it, so the next
+call sees the change, in runs already under way too. A clear removes the attributes from the row.
+
+`POST /pipelines/runnable` marks a pipeline `changesCollections` when it holds a node that writes
+collections or their items (`COLLECTION_WRITE_NODE_TYPES`). The bin launch step shows a note for such
+a pipeline, because the run acts as the person who starts it.
+
+The asset nodes (`search-assets`, `set-asset-state`, `add-asset-comment`, `send-notification` and the
+others listed in [node behaviours](node-behaviours.md#asset-service-nodes)) call the platform services as
+the `pipeline-node` service identity, not as the run's starter. They reach the whole tenant: a pipeline
+author can read every asset through `search-assets`, trash assets, remove representation files for good,
+and comment or notify as the pipeline. The two tenant limits and each node's `dry_run` bound this; run-as for
+these routes is not built.
+
 Execution reads use two lenses. A viewer who can read the pipeline gets the full lens. A viewer who can
 read only a subject asset gets a restricted projection with no step timeline and no graph. A viewer who
 can read neither does not see the execution.
@@ -260,6 +303,8 @@ seconds. Log reads are scoped to the log groups that the execution's own step ro
 | Node preview inline size | 64 KiB |
 | Test run timeout | 600 seconds by default |
 | Hop depth of an event-chained start | 8 |
+| Assets one `set-asset-state` or `add-asset-comment` step may touch | Tenant setting `pipelineMaxItemsPerStateChange`, 1 to 500, default 100 |
+| People one `send-notification` step may reach | Tenant setting `pipelineMaxNotificationRecipients`, 1 to 200, default 50 |
 
 ## Operations
 

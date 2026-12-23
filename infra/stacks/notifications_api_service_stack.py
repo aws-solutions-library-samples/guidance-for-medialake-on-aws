@@ -85,6 +85,14 @@ class NotificationsApiServiceStack(Stack):
             ),
         )
 
+        # The shared REST API endpoint, kept VERBATIM (stage suffix included): the directory
+        # client appends a bare path, so stripping the stage would resolve every internal call
+        # to an unmatched route and API Gateway answers 403 before the authorizer runs.
+        self._api_gateway_endpoint = ssm.StringParameter.value_for_string_parameter(
+            self,
+            SSMPaths.api_gateway_rest_api_endpoint(props.resource_prefix, props.environment),
+        )
+
         self._notifications_api: ApiLambdaConstruct | None = None
         self._create_notifications_api()
         self._create_api_deployment()
@@ -117,7 +125,9 @@ class NotificationsApiServiceStack(Stack):
             environment_variables={
                 "NOTIFICATIONS_TABLE_NAME": self._notifications_table_name,
                 "USERS_TABLE_NAME": self._users_table_name,
-                # Controls DELETE /notifications/{id} semantics (WST-5): default
+                # POST /notifications/send expands a team with GET /teams/{id}/members over SigV4.
+                "PLATFORM_API_BASE_URL": self._api_gateway_endpoint,
+                # Controls DELETE /notifications/{id} semantics: default
                 # hard delete; "true" soft-dismisses (row retained for audit).
                 "NOTIFICATIONS_SOFT_DISMISS": "true" if self._props.soft_dismiss else "false",
             },
@@ -141,13 +151,23 @@ class NotificationsApiServiceStack(Stack):
             )
         )
 
-        # Read one membership row per send (strongly consistent GetItem only).
+        # Read the membership rows of a send's recipients, in batches (strongly consistent).
         self._notifications_api.lambda_construct.add_to_role_policy(
             iam.PolicyStatement(
-                actions=["dynamodb:GetItem"],
+                actions=["dynamodb:GetItem", "dynamodb:BatchGetItem"],
                 resources=[
                     f"arn:aws:dynamodb:{self.region}:{self.account}:table/{self._users_table_name}"
                 ],
+            )
+        )
+
+        # Team expansion calls GET /teams/{id}/members. Reachability only: the authorizer
+        # still holds the call to the notifications-service ceiling (teams.members:list).
+        # Same grant as the bridges that expand teams (notifications_stack.py).
+        self._notifications_api.lambda_construct.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["execute-api:Invoke"],
+                resources=[f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/teams/*"],
             )
         )
 

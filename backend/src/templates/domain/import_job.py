@@ -197,6 +197,13 @@ class ImportJob(InternalModel):
     #: default pipelines.
     system_actor: bool = False
 
+    #: ``model id -> state`` for every self-hosted model the plan needs, as the Models
+    #: Service last answered (``domain.model_wait``). Written by the job's own
+    #: ``ensure_models`` and ``check_models`` steps; empty when the plan needs none.
+    model_states: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    #: When the job started waiting for a model; the wait limit runs from here.
+    models_wait_started_at: str | None = None
+
     created_at: str = ""
     updated_at: str = ""
 

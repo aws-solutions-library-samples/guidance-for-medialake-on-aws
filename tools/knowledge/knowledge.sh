@@ -16,6 +16,7 @@
 # Claims: openwiki_claims_check.mjs (needs `openwiki` on PATH). A missing openwiki FAILS the
 # check, so stale claims are not found only in CI; KNOWLEDGE_REQUIRE_OPENWIKI=0 is the explicit
 # opt-out for an environment that cannot install it (the claims are then reported NOT checked).
+# The checker finds OpenWiki's store module from that same binary; if it cannot, it says so and fails.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 MODE="${1:-check}"

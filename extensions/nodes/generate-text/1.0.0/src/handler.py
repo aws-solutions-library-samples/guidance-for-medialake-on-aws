@@ -10,16 +10,16 @@ cost tracking, and invokes the model in a single ``invoke`` call.
 The handler:
 
 1. Resolves the tagged ``model`` reference and the ``prompt`` reference
-   (``{promptId, alias}``) from config.
-2. Builds the prompt **slots** — each configured ``slots`` value is
+   (``{promptId, range | label | version}``) from config.
+2. Builds the prompt **variables** — each configured ``variables`` value is
    ``{{path.to.value}}`` interpolated against :attr:`NodeInput.data`; when no
-   slots are configured the upstream payload is passed through wholesale.
+   variables are configured the upstream payload is passed through wholesale.
 3. Calls :meth:`ModelsClient.invoke` with the prompt reference (the service
    compiles + invokes), and returns the assistant message text as ``text``.
 
 Slots, not variables: the v2 Prompt Service splits the single v1 ``variables``
 bag into *template variables* (import-time, frozen into the published version)
-and *slots* (the render-time values a caller supplies). A pipeline node only ever
+and *variables* (the render-time values a caller supplies). A pipeline node only ever
 supplies the latter, and the Models Service's ``PromptRefSchema`` is ``.strict()``
 — sending ``variables`` is a 422, not a silent drop.
 """
@@ -47,8 +47,43 @@ logger = logging.getLogger(__name__)
 
 _VARIABLE_PATTERN = re.compile(r"\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}")
 
-_DEFAULT_ALIAS = "production"
 
+
+
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
+
+
+def _prompt_reference(config: dict[str, Any]) -> dict[str, Any]:
+    """The ``promptRef`` the Models service compiles: id plus ONE of range, label, version.
+
+    A reference with none of the three binds the current major (``^1``), never a
+    moving ``latest``: a prompt's major is its contract with the node.
+    """
+    prompt_cfg = config.get("prompt")
+    if not isinstance(prompt_cfg, dict) or not prompt_cfg.get("promptId"):
+        raise ValueError("generate-text: 'prompt' must reference a prompt by promptId")
+    ref: dict[str, Any] = {"promptId": str(prompt_cfg["promptId"])}
+    for key in ("version", "label", "range"):
+        value = prompt_cfg.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            return ref
+    ref["range"] = _DEFAULT_RANGE
+    return ref
+
+
+def _prompt_label(ref: dict[str, Any]) -> str:
+    """How the binding is described in logs and attribution (``^1``, ``production``, ``1.2.0``)."""
+    return str(ref.get("version") or ref.get("label") or ref.get("range") or "")
+
+
+def _invoke_metadata(config: dict[str, Any]) -> dict[str, Any]:
+    """Request metadata: the safety-checker setting rides with the call."""
+    metadata: dict[str, Any] = {}
+    if config.get("safetyChecker") is False:
+        metadata["safetyChecker"] = False
+    return metadata
 
 def _resolve_path(data: dict[str, Any], path: str) -> Any:
     current: Any = data
@@ -98,16 +133,16 @@ def _prompt_diagnostics(result: dict[str, Any]) -> dict[str, Any]:
     return {key: diagnostics[key] for key in keep if key in diagnostics}
 
 
-def _build_slots(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+def _build_variables(config: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     """Resolve the prompt slot values passed to the Prompt Service.
 
     Configured ``slots`` values are ``{{path}}``-interpolated against the
     upstream payload; when empty, the upstream payload is passed through so a
     prompt's slots can be filled from its keys directly.
     """
-    raw_slots = config.get("slots")
-    if isinstance(raw_slots, dict) and raw_slots:
-        return {key: _interpolate(value, data) for key, value in raw_slots.items()}
+    raw_variables = config.get("variables")
+    if isinstance(raw_variables, dict) and raw_variables:
+        return {key: _interpolate(value, data) for key, value in raw_variables.items()}
     return dict(data)
 
 
@@ -131,19 +166,15 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if not model_ref:
         raise ValueError("generate-text: 'model' config field is required")
 
-    prompt_cfg = config.get("prompt")
-    prompt_id = prompt_cfg.get("promptId") if isinstance(prompt_cfg, dict) else None
-    if not prompt_id:
-        raise ValueError(
-            "generate-text: 'prompt' must reference a prompt by promptId",
-        )
-    alias = (prompt_cfg.get("alias") if isinstance(prompt_cfg, dict) else None) or _DEFAULT_ALIAS
+    prompt_ref = _prompt_reference(config)
+    prompt_id = prompt_ref["promptId"]
+    binding = _prompt_label(prompt_ref)
 
-    slots = _build_slots(config, data)
+    variables = _build_variables(config, data)
 
     ctx.logger.info(
         "generate-text: invoking Models Service",
-        extra={"prompt_id": prompt_id, "alias": alias},
+        extra={"prompt_id": prompt_id, "binding": binding},
     )
 
     # Message content comes entirely from the prompt_service (the compiled IR is
@@ -156,11 +187,12 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": slots,
+            "promptRef": prompt_ref,
+            "variables": variables,
         },
+        metadata=_invoke_metadata(config),
     )
-    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(result, prompt_id=prompt_id, prompt_alias=binding)
 
     output = result.get("output") or {}
     messages = output.get("messages") or []

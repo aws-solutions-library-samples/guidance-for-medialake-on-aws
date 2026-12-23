@@ -1,0 +1,15 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First release of the Azure Blob Storage connector. It copies the blobs of one container
+  into a landing bucket Media Lake makes for the connector and keeps the copy in step:
+  new blobs, overwrites (a new version of the same asset) and deletes, found from Event Grid
+  notices that are only hints and are checked against Azure before anything is copied.
+  Sign-in is keyless (the connector's AWS role is trusted by a federated credential on a
+  managed identity in the customer's subscription). The customer deploys the ARM template in
+  customer/, types the identity's client id back and presses Check connection; the connector
+  then counts the container and a person starts the first copy. Page blobs, append blobs and
+  blobs in the archive tier are skipped, each with a named reason.

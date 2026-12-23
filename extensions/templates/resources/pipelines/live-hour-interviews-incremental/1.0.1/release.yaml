@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-18
+date_source: authored
+change_kind: fix
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Declares the self-hosted models this pipeline calls, so importing it installs them:
+  `wespeaker-voxceleb-resnet34-lm-onnx`.
+  The pipeline itself is unchanged.

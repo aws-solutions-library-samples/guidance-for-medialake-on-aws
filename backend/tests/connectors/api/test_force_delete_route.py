@@ -23,7 +23,6 @@ from tests._support.connector_templates import template
 from tests.connectors.api.test_create_connector_generic_path import route  # noqa: F401
 from tests.connectors.api.test_delete_cleanup_route import (
     _delete,
-    _error_code,
     box,  # noqa: F401
 )
 
@@ -113,7 +112,7 @@ def test_a_forced_delete_answers_what_may_remain_and_who_forced_it(admin) -> Non
     assert data["forced"] is True
     assert data["forcedBy"] == "admin-1"
     kinds = [entry["kind"] for entry in data["mayRemain"]]
-    # The Box declaration: cleanup, notify and a copy target.
+    # The Box declaration: cleanup, notify and a landing bucket.
     assert kinds == ["source_state", "source_webhooks", "open_uploads"]
     assert data["retained"] == []
     logged = [c.args[0] for c in admin.handler.logger.warning.call_args_list]
@@ -178,15 +177,14 @@ def test_the_forced_preview_lists_what_may_remain_and_changes_nothing(admin) -> 
     admin.repository.apply_change.assert_not_called()
 
 
-def test_a_forced_delete_still_refuses_a_connector_others_copy_into(admin) -> None:
-    admin.repository.copy_targets_registered.return_value = (["copier-1"], 1)
-
+def test_nothing_refuses_a_delete_because_others_copy_into_the_connector(admin) -> None:
+    """The ``CONNECTOR_TARGETED`` guard is gone with the copy target: a connector copies
+    into a bucket of its own, so no connector is ever another's target."""
     response = _delete(admin, {"confirm": True, "force": True})
 
-    assert response.status_code == 409
-    assert _error_code(response) == "CONNECTOR_TARGETED"
-    admin.repository.apply_change.assert_not_called()
-    admin.repository.delete_partition_rows.assert_not_called()
+    assert response.status_code == 200, response.body
+    admin.repository.apply_change.assert_called_once()
+    assert not hasattr(admin.module, "_refuse_targeted")
 
 
 # ---------------------------------------------------------------- the partition sweep
@@ -212,7 +210,6 @@ def test_the_partition_sweep_keeps_only_the_record_rows() -> None:
         pk = "TENANT#t1#CONNECTOR#c1"
         sks = [
             "INFO",
-            "COPY_TARGETS",
             "SYNC#2026-12-01T00:00:00Z",
             "SOURCE#1",
             "SOURCESTATE#1",
@@ -231,7 +228,7 @@ def test_the_partition_sweep_keeps_only_the_record_rows() -> None:
         left = sorted(i["SK"] for i in table.scan()["Items"] if i["PK"] == pk)
         other = [i for i in table.scan()["Items"] if i["PK"] != pk]
     assert (removed, done) == (6, True)
-    assert left == ["COPY_TARGETS", "INFO", "SYNC#2026-12-01T00:00:00Z"]
+    assert left == ["INFO", "SYNC#2026-12-01T00:00:00Z"]
     assert len(other) == 1
 
 

@@ -28,7 +28,7 @@ from aws_cdk import App, Environment, Stack
 from aws_cdk import aws_apigateway as apigw
 from aws_cdk.assertions import Template
 
-from constants import Deprovision, LambdaLayers, ModelRuntime, SSMPaths
+from constants import IAM, Deprovision, LambdaLayers, ModelRuntime, SSMPaths
 from repo_paths import repo_path
 from stacks.model_runtime_stack import (
     API_HANDLER,
@@ -516,6 +516,11 @@ def test_exec_role_keeps_todays_async_reads(template):
 # ── network ────────────────────────────────────────────────────────
 
 
+def test_no_restricted_s3_endpoint_when_models_share_the_private_subnets():
+    shared = Template.from_stack(_stack(models_use_private_subnets=True)).to_json()
+    assert _of_type(shared, "AWS::EC2::VPCEndpoint") == {}
+
+
 def test_restricted_s3_endpoint_names_only_the_three_buckets(template):
     _, endpoint = _one(template, "AWS::EC2::VPCEndpoint")
     props = endpoint["Properties"]
@@ -835,7 +840,12 @@ def test_boundary_fits_the_managed_policy_size_limit():
     document = json.dumps(
         _resolved(boundary["Properties"]["PolicyDocument"]), separators=(",", ":")
     )
-    assert len(document) < 6144, len(document)
+    limit = IAM.MANAGED_POLICY_MAX_CHARS
+    assert len(document) < limit, (
+        f"the model runtime boundary renders at {len(document)} characters, at or over "
+        f"IAM's {limit}-character limit; headroom to the limit is "
+        f"{limit - len(document)} characters"
+    )
 
 
 # ── table ──────────────────────────────────────────────────────────

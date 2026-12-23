@@ -32,7 +32,10 @@ from .conftest import DATA_BUCKET, EXECUTION_ID, PIPELINE_ID, TENANT_ID, seed_in
 #: which is fine for these tests because we seed the specific input each
 #: example uses with ``seed_input``.
 _PBT_SETTINGS = settings(
-    max_examples=20,
+    # shortcut: 10 examples. Each one stands up a moto S3 bucket, so 20 made six tests take
+    # 14 s each. The unit tests pin the same checks by example; raise this only if a
+    # middleware bug gets past them.
+    max_examples=10,
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )

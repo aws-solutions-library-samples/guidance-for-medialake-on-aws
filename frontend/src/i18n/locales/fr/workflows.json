@@ -603,6 +603,22 @@
       "BLAST_RADIUS_NOTE": "La portée d'équipe limite les bénéficiaires des accès : les accès détenus par des non-membres cessent d'être effectifs.",
       "MEMBERSHIP_ERROR": "La portée d'équipe a été refusée : vous devez être membre de l'équipe sélectionnée (et de l'équipe propriétaire actuelle) pour la modifier."
     },
+    "RUN_AS": {
+      "LABEL": "Exécuter en tant que",
+      "BADGE": "Exécuté en tant que",
+      "ITSELF": "Le pipeline lui-même (par défaut)",
+      "ME": "Moi",
+      "TEAM": "Une équipe",
+      "OTHER_USER": "Un autre utilisateur ({{id}})",
+      "TEAM_PICKER_LABEL": "Équipe",
+      "NO_TEAMS": "Aucune équipe disponible pour l'exécution.",
+      "NOTE_ITSELF": "Sans personne à représenter, le pipeline peut lire, modifier et supprimer les collections partagées avec tout le monde, et aucune autre.",
+      "NOTE_USER": "Lorsque personne ne lance une exécution (planification, événement), ses étapes de collection agissent avec les accès de cet utilisateur.",
+      "NOTE_TEAM": "Lorsque personne ne lance une exécution (planification, événement), ses étapes de collection agissent en tant que membre de cette équipe.",
+      "STARTER_NOTE": "Une exécution lancée par une personne agit toujours en tant que cette personne.",
+      "EFFECT_NOTE": "Une modification de ce réglage, y compris son effacement, s'applique dès l'enregistrement. Aucun déploiement n'est nécessaire.",
+      "GUARD_NOTE": "Tant que ce réglage est défini, seuls cet utilisateur, un administrateur de cette équipe ou un administrateur du locataire peuvent modifier les étapes ou déployer. Toute personne pouvant modifier le pipeline peut l'effacer."
+    },
     "ENVIRONMENT_CHIP": {
       "VERSION": "v{{version}}",
       "BEHIND_one": "{{count}} en retard",
@@ -816,7 +832,6 @@
     "NODE_VERSION_DRAG_HINT": "Glissez une version sur le canevas",
     "NODE_VERSION_LOADING": "Chargement des versions...",
     "NODE_VERSION_LOAD_FAILED": "Échec du chargement des versions",
-    "NODE_COMING_SOON": "Bientôt disponible",
     "NODE_INPUTS": "Entrées",
     "NODE_OUTPUTS": "Sorties",
     "FACE_PARAMS": "Paramètres du nœud",
@@ -1028,6 +1043,7 @@
       "REVIEW": "Révision",
       "ENTITIES": "Entités",
       "ASSET_OPERATIONS": "Opérations sur les actifs",
+      "COLLECTIONS": "Collections",
       "THIRD_PARTY_INTEGRATION": "Intégrations tierces",
       "FLOW": "Flux"
     },
@@ -1585,7 +1601,26 @@
     "PROMPT_SLOTS_DEFAULT": "défaut : {{value}}",
     "PROMPT_SLOTS_UNKNOWN": "non déclaré par le prompt",
     "PROMPT_SLOTS_REMOVE": "Supprimer l'emplacement {{name}}",
-    "REQUIRED": "requis"
+    "REQUIRED": "requis",
+    "PROMPT_RANGE": "Dernière {{major}}.x",
+    "PROMPT_LABEL_OPTION": "Étiquette {{label}} (→ {{version}})",
+    "PROMPT_VERSION_OPTION": "Exactement {{version}}",
+    "PROMPT_INLINE_OPTION": "Prompt en ligne (hors catalogue)",
+    "PROMPT_INLINE_BADGE": "Hors catalogue",
+    "PROMPT_INLINE_HELP": "Porté par ce nœud seulement ; rien d’autre ne peut le réutiliser ni le versionner. Enregistrez-le comme prompt pour le partager.",
+    "PROMPT_REFERENCE": "Version",
+    "PROMPT_UNPUBLISHED": "Ce prompt n’a pas encore de version publiée ; le nœud échouera à l’exécution jusqu’à ce qu’une version soit publiée.",
+    "PROMPT_UPDATE_AVAILABLE": "Nouvelle version disponible",
+    "PROMPT_USE_LATEST": "Utiliser la dernière ({{version}})",
+    "PROMPT_VARIABLES_INLINE": "Un prompt en ligne déclare ses propres variables ; les valeurs amont ne lui parviennent qu’à travers elles.",
+    "PROMPT_FIT_CANNOT_RUN": "Impossible d'exécuter sur ce modèle",
+    "PROMPT_SEARCH": "Rechercher des prompts…",
+    "PROMPT_MORE": "Plus de prompts…",
+    "PROMPT_SAVE_AS": "Enregistrer comme prompt",
+    "PROMPT_SAVED_AS": "Enregistré comme prompt « {{name}} ». Publiez-le depuis le catalogue des prompts pour lier une version.",
+    "PROMPT_SAVE_FAILED": "Le prompt intégré n'a pas pu être enregistré dans le catalogue.",
+    "PROMPT_FIT_WORKS": "Compatible avec le modèle",
+    "PROMPT_FIT_WORKS_WITH_ADAPTATIONS": "Compatible avec adaptations"
   },
   "AI_MODELS": {
     "TITLE": "Modèles IA",
@@ -1621,7 +1656,8 @@
       "VIDEO": "Vidéo",
       "TRANSCRIBE": "Transcription",
       "VISION": "Vision",
-      "SEGMENT": "Segmentation"
+      "SEGMENT": "Segmentation",
+      "UPSCALE": "Upscale"
     },
     "ALIASES": {
       "DESCRIPTION": "Les alias curatés se résolvent en modèles fournisseur — une route est un passthrough, plusieurs routes prioritisées forment un routeur basé sur des règles.",
@@ -2205,6 +2241,17 @@
       "STATUS_CLEANUP_ABANDONED": "Nettoyage abandonné",
       "DRIVER_SAGEMAKER_ASYNC": "Point de terminaison SageMaker asynchrone",
       "DRIVER_LAMBDA_CONTAINER": "AWS Lambda"
+    },
+    "FIT": {
+      "TITLE": "Compatibilité de cet alias avec ses prompts et pipelines",
+      "NO_FOLLOWERS": "Rien ne recommande ni n’utilise encore cet alias.",
+      "SUMMARY": "{{followers}} suiveur(s) vérifié(s) — {{cannotRun}} incompatible(s) avec les nouvelles routes, {{unchecked}} non vérifié(s).",
+      "BINDING": "Pipeline {{pipeline}} · nœud {{node}}",
+      "PROMPT": "Prompt {{prompt}} {{version}}",
+      "WORKS": "compatible",
+      "WORKS_WITH_ADAPTATIONS": "s’adapte",
+      "CANNOT_RUN": "incompatible",
+      "UNCHECKED": "non vérifié"
     }
   },
   "PRESETS": {

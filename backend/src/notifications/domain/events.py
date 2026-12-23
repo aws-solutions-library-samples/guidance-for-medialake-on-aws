@@ -5,17 +5,6 @@ from typing import ClassVar
 
 
 @dataclass
-class NotificationCreated:
-    """Published when a new notification is queued."""
-
-    notification_id: str = ""
-    user_id: str = ""
-    notification_type: str = ""
-    source: str = field(default="media-lake.notifications", init=False)
-    detail_type: str = field(default="NotificationCreated", init=False)
-
-
-@dataclass
 class NotificationRead:
     """Published when a notification is marked as read."""
 
@@ -23,6 +12,9 @@ class NotificationRead:
     user_id: str = ""
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="NotificationRead", init=False)
+    activity: ClassVar[None] = (
+        None  # per-click personal inbox state change, noise on a tenant activity page
+    )
 
 
 @dataclass
@@ -32,6 +24,9 @@ class AllNotificationsRead:
     user_id: str = ""
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="AllNotificationsRead", init=False)
+    activity: ClassVar[None] = (
+        None  # personal inbox housekeeping (mark-all-read), not tenant-level activity
+    )
 
 
 @dataclass
@@ -42,6 +37,9 @@ class NotificationDismissed:
     user_id: str = ""
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="NotificationDismissed", init=False)
+    activity: ClassVar[None] = (
+        None  # per-click personal inbox state change, noise on a tenant activity page
+    )
 
 
 @dataclass
@@ -51,6 +49,9 @@ class AllNotificationsDismissed:
     user_id: str = ""
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="AllNotificationsDismissed", init=False)
+    activity: ClassVar[None] = (
+        None  # personal inbox housekeeping (clear-all), not tenant-level activity
+    )
 
 
 @dataclass
@@ -60,6 +61,12 @@ class NotificationPreferencesUpdated:
     user_id: str = ""
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="NotificationPreferencesUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "notification_preferences",
+        "resource_id": "user_id",
+        "actor_id": "user_id",
+    }
 
 
 @dataclass
@@ -79,3 +86,9 @@ class TenantDataErased:
     event_group_by: ClassVar[str | None] = "tenant_id"
     source: str = field(default="media-lake.notifications", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

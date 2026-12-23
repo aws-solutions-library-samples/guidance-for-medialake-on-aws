@@ -37,18 +37,15 @@ export const useUpdateCollectionType = typeHooks.useUpdate;
 export const useDeleteCollectionType = typeHooks.useDelete;
 
 /**
- * The compiled JSON Schema of a type's block, for rendering the metadata form. `major`
- * defaults to the type's current major; pass the collection's own to edit against the major
- * it was written with. A type with no block answers `schema: null`.
+ * The compiled JSON Schema of the newest live major of a type's block, for rendering the
+ * metadata form. A type with no block answers `schema: null`.
  */
-export function useCollectionTypeSchema(typeId: string | null | undefined, major?: number | null) {
+export function useCollectionTypeSchema(typeId: string | null | undefined) {
   return useQuery<CollectionTypeSchema, ApiError>({
-    queryKey: [...collectionTypeKeys.detail(typeId ?? ''), 'schema', major ?? 'current'],
+    queryKey: [...collectionTypeKeys.detail(typeId ?? ''), 'schema'],
     queryFn: ({ signal }) =>
       getData<CollectionTypeSchema>(
-        `collection-types/${encodeURIComponent(typeId ?? '')}/schema${
-          major ? `?major=${major}` : ''
-        }`,
+        `collection-types/${encodeURIComponent(typeId ?? '')}/schema`,
         signal
       ),
     enabled: Boolean(typeId),

@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from node_middleware.http_client import (
+    EXECUTION_ID_HEADER,
     PIPELINE_NODE_SERVICE_ID,
     SOURCE_SERVICE_HEADER,
     ExternalHostRefusedError,
@@ -60,6 +61,31 @@ def test_source_service_header_sent_on_every_request() -> None:
     assert headers[SOURCE_SERVICE_HEADER] == PIPELINE_NODE_SERVICE_ID
     assert headers["X-Tenant-Id"] == "tenant-1"
     assert headers["X-Correlation-Id"] == "corr-1"
+
+
+def test_the_run_is_named_on_a_platform_call() -> None:
+    """The authorizer reads who started the run from the run's record; this names the run."""
+    requests_mod, captured = _capture_request()
+    with patch.dict("sys.modules", {"requests": requests_mod}):
+        _client(execution_id="exec-1").get("https://api.internal/v1/collections/c1")
+
+    assert captured["headers"][EXECUTION_ID_HEADER] == "exec-1"
+
+
+def test_no_run_header_without_a_run() -> None:
+    requests_mod, captured = _capture_request()
+    with patch.dict("sys.modules", {"requests": requests_mod}):
+        _client().get("https://api.internal/v1/collections/c1")
+
+    assert EXECUTION_ID_HEADER not in captured["headers"]
+
+
+def test_the_run_is_not_named_to_an_external_host() -> None:
+    requests_mod, captured = _capture_request()
+    with patch.dict("sys.modules", {"requests": requests_mod}):
+        _client(execution_id="exec-1").get("https://example.org/thing", sign=None)
+
+    assert EXECUTION_ID_HEADER not in captured["headers"]
 
 
 def test_source_service_header_not_overwritten_when_caller_sets_it() -> None:

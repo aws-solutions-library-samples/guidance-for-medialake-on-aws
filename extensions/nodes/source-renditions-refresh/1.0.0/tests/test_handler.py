@@ -1,4 +1,4 @@
-"""source-renditions-refresh 1.0.0 (F-48 / F-53)."""
+"""source-renditions-refresh 1.0.0."""
 
 from __future__ import annotations
 

@@ -13,8 +13,6 @@ Answers 202 once the command is on the connector's queue.
 
 from __future__ import annotations
 
-import json
-
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError
 from aws_lambda_powertools.metrics import MetricUnit
 from domain.worker_settings import config_of
@@ -22,6 +20,7 @@ from pydantic import Field
 from shared_utilities import get_current_context, json_response
 from shared_utilities.exceptions import MediaLakeError, NotFoundError
 from shared_utilities.models import BaseRequest
+from shared_utilities.sqs_send import send_message
 
 from handler import _get_sqs_client, app, logger, metrics, repository, tracer
 
@@ -78,20 +77,20 @@ def restore_object(connector_id: str):
             details={"connectorId": connector_id, "key": body.key},
         )
 
-    _get_sqs_client().send_message(
-        QueueUrl=queue_url,
-        MessageBody=json.dumps(
-            {
-                "_command": "restore_version",
-                "bucket": _setting(item, "bucketName", "bucket_name"),
-                "key": body.key,
-                "objectVersionId": body.object_version_id,
-                "assetId": body.asset_id,
-                "representationId": body.representation_id,
-                "versionId": body.version_id,
-                "requestedBy": ctx.user_id,
-            }
-        ),
+    send_message(
+        queue_url,
+        {
+            "_command": "restore_version",
+            "bucket": _setting(item, "bucketName", "bucket_name"),
+            "key": body.key,
+            "objectVersionId": body.object_version_id,
+            "assetId": body.asset_id,
+            "representationId": body.representation_id,
+            "versionId": body.version_id,
+            "requestedBy": ctx.user_id,
+        },
+        tenant_id=ctx.tenant_id,
+        client=_get_sqs_client(),
     )
     metrics.add_metric(name="RestoreObjectRequested", unit=MetricUnit.Count, value=1)
     logger.info(

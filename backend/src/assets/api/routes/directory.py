@@ -51,4 +51,5 @@ def mentionable() -> Any:
         limit=limit,
         source_service=_SOURCE_SERVICE,
     )
-    return json_response(data=[c.to_dict() for c in candidates], convert_case=False)
+    items = [c.to_dict() for c in candidates]
+    return json_response(data=items, convert_case=False)

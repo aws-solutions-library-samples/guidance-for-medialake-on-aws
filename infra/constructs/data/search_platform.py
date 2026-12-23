@@ -96,8 +96,8 @@ class OpenSearchPlatformProps:
     search_telemetry_hot_days: int = OsConst.SEARCH_TELEMETRY_DEFAULT_HOT_DAYS
     search_telemetry_total_days: int = OsConst.SEARCH_TELEMETRY_DEFAULT_TOTAL_DAYS
     #: Searchable audit retention, from ``audit`` in deploy-config.yaml.
-    audit_index_hot_days: int = OsConst.AUDIT_LOGS_DEFAULT_HOT_DAYS
-    audit_index_retention_days: int = OsConst.AUDIT_LOGS_DEFAULT_TOTAL_DAYS
+    audit_index_hot_days: int = OsConst.ACTIVITY_EVENTS_DEFAULT_HOT_DAYS
+    audit_index_retention_days: int = OsConst.ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS
 
 
 class OpenSearchPlatform(Construct):
@@ -345,22 +345,20 @@ class OpenSearchPlatform(Construct):
             "cluster_settings": dict(ContentIndexConst.CLUSTER_SETTINGS),
             "ism_policies": [
                 {
-                    "id": OsConst.ACTIVITY_LOGS_ISM_POLICY,
-                    "body": OsConst.ACTIVITY_LOGS_ISM_POLICY_BODY,
-                },
-                {
-                    "id": OsConst.AUDIT_LOGS_ISM_POLICY,
-                    # From the environment's ``audit`` config: how long audit stays
-                    # searchable is a per-deployment compliance choice.
-                    "body": OsConst.audit_logs_ism_policy_body(
+                    "id": OsConst.ACTIVITY_EVENTS_ISM_POLICY,
+                    # From the environment's ``audit`` config: how long activity stays
+                    # hot-searchable is a per-deployment choice. The Iceberg archive
+                    # holds everything regardless, so the default window is short.
+                    "body": OsConst.activity_events_ism_policy_body(
                         hot_days=self._props.audit_index_hot_days,
                         total_days=self._props.audit_index_retention_days,
                     ),
                 },
-                # Search telemetry — query → impression → click.
-                # Shorter retention than audit-logs: implicit relevance judgements describe a
-                # corpus and a ranking configuration that age out, whereas an audit record
-                # answers a compliance question.
+                # Search telemetry — query → impression → click. Retained on its
+                # own clock, independent of activity-events: implicit relevance
+                # judgements age with the corpus and ranking configuration, while
+                # the activity stream's permanent record lives in the archive, not
+                # the hot index.
                 {
                     "id": OsConst.SEARCH_TELEMETRY_ISM_POLICY,
                     # Built from the ENVIRONMENT's retention, not the shipped constant: this is
@@ -378,10 +376,9 @@ class OpenSearchPlatform(Construct):
             ],
             "templates": [
                 {
-                    "name": OsConst.ACTIVITY_LOGS_TEMPLATE,
-                    "body": OsConst.ACTIVITY_LOGS_TEMPLATE_BODY,
+                    "name": OsConst.ACTIVITY_EVENTS_TEMPLATE,
+                    "body": OsConst.ACTIVITY_EVENTS_TEMPLATE_BODY,
                 },
-                {"name": OsConst.AUDIT_LOGS_TEMPLATE, "body": OsConst.AUDIT_LOGS_TEMPLATE_BODY},
                 {
                     "name": OsConst.SEARCH_TELEMETRY_TEMPLATE,
                     "body": OsConst.SEARCH_TELEMETRY_TEMPLATE_BODY,
@@ -398,24 +395,16 @@ class OpenSearchPlatform(Construct):
             ],
             "rollover_indices": [
                 {
-                    "name": OsConst.ACTIVITY_LOGS_INITIAL_INDEX,
-                    "alias_write": OsConst.ACTIVITY_LOGS_WRITE_ALIAS,
-                    "alias_read": OsConst.ACTIVITY_LOGS_READ_ALIAS,
-                    # Strict top-level mapping, like audit-logs: converge the live index.
-                    "mappings": OsConst.ACTIVITY_LOGS_TEMPLATE_BODY["template"]["mappings"],
-                },
-                {
-                    "name": OsConst.AUDIT_LOGS_INITIAL_INDEX,
-                    "alias_write": OsConst.AUDIT_LOGS_WRITE_ALIAS,
-                    "alias_read": OsConst.AUDIT_LOGS_READ_ALIAS,
+                    "name": OsConst.ACTIVITY_EVENTS_INITIAL_INDEX,
+                    "alias_write": OsConst.ACTIVITY_EVENTS_WRITE_ALIAS,
+                    "alias_read": OsConst.ACTIVITY_EVENTS_READ_ALIAS,
                     # Converge the LIVE write index onto the template's mapping,
                     # not just newly-created ones. The template governs creation
                     # only, so without this a deployed environment keeps the
-                    # mapping its audit index was born with — and the strict
-                    # mapping that omitted `performed_by`/`severity` kept
-                    # rejecting every actor-attributed event with 400 until the
-                    # stream happened to roll over.
-                    "mappings": OsConst.AUDIT_LOGS_TEMPLATE_BODY["template"]["mappings"],
+                    # mapping its index was born with — and a strict mapping
+                    # that gains a field rejects every document carrying it with
+                    # 400 until the stream happens to roll over.
+                    "mappings": OsConst.ACTIVITY_EVENTS_TEMPLATE_BODY["template"]["mappings"],
                 },
                 {
                     "name": OsConst.SEARCH_TELEMETRY_INITIAL_INDEX,

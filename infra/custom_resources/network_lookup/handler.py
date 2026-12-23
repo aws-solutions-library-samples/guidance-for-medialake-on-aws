@@ -86,6 +86,8 @@ def inputs_from(props: dict[str, Any]) -> checks.NetworkInputs:
         model_subnet_ids=_csv(props.get("ModelSubnetIds")),
         model_subnet_cidrs=_csv(props.get("ModelSubnetCidrs")),
         model_subnet_mask=int(props.get("ModelSubnetMask", 24)),
+        models_use_private_subnets=str(props.get("ModelsUsePrivateSubnets", "false")).lower()
+        == "true",
         endpoints=_csv(props.get("Endpoints")),
         resource_prefix=props.get("ResourcePrefix", ""),
         environment=props.get("Environment", ""),

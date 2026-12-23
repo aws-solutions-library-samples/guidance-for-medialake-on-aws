@@ -446,3 +446,54 @@ class TestUnknownPlane:
     def test_an_unknown_plane_is_not_found_rather_than_a_crash(self):
         with pytest.raises(TemplateNotFoundError):
             _load(CountingRepo(), "spaceship", "x", "1.0.0")
+
+
+class TestModelRequirements:
+    """Each release's own model list travels on its plan input, pulled-in ones too."""
+
+    @staticmethod
+    def _with_models(repo, resource_id, version, *model_ids):
+        from templates.domain.manifests import ModelRequirementDecl
+
+        record = repo.standalone_releases[(resource_id, version)]
+        repo.standalone_releases[(resource_id, version)] = record.model_copy(
+            update={
+                "model_requirements": [
+                    ModelRequirementDecl(model_id=m, version_range=">=1.0.0 <2.0.0")
+                    for m in model_ids
+                ]
+            }
+        )
+
+    def test_a_standalone_entry_and_what_it_pulls_in_carry_their_own_models(self):
+        repo = (
+            CountingRepo()
+            .with_standalone(kind="pipeline")
+            .with_standalone(resource_id="other", kind="pipeline")
+        )
+        _depend(repo, "res-1", "1.0.0", target="other")
+        self._with_models(repo, "res-1", "1.0.0", "own")
+        self._with_models(repo, "other", "1.0.0", "theirs")
+        entry, pulled = _load(repo, PLANE_RESOURCE, "res-1", "1.0.0").source.resources
+        assert [m.model_id for m in entry.model_requirements] == ["own"]
+        assert (entry.pulled_in, pulled.pulled_in) == (False, True)
+        assert [m.model_id for m in pulled.model_requirements] == ["theirs"]
+
+    def test_a_package_member_carries_its_own_models(self):
+        repo = CountingRepo().with_package(resources=[("a", "pipeline")])
+        self._with_models(repo, "res-a", "2.0.0", "m")
+        (member,) = _load(repo, PLANE_PACKAGE, "pkg-1", "1.0.0").source.resources
+        assert [m.model_id for m in member.model_requirements] == ["m"]
+        assert member.pulled_in is False
+
+    def test_a_raw_stored_requirement_is_read_as_a_declaration(self):
+        repo = CountingRepo().with_standalone(kind="pipeline")
+        record = repo.standalone_releases[("res-1", "1.0.0")]
+        repo.standalone_releases[("res-1", "1.0.0")] = record.model_construct(
+            **{
+                **dict(record),
+                "model_requirements": [{"model_id": "m", "version_range": "^1.0.0"}],
+            }
+        )
+        (entry,) = _load(repo, PLANE_RESOURCE, "res-1", "1.0.0").source.resources
+        assert entry.model_requirements[0].version_range == "^1.0.0"

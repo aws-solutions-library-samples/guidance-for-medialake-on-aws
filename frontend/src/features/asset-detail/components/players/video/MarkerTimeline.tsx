@@ -59,6 +59,7 @@ import {
 } from '../../../store/detailPlayerTimeStore';
 import { useSegmentEditorGuard } from '../../../context/SegmentEditorGuardContext';
 import { storyBandColor } from '../../../hooks/storyBand';
+import { useAssetTimeFormat } from '../../../hooks/useAssetTimeFormat';
 
 /** Width of the label column. One value, so the playhead can be placed from it. */
 const LABEL_WIDTH_PX = 216;
@@ -169,7 +170,7 @@ export const MarkerTimeline = memo(function MarkerTimeline({
       {open ? (
         <div className="min-h-0 overflow-y-auto pb-1" data-testid="marker-timeline-rows">
           <div className="relative">
-            <Ruler durationMs={durationMs} onSeek={onSeek} />
+            <Ruler assetId={assetId} durationMs={durationMs} onSeek={onSeek} />
             {groups.map((group) => {
               const keys = namespacesOf(group.rows);
               const closed = closedGroups[group.group] ?? false;
@@ -274,6 +275,7 @@ const TimelineLane = memo(function TimelineLane({
   const { toggleLane, toggleMarkerSelection } = useAssetDetailActions();
   const { requestTransition } = useSegmentEditorGuard();
   const selected = useSelectedMarker(assetId);
+  const formatTime = useAssetTimeFormat(assetId, formatTimecode);
   const query = useNamespaceSegments(assetId, bar.namespace, bar.alias, { enabled: visible });
   // Keep the track empty until the shared infinite query reaches its terminal page.
   // Rendering an in-flight prefix would make marker positions/counts describe a
@@ -391,7 +393,7 @@ const TimelineLane = memo(function TimelineLane({
             : typeof item.payload?.label === 'string'
               ? item.payload.label
               : '';
-          const name = `${label} · ${formatTimecode(start)}–${formatTimecode(end)}${text ? ` · ${text}` : ''}`;
+          const name = `${label} · ${formatTime(start)}–${formatTime(end)}${text ? ` · ${text}` : ''}`;
           return (
             <button
               key={item.id}
@@ -438,8 +440,18 @@ const TimelineLane = memo(function TimelineLane({
  * up with it whatever the player's chroming looks like. Click or drag to seek. Sticky,
  * so it stays in view while the lanes scroll under it.
  */
-function Ruler({ durationMs, onSeek }: { durationMs: number; onSeek?: (seconds: number) => void }) {
+function Ruler({
+  assetId,
+  durationMs,
+  onSeek,
+}: {
+  assetId: string;
+  durationMs: number;
+  onSeek?: (seconds: number) => void;
+}) {
   const { t } = useI18n(['assets']);
+  // Wall-clock time of day for a live source on a real clock; seeks stay in asset time.
+  const formatTime = useAssetTimeFormat(assetId, formatTimecode);
   const currentMs = useDetailPlayerCurrentTime() * 1000;
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -461,7 +473,7 @@ function Ruler({ durationMs, onSeek }: { durationMs: number; onSeek?: (seconds: 
         className="flex-shrink-0 px-2 text-[9px] uppercase tracking-wide text-text-tertiary"
         style={{ width: LABEL_WIDTH_PX }}
       >
-        {formatTimecode(currentMs)}
+        {formatTime(currentMs)}
       </div>
       <div
         ref={(element) => {
@@ -473,7 +485,7 @@ function Ruler({ durationMs, onSeek }: { durationMs: number; onSeek?: (seconds: 
         aria-valuemin={0}
         aria-valuemax={Math.round(durationMs / 1000)}
         aria-valuenow={Math.round(currentMs / 1000)}
-        aria-valuetext={formatTimecode(currentMs)}
+        aria-valuetext={formatTime(currentMs)}
         className={clsx(
           'relative mr-2 h-full min-w-0 flex-1 select-none border-b border-border',
           dragging ? 'cursor-grabbing' : 'cursor-pointer'
@@ -506,7 +518,7 @@ function Ruler({ durationMs, onSeek }: { durationMs: number; onSeek?: (seconds: 
           >
             <span className="absolute bottom-0 h-1.5 w-px bg-border" aria-hidden="true" />
             <span className="absolute bottom-1.5 left-1 whitespace-nowrap font-mono text-[9px] text-text-tertiary">
-              {formatTimecode(tick.ms)}
+              {formatTime(tick.ms)}
             </span>
           </span>
         ))}

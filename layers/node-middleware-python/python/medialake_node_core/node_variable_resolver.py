@@ -383,6 +383,15 @@ def resolve_node_variables(
     def _substitute_value(value: Any) -> Any:
         if not isinstance(value, str):
             if isinstance(value, dict):
+                if isinstance(value.get("inline"), dict):
+                    # An inline prompt: its body is Handlebars the
+                    # Prompt Service renders, and a ``{{nodes.*}}`` lookalike in it is
+                    # the author's text, not a reference. Upstream values reach the
+                    # prompt only through its ``variables``.
+                    return {
+                        k: (v if k == "inline" else _substitute_value(v))
+                        for k, v in value.items()
+                    }
                 return {k: _substitute_value(v) for k, v in value.items()}
             if isinstance(value, list):
                 return [_substitute_value(item) for item in value]

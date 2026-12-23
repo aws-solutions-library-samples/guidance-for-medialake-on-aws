@@ -57,6 +57,15 @@ __all__ = [
 
 JOURNAL_COLLECTED = "WORD_ALIGNMENT_WINDOW_COLLECTED"
 JOURNAL_EMPTY = "WORD_ALIGNMENT_WINDOWS_EMPTY"
+JOURNAL_TOO_LITTLE_SPEECH = "WORD_ALIGNMENT_TOO_LITTLE_SPEECH"
+
+#: Below this many joinable words, a coverage miss means too little speech to align (a few
+#: words over music or effects), and the run ends empty. At or above it the coverage gate
+#: still refuses: a real transcript whose join failed is a fault, not silence. 100 because
+#: MIN_ASR_JOIN_COVERAGE tolerates a handful of tokenisation disagreements per document, and
+#: ten of them already put any document under 100 words below 0.9 (about 40 s of speech at
+#: 150 words a minute). See the node's README.
+DEFAULT_TOO_LITTLE_SPEECH_WORDS = 100
 
 #: The artifact stage the word timings are written under.
 ARTIFACT_STAGE = "words"
@@ -324,6 +333,14 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if not 0.0 <= minimum_asr_coverage <= 1.0:
         raise NodeContractError("minimumAsrProbabilityCoverage must be in [0, 1]")
     fail_on_sparse_asr = bool(config.get("failOnSparseAsrProbabilityCoverage", True))
+    try:
+        too_little_speech_words = int(
+            config.get("tooLittleSpeechWords", DEFAULT_TOO_LITTLE_SPEECH_WORDS)
+        )
+    except (TypeError, ValueError) as exc:
+        raise NodeContractError("tooLittleSpeechWords must be a whole number") from exc
+    if too_little_speech_words < 0:
+        raise NodeContractError("tooLittleSpeechWords must be zero or more")
 
     manifest_uri = resolve_manifest_uri(data)
     if manifest_uri is None:
@@ -395,6 +412,12 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                     "correlation_id": ctx.correlation_id,
                 },
             )
+            if joinable < too_little_speech_words:
+                # A few words over music or effects (a lyric, a shout, a hallucinated
+                # line) are too little speech to align: the join fails because there is
+                # next to nothing to join. That is normal input, so the run ends empty
+                # and says why instead of failing. A real transcript keeps the gate.
+                return _too_little_speech(ctx, joinable, asr_word_coverage, len(batches))
             if fail_on_sparse_asr:
                 raise NodeContractError(
                     "ASR word-probability coverage "
@@ -466,5 +489,53 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "asr_probability_unavailable": asr_unmeasured,
             "job_ids": job_ids,
             "window_count": len(batches),
+            "no_speech": False,
+            "note": None,
+        }
+    )
+
+
+def _too_little_speech(
+    ctx: NodeContext, joinable: int, coverage: float, window_count: int
+) -> NodeOutput:
+    """The empty result for a file with too little speech to align: no words artifact,
+    ``no_speech`` set for the pipeline to route on, and a note that says why."""
+    note = (
+        f"Too little speech to align: {joinable} words, of which {coverage:.0%} matched the "
+        "transcription. No speaker turns and no captions were written."
+    )
+    log.info(
+        JOURNAL_TOO_LITTLE_SPEECH,
+        extra={
+            "journal_event": JOURNAL_TOO_LITTLE_SPEECH,
+            "joinable": joinable,
+            "coverage": round(coverage, 4),
+            "correlation_id": ctx.correlation_id,
+        },
+    )
+    rounded = round(coverage, 4)
+    return NodeOutput(
+        data={
+            "words_artifact": None,
+            "output": {
+                "words_artifact": None,
+                "word_count": 0,
+                "audio_uri": "",
+                "audio_duration_sec": None,
+                "frame_duration_sec": None,
+                "job_id": "",
+                "model_id": "",
+                "asr_probability_coverage": rounded,
+                "asr_probability_matches": 0,
+                "asr_probability_unavailable": 0,
+            },
+            "word_count": 0,
+            "asr_probability_coverage": rounded,
+            "asr_probability_matches": 0,
+            "asr_probability_unavailable": 0,
+            "job_ids": [],
+            "window_count": window_count,
+            "no_speech": True,
+            "note": note,
         }
     )

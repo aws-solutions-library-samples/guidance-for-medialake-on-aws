@@ -54,22 +54,20 @@ export function useAssetEmbedded(assetId: string | undefined) {
       const response = await api.get<ApiResponse<{ representations: RawRepSummary[] }>>(
         `assets/${encodeURIComponent(assetId!)}/embedded`
       );
-      return (response.data?.representations ?? []).map(
-        (raw): EmbeddedRepSummary => ({
-          repId: raw.repId ?? raw.rep_id ?? '',
-          purposes: raw.purposes ?? [],
-          file: {
-            version: raw.file?.version ?? 1,
-            sizeBytes: raw.file?.sizeBytes ?? null,
-            structure: raw.file?.structure ?? null,
-          },
-          groups: (raw.groups ?? []).map((group) => ({
-            standard: group.standard ?? '',
-            count: group.count ?? 0,
-            keyFields: group.keyFields ?? group.key_fields ?? {},
-          })),
-        })
-      );
+      return (response.data?.representations ?? []).map((raw): EmbeddedRepSummary => ({
+        repId: raw.repId ?? raw.rep_id ?? '',
+        purposes: raw.purposes ?? [],
+        file: {
+          version: raw.file?.version ?? 1,
+          sizeBytes: raw.file?.sizeBytes ?? null,
+          structure: raw.file?.structure ?? null,
+        },
+        groups: (raw.groups ?? []).map((group) => ({
+          standard: group.standard ?? '',
+          count: group.count ?? 0,
+          keyFields: group.keyFields ?? group.key_fields ?? {},
+        })),
+      }));
     },
     enabled: !!assetId,
     staleTime: 60 * 1000,

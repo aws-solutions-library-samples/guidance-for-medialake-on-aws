@@ -60,7 +60,6 @@ of six times its consumer's timeout.
 | `resume_worker` | Resume queue, batch 10 | Re-invokes a non-chat run's runtime after its interrupt is answered. |
 | `delegation_worker` | Delegation queue, batch 1 | Starts a delegated child run (see [delegations](delegations.md)). |
 | `task_callback` | Event rule on `AgentTaskCompleted` from `media-lake.agents` | Answers the Step Functions task token of a pipeline agent-task node. |
-| `prompt_projection` | Buffered subscription to the prompts events | Folds prompt events into the projection (see [registry](registry.md)). |
 | `sync_to_agentcore` | Event rule on `AgentCreated`, `AgentUpdated` and `AgentDeleted` | Logs the event and answers `accepted`. It makes no AgentCore call. |
 | `tenant_deprovision` | Buffered subscription to `TenantDeletionRequested` from `media-lake.tenants`, and the deprovision final-pass queue | Erases the tenant's agents data. |
 | `gateway_interceptor` | The AgentCore Gateway, on every MCP request and response | Applies the tool policy (see [gateway](gateway.md)). |

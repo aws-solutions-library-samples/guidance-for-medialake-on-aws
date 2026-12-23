@@ -18,7 +18,9 @@ and it takes effect on the next warm/cold start):
   read/list permits; ``critical`` to keep only the most sensitive. This is the
   "which decisions are retained/surfaced adjusts accordingly" knob (AC #2).
 
-Severity ordering: ``info`` < ``warning`` < ``critical``.
+Severity ordering: ``info`` < ``warning`` < ``error`` < ``critical`` (the
+platform's four activity levels — ``shared_utilities.activity.SEVERITIES``;
+this bundle keeps its own copy for the same no-layer-import reason).
 
 Self-contained (no layer / no domain imports) — same constraint as the other
 authorizer bundle modules (``avp_client``, ``audit_emitter``, ``resource_attributes``).
@@ -36,9 +38,15 @@ logger = Logger(child=True)
 # --- severity ordering ------------------------------------------------------
 SEVERITY_INFO = "info"
 SEVERITY_WARNING = "warning"
+SEVERITY_ERROR = "error"
 SEVERITY_CRITICAL = "critical"
 
-_SEVERITY_RANK = {SEVERITY_INFO: 10, SEVERITY_WARNING: 20, SEVERITY_CRITICAL: 30}
+_SEVERITY_RANK = {
+    SEVERITY_INFO: 10,
+    SEVERITY_WARNING: 20,
+    SEVERITY_ERROR: 30,
+    SEVERITY_CRITICAL: 40,
+}
 
 # Default sensitive verbs whose PERMIT is warning-worthy (the original fixed set).
 _SENSITIVE_VERBS = frozenset({"delete", "manage", "create", "update"})

@@ -32,7 +32,7 @@ Contracts: `contracts/agent-runtime/` and `contracts/agent-message-parts/`.
 
 ## How it is deployed
 
-- **Image and versions.** CodeBuild builds the image from `1.0.0/Dockerfile` into the
+- **Image and versions.** CodeBuild builds the image from `1.1.0/Dockerfile` into the
   agents ECR repository. Each image change creates one new runtime version per
   runtime (the JWT-inbound chat runtime and the IAM-inbound runtime for task,
   child and external runs), and the `live` endpoint of each points at the current
@@ -55,5 +55,5 @@ Contracts: `contracts/agent-runtime/` and `contracts/agent-message-parts/`.
 ## Tests
 
 ```bash
-cd extensions/agents/interface-agent/1.0.0 && ../../../../infra/.venv/bin/python -m pytest tests -q
+cd extensions/agents/interface-agent/1.1.0 && ../../../../infra/.venv/bin/python -m pytest tests -q
 ```

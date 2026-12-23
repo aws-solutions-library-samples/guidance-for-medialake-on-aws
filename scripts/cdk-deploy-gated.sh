@@ -95,6 +95,10 @@ if [ -z "$region" ]; then
     fi
 fi
 
+# The deploy window's start. The gate fails a stack that is COMPLETE but was not
+# written after this (a leftover from an earlier deploy that this run never reached).
+deploy_started_at="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+
 echo "==> cdk deploy $*"
 JSII_DEPRECATED="${JSII_DEPRECATED:-quiet}" $CDK_BIN deploy "$@"
 deploy_status=$?
@@ -110,7 +114,7 @@ else
     PY=python3
 fi
 
-gate_args=()
+gate_args=(--since "$deploy_started_at")
 [ -n "$profile" ] && gate_args+=(--profile "$profile")
 [ -n "$region" ] && gate_args+=(--region "$region")
 [ -n "${DEPLOY_GATE_PREFIX:-}" ] && gate_args+=(--prefix "$DEPLOY_GATE_PREFIX")

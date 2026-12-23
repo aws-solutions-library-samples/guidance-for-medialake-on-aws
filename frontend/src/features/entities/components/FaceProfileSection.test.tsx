@@ -34,8 +34,11 @@ vi.mock('../api', () => ({
   useRemoveFaceEvidence: () => ({ mutate: mockRemove, isPending: false }),
 }));
 
+const mockCanReadFaces = vi.fn(() => true);
+
 vi.mock('@/authorization', () => ({
   usePermission: () => ({ can: mockCan }),
+  useEntityFacePermissions: () => ({ canRead: mockCanReadFaces() }),
 }));
 
 vi.mock('@/shared/components/feedback', () => ({
@@ -122,10 +125,24 @@ beforeEach(() => {
   mockUseFaceCollection.mockReturnValue({ data: { enrollmentEnabled: true } });
   mockUseFaceAppearances.mockReturnValue({ data: undefined, isSuccess: false });
   mockCan.mockReturnValue(true);
+  mockCanReadFaces.mockReturnValue(true);
   mockConfirm.mockResolvedValue(true);
 });
 
 describe('FaceProfileSection', () => {
+  it('draws nothing and starts no read without entities.faces:read (the built-in Viewer)', () => {
+    mockCanReadFaces.mockReturnValue(false);
+    mockUseEntityFaces.mockReturnValue(faces([face()]));
+
+    const { container } = render(<FaceProfileSection entityId="e-1" />);
+
+    expect(container).toBeEmptyDOMElement();
+    // None of the panel's reads is made, so the console never logs a refused request.
+    expect(mockUseEntityFaces).not.toHaveBeenCalled();
+    expect(mockUseFaceCollection).not.toHaveBeenCalled();
+    expect(mockUseFaceAppearances).not.toHaveBeenCalled();
+  });
+
   it('names the review that authorised a human-decided attachment', () => {
     mockUseEntityFaces.mockReturnValue(faces([face()]));
 

@@ -154,12 +154,45 @@ def caller_for(principal: Principal) -> dict[str, Any]:
     the Collections service. An on-behalf-of call that relays a tenant admin
     carries ``collections:admin`` (the IAM strategy adds it only within the service's ceiling).
     """
+    actor = _pipeline_actor(principal)
+    if actor.get("kind") == "service":
+        # A pipeline acting as itself: no person, no team, never an admin. The access rule
+        # opens collections shared with everyone to it (``SERVICE_PUBLIC_LEVEL``).
+        return {
+            "user_id": "",
+            "tenant_id": principal.tenant_id,
+            "is_tenant_admin": False,
+            "team_roles": {},
+            "is_service": True,
+        }
+    if actor.get("kind") == "team":
+        # A pipeline acting as its run-as team: a member of exactly that team. The id only
+        # has to be non-empty and match no user; Collections builds the same one.
+        team_id = str(actor.get("team_id") or "")
+        return {
+            "user_id": f"team:{team_id}" if team_id else "",
+            "tenant_id": principal.tenant_id,
+            "is_tenant_admin": False,
+            "team_roles": {team_id: "member"} if team_id else {},
+        }
     return {
         "user_id": acting_user_id(principal),
         "tenant_id": principal.tenant_id,
         "is_tenant_admin": is_collections_admin(principal.permissions),
         "team_roles": {team: "member" for team in principal.teams if team},
     }
+
+
+def _pipeline_actor(principal: Principal) -> dict[str, Any]:
+    """The actor the IAM strategy resolved for a pipeline node's call, or ``{}``.
+
+    Honoured only on a service principal: nothing a person's token carries can make them
+    the pipeline itself.
+    """
+    if principal.principal_type != PrincipalType.SERVICE:
+        return {}
+    actor = (principal.metadata or {}).get("pipeline_actor")
+    return actor if isinstance(actor, dict) else {}
 
 
 def acting_user_id(principal: Principal) -> str:

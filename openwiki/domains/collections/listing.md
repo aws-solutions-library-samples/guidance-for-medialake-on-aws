@@ -84,14 +84,23 @@ The filters, all optional:
 | `typeId` | Collections of that type. |
 | `search` | Words that must all appear in the name or description. A hit in the name weighs twice a hit in the description. |
 | `favorite` | Only the caller's favorites, up to 1,000 of them. |
+| `includeDeleted` | Also the deleted collections the caller may recover, and what is under them. |
 | `sort` | `name`, `createdAt` or `updatedAt`, each with a leading `-` for descending. The default is `-updatedAt`. Names sort as stored, in byte order, so capital letters come before lower-case ones. Equal values sort by id. |
 | `limit` | 1 to 100, default 50. |
 | `cursor` | The `cursor` of the previous page. |
 
 The index query holds only active collections, and leaves out every descendant of a deleted root.
 It finds the deleted roots with one filtered query, up to 1,000 of them, which stays small because
-roots are purged after 30 days. A deleted collection is never in a list. A person who may recover
-one reaches it by its id.
+roots are purged after 30 days. A deleted collection is in a list only when the request sets
+`includeDeleted`, and only for a caller who may recover it: its owner, an owner or admin of the
+owning team, or a tenant admin. The index query then holds active and deleted collections and
+leaves no subtree out, and the access rule drops every deleted candidate the caller may not
+recover. A collection under a deleted one reads `status: deleted` as well; only the one that was
+itself deleted carries `deletedAt`, and that is the one to recover. `GET
+/collections/{id}/children` takes the same parameter: it then lists the deleted children the
+caller may recover, and answers for a deleted parent instead of `COLLECTION_NOT_FOUND`. The tree
+on the collections page sets it while **Show deleted** is on. A person who may recover a
+collection also reaches it by its id.
 
 Filtering by access can leave a page short. The service then reads up to four further pages of
 candidates, each of at most 100, and stops when the page is full or the index is exhausted. There is

@@ -424,6 +424,24 @@ class AuthApiServiceStack(Stack):
             self, SSMPaths.x_origin_verify_secret_arn(p.resource_prefix, p.environment)
         )
 
+        environment_variables = {
+            "COGNITO_USER_POOL_ID": user_pool_id,
+            "COGNITO_CLIENT_ID": client_id,
+            "X_ORIGIN_VERIFY_SECRET_ARN": origin_secret_arn,
+            "POWERTOOLS_SERVICE_NAME": "password-reset",
+        }
+        # network.private_deployment: no CloudFront adds the header. The front door is the
+        # execute-api endpoint the API's resource policy admits; the handler accepts a
+        # request that API Gateway saw come through it (``shared_utilities.origin_verify``).
+        from constructs.core.private_access import private_deployment
+
+        if private_deployment(resource_prefix=p.resource_prefix, environment=p.environment):
+            environment_variables["ORIGIN_VPC_ENDPOINT_ID"] = (
+                ssm.StringParameter.value_for_string_parameter(
+                    self, SSMPaths.private_api_vpc_endpoint_id(p.resource_prefix, p.environment)
+                )
+            )
+
         fn = factory.public_function(
             "PasswordResetFn",
             entry="backend/src/auth/password_reset",
@@ -431,12 +449,7 @@ class AuthApiServiceStack(Stack):
             description="Public password reset (request a code, set a new password)",
             include_shared_utilities_layer=True,
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**"],
-            environment_variables={
-                "COGNITO_USER_POOL_ID": user_pool_id,
-                "COGNITO_CLIENT_ID": client_id,
-                "X_ORIGIN_VERIFY_SECRET_ARN": origin_secret_arn,
-                "POWERTOOLS_SERVICE_NAME": "password-reset",
-            },
+            environment_variables=environment_variables,
         )
         fn.add_to_role_policy(
             iam.PolicyStatement(

@@ -14,10 +14,8 @@
  * @deprecated This simple factory is deprecated for new code.
  *
  * **For new features, use the flexible API hooks:**
- * - Nested resources: {@link createNestedResourceHooks}
  * - Action endpoints: {@link createFlexibleActionMutation}
  * - Batch operations: {@link createBatchOperation}
- * - POST search: {@link createSearchHook}
  *
  * This factory remains for backward compatibility with existing code.
  * See {@link file://./FLEXIBLE_HOOKS.md} for migration guide.
@@ -156,6 +154,16 @@ export interface ResourceHooksConfig<
 /**
  * Return type for resource hooks
  */
+/**
+ * Options of a list or detail read: the React Query options, plus the statuses that are expected
+ * for this one read. The API client does not report those to its global error handler; every
+ * other status is reported as usual. The caller still gets the error and decides what to show.
+ */
+export type ResourceReadOptions<TData> = Omit<
+  UseQueryOptions<TData, ApiError>,
+  'queryKey' | 'queryFn'
+> & { expectedStatuses?: readonly number[] };
+
 export interface ResourceHooks<TEntity extends Partial<BaseEntity>, TCreate, TUpdate, TFilters> {
   // Query Hooks
 
@@ -164,7 +172,7 @@ export interface ResourceHooks<TEntity extends Partial<BaseEntity>, TCreate, TUp
    */
   useList: (
     filters?: TFilters,
-    options?: Omit<UseQueryOptions<TEntity[], ApiError>, 'queryKey' | 'queryFn'>
+    options?: ResourceReadOptions<TEntity[]>
   ) => ReturnType<typeof useQuery<TEntity[], ApiError>>;
 
   /**
@@ -191,7 +199,7 @@ export interface ResourceHooks<TEntity extends Partial<BaseEntity>, TCreate, TUp
    */
   useDetail: (
     id: string | null | undefined,
-    options?: Omit<UseQueryOptions<TEntity, ApiError>, 'queryKey' | 'queryFn'>
+    options?: ResourceReadOptions<TEntity>
   ) => ReturnType<typeof useQuery<TEntity, ApiError>>;
 
   // Mutation Hooks
@@ -290,10 +298,8 @@ export function createResourceHooks<
 
   // Query Hooks
 
-  const useList = (
-    filters?: TFilters,
-    options?: Omit<UseQueryOptions<TEntity[], ApiError>, 'queryKey' | 'queryFn'>
-  ) => {
+  const useList = (filters?: TFilters, readOptions?: ResourceReadOptions<TEntity[]>) => {
+    const { expectedStatuses, ...options } = readOptions ?? {};
     return useQuery<TEntity[], ApiError>({
       queryKey: keys.list(filters ?? ({} as TFilters)),
       // `signal` lets React Query abort a superseded request (a filter or sort
@@ -302,7 +308,10 @@ export function createResourceHooks<
       queryFn: async ({ signal }) => {
         const params = buildSearchParams(filters as Record<string, unknown> | undefined);
         const url = params ? `${basePath}?${params}` : basePath;
-        const response = await api.get<ApiItemsResponse<unknown>>(url, { signal });
+        const response = await api.get<ApiItemsResponse<unknown>>(url, {
+          signal,
+          expectedStatuses,
+        });
         return response.data.items.map(transformResponse);
       },
       staleTime,
@@ -362,14 +371,15 @@ export function createResourceHooks<
     >[0]);
   };
 
-  const useDetail = (
-    id: string | null | undefined,
-    options?: Omit<UseQueryOptions<TEntity, ApiError>, 'queryKey' | 'queryFn'>
-  ) => {
+  const useDetail = (id: string | null | undefined, readOptions?: ResourceReadOptions<TEntity>) => {
+    const { expectedStatuses, ...options } = readOptions ?? {};
     return useQuery<TEntity, ApiError>({
       queryKey: keys.detail(id!),
       queryFn: async ({ signal }) => {
-        const response = await api.get<ApiResponse<unknown>>(`${basePath}/${id}`, { signal });
+        const response = await api.get<ApiResponse<unknown>>(`${basePath}/${id}`, {
+          signal,
+          expectedStatuses,
+        });
         return transformResponse(response.data);
       },
       enabled: !!id,

@@ -16,7 +16,6 @@ from shared_utilities.config_utils import (
     get_env,
     get_env_bool,
     get_env_int,
-    get_feature_flag,
     get_secret,
     get_ssm_parameter,
 )
@@ -93,15 +92,13 @@ class TestGetEnvBool:
         assert get_env_bool("NONEXISTENT", default=True) is True
 
 
-class TestGetFeatureFlag:
-    """Test feature flag resolution."""
+class TestNoEnvFeatureFlagHelper:
+    """``get_feature_flag`` was removed: nothing called it."""
 
-    def test_from_env(self, monkeypatch):
-        monkeypatch.setenv("FEATURE_NEW_SEARCH", "true")
-        assert get_feature_flag("new_search") is True
+    def test_the_helper_is_gone(self):
+        import shared_utilities.config_utils as config_utils
 
-    def test_missing_returns_default(self):
-        assert get_feature_flag("nonexistent", default=False) is False
+        assert not hasattr(config_utils, "get_feature_flag")
 
 
 # ---------------------------------------------------------------------------

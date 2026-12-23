@@ -150,3 +150,13 @@ describe('readCallerAttribution', () => {
         });
     });
 });
+
+describe('rootExecutionId', () => {
+    it('is kept, so the per-run cap can count against the root run', () => {
+        const caller = readCallerAttribution(
+            {},
+            { callerContext: { executionId: 'e-child', rootExecutionId: 'e-root' } },
+        );
+        expect(caller.callerContext).toEqual({ executionId: 'e-child', rootExecutionId: 'e-root' });
+    });
+});

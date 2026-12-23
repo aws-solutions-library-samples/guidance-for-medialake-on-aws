@@ -37,6 +37,9 @@ import {
   translatedProblems,
   settingsForRequest,
   settingsPatch,
+  setupOutputNames,
+  withOptionalParameters,
+  withOptionalSchema,
   type SettingProblem,
 } from '../model/settings';
 import { webhookReasonText } from '../model/webhook';
@@ -103,6 +106,12 @@ interface ConnectorEditFormProps {
 
 const noop = () => undefined;
 
+/**
+ * The statuses in which the server takes a connector's settings without its setup outputs
+ * (`manage_connectors.update_connector_config`): waiting for the setup, and running after it.
+ */
+const OUTPUTS_OPTIONAL_IN: ReadonlySet<string> = new Set(['awaiting_setup', 'active', 'syncing']);
+
 /** The S3 classes a tier may map to (the asset service accepts exactly these). */
 const STORAGE_CLASSES = [
   'STANDARD',
@@ -117,10 +126,25 @@ const STORAGE_CLASSES = [
 function ConnectorEditForm({ connector, onClose, onSave }: ConnectorEditFormProps) {
   const { t } = useI18n(['settings', 'common']);
   const declaration = connector.declaration?.declared ? connector.declaration : undefined;
-  const parameters = useMemo(() => formParameters(declaration?.parameters), [declaration]);
+  // A setting the customer types back after their setup (`setup.outputs`) is edited here
+  // too: it is how a wrong value is corrected (read-only only when the type fixes it). The
+  // server lets it be absent while the connector waits for its setup and once it runs, so
+  // the form does not require it then either.
+  const optionalOutputs = useMemo(
+    () => (OUTPUTS_OPTIONAL_IN.has(connector.status) ? setupOutputNames(declaration) : []),
+    [declaration, connector.status]
+  );
+  const parameters = useMemo(
+    () => withOptionalParameters(formParameters(declaration?.parameters), optionalOutputs),
+    [declaration, optionalOutputs]
+  );
+  const configSchema = useMemo(
+    () => withOptionalSchema(declaration?.configSchema, optionalOutputs),
+    [declaration, optionalOutputs]
+  );
   const zodSchema = useMemo(
-    () => jsonSchemaToZod((declaration?.configSchema ?? {}) as JSONSchema7),
-    [declaration]
+    () => jsonSchemaToZod((configSchema ?? {}) as JSONSchema7),
+    [configSchema]
   );
 
   const [name, setName] = useState(connector.name);
@@ -278,7 +302,7 @@ function ConnectorEditForm({ connector, onClose, onSave }: ConnectorEditFormProp
           )}
           <NodeForm
             fields={parameters}
-            configSchema={declaration.configSchema ?? undefined}
+            configSchema={configSchema ?? undefined}
             defaultValues={initialSettings}
             readOnlyFields={declaration.immutableParameters}
             hideActions

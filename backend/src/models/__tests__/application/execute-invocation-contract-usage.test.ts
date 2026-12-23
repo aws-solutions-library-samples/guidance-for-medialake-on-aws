@@ -71,11 +71,12 @@ const schema = { type: 'object', properties: { answer: { type: 'string' } } };
 function compiled() {
     return normalizeCompileResult({
         promptId: 'p-1',
-        version: 1,
+        version: '1.0.0',
         name: 'Prompt',
         slug: 'prompt',
-        outputContract: { enforcementMode: 'post_hoc_validate' } as never,
-        resolvedOutputSchema: schema,
+        produces: 'json',
+        needs: { inputModalities: ['text'], jsonOutput: true } as never,
+        output: { resolvedSchema: schema, strict: false },
     });
 }
 
@@ -126,7 +127,15 @@ beforeEach(() => {
     mockResolvePrompt.mockResolvedValue(compiled());
     mockApplyGates.mockReturnValue({
         enforcement: { mode: 'post_hoc_validate' },
-        warnings: [],
+        fit: {
+            verdict: 'works',
+            adaptations: [],
+            warnings: [],
+            settings: {},
+            droppedSettings: [],
+            useCacheBoundaries: false,
+            nativeStructuredOutput: false,
+        },
     });
 });
 

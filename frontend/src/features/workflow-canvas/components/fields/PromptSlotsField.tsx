@@ -1,21 +1,13 @@
 /**
- * PromptSlotsField — a node's `slots` map, generated from the bound prompt's
- * declaration instead of typed from memory.
+ * Prompt variables for a pipeline node.
  *
- * A node that runs a prompt stores `{"prompt": {promptId, alias}, "slots": {name:
- * "{{path}}"}}`. Until now `slots` was a free-form key/value editor: the author had
- * to know the prompt's slot names by heart, and a typo on either side was not an
- * error anywhere — it degraded at execution to an empty render. This field reads
- * the sibling `prompt` reference, asks the Prompt Service for the declaration
- * (`POST /prompts/{ref}/bindings/validate`, the same check the pipelines save runs
- * server-side as PIPE_018–020), and renders one row per declared slot: name, type,
- * required marker, description, default. Slots the node fills itself (the
- * `imageSlot` the image nodes write) are shown as supplied. Keys present in the
- * value that the prompt does not declare are shown as errors with a remove action,
- * so the form and the server agree about what is wrong.
- *
- * Values are `{{path}}` expressions resolved by the node at execution and stay
- * free text; only the KEYS come from the prompt.
+ * The field type id stays `prompt_slots` (what every shipped manifest names); the
+ * value is the node's `variables` map, name → `{{…}}` expression. Rows come from the
+ * bound prompt's declared variables, resolved through the same binding check the
+ * pipelines save runs (PIPE_018–020), so an unknown or missing-required name is
+ * flagged here first. Variables the node supplies itself (`supplied_variables`) are
+ * shown as such and never asked for. The node's model travels with the check so the
+ * fit verdict is reported for this binding.
  */
 
 import { useCallback, useMemo } from 'react';
@@ -23,18 +15,21 @@ import { Trash2 } from 'lucide-react';
 import { Badge, Button, Input, Label, Spinner } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
 import { useValidateBindings } from '@/features/prompts/api';
-import type { PromptSlot } from '@/features/prompts/types';
+import type { ModelRef, PromptVariable } from '@/features/prompts/types';
+import { readPromptRef } from './PromptReferenceField';
 
 export interface PromptSlotsFieldProps {
   label: string;
   description?: string;
-  /** Current `slots` value — an object, or anything else while it is unusable. */
+  /** Current `variables` value — an object, or anything else while it is unusable. */
   value: unknown;
   onChange: (value: Record<string, string>) => void;
-  /** The whole node configuration, to read the sibling `prompt` reference and `imageSlot`. */
+  /** The whole node configuration, to read the sibling `prompt` reference and `model`. */
   allValues: Record<string, unknown>;
   /** Name of the sibling field carrying the prompt reference (default `prompt`). */
   promptFieldName?: string;
+  /** Variables the node fills itself (manifest `supplied_variables`). */
+  suppliedVariables?: string[];
   required?: boolean;
   disabled?: boolean;
   error?: string;
@@ -42,23 +37,6 @@ export interface PromptSlotsFieldProps {
   labelId?: string;
   descriptionId?: string;
   errorId?: string;
-}
-
-interface PromptRefValue {
-  promptId?: string;
-  slug?: string;
-  alias?: string;
-}
-
-function readRef(value: unknown): PromptRefValue {
-  if (!value || typeof value !== 'object') return {};
-  const v = value as Record<string, unknown>;
-  const ref =
-    (typeof v.promptId === 'string' && v.promptId) || (typeof v.slug === 'string' && v.slug);
-  return {
-    promptId: ref || undefined,
-    alias: typeof v.alias === 'string' && v.alias ? v.alias : undefined,
-  };
 }
 
 function toMap(value: unknown): Record<string, string> {
@@ -70,16 +48,22 @@ function toMap(value: unknown): Record<string, string> {
   return out;
 }
 
-/** The slot the node writes itself when its config declares an `imageSlot`. */
-function nodeSuppliedSlot(allValues: Record<string, unknown>): string | undefined {
-  if (!('imageSlot' in allValues)) return undefined;
-  const configured = allValues.imageSlot;
-  return typeof configured === 'string' && configured.trim() ? configured.trim() : 'image_url';
+/** The node's model as the binding check takes it (alias or provider model). */
+function modelRefOf(value: unknown): ModelRef | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.aliasId === 'string') return { alias: v.aliasId };
+  if (typeof v.providerModelId === 'string')
+    return {
+      modelId: v.providerModelId,
+      providerId: typeof v.providerId === 'string' ? v.providerId : null,
+    };
+  return null;
 }
 
-function defaultText(slot: PromptSlot): string | undefined {
-  if (slot.default === undefined || slot.default === null) return undefined;
-  return typeof slot.default === 'string' ? slot.default : JSON.stringify(slot.default);
+function defaultText(variable: PromptVariable): string | undefined {
+  if (variable.default === undefined || variable.default === null) return undefined;
+  return typeof variable.default === 'string' ? variable.default : JSON.stringify(variable.default);
 }
 
 export function PromptSlotsField({
@@ -89,6 +73,7 @@ export function PromptSlotsField({
   onChange,
   allValues,
   promptFieldName = 'prompt',
+  suppliedVariables = [],
   required,
   disabled,
   error,
@@ -98,17 +83,29 @@ export function PromptSlotsField({
   errorId,
 }: PromptSlotsFieldProps) {
   const { t } = useI18n('workflows');
-  const ref = readRef(allValues[promptFieldName]);
+  const ref = readPromptRef(allValues[promptFieldName]);
   const current = useMemo(() => toMap(value), [value]);
-  const supplied = nodeSuppliedSlot(allValues);
-  const slotNames = useMemo(
-    () => [...new Set([...Object.keys(current), ...(supplied ? [supplied] : [])])],
-    [current, supplied]
+  const supplied = useMemo(() => new Set(suppliedVariables), [suppliedVariables]);
+  const names = useMemo(
+    () => [...new Set([...Object.keys(current), ...suppliedVariables])],
+    [current, suppliedVariables]
+  );
+  const model = modelRefOf(allValues.model);
+
+  const { data, isLoading, isError } = useValidateBindings(
+    ref.promptId,
+    names,
+    ref.promptId
+      ? {
+          ...(ref.version ? { version: ref.version } : {}),
+          ...(ref.label ? { label: ref.label } : {}),
+          ...(ref.range ? { range: ref.range } : {}),
+        }
+      : undefined,
+    model
   );
 
-  const { data, isLoading, isError } = useValidateBindings(ref.promptId, slotNames, ref.alias);
-
-  const setSlot = useCallback(
+  const setVariable = useCallback(
     (name: string, next: string) => {
       const map = { ...current };
       if (next === '') delete map[name];
@@ -117,7 +114,7 @@ export function PromptSlotsField({
     },
     [current, onChange]
   );
-  const removeSlot = useCallback(
+  const removeVariable = useCallback(
     (name: string) => {
       const map = { ...current };
       delete map[name];
@@ -126,9 +123,9 @@ export function PromptSlotsField({
     [current, onChange]
   );
 
-  const declared = data?.slots ?? [];
-  const unknown = data?.unknownSlots ?? [];
-  const missing = new Set(data?.missingRequiredSlots ?? []);
+  const declared = data?.variables ?? [];
+  const unknown = (data?.unknownVariables ?? []).filter((name) => !supplied.has(name));
+  const missing = new Set(data?.missingRequiredVariables ?? []);
 
   return (
     <div className="flex flex-col gap-1">
@@ -143,7 +140,12 @@ export function PromptSlotsField({
       )}
 
       <div className="flex flex-col gap-2 rounded-lg border border-[var(--surface-border)] p-2">
-        {!ref.promptId && (
+        {ref.inline && (
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            {t('FORM.PROMPT_VARIABLES_INLINE')}
+          </p>
+        )}
+        {!ref.promptId && !ref.inline && (
           <p className="text-xs text-[var(--color-text-secondary)]">
             {t('FORM.PROMPT_SLOTS_PICK_PROMPT')}
           </p>
@@ -158,6 +160,12 @@ export function PromptSlotsField({
             {t('FORM.PROMPT_SLOTS_DRAFT')}
           </p>
         )}
+        {data &&
+          !data.valid &&
+          data.missingRequiredVariables.length === 0 &&
+          data.unknownVariables.length === 0 && (
+            <p className="text-xs text-danger">{t('FORM.PROMPT_FIT_CANNOT_RUN')}</p>
+          )}
 
         {data && declared.length === 0 && unknown.length === 0 && (
           <p className="text-xs text-[var(--color-text-secondary)]">
@@ -165,16 +173,19 @@ export function PromptSlotsField({
           </p>
         )}
 
-        {declared.map((slot) => {
-          const isSupplied = supplied === slot.name;
-          const isRequired = Boolean(slot.required) && slot.default === undefined;
-          const isMissing = missing.has(slot.name);
-          const fallback = defaultText(slot);
+        {declared.map((variable) => {
+          const isSupplied = supplied.has(variable.name);
+          const isRequired = Boolean(variable.required) && variable.default === undefined;
+          const isMissing = missing.has(variable.name);
+          const fallback = defaultText(variable);
           return (
-            <div key={slot.name} className="flex flex-col gap-1">
+            <div key={variable.name} className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
-                <code className="text-xs font-medium text-[var(--color-text)]">{slot.name}</code>
-                <Badge variant="default">{slot.type}</Badge>
+                <code className="text-xs font-medium text-[var(--color-text)]">
+                  {variable.name}
+                </code>
+                <Badge variant="default">{variable.type}</Badge>
+                {variable.purpose && <Badge variant="default">{variable.purpose}</Badge>}
                 {isRequired && (
                   <Badge variant={isMissing ? 'danger' : 'default'}>{t('FORM.REQUIRED')}</Badge>
                 )}
@@ -182,15 +193,15 @@ export function PromptSlotsField({
                   <Badge variant="success">{t('FORM.PROMPT_SLOTS_SUPPLIED_BY_NODE')}</Badge>
                 )}
               </div>
-              {slot.description && (
-                <p className="text-xs text-[var(--color-text-secondary)]">{slot.description}</p>
+              {variable.description && (
+                <p className="text-xs text-[var(--color-text-secondary)]">{variable.description}</p>
               )}
               {!isSupplied && (
                 <Input
-                  aria-label={slot.name}
+                  aria-label={variable.name}
                   aria-invalid={isMissing || undefined}
-                  value={current[slot.name] ?? ''}
-                  onChange={(next) => setSlot(slot.name, next)}
+                  value={current[variable.name] ?? ''}
+                  onChange={(next) => setVariable(variable.name, next)}
                   placeholder={
                     fallback !== undefined
                       ? t('FORM.PROMPT_SLOTS_DEFAULT', { value: fallback })
@@ -205,32 +216,31 @@ export function PromptSlotsField({
 
         {unknown.map((name) => (
           <div key={name} className="flex items-start gap-2">
-            <div className="flex-1 flex flex-col gap-1">
+            <div className="flex flex-1 flex-col gap-1">
               <div className="flex items-center gap-2">
-                <code className="text-xs font-medium text-danger">{name}</code>
-                <Badge variant="danger">{t('FORM.PROMPT_SLOTS_UNKNOWN')}</Badge>
+                <code className="text-xs font-medium text-[var(--color-text)]">{name}</code>
+                <Badge variant="warning">{t('FORM.PROMPT_SLOTS_UNKNOWN')}</Badge>
               </div>
               <Input
                 aria-label={name}
                 value={current[name] ?? ''}
-                onChange={() => undefined}
-                disabled
+                onChange={(next) => setVariable(name, next)}
+                disabled={disabled}
               />
             </div>
             <Button
               variant="ghost"
               size="sm"
               aria-label={t('FORM.PROMPT_SLOTS_REMOVE', { name })}
-              onPress={() => removeSlot(name)}
+              onPress={() => removeVariable(name)}
               isDisabled={disabled}
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
         ))}
       </div>
-
-      {showError && (
+      {showError && error && (
         <p id={errorId} className="text-xs text-danger">
           {error}
         </p>
@@ -238,3 +248,5 @@ export function PromptSlotsField({
     </div>
   );
 }
+
+export default PromptSlotsField;

@@ -1,0 +1,13 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.1
+notes: |
+  Floors Participants (`has-participant`) at ^2.0.0, whose edge declares the free-text `role`
+  instead of the `participantRole` enum, and the Scene Extraction Router Pipeline at ^1.0.1,
+  which depends on it. The scene pipelines write no role on their scene-to-person links, so
+  nothing else changes.
+
+  Like 1.0.1, it takes the pipeline versions that declare the self-hosted models they call, so importing it installs them.

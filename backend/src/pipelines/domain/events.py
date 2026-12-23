@@ -22,6 +22,13 @@ class PipelineCreated:
     creator_principal_type: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "resource_label": "name",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -45,6 +52,13 @@ class PipelineCreatedFromTemplate:
     source_template_version: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineCreatedFromTemplate", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "resource_label": "name",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -57,6 +71,36 @@ class PipelineUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "actor_id": "updated_by",
+    }
+
+
+@dataclass
+class PipelinePromptBindingsChanged:
+    """Published when a pipeline is saved or deleted: ALL of its prompt bindings now.
+
+    Each binding is ``{node_id, prompt_ref, range, label, version}`` with the
+    reference exactly as the node stores it (id or slug). An empty list on delete.
+    The Prompts bindings-projection worker replaces its ``BINDING#`` rows for the
+    pipeline; the synchronous row write at save is the primary
+    path and this is the reconciliation.
+    """
+
+    pipeline_id: str = ""
+    tenant_id: str = ""
+    pipeline_name: str = ""
+    bindings: list[dict[str, Any]] = field(default_factory=list)
+    performed_by: str = ""
+    source: str = field(default="media-lake.pipelines", init=False)
+    detail_type: str = field(default="PipelinePromptBindingsChanged", init=False)
+
+    # Projection reconciliation fact for the Prompts bindings worker; the save or
+    # delete it rides with is already recorded by PipelineUpdated / PipelineDeleted.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -68,6 +112,12 @@ class PipelineDeleted:
     deleted_by: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -89,6 +139,13 @@ class PipelineDeployed:
     trigger_count: int = 0
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineDeployed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deployed",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "resource_label": "pipeline_name",
+        "actor_id": "deployed_by",
+    }
 
 
 @dataclass
@@ -106,6 +163,14 @@ class PipelineToggled:
     toggled_by: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineToggled", init=False)
+    # One event covers both directions (``active``); a static verb cannot say
+    # enabled vs disabled, so the row reads "toggled" and the detail carries it.
+    activity: ClassVar[dict] = {
+        "action": "toggled",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "actor_id": "toggled_by",
+    }
 
 
 @dataclass
@@ -129,6 +194,14 @@ class PipelineDeploymentFailed:
     error_message: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="PipelineDeploymentFailed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deployment_failed",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "resource_label": "pipeline_name",
+        "severity": "warning",
+        "actor_id": "failed_by",
+    }
 
 
 @dataclass
@@ -155,6 +228,9 @@ class ExecutionStarted:
     correlation_id: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="ExecutionStarted", init=False)
+    activity: ClassVar[None] = (
+        None  # high-frequency per-run tick; the executions observability hub is its surface, not the activity page
+    )
 
 
 @dataclass
@@ -182,6 +258,12 @@ class AgentTriggerRequested:
     envelope: dict[str, Any] = field(default_factory=dict)
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="AgentTriggerRequested", init=False)
+    activity: ClassVar[dict] = {
+        "action": "triggered",
+        "resource_type": "pipeline",
+        "resource_id": "pipeline_id",
+        "actor_id": "initiator_user_id",
+    }
 
 
 @dataclass
@@ -214,6 +296,9 @@ class ExecutionCompleted:
     correlation_id: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="ExecutionCompleted", init=False)
+    activity: ClassVar[None] = (
+        None  # high-frequency per-run tick consumed by triggers/notifications; executions hub owns the surface
+    )
 
 
 @dataclass
@@ -236,6 +321,9 @@ class ExecutionFailed:
     correlation_id: str = ""
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="ExecutionFailed", init=False)
+    activity: ClassVar[None] = (
+        None  # high-frequency per-run tick; failures surface in the executions hub and via notifications, not the activity page
+    )
 
 
 @dataclass
@@ -267,6 +355,9 @@ class BatchSettled:
     envelope: dict = field(default_factory=dict)
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="BatchSettled", init=False)
+    activity: ClassVar[None] = (
+        None  # machine-to-machine settlement fact (trigger envelope + realtime fan-out); run outcomes live in the executions hub
+    )
 
 
 @dataclass
@@ -293,6 +384,9 @@ class NodeExternalJobCompleted:
     output: dict | None = None
     source: str = field(default="media-lake.nodes", init=False)
     detail_type: str = field(default="NodeExternalJobCompleted", init=False)
+    activity: ClassVar[None] = (
+        None  # internal relay resuming a parked parent step via the async-job router, not user activity
+    )
 
 
 @dataclass
@@ -319,3 +413,6 @@ class PipelineStateTenantErased:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.pipelines", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[None] = (
+        None  # machine-to-machine erasure ack consumed by audit's verification; the tenant-level erasure is the user-visible record
+    )

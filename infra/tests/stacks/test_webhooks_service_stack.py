@@ -92,6 +92,43 @@ def test_regional_waf_with_rate_limit_is_attached(template):
     template.resource_count_is("AWS::WAFv2::WebACLAssociation", 1)
 
 
+def _hooks_acl_rules(template) -> dict[str, dict]:
+    (acl,) = template.find_resources("AWS::WAFv2::WebACL").values()
+    return {rule["Name"]: rule for rule in acl["Properties"]["Rules"]}
+
+
+def test_waf_lets_azure_event_grid_in_without_a_user_agent_and_nobody_else(template):
+    # Seen on a real Azure deployment: Event Grid sends no User-Agent, the Common Rule
+    # Set's NoUserAgent_HEADER answered 403 to its subscription check, and the customer's
+    # template failed. The managed rule is counted (its label stays) and a rule of the
+    # ACL's own blocks every labelled request that is not an Event Grid delivery.
+    rules = _hooks_acl_rules(template)
+    common = rules["AWSManagedRulesCommonRuleSet"]["Statement"]["ManagedRuleGroupStatement"]
+    counted = {
+        o["Name"] for o in common["RuleActionOverrides"] if o["ActionToUse"] == {"Count": {}}
+    }
+    assert "NoUserAgent_HEADER" in counted
+
+    own = rules["HooksNoUserAgent"]
+    assert own["Action"] == {"Block": {}}
+    assert own["Priority"] > rules["AWSManagedRulesCommonRuleSet"]["Priority"]
+    label, unless = own["Statement"]["AndStatement"]["Statements"]
+    assert label == {
+        "LabelMatchStatement": {
+            "Scope": "LABEL",
+            "Key": "awswaf:managed:aws:core-rule-set:NoUserAgent_Header",
+        }
+    }
+    header = unless["NotStatement"]["Statement"]["SizeConstraintStatement"]
+    assert header["FieldToMatch"] == {"SingleHeader": {"Name": "aeg-event-type"}}
+    assert (header["ComparisonOperator"], header["Size"]) == ("GT", 0)
+
+
+def test_waf_priorities_are_unique(template):
+    priorities = [rule["Priority"] for rule in _hooks_acl_rules(template).values()]
+    assert len(priorities) == len(set(priorities))
+
+
 def test_waf_can_be_disabled():
     _template(WebhooksConfig(waf_enabled=False)).resource_count_is("AWS::WAFv2::WebACL", 0)
 
@@ -229,6 +266,8 @@ def test_waf_logs_redact_the_key_and_bearer_headers(template):
             "RedactedFields": [
                 {"SingleHeader": {"Name": "x-api-key"}},
                 {"SingleHeader": {"Name": "authorization"}},
+                # The Azure connector's event key: a real delivery logged it in clear.
+                {"SingleHeader": {"Name": "x-medialake-key"}},
             ]
         },
     )

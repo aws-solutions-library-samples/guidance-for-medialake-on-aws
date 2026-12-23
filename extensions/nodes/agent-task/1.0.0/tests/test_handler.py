@@ -1,4 +1,4 @@
-"""agent-task 2.0.0: the C8 task start, the runtime invoke, and the recorded calls.
+"""agent-task: the task start, the runtime invoke, and the recorded calls.
 
 The node sends TaskRunRequest to POST /agents/tasks signed for execute-api, with
 Idempotency-Key pipeline-{executionId}-{nodeRunId}; then invokes the runtime the
@@ -204,3 +204,41 @@ def test_the_calls_are_recorded_to_calls_json_under_the_node_prefix(monkeypatch)
     assert doc["schema"] == call_recorder.SCHEMA
     assert [c["status"] for c in doc["calls"]] == [201, 202]
     assert call_recorder.is_recording() is False
+
+
+class TestThePromptServiceCompile:
+    """The prompt is bound by range, label or exact version and compiled with
+    `variables` (Prompt Service v3); `alias` and `slots` are gone."""
+
+    def _compile(self, monkeypatch, reference, context=None):
+        import handler as handler_module
+
+        calls: list[tuple[str, dict]] = []
+
+        def fake_post(url, body, tenant_id="", timeout=30, headers=None):
+            calls.append((url, body))
+            return {"data": {"version": "1.4.0", "ir": {"messages": [{"role": "system", "parts": [{"type": "text", "text": "Do the task."}]}]}}}
+
+        monkeypatch.setattr(handler_module, "_signed_post", fake_post)
+        monkeypatch.setattr(handler_module, "_api_base", lambda: "https://api.example")
+        text = handler_module._resolve_task_prompt(
+            {"task_prompt_source": "prompt_service", "prompt_reference": reference},
+            {"tenant_id": "t-1", "variables": {"brief": "x"}, **(context or {})},
+        )
+        return text, calls
+
+    def test_the_current_major_is_the_default_binding(self, monkeypatch):
+        text, calls = self._compile(monkeypatch, {"promptId": "review-task"})
+        assert text == "[system]\nDo the task."
+        (url, body), = calls
+        assert url == "https://api.example/prompts/review-task/compile"
+        assert body == {"variables": {"brief": "x"}, "range": "^1"}
+
+    def test_a_label_or_version_is_passed_through_and_a_bare_string_still_works(self, monkeypatch):
+        _, calls = self._compile(monkeypatch, {"promptId": "p", "label": "production"})
+        assert calls[0][1] == {"variables": {"brief": "x"}, "label": "production"}
+        _, calls = self._compile(monkeypatch, {"promptId": "p", "version": "2.0.1"})
+        assert calls[0][1] == {"variables": {"brief": "x"}, "version": "2.0.1"}
+        _, calls = self._compile(monkeypatch, "p")
+        assert calls[0][1] == {"variables": {"brief": "x"}, "range": "^1"}
+        assert "slots" not in calls[0][1] and "alias" not in calls[0][1]

@@ -80,11 +80,29 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "externalIds", "show": "card" },
+      { "name": "storyType", "show": "card" },
+      { "name": "summary", "show": "card" },
+      { "name": "summaryStatus", "show": "card" },
+      { "name": "analysisStatus", "show": "card", "job": "subtitle" },
+      { "name": "closedReason", "show": "card" },
+      { "name": "startAt", "show": "card" },
+      { "name": "endAt", "show": "card" },
+      { "name": "lastAnalysedAt", "show": "card" },
+      { "name": "hourAssetIds", "show": "card" },
+      { "name": "sourceAssetIds", "show": "card" },
+      { "name": "sourceAssetId", "show": "card" },
+      { "name": "partCount", "show": "card" },
+      { "name": "keyEntityIds", "show": "card" }
+    ],
     "icon": "newspaper",
     "color": "rose",
     "pluralDisplayName": "Stories",
-    "titleField": "name",
-    "subtitleField": "analysisStatus",
     "listColumns": [
       "name",
       "analysisStatus",

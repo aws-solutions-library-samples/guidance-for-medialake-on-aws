@@ -315,3 +315,9 @@ spec:
       ref: prompt.story.summary_live
     - type: depends_on
       target: live-source-filmstrip-pipeline
+    - type: depends_on
+      target: interview-segment-schema
+      version_range: ^1.0.0
+    - type: depends_on
+      target: story-segment-schema
+      version_range: ^1.0.0

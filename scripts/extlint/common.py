@@ -107,6 +107,24 @@ def templates_models() -> dict[str, Any]:
     )
 
 
+#: The generated JSON Schema of ``SpaceManifest``; the frontend sync step validates against it.
+SPACE_MANIFEST_SCHEMA = EXTENSIONS / "spaces" / "space-manifest.schema.json"
+#: The committed list of first-party Space ids.
+SPACES_FIRST_PARTY = EXTENSIONS / "spaces" / "first-party.yaml"
+
+
+@lru_cache(maxsize=1)
+def space_manifest() -> dict[str, Any]:
+    """``shared_utilities.space_manifest`` — the Space manifest model and its id rules."""
+    ensure_shared_utilities_on_path()
+    from shared_utilities import space_manifest as module  # noqa: PLC0415
+
+    return {
+        "SpaceManifest": module.SpaceManifest,
+        "SPACE_ID_RE": module.SPACE_ID_RE,
+    }
+
+
 @lru_cache(maxsize=1)
 def nodes_models() -> dict[str, Any]:
     return load_domain("nodes", "models:NodeVersionDefinition")
@@ -211,6 +229,8 @@ def runtime_models() -> dict[str, Any]:
             for k in [k for k in sys.modules if k == "models" or k.startswith("models.")]:
                 del sys.modules[k]
             sys.modules.update(evicted)
+
+
 @lru_cache(maxsize=1)
 def base_image_lock() -> Any:
     """``layers/build_config/base_image_lock.py`` — the base-image digest lock's

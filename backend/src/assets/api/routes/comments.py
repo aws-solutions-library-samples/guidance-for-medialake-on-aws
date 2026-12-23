@@ -206,6 +206,8 @@ def create_comment(asset_id: str) -> Any:
         body=body.body,
         parent_comment_id=body.parent_comment_id,
         mentions=mentions,
+        idempotency_key=body.idempotency_key,
+        author_label=body.author_label,
     )
     return json_response(
         data=_dto(comment, _tenant_user_index(ctx.tenant_id)),

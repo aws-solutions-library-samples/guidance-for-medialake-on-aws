@@ -10,7 +10,7 @@
  */
 
 import { callerProofHeaders } from "./caller_proof.ts";
-import { currentLogger } from "./run_context.ts";
+import { currentExecutionId, currentLogger } from "./run_context.ts";
 import { headers as recordHeaders, isRecording, parseBody, record } from "./call_recorder.ts";
 import { IDENTITY_PROOF_HEADER, audienceForUrl, mintIdentityProof } from "./identity_proof.ts";
 
@@ -42,6 +42,17 @@ export const SOURCE_SERVICE_HEADER = "X-Source-Service";
  * `PIPELINE_NODE_SERVICE_ID` in Python's `medialake_node_core.http_client`.
  */
 export const PIPELINE_NODE_SERVICE_ID = "pipeline-node";
+
+/**
+ * Names the pipeline run a call belongs to. On Collections routes the custom
+ * authorizer reads that run's own record to learn who started it, and decides the
+ * call as that person (design: pipeline-run-as). The header only NAMES the run: the
+ * authorizer checks the run belongs to the pipeline of the role that signed, and takes
+ * the person from the record, never from here. Mirrors `EXECUTION_ID_HEADER` in
+ * Python's `medialake_node_core.http_client`; a guardrail test keeps the three copies
+ * (Python, this one, the authorizer's) equal.
+ */
+export const EXECUTION_ID_HEADER = "X-ML-Execution-Id";
 
 /**
  * Warn at most once per container that signing is unavailable. A node can make
@@ -113,6 +124,13 @@ export async function signedFetch(
     // afterwards is not signed, and SigV4 rejects the request.
     if (service === "execute-api" && !_hasHeader(baseHeaders, SOURCE_SERVICE_HEADER)) {
         baseHeaders[SOURCE_SERVICE_HEADER] = PIPELINE_NODE_SERVICE_ID;
+    }
+    // Name the run this step belongs to, as Python's HttpClient does. Media Lake
+    // services only, and before signing for the same reason as above. Outside an
+    // invocation (a unit test, a tool script) there is no run to name.
+    const executionId = currentExecutionId();
+    if (service === "execute-api" && executionId && !_hasHeader(baseHeaders, EXECUTION_ID_HEADER)) {
+        baseHeaders[EXECUTION_ID_HEADER] = executionId;
     }
 
     let signedHeaders: Record<string, string> = baseHeaders;

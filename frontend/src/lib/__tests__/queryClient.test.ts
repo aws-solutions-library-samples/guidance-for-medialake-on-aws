@@ -5,6 +5,7 @@
  * global React Query retry predicate must NOT retry client (4xx) errors — they
  * never resolve on retry and previously flooded the app with requests + logs.
  */
+import { CancelledError } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
 import { ApiError } from '@/shared/api';
 import { logger } from '@/utils/logger';
@@ -84,6 +85,38 @@ describe('mutation error logging', () => {
     expect(error).toHaveBeenCalledWith('Mutation failed', expect.objectContaining({ status: 400 }));
     expect(logged).not.toContain('secret-current');
     expect(logged).not.toContain('secret-new');
+    error.mockRestore();
+  });
+});
+
+describe('query error logging', () => {
+  it('logs a failed query', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const client = createQueryClient();
+    await client
+      .fetchQuery({ queryKey: ['x'], queryFn: () => Promise.reject(apiError(500)), retry: false })
+      .catch(() => {});
+    expect(error).toHaveBeenCalledWith('Query cache error', expect.anything());
+    error.mockRestore();
+  });
+
+  it('does not log a query that was cancelled: that is not a failure', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const client = createQueryClient();
+    const pending = client
+      .fetchQuery({
+        queryKey: ['y'],
+        queryFn: ({ signal }) =>
+          new Promise((_, reject) =>
+            signal.addEventListener('abort', () => reject(new Error('x')))
+          ),
+        retry: false,
+      })
+      .catch(() => {});
+    await client.cancelQueries({ queryKey: ['y'] }, { revert: false });
+    await pending;
+    expect(client.getQueryState(['y'])?.error).toBeInstanceOf(CancelledError);
+    expect(error).not.toHaveBeenCalled();
     error.mockRestore();
   });
 });

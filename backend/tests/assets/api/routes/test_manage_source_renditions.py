@@ -226,6 +226,8 @@ def test_the_first_snapshot_retires_the_intake_and_moves_the_identity(repo):
     assert summary["identity_representation_id"] == playing_rep
     assert summary["retired_intake_representation_id"] == intake_rep
     assert summary["representation_count"] == 2 and summary["removed_count"] == 0
+    # The pointer to the source file follows the identity rendition.
+    assert core["source_representation_id"] == playing_rep
     (event,) = published
     assert type(event).__name__ == "AssetSourceRenditionsChanged"
     assert sorted(event.added) == sorted(data["added"])
@@ -242,8 +244,12 @@ def test_a_repeat_changes_nothing_and_advances_observed_at(repo):
 
     assert status == 200 and body["data"] == {"changed": False, "revision": 1}
     assert published == []
-    summary = repo.find_meta_core("t1", asset_id)["source_renditions"]
-    assert summary["observed_at_ms"] == int(later.timestamp() * 1000)
+    core = repo.find_meta_core("t1", asset_id)
+    assert core["source_renditions"]["observed_at_ms"] == int(later.timestamp() * 1000)
+    # An advance keeps the pointer to the identity rendition.
+    assert (
+        core["source_representation_id"] == core["source_renditions"]["identity_representation_id"]
+    )
 
 
 def test_an_older_snapshot_is_refused_and_the_same_time_is_accepted(repo):

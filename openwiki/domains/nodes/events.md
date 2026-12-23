@@ -70,8 +70,8 @@ Notes:
   `promote` to `false`.
 - A system preset seeded by the seeder publishes `NodePresetCreated` with `name` set to the preset
   id.
-- The service publishes no event for a block update, and none for a node deprecation. The class
-  `NodeDeprecated` is defined and is not published by any code path.
+- The service publishes no event for a block update, and none for a node deprecation. The unused
+  `NodeDeprecated` class was deleted.
 
 ## Delivery
 

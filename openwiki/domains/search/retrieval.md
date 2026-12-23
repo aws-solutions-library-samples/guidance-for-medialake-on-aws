@@ -98,6 +98,12 @@ route parses the query once per distinct policy.
 - A quoted phrase compiles to `match_phrase` on the combined text field (`content.searchText`) when
   the projection binds it, and otherwise to a phrase `multi_match` over the fields. The fallback is
   recorded as `projectionBindingMissing` on the combined field.
+- When the combined text field is bound and named fields are listed, a plain word also matches
+  the combined text through a second clause at weight 0.2 inside the same `must` slot. This is how
+  a plain word finds a loose value or a tenant's own searchable field, as a quoted phrase already
+  did. A named-field hit also matches the combined text, so it scores both clauses and outranks a
+  loose-only hit. A combined field listed beside named fields leaves the weighted list and is only
+  searched by this clause, which avoids counting a title term twice.
 - A word that reads as part of a file name (a letter or digit, then `-`, `_` or `.`, then another)
   also matches as a phrase prefix, so `qa-version-sample` finds `qa-version-sample.png`.
 - A channel with `prefix_last_term` adds a prefix match on the last term of its last group.
@@ -105,8 +111,7 @@ route parses the query once per distinct policy.
 
 Keyword field resolution records a degradation and drops the field in these cases: no keyword
 binding (`projectionBindingMissing`); the physical field is not analyzed text
-(`keywordFieldNotAnalyzed`); the combined text field is listed beside the fields it already
-contains (`spineWeightedAlongsideItsSources`). A weight below 1.0 is raised to 1.0
+(`keywordFieldNotAnalyzed`). A weight below 1.0 is raised to 1.0
 (`keywordWeightBelowMinimum`). When no field remains, the lane compiles to `match_none` and records
 `noUsableKeywordField`.
 

@@ -6,10 +6,9 @@ import io
 import logging
 from types import SimpleNamespace
 
+import handler as h
 import pytest
 from node_middleware import NodeContext, NodeInput
-
-import handler as h
 
 
 class _FakeImage:

@@ -8,6 +8,7 @@ Pure: no AWS imports. Audit's verifier waits for ``TenantDataErased`` from every
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from domain.saved_match_events import SOURCE
 
@@ -34,3 +35,9 @@ class TenantDataErased:
     erased_at: str = ""
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

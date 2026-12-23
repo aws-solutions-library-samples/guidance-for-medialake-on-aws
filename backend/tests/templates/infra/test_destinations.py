@@ -397,7 +397,7 @@ class TestTheBlockIsSeededBeforeItIsActivated:
         # The seed hop is the second create call where creation alone leaves nothing
         # usable: a schema block with no major, and — since the agents API — an agent or
         # skill entity with no version. Everything else is complete on its create.
-        assert SCHEMAS.seed_path == "/schemas/blocks/{runtime_id}/versions"
+        assert SCHEMAS.seed_path == "/schemas/blocks/{runtime_id}/draft"
         assert AGENTS.seed_path == "/agents/{runtime_id}/versions"
         assert DESTINATION_SPECS["skills"].seed_path == "/agents/skills/{runtime_id}/versions"
         for name, spec in DESTINATION_SPECS.items():
@@ -412,6 +412,7 @@ class TestTheBlockIsSeededBeforeItIsActivated:
             "relationship",
             "keyPolicy",
             "granularityPolicy",
+            "open",
         }
 
     def test_a_failed_seed_keeps_the_runtime_id(self):
@@ -449,7 +450,9 @@ class TestTheBlockIsSeededBeforeItIsActivated:
             calls.append((method, path, body))
             if path == "/schemas/blocks":
                 return 201, {"data": {"blockId": "blk-abc"}}, ""
-            return 201, {"data": {"major": 1}}, ""
+            if method == "DELETE":
+                return 404, {}, ""
+            return 201, {"data": {"status": "draft"}}, ""
 
         monkeypatch.setattr(client, "_send", fake_send)
 
@@ -471,15 +474,61 @@ class TestTheBlockIsSeededBeforeItIsActivated:
         assert outcome.runtime_resource_id == "blk-abc"
         assert [c[0:2] for c in calls] == [
             ("POST", "/schemas/blocks"),
+            # A leftover draft from an interrupted import is dropped first; 404 is normal.
+            ("DELETE", "/schemas/blocks/blk-abc/draft"),
             # The id the create MINTED, interpolated into `seed_path`. A seed addressed at
-            # the template's literal `{runtime_id}` would 404, and an empty one would POST to
-            # `/schemas/blocks//versions`.
-            ("POST", "/schemas/blocks/blk-abc/versions"),
+            # the template's literal `{runtime_id}` would 404.
+            ("POST", "/schemas/blocks/blk-abc/draft"),
         ]
-        create_body, seed_body = calls[0][2], calls[1][2]
+        create_body, seed_body = calls[0][2], calls[2][2]
         assert set(seed_body) == {"fields", "granularityPolicy"}
         assert "fields" not in create_body and "granularityPolicy" not in create_body
         assert create_body["namespace"] == "acme.x"
+
+    def test_the_field_display_lists_travel_on_the_create_before_any_field_exists(
+        self, monkeypatch
+    ):
+        """A block is created empty and its fields land in the seed hop, so the create call
+        carries ``presentation`` with both display lists and the service must accept them
+        unchecked; the first publish prunes whatever the version lacks."""
+        client = DestinationClient(endpoint="https://api.invalid")
+        calls: list[tuple[str, str, dict | None]] = []
+
+        def fake_send(method, path, *, actor, body, extra_headers=None):
+            calls.append((method, path, body))
+            if path == "/schemas/blocks":
+                return 201, {"data": {"blockId": "blk-abc"}}, ""
+            if method == "DELETE":
+                return 404, {}, ""
+            return 201, {"data": {"status": "draft"}}, ""
+
+        monkeypatch.setattr(client, "_send", fake_send)
+        presentation = {
+            "fieldDisplay": [
+                {"name": "label", "show": "card"},
+                {"name": "modelName", "show": "more"},
+                {"name": "modelId", "show": "hidden"},
+            ],
+            "unnamedKeys": "hidden",
+            "titleField": "label",
+            "confidenceField": "confidence",
+        }
+        outcome = client.create(
+            destination="schemas",
+            body={
+                "namespace": "acme.x",
+                "plane": "asset",
+                "displayName": "Acme",
+                "presentation": presentation,
+                "fields": [{"fieldId": "fld-1", "name": "label"}],
+            },
+            actor=Actor.for_user("t-1", "u-1"),
+            job_id="j",
+            resource_logical_id="r",
+        )
+        assert outcome.kind == OutcomeKind.CREATED.value
+        assert calls[0][2]["presentation"] == presentation
+        assert "presentation" not in calls[2][2]
 
     def test_a_seed_that_fails_reports_failed_and_names_the_orphaned_block(self, monkeypatch):
         """The other half of the same seam, and the one that would have raised twice over: the
@@ -516,11 +565,11 @@ class TestTheBlockIsSeededBeforeItIsActivated:
         assert not outcome.retryable
         assert not outcome.landed
 
-    def test_the_major_is_an_integer_not_a_dotted_version(self):
-        """V2 majors are the pin a mount holds. A ``1.0.0`` here implies a resolution step that
-        does not exist, and the route would 404."""
-        assert "/versions/1/publish" in (SCHEMAS.activate_path or "")
-        assert "1.0.0" not in (SCHEMAS.activate_path or "")
+    def test_activation_publishes_the_draft_and_names_no_number(self):
+        """The schema service picks the bump, so the template names no version."""
+        assert SCHEMAS.activate_path == "/schemas/blocks/{runtime_id}/draft/publish"
+        assert SCHEMAS.update_activate_path is None
+        assert SCHEMAS.version_fields == ()
 
     def test_removal_is_deprecate_with_no_body(self):
         """V1 sent ``gracePeriodDays: 0`` to mean "archive now". V2 deprecation is immediate
@@ -653,15 +702,10 @@ class TestUpdateClassification:
         # An update keeps the runtime id; a *new* id would mean it created something.
         assert outcome.landed is False
 
-    def test_the_minted_version_is_read_back_from_the_response(self):
-        """The destination decides the number, so it has to be read, not computed.
-
-        The Schema service auto-bumps MINOR or MAJOR from its own resolved-contract
-        breaking-change detection, so nothing on this side can know the version
-        before asking — and the post-update publish is addressed by it.
-        """
-        outcome = classify_update(201, {"data": {"major": 2}}, SCHEMAS)
-        assert outcome.minted_version == "2"
+    def test_a_schema_update_mints_no_number_on_this_side(self):
+        """The schema service picks the bump at publish, so the update reads no version."""
+        outcome = classify_update(201, {"data": {"major": 2, "status": "draft"}}, SCHEMAS)
+        assert outcome.minted_version == ""
 
     def test_a_destination_that_mints_nothing_reports_no_version(self):
         outcome = classify_update(200, {"data": {"version": "9"}}, PIPELINES)
@@ -743,37 +787,29 @@ class TestUpdateSpecs:
         assert outcome.kind == OutcomeKind.REFUSED.value
         assert outcome.code == "update_unsupported"
 
-    def test_schemas_update_by_minting_a_version_not_by_patching(self):
-        """`PATCH /schemas/{v}/{id}` edits the DRAFT, and a published schema has none.
-
-        `update_schema` raises `PublishedVersionImmutableError` when no draft exists,
-        and an imported schema is published by its own activation step — so a
-        PATCH-based update would fail on every schema this service has imported.
-        `POST …/versions` is the route that matches the destination's version model.
-        """
-        assert SCHEMAS.update_path == "/schemas/blocks/{runtime_id}/versions"
+    def test_schemas_update_through_the_draft_not_by_patching(self):
+        """`PATCH /schemas/blocks/{id}` edits attributes and cannot carry fields; a published
+        row is immutable. An update writes the block's one draft, then publishes it."""
+        assert SCHEMAS.update_path == "/schemas/blocks/{runtime_id}/draft"
         assert SCHEMAS.update_method == "POST"
+        assert SCHEMAS.discard_draft_path == "/schemas/blocks/{runtime_id}/draft"
 
-    def test_a_schema_publishes_the_version_it_just_minted_not_the_literal_1_0_0(self):
-        """Creation publishes the known-by-construction 1.0.0; an update cannot.
-
-        Reusing `activate_path` after an update would republish 1.0.0 — a 404 at
-        best, and at worst the version the tenant is already pinned to.
-        """
-        assert "/versions/1/publish" in (SCHEMAS.activate_path or "")
-        assert "{version}" in (SCHEMAS.update_activate_path or "")
-        assert (
-            SCHEMAS.route(
-                SCHEMAS.update_activate_path or "",
-                runtime_id="sc-1",
-                version="2",
-            )
-            == "/schemas/blocks/sc-1/versions/2/publish"
+    def test_a_schema_update_publishes_the_draft(self):
+        """Create and update publish through the same route; the server picks the bump."""
+        assert SCHEMAS.activate_path == "/schemas/blocks/{runtime_id}/draft/publish"
+        assert SCHEMAS.route(SCHEMAS.activate_path, runtime_id="sc-1") == (
+            "/schemas/blocks/sc-1/draft/publish"
         )
 
-    def test_a_missing_minted_version_is_refused_rather_than_sent_half_filled(self):
-        with pytest.raises(ValueError, match="reported none"):
-            SCHEMAS.route(SCHEMAS.update_activate_path or "", runtime_id="sc-1")
+    def test_an_unchanged_body_is_already_current(self):
+        """SCHEMA-072: the draft equals the live version, so there is nothing to publish."""
+        from templates.infra.destinations import classify_activate
+
+        outcome = classify_activate(
+            422, {"error": {"code": "SCHEMA-072", "message": "no change"}}, SCHEMAS
+        )
+        assert outcome.kind == OutcomeKind.ACTIVATED.value
+        assert outcome.code == "already_current"
 
     def test_prompts_reuse_the_publish_route_they_already_activate_through(self):
         assert PROMPTS.update_path == "/prompts/{runtime_id}/draft"
@@ -922,12 +958,12 @@ class TestUpdateBodyScope:
         "description": "…",
         "tags": ["review"],
         "draft": {
-            "category": "vision",
-            "modalityIo": {"input": ["text", "image"], "output": ["json"]},
-            "segments": [{"segmentId": "system", "templateBody": "You are…"}],
-            "slots": [{"name": "image_url"}],
-            "outputContract": {"schemaRef": {"schemaId": "sch-1"}},
-            "metadata": {"temperature": 0.2},
+            "promptType": "standard",
+            "body": '{{role "system"}}You are… {{media image}}',
+            "variables": [{"name": "image", "type": "image"}],
+            "produces": "json",
+            "output": {"block": {"blockId": "blk-1", "major": 1}},
+            "recommended": {"settings": {"temperature": 0.2}},
         },
     }
 
@@ -938,14 +974,14 @@ class TestUpdateBodyScope:
         assert "name" not in body
         assert "draft" not in body
         assert set(body) == {
-            "category",
-            "modalityIo",
-            "segments",
-            "slots",
-            "outputContract",
-            "metadata",
+            "promptType",
+            "body",
+            "variables",
+            "produces",
+            "output",
+            "recommended",
         }
-        assert body["category"] == "vision"
+        assert body["produces"] == "json"
 
     def test_a_prompt_body_with_no_draft_sends_nothing_rather_than_the_wrong_thing(self):
         """Falling back to the un-narrowed create payload would be a guess, and
@@ -969,11 +1005,9 @@ class TestUpdateBodyScope:
         )
         rendered = decode_resource_body(body_path.read_bytes(), "application/yaml")
         body = PROMPTS.update_body(rendered)
-        # `category` and `modalityIo` are required by `DraftContentRequest` and cannot be
-        # inferred, so their presence is the difference between an update and a 400.
-        assert body["category"] == "vision"
-        assert body["modalityIo"]["input"] == ["text", "image"]
-        assert body["segments"]
+        # The v3 draft: a body with typed variables.
+        assert body["body"]
+        assert body["variables"]
         assert "name" not in body and "draft" not in body
 
     def test_a_key_the_body_does_not_carry_is_not_invented(self):
@@ -1209,9 +1243,7 @@ class TestActivationNeedsTheVersionItPublishes:
 
         return DestinationClient()
 
-    def test_a_schema_activation_without_a_minted_version_is_refused_not_sent(
-        self, monkeypatch
-    ) -> None:
+    def test_a_schema_activation_needs_no_minted_version(self, monkeypatch) -> None:
         from templates.infra.destinations import DestinationClient, OutcomeKind
 
         sent: list = []
@@ -1228,9 +1260,33 @@ class TestActivationNeedsTheVersionItPublishes:
             resource_logical_id="schema.x",
             minted_version="",
         )
-        assert outcome.kind == OutcomeKind.REFUSED.value
-        assert outcome.code == "no_minted_version"
-        assert sent == [], "nothing should have been sent"
+        assert outcome.kind == OutcomeKind.ACTIVATED.value
+        assert sent == [("POST", "/schemas/blocks/sch-1/draft/publish")]
+
+    def test_an_unchanged_update_discards_its_draft(self, monkeypatch) -> None:
+        from templates.infra.destinations import DestinationClient, OutcomeKind
+
+        sent: list = []
+
+        def fake(self, method, path, **_k):
+            sent.append((method, path))
+            if method == "DELETE":
+                return 204, {}, None
+            return 422, {"error": {"code": "SCHEMA-072", "message": "no change"}}, None
+
+        monkeypatch.setattr(DestinationClient, "_send", fake)
+        outcome = self._client().activate_after_update(
+            destination="schemas",
+            runtime_resource_id="sch-1",
+            actor=Actor.for_user("t-1", "u-1"),
+            job_id="j",
+            resource_logical_id="schema.x",
+        )
+        assert outcome.kind == OutcomeKind.ACTIVATED.value
+        assert sent == [
+            ("POST", "/schemas/blocks/sch-1/draft/publish"),
+            ("DELETE", "/schemas/blocks/sch-1/draft"),
+        ]
 
     def test_a_destination_whose_route_carries_no_version_is_unaffected(self, monkeypatch) -> None:
         """Prompts publish at `/prompts/{id}/versions` — no `{version}` to fill, so an
@@ -1241,14 +1297,40 @@ class TestActivationNeedsTheVersionItPublishes:
             DestinationClient, "_send", lambda self, *a, **k: (201, {"version": 3}, None)
         )
         outcome = self._client().activate_after_update(
+            destination="pipelines",
+            runtime_resource_id="p-1",
+            actor=Actor.for_user("t-1", "u-1"),
+            job_id="j",
+            resource_logical_id="pipeline.x",
+            minted_version="",
+        )
+        assert outcome.kind == OutcomeKind.ACTIVATED.value
+
+    def test_a_prompt_publishes_the_template_version(self, monkeypatch):
+        """The activation body names the template's version twice — as the
+        published `version` and as `sourceTemplateVersion`."""
+        sent: dict = {}
+
+        def _send(self, method, path, **kwargs):
+            sent.update(method=method, path=path, body=kwargs.get("body"))
+            return 201, {"version": "2.1.0"}, None
+
+        monkeypatch.setattr(DestinationClient, "_send", _send)
+        outcome = self._client().activate(
             destination="prompts",
             runtime_resource_id="p-1",
             actor=Actor.for_user("t-1", "u-1"),
             job_id="j",
             resource_logical_id="prompt.x",
-            minted_version="",
+            minted_version="2.1.0",
         )
         assert outcome.kind == OutcomeKind.ACTIVATED.value
+        assert sent["body"] == {
+            "release_notes": "Published by template import",
+            "version": "2.1.0",
+            "sourceTemplateVersion": "2.1.0",
+        }
+        assert PROMPTS.activate_version_source == "template"
 
 
 class TestUpdateMetadata:
@@ -1264,15 +1346,31 @@ class TestUpdateMetadata:
     metadata route, and a body carrying none of its keys, must both cost zero requests.
     """
 
-    def _client(self, status: int, payload: dict | None = None):
+    def _client(
+        self,
+        status: int,
+        payload: dict | None = None,
+        *,
+        read_status: int = 200,
+        read_headers: dict | None = None,
+    ):
         client = DestinationClient(endpoint="https://api.invalid")
         calls: list[tuple[str, str, dict | None]] = []
+        client.sent_headers = []  # type: ignore[attr-defined]
+        client.reads = []  # type: ignore[attr-defined]
+        etag_headers = {"ETag": '"etag-1"'} if read_headers is None else read_headers
 
         def fake_send(method, path, *, actor, body, extra_headers=None):
             calls.append((method, path, body))
+            client.sent_headers.append(extra_headers or {})
             return status, (payload if payload is not None else {"data": {}}), ""
 
+        def fake_exchange(method, path, *, actor, body, extra_headers=None):
+            client.reads.append((method, path))
+            return read_status, {"data": {}}, "", etag_headers
+
         client._send = fake_send  # noqa: SLF001 — the transport seam these tests exist to isolate
+        client._exchange = fake_exchange  # noqa: SLF001
         return client, calls
 
     def _call(self, client, body):
@@ -1302,12 +1400,50 @@ class TestUpdateMetadata:
         assert path == "/schemas/blocks/blk-1"
         assert set(sent) == {"description", "presentation"}
 
+    def test_an_upgrade_sends_the_display_settings(self) -> None:
+        client, calls = self._client(200)
+        presentation = {
+            "fieldDisplay": [{"name": "b", "show": "card"}, {"name": "a", "show": "hidden"}],
+            "unnamedKeys": "hidden",
+            "titleField": "b",
+            "confidenceField": "a",
+        }
+        outcome = self._call(client, {"presentation": presentation})
+        assert outcome.updated
+        assert calls[0][2]["presentation"] == presentation
+
+    def test_it_reads_the_current_etag_and_sends_it_as_if_match(self) -> None:
+        client, calls = self._client(200)
+        outcome = self._call(client, {"description": "d"})
+        assert outcome.updated
+        assert client.reads == [("GET", "/schemas/blocks/blk-1")]
+        assert client.sent_headers[0]["If-Match"] == '"etag-1"'
+
+    def test_a_failed_etag_read_sends_no_patch(self) -> None:
+        client, calls = self._client(200, read_status=404)
+        outcome = self._call(client, {"description": "d"})
+        assert not outcome.updated
+        assert outcome.kind == OutcomeKind.GONE.value
+        assert calls == []
+
+    def test_a_read_without_an_etag_sends_no_patch(self) -> None:
+        client, calls = self._client(200, read_headers={})
+        outcome = self._call(client, {"description": "d"})
+        assert outcome.kind == OutcomeKind.REFUSED.value
+        assert calls == []
+
+    def test_a_stale_if_match_is_a_precondition_failure(self) -> None:
+        client, _calls = self._client(412, {"error": {"code": "SCHEMA-060", "message": "stale"}})
+        outcome = self._call(client, {"description": "d"})
+        assert outcome.kind == OutcomeKind.PRECONDITION_FAILED.value
+
     def test_a_body_with_no_metadata_keys_makes_no_request(self) -> None:
         client, calls = self._client(200)
         outcome = self._call(client, {"fields": [{"fieldId": "fld-1", "name": "name"}]})
         assert outcome.updated, "no metadata to send is a success, not a refusal"
         assert outcome.code == "no_metadata_change"
         assert calls == []
+        assert client.reads == []
 
     def test_a_destination_with_no_metadata_route_makes_no_request(self) -> None:
         client = DestinationClient(endpoint="https://api.invalid")

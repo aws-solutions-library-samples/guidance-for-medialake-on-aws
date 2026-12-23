@@ -77,6 +77,8 @@ STARTER_SKILL_SCOPE_CEILING = frozenset(
         "collections:read",
         "pipelines:read",
         "prompts:read",
+        # ``use_prompt``: compile for Apply, record the execution.
+        "prompts:execute",
         "models:invoke",
     }
 )
@@ -242,6 +244,7 @@ def validate_hydration_declaration(
     node_requirements: Iterable[NodeRequirementDecl],
     variables: Any,
     ref: str,
+    model_requirements: Iterable[Any] = (),
 ) -> None:
     """Content marked for auto-hydration must be importable with nobody present.
 
@@ -256,11 +259,22 @@ def validate_hydration_declaration(
       rule — required if declared required *or* if it has no default — so a
       variable that would park the import cannot hide behind ``required: false``.
 
+    A third clause is about time, not people: **no self-hosted models.** Installing a
+    model takes minutes and the deploy polls each hydrated entry for a few, so content
+    that needs one cannot promise to finish inside the deploy.
+
     Publish-time (TEMPLATE-004), because publish is the last moment the author is
     present and the first moment the promise "this deploys unattended" can be made.
     """
     if not hydration or not getattr(hydration, "auto", False):
         return
+    models = sorted({str(getattr(m, "model_id", "")) for m in model_requirements or ()})
+    if models:
+        raise InvalidManifestError(
+            f"{ref} is marked for auto-hydration but needs self-hosted models "
+            + ", ".join(models)
+            + " — installing a model takes longer than deploy-time hydration waits"
+        )
     requirements = list(node_requirements or ())
     if requirements:
         refs = sorted(req.logical_node_ref for req in requirements)

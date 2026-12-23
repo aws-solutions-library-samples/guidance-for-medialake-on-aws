@@ -30,10 +30,12 @@ vi.mock('@/authorization', () => ({
 
 const mutateMock = vi.fn();
 const refreshMock = vi.fn();
+// What the detail read answers for a connector id (the dialog reads it for a list row).
+const detailMock = vi.hoisted(() => vi.fn<(id: string) => unknown>());
 vi.mock('../api', () => ({
   useDeleteConnector: () => ({ mutate: mutateMock, isPending: false }),
   useRefreshConnector: () => refreshMock,
-  useConnectors: () => ({ data: [{ connectorId: 'conn-box', name: 'Studio files' }] }),
+  useConnector: (id: string) => ({ data: id ? detailMock(id) : undefined }),
 }));
 
 vi.mock('@tanstack/react-router', () => ({
@@ -73,6 +75,7 @@ describe('DeleteConnectorDialog', () => {
     cleanup();
     mutateMock.mockReset();
     refreshMock.mockReset();
+    detailMock.mockReset();
     mockToastError.mockClear();
     permission.canManage = true;
   });
@@ -110,7 +113,7 @@ describe('DeleteConnectorDialog', () => {
     });
   });
 
-  it('names the connectors that copy into it when the delete is refused for them', async () => {
+  it('has no notice about other connectors copying into this one: no connector copies into another', async () => {
     const user = userEvent.setup();
     mutateMock.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
       options.onError(
@@ -121,7 +124,6 @@ describe('DeleteConnectorDialog', () => {
             message: 'Connector conn-123 receives copies from conn-box',
             correlationId: 'c',
             timestamp: '2026-12-09T00:00:00Z',
-            details: [{ connectorId: 'conn-box' }] as unknown as Record<string, unknown>,
           },
         })
       )
@@ -131,11 +133,8 @@ describe('DeleteConnectorDialog', () => {
     await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
     await user.click(screen.getByTestId('confirm-delete-connector'));
 
-    const notice = await screen.findByTestId('connector-delete-targeted');
-    expect(notice).toHaveTextContent('CONNECTORS.DELETE_DIALOG.TARGETED');
-    // Named as the list names it, linking to its page.
-    expect(notice).toHaveTextContent('Studio files');
-    expect(mockToastError).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('connector-delete-targeted')).toBeNull();
+    expect(mockToastError).toHaveBeenCalledWith('CONNECTORS.TOAST.DELETE_FAILED');
   });
 
   describe('while the connector cleans up', () => {
@@ -268,7 +267,6 @@ describe('DeleteConnectorDialog', () => {
     await user.type(screen.getByPlaceholderText('Prod Media'), 'Prod Media');
     await user.click(screen.getByTestId('confirm-delete-connector'));
 
-    expect(screen.queryByTestId('connector-delete-targeted')).not.toBeInTheDocument();
     expect(mockToastError).toHaveBeenCalledWith('CONNECTORS.TOAST.DELETE_FAILED');
   });
 
@@ -285,11 +283,57 @@ describe('DeleteConnectorDialog', () => {
       expect(screen.getByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE')).toBeInTheDocument();
     });
 
-    it('says Box files are never touched for a Box connector, not the S3 bucket line', () => {
-      const box = { ...connector, connectorType: 'box', name: 'Box files' } as unknown as Connector;
-      render(<DeleteConnectorDialog connector={box} isOpen onClose={vi.fn()} />);
-      expect(screen.getByText('CONNECTORS.BOX.DELETE_DIALOG.SOURCE_SAFE')).toBeInTheDocument();
+    it('says the copies and the landing bucket stay, with no deployment line, for a landing connector whose declaration has no setup', () => {
+      const landing = {
+        ...connector,
+        connectorType: 'made-up-landing-2',
+        sourceStorage: { provider: 'made-up' },
+        landingBucket: { name: 'ml-landing' },
+        declaration: { declared: true, landingBucket: {} },
+      } as unknown as Connector;
+      render(<DeleteConnectorDialog connector={landing} isOpen onClose={vi.fn()} />);
+      expect(
+        screen.getByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING_KEPT')
+      ).toBeInTheDocument();
+      expect(screen.queryByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING')).toBeNull();
       expect(screen.queryByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE')).toBeNull();
+    });
+
+    it('reads the declaration of a list row from the detail: no setup means no deployment line', () => {
+      detailMock.mockReturnValue({ declaration: { declared: true } });
+      const row = {
+        ...connector,
+        sourceStorage: { provider: 'made-up' },
+        landingBucket: { name: 'ml-landing' },
+      } as unknown as Connector;
+      render(<DeleteConnectorDialog connector={row} isOpen onClose={vi.fn()} />);
+      expect(
+        screen.getByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING_KEPT')
+      ).toBeInTheDocument();
+    });
+
+    it('reads the declaration of a list row from the detail: a setup means the deployment line', () => {
+      detailMock.mockReturnValue({ declaration: { declared: true, setup: { kind: 'git' } } });
+      const row = {
+        ...connector,
+        sourceStorage: { provider: 'made-up' },
+        landingBucket: { name: 'ml-landing' },
+      } as unknown as Connector;
+      render(<DeleteConnectorDialog connector={row} isOpen onClose={vi.fn()} />);
+      expect(screen.getByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING')).toBeInTheDocument();
+    });
+
+    it('says the deployment must be removed by the customer for a connector with a source storage and a landing bucket', () => {
+      const landing = {
+        ...connector,
+        connectorType: 'made-up-landing',
+        sourceStorage: { provider: 'made-up', bucket: 'src' },
+        landingBucket: { name: 'ml-landing', region: 'us-east-1' },
+      } as unknown as Connector;
+      render(<DeleteConnectorDialog connector={landing} isOpen onClose={vi.fn()} />);
+      expect(screen.getByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE_LANDING')).toBeInTheDocument();
+      expect(screen.queryByText('CONNECTORS.DELETE_DIALOG.SOURCE_SAFE')).toBeNull();
+      expect(screen.queryByText('CONNECTORS.BOX.DELETE_DIALOG.SOURCE_SAFE')).toBeNull();
     });
   });
 

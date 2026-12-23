@@ -13,6 +13,11 @@ The node acts AS THE SERVICE: a scheduled run has no "who
 clicked this", and ``assets:restore`` is in the ``pipeline-node`` ceiling. The retrieval's
 ``requested_by`` is the service identity; the execution id travels in the request metadata.
 
+The representation is picked by the shared ``items`` / ``scope`` / ``purposes`` /
+``representation_ids`` settings (``medialake_node_core.targets``); by default the source
+file. Exactly one representation must resolve: more fail the step (use Map Items), and
+nothing falls back silently.
+
 Pass-through on a ``task_token`` state: Step Functions waits for ``SendTaskSuccess``
 whatever the Lambda returns, so when nothing needs retrieving the node writes its own
 output envelope and sends the success itself (the same ``{payload_uri, status}`` the
@@ -30,6 +35,8 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(__file__))
 
 from medialake_node_core.async_jobs import DuplicateAsyncJobError, submit_async_job  # noqa: E402
+from medialake_node_core.flags import read_flag  # noqa: E402
+from medialake_node_core.targets import resolve_targets  # noqa: E402
 from node_middleware import (  # noqa: E402
     NodeContext,
     NodeInput,
@@ -40,7 +47,7 @@ from node_middleware import (  # noqa: E402
 )
 from node_middleware.assets import StorageTierRefusedError  # noqa: E402
 
-__all__ = ["handler", "select_subject", "timeout_seconds_for"]
+__all__ = ["handler", "timeout_seconds_for"]
 
 logger = logging.getLogger(__name__)
 
@@ -76,29 +83,6 @@ def _get_sfn_client() -> Any:
 # ---------------------------------------------------------------------------
 
 
-def select_subject(config: dict[str, Any], data: dict[str, Any]) -> tuple[str, str | None]:
-    """``(asset_id, representation_id | None)`` from the config and the upstream payload.
-
-    The asset comes from the payload (``assetId`` / ``asset_id``, or ``subject.assetId``);
-    the representation from ``representation_id`` in the config when set, else the payload's
-    ``representationId`` / ``subject.representationId``. ``None`` means "the asset's source
-    representation", decided against the storage read model.
-    """
-    subject = data.get("subject") if isinstance(data.get("subject"), dict) else {}
-    asset_id = str(
-        data.get("assetId") or data.get("asset_id") or subject.get("assetId") or ""
-    ).strip()
-    rep = str(config.get("representation_id") or "").strip()
-    if not rep:
-        rep = str(
-            data.get("representationId")
-            or data.get("representation_id")
-            or subject.get("representationId")
-            or ""
-        ).strip()
-    return asset_id, rep or None
-
-
 def timeout_seconds_for(config: dict[str, Any], *, storage_class: str, retrieval_tier: str) -> int:
     """``timeout_minutes`` when set, else the documented high end for the class and speed
     plus an hour, in seconds."""
@@ -109,19 +93,11 @@ def timeout_seconds_for(config: dict[str, Any], *, storage_class: str, retrieval
     return (high + _EXTRA_MINUTES) * 60
 
 
-def _pick_representation(storage: dict[str, Any], rep_id: str | None) -> dict[str, Any]:
-    reps = [r for r in storage.get("representations") or [] if isinstance(r, dict)]
-    if rep_id:
-        for rep in reps:
-            if rep.get("representationId") == rep_id:
-                return rep
-        raise NodePermanentError(f"Representation {rep_id!r} is not on this asset.")
-    for rep in reps:
-        if any(str(p).startswith("source/") for p in rep.get("purposes") or []):
+def _pick_representation(storage: dict[str, Any], rep_id: str) -> dict[str, Any]:
+    for rep in storage.get("representations") or []:
+        if isinstance(rep, dict) and rep.get("representationId") == rep_id:
             return rep
-    if reps:
-        return reps[0]
-    raise NodePermanentError("The asset has no representations whose bytes could be retrieved.")
+    raise NodePermanentError(f"Representation {rep_id!r} is not on this asset.")
 
 
 def _output(rep: dict[str, Any], *, asset_id: str, waited: bool, request_id: str) -> dict[str, Any]:
@@ -173,15 +149,46 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     log = ctx.logger if ctx.logger else logger
     config = {k: v for k, v in (ctx.config or {}).items() if k not in PRESENTATION_KEYS}
     data = inputs.data or {}
-    asset_id, wanted_rep = select_subject(config, data)
-    if not asset_id:
-        raise NodePermanentError(
-            "No asset to retrieve: the upstream payload carries no assetId "
-            "(and no subject.assetId)."
-        )
     assets = getattr(ctx, "assets", None)
     if assets is None:
         raise NodePermanentError("Asset accessor is not configured on the node context.")
+    # expand=True so that scope "asset" counts every file of the asset, not one bare entry.
+    targets = resolve_targets(
+        config,
+        data,
+        assets,
+        default_scope="representations",
+        default_purposes=["source/original"],
+        expand=True,
+    )
+    entries = [e for t in targets for e in t.entries()]
+    if not entries:
+        if read_flag(config, "fail_when_empty", True):
+            raise NodePermanentError(
+                "No asset to retrieve: 'items' is empty and the upstream payload carries no "
+                "assetId (and no subject.assetId)."
+            )
+        output = NodeOutput(
+            data={
+                "asset_id": "",
+                "representation_id": "",
+                "readable": False,
+                "waited": False,
+                "request_id": "",
+                "storage_class": "",
+                "storage_tier": "",
+                "restore_expiry": None,
+            }
+        )
+        _complete_now(ctx, output)
+        return output
+    if len(entries) > 1:
+        raise NodePermanentError(
+            f"{len(entries)} representations were picked; this node makes exactly one readable. "
+            "Put it behind Map Items to run it once per representation."
+        )
+    asset_id = entries[0]["asset_id"]
+    wanted_rep = entries[0]["representation_id"]
 
     try:
         storage = assets.get_storage(asset_id)

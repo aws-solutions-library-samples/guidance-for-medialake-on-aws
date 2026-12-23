@@ -25,12 +25,14 @@
 export type ViewComponentKey =
   | 'metadata-table'
   | 'field-group'
+  | 'facts-strip'
   | 'asset-gallery'
   | 'asset-table'
   | 'relationship-list'
   | 'relationship-table'
   | 'sequence-strip'
   | 'timeline'
+  | 'segment-bar'
   | 'hierarchy-cards'
   | 'map'
   | 'graph-launcher'
@@ -78,12 +80,27 @@ export interface ViewHeader {
   mediaSize?: 'compact' | 'feature';
 }
 
+/**
+ * A region's column preset. A region is a group's body, or the page-level zone grid of a
+ * groupless view (and, in a `rail` view, the content region). `two` is what an absent value
+ * means; it is defaulted in code (`columnsOf`), never read raw.
+ */
+export type ViewColumns = 'one' | 'two' | 'three' | 'wide-left' | 'wide-right';
+
+/** A column of a region. `c` exists only under `three`. */
+export type ViewZone = 'a' | 'b' | 'c';
+
+/** How many columns a section occupies. Clamped to the region's column count. */
+export type ViewSpan = 1 | 2 | 3;
+
 /** A content-region group sections can be placed into. Treated as ORDERED. */
 export interface ViewGroup {
   id: string;
   label: string;
   /** Short label for the group jump chip; the chip renders `chipLabel ?? label`. */
   chipLabel?: string;
+  /** This group's column preset. Absent = `two`. */
+  columns?: ViewColumns;
 }
 
 /** Placed in the identity rail. */
@@ -104,8 +121,8 @@ export interface ViewGroupPlacement {
    * `{}` is still invalid.
    */
   group?: string;
-  zone?: 'a' | 'b';
-  span?: 1 | 2;
+  zone?: ViewZone;
+  span?: ViewSpan;
 }
 
 /**
@@ -125,6 +142,7 @@ export interface ViewRelationshipProfile {
     | 'table'
     | 'cards'
     | 'chips'
+    | 'tiles'
     | 'sequence-strip'
     | 'timeline'
     | 'map-linked-cards'
@@ -138,6 +156,12 @@ export interface ViewRelationshipProfile {
   counterpartTypes?: string[];
   targetFields?: string[];
   edgeFields?: string[];
+  /**
+   * The columns a `relationship-table` draws after the name, in this order. When present
+   * it replaces the one-column-per-`edgeFields` default and nothing else is drawn; every
+   * other relationship component ignores it (ENTITYVIEW-012).
+   */
+  tableColumns?: ViewTableColumn[];
   sort?: { field: string; direction?: 'asc' | 'desc' };
   /** Rows per page (default 25, max 100). */
   pageSize?: number;
@@ -151,6 +175,28 @@ export interface ViewRelationshipProfile {
    * rows the section actually shows.
    */
   via?: ViewRelationshipVia;
+}
+
+/**
+ * Where a table column's value comes from: the linked entity's `type` name, a field of the
+ * linked entity (`target`), a field of the link (`edge`), the time between a start and an
+ * end field of the linked entity (`length`), or who made the link and when (`linked`).
+ */
+export type ViewTableColumnSource = 'type' | 'target' | 'edge' | 'length' | 'linked';
+
+/** One authored column of a `relationship-table`. */
+export interface ViewTableColumn {
+  source: ViewTableColumnSource;
+  /**
+   * Field names, tried in order: the cell shows the first that has a value, so one column
+   * can serve a table that mixes types (`startTime` on an interview, `startAt` on a story).
+   * The START fields on `length`. Required on `target`, `edge` and `length`.
+   */
+  fields?: string[];
+  /** `length` only: the END fields, tried in order like `fields`. */
+  endFields?: string[];
+  /** The header. Absent: the humanized first field name, or the source's own name. */
+  label?: string;
 }
 
 /** The second hop of a relationship profile. Direction is explicit: nothing derives it. */
@@ -184,7 +230,7 @@ export type ViewMapSize = 'compact' | 'standard' | 'hero';
 export interface ViewSectionStyle {
   density?: 'compact' | 'comfortable';
   aspect?: '16:9' | '16:10' | '4:5' | '2:3';
-  span?: 1 | 2;
+  span?: ViewSpan;
   size?: ViewMapSize;
 }
 
@@ -226,6 +272,17 @@ export interface ViewSectionDefinition {
    */
   linking?: boolean;
   inlineEditing?: boolean;
+  /**
+   * Hide what has no value inside this section (metadata fields with no value, table
+   * columns no loaded row fills). Absent = the page default, then `true`; resolved by
+   * `resolveSectionFlags`, never read raw.
+   */
+  hideEmptyFields?: boolean;
+  /**
+   * Hide the whole section when it has nothing to show. Absent = the page default, then
+   * `false`; resolved by `resolveSectionFlags`, never read raw.
+   */
+  hideWhenEmpty?: boolean;
   helpText?: ViewHelpText;
   savedFilters?: ViewSavedFilter[];
   /** RESERVED — never evaluated in v1. */
@@ -256,6 +313,12 @@ export interface ViewActionSlot {
   parameterFormRef?: string;
 }
 
+/** Page-wide defaults for the per-section empty-handling flags (`body.sectionDefaults`). */
+export interface ViewSectionDefaults {
+  hideEmptyFields?: boolean;
+  hideWhenEmpty?: boolean;
+}
+
 /** The View Definition document body (`body` on the resolve response). */
 export interface ViewDefinitionBody {
   schemaVersion: string;
@@ -267,6 +330,9 @@ export interface ViewDefinitionBody {
   sections?: ViewSectionDefinition[];
   graph?: ViewGraphConfig;
   actions?: ViewActionSlot[];
+  sectionDefaults?: ViewSectionDefaults;
+  /** The page-level zone grid's column preset (groupless views and the rail's content region). */
+  columns?: ViewColumns;
 }
 
 /**

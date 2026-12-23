@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from moto import mock_aws
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import create_entity_tables
 
 T = "tnt_0123456789abcdef"
@@ -38,7 +38,7 @@ def make_entity(repo, entity_id: str, **extra) -> None:
             "aliases": extra.pop("aliases", ["Alias"]),
             **extra,
         },
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -48,4 +48,4 @@ def claim_for_purge(repo, entity_id: str, *, from_trash: bool = True) -> None:
     job = IdentityRepository().purge_job_item(
         T, entity_id, reason="permanent_delete", requested_by={"type": "user", "id": "u-1"}
     )
-    assert repo.claim_purge(T, entity_id, ctx=test_ctx(), job=job, from_trash=from_trash)
+    assert repo.claim_purge(T, entity_id, ctx=make_test_ctx(), job=job, from_trash=from_trash)

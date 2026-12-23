@@ -52,6 +52,8 @@ Error codes:
                PIPE_037 on the live-source line; main published 037 and 039 first)
     PIPE_051 — (advisory) two nodes write the same pipeline document (was PIPE_039
                on the live-source line)
+    PIPE_052 — a lane writer with an ``itemsSourcePath`` and more than one upstream step
+               that does not name exactly one of them as its primary source
     (PIPE_019 / PIPE_020 are the prompt-binding codes in ``prompt_bindings``.)
 
 Catalog contract (catalog-driven deploy): this module never talks
@@ -235,7 +237,6 @@ class ValidationResult:
         code: str,
         message: str,
         instance_id: str | None = None,
-        *,
         field: str | None = None,
         field_scope: Literal["parameter", "step"] | None = None,
         params: dict[str, str | int] | None = None,
@@ -421,6 +422,9 @@ def validate_graph(
 
     # --- requeue-self loop bound (PIPE_041) -----------------------------------
     _validate_requeue_self(nodes, result)
+
+    # --- Lane writer rows come from one upstream step (PIPE_052) ----------------
+    _validate_lane_writer_items_source(nodes, edges, result)
 
     # --- Join policies (PIPE_027) ----------------------------------------------
     _validate_join_policies(nodes, edges, result, parallel=parallel_branches)
@@ -1494,6 +1498,59 @@ REQUEUE_REQUIRED_ORIGIN = "schedule"
 _ORIGIN_KIND_REFERENCE = re.compile(
     r"^\{\{\s*nodes\.([a-z0-9_]{1,32})\.output\.origin\.kind\s*\}\}$"
 )
+
+
+#: The node type that writes a timeline lane from rows an upstream step built.
+LANE_WRITER_NODE_TYPE = "update-asset-metadata"
+
+
+def _validate_lane_writer_items_source(
+    nodes: list[NodeConfig],
+    edges: list[EdgeConfig],
+    result: ValidationResult,
+) -> None:
+    """PIPE_052: a lane writer's rows come from exactly one upstream step.
+
+    ``update-asset-metadata`` in the segments grain reads its rows at ``itemsSourcePath``
+    in ``inputs.data``, and ``inputs.data`` is the output of the node's PRIMARY source
+    (``sfn_generator._build_input_sources_map``: primary edges first, then the
+    topological order of the source; ``node_middleware.decorator`` keeps the first). With
+    one upstream step that is the step. With two, the rows came from whichever sorted
+    first, and the other step's rows (a richer ``payload``) were dropped without an error,
+    so a lane was written label-only while the step built to feed it ran and was ignored.
+
+    A writer with more than one upstream step must mark exactly one of them primary. The
+    others are ordering-only edges. Several edges from one step are one source.
+    """
+    names = {n.instance_id: n.alias or n.instance_id for n in nodes}
+    for node in nodes:
+        if node.node_type != LANE_WRITER_NODE_TYPE:
+            continue
+        if not (node.configuration or {}).get("itemsSourcePath"):
+            continue
+        sources: dict[str, bool] = {}
+        for edge in edges:
+            if edge.target == node.instance_id and edge.source in names:
+                sources[edge.source] = sources.get(edge.source, False) or bool(edge.is_primary)
+        if len(sources) < 2:
+            continue
+        primary = sorted(source for source, is_primary in sources.items() if is_primary)
+        if len(primary) == 1:
+            continue
+        listed = ", ".join(f"'{names[s]}'" for s in sorted(sources))
+        result.add(
+            "PIPE_052",
+            f"Lane writer '{node.alias or node.instance_id}' reads its rows at "
+            f"'{(node.configuration or {})['itemsSourcePath']}' from one upstream step, "
+            f"but is fed by {len(sources)} ({listed}) and "
+            + ("none is marked primary" if not primary else f"{len(primary)} are marked primary")
+            + ". Mark the step that builds the rows as the primary source and make the "
+            "others ordering-only, or remove the edge the writer does not read.",
+            instance_id=node.instance_id,
+            field="itemsSourcePath",
+            field_scope="step",
+            params={"sources": sorted(sources), "primary": primary},
+        )
 
 
 def _validate_requeue_self(nodes: list[NodeConfig], result: ValidationResult) -> None:

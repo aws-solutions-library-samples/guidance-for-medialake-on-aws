@@ -37,16 +37,12 @@ import pytest
 from domain.catalog import (
     CANONICAL_FIELDS,
     EMBEDDED_BLOCK_IDS,
-    EMBEDDED_FACET_MOUNTS,
-    PROFILES,
     SYSTEM_BLOCKS,
     block_by_namespace,
-    embedded_facets_for_profile,
     field_by_name,
-    profile_by_name,
 )
 
-from tests.schema._catalog_records import compile_catalog_composition
+from tests.schema._catalog_records import compile_catalog_block
 
 #: Namespace -> the pin-set key it mirrors in `embedded_pinsets.PLATFORM_PIN_SETS`.
 _FACET_TO_PINSET = {
@@ -67,13 +63,10 @@ def test_four_facets_exist_and_are_asset_plane() -> None:
 
 
 @pytest.mark.parametrize("namespace", sorted(_FACET_TO_PINSET))
-def test_facets_are_sealed(namespace: str) -> None:
-    """No extension slot: an embedded standard's field set is the standard's, not a tenant's.
-
-    Extending EXIF locally would mint a tag no reader outside this platform recognises, so the
-    slot is absent rather than empty.
-    """
-    assert _BLOCKS_BY_NAMESPACE[namespace].extension_slot is None
+def test_facets_are_open(namespace: str) -> None:
+    """A file carries tags nobody can list ahead of time, so an embedded facet accepts keys it
+    does not name. Its named fields stay typed, and the facet stays read-only."""
+    assert _BLOCKS_BY_NAMESPACE[namespace].open is True
 
 
 @pytest.mark.parametrize("namespace", sorted(_FACET_TO_PINSET))
@@ -97,76 +90,45 @@ def test_every_facet_is_a_representation_block() -> None:
         )
 
 
-def test_facet_mount_table_matches_the_profiles_built_from_it() -> None:
-    """The table and the mounts agree, in both directions."""
-    for namespace, profile_names in EMBEDDED_FACET_MOUNTS.items():
-        for name in profile_names:
-            assert namespace in {m.path for m in profile_by_name(name).mounts}, (
-                f"{name} should mount {namespace}"
-            )
-    for profile in PROFILES:
-        for mount in profile.mounts:
-            if mount.block_id in EMBEDDED_BLOCK_IDS:
-                assert profile.name in EMBEDDED_FACET_MOUNTS[mount.path]
+#: The media types each facet shows for.
+_FACET_MEDIA_TYPES = {
+    "embedded.exif": {"image"},
+    "embedded.iptc": {"image"},
+    "embedded.xmp": {"image", "document"},
+    "embedded.id3": {"audio"},
+}
+
+
+@pytest.mark.parametrize("namespace", sorted(_FACET_MEDIA_TYPES))
+def test_each_facet_applies_to_the_media_types_that_carry_it(namespace: str) -> None:
+    assert set(_BLOCKS_BY_NAMESPACE[namespace].applies_to) == _FACET_MEDIA_TYPES[namespace]
 
 
 def test_video_carries_no_embedded_facet() -> None:
     """Video gets none of them, and that is a scope statement rather than an oversight.
 
     EXIF's pin-set paths are produced by the image probe; nothing reads EXIF out of a video
-    container here. Mounting for a reader that does not exist is what makes a schema describe
-    intentions instead of data.
+    container here. Showing a facet for a reader that does not exist is what makes a schema
+    describe intentions instead of data.
     """
-    assert embedded_facets_for_profile("video") == ()
-
-
-@pytest.mark.parametrize(
-    ("profile_name", "expected"),
-    [
-        ("image", ("embedded.exif", "embedded.iptc", "embedded.xmp")),
-        ("audio", ("embedded.id3",)),
-        ("document", ("embedded.xmp",)),
-    ],
-)
-def test_facets_for_profile(profile_name: str, expected: tuple[str, ...]) -> None:
-    assert embedded_facets_for_profile(profile_name) == expected
-
-
-def test_unknown_profile_is_refused_rather_than_answered_empty() -> None:
-    with pytest.raises(KeyError):
-        embedded_facets_for_profile("nope")
+    assert not [ns for ns, types in _FACET_MEDIA_TYPES.items() if "video" in types]
 
 
 # --- The capability floor, asserted on the compiled artifact ---------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("profile_name", "namespaces"),
-    [
-        ("image", ("embedded.exif", "embedded.iptc", "embedded.xmp")),
-        ("audio", ("embedded.id3",)),
-        ("document", ("embedded.xmp",)),
-    ],
-)
-def test_ad9_forces_every_facet_field_non_editable(
-    profile_name: str, namespaces: tuple[str, ...]
-) -> None:
+@pytest.mark.parametrize("namespace", sorted(_FACET_MEDIA_TYPES))
+def test_ad9_forces_every_facet_field_non_editable(namespace: str) -> None:
     """Compiled, not declared. The floor is applied during resolution.
 
     `_to_block` built `Presentation()` with no group until this story, so the catalog looked
     correct while every embedded tag compiled client-writable. Only the artifact shows it.
     """
-    capabilities = compile_catalog_composition(profile_ids=[profile_name])[
-        "x-medialake-capabilities"
-    ]
-    checked = 0
-    for namespace in namespaces:
-        prefix = f"{block_by_namespace(namespace).block_id}:"
-        for key, capability in capabilities.items():
-            if key.startswith(prefix):
-                checked += 1
-                assert capability["editable"] is False, f"{namespace} {key} compiled editable"
-    assert checked == sum(len(_BLOCKS_BY_NAMESPACE[ns].field_ids) for ns in namespaces), (
+    capabilities = compile_catalog_block(namespace)["x-medialake-capabilities"]
+    assert capabilities, f"{namespace} produced no capability entries"
+    for key, capability in capabilities.items():
+        assert capability["editable"] is False, f"{namespace} {key} compiled editable"
+    assert len(capabilities) == len(_BLOCKS_BY_NAMESPACE[namespace].field_ids), (
         "some facet fields produced no capability entry at all"
     )
 
@@ -178,19 +140,21 @@ def test_shared_field_is_editable_on_the_asset_and_read_only_on_a_rendition() ->
     the floor ever moved from the block to the field, the asset's own editable title would
     quietly become read-only platform-wide, and no other test would fail.
     """
-    base = block_by_namespace("descriptive.base").block_id
-
-    image = compile_catalog_composition(profile_ids=["image"])["x-medialake-capabilities"]
+    base = block_by_namespace("descriptive.base")
+    base_caps = compile_catalog_block("descriptive.base")["x-medialake-capabilities"]
     description = field_by_name("description").field_id
-    assert image[f"{base}:{description}"]["editable"] is True
+    xmp_caps = compile_catalog_block("embedded.xmp")["x-medialake-capabilities"]
+    assert base_caps[f"{base.block_id}:{description}"]["editable"] is True
     assert (
-        image[f"{block_by_namespace('embedded.xmp').block_id}:{description}"]["editable"] is False
+        xmp_caps[f"{block_by_namespace('embedded.xmp').block_id}:{description}"]["editable"]
+        is False
     )
 
-    audio = compile_catalog_composition(profile_ids=["audio"])["x-medialake-capabilities"]
     title = field_by_name("title").field_id
-    assert audio[f"{base}:{title}"]["editable"] is True
-    assert audio[f"{block_by_namespace('embedded.id3').block_id}:{title}"]["editable"] is False
+    id3_caps = compile_catalog_block("embedded.id3")["x-medialake-capabilities"]
+    # descriptive.base no longer names a title: it is the asset's name and lives on the core.
+    assert f"{base.block_id}:{title}" not in base_caps
+    assert id3_caps[f"{block_by_namespace('embedded.id3').block_id}:{title}"]["editable"] is False
 
 
 def test_credit_is_one_canonical_field_referenced_by_two_facets() -> None:
@@ -206,14 +170,11 @@ def test_credit_is_one_canonical_field_referenced_by_two_facets() -> None:
     assert credit in _BLOCKS_BY_NAMESPACE["embedded.xmp"].field_ids
 
 
-def test_facet_fields_compile_under_the_per_representation_section() -> None:
-    """A facet describes one rendition, so it compiles under ``representations`` keyed by the
-    representation id, not at the asset root."""
-    artifact = compile_catalog_composition(profile_ids=["image"])
-    assert "embedded" not in artifact.get("properties", {}), "facets leaked onto the asset root"
-    section = artifact["properties"]["representations"]
-    (pattern,) = section["patternProperties"]
-    metadata = section["patternProperties"][pattern]["properties"]["metadata"]["properties"]
-    assert set(metadata) == {"embedded.exif", "embedded.iptc", "embedded.xmp"}
-    for site in metadata.values():
-        assert site["$ref"].startswith("#/$defs/embedded.")
+def test_a_facet_compiles_to_its_own_object_not_to_the_asset_root() -> None:
+    """A facet describes one rendition. Its artifact is the facet's own object, open to keys it
+    does not name, with the block stamp declared."""
+    artifact = compile_catalog_block("embedded.exif")
+    assert "representations" not in artifact.get("properties", {})
+    assert artifact["properties"]["_block"] == {"const": "embedded.exif@1"}
+    assert "additionalProperties" in artifact
+    assert "unevaluatedProperties" not in artifact

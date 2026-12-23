@@ -20,7 +20,7 @@
  * 1. Importing the error classes here would make this module fail under test.
  *    Suites mock the modules those classes live in — `__tests__/routes/invoke.
  *    test.ts` mocks `infra/prompt-resolver.js` and exports `PromptVariableError`
- *    but not `PromptSlotError`. Vitest's ESM mocks THROW on access to an export
+ *    but not `PromptVariableError`. Vitest's ESM mocks THROW on access to an export
  *    the mock does not define, so merely reading the symbol is enough to crash;
  *    a `typeof x === 'function'` guard cannot save it, because evaluating the
  *    operand is the failure. The old catch block escaped this only by returning
@@ -123,6 +123,13 @@ const BY_NAME: Record<string, Classify> = {
         retryable: false,
     }),
 
+    AliasUnavailableError: (error) => ({
+        httpStatus: statusOf(error, 410),
+        code: codeOf(error, 'ALIAS_UNAVAILABLE'),
+        message: messageOf(error, 'Alias unavailable'),
+        retryable: false,
+    }),
+
     AllRoutesFailedError: (error) => {
         const tried = fields(error).routesTried;
         return {
@@ -147,8 +154,10 @@ const BY_NAME: Record<string, Classify> = {
     // ── Authorization ─────────────────────────────────────────────────
     ForbiddenError: (error) => ({
         httpStatus: 403,
+        // The policy refusal keeps its historical code; any other forbidden reason
+        // (the safety-checker permission) names itself.
         code: codeOf(error, 'MODEL_NOT_ALLOWED'),
-        message: messageOf(error, 'Model not allowed'),
+        message: messageOf(error, 'Model not allowed by policy'),
         retryable: false,
     }),
 
@@ -254,10 +263,10 @@ const BY_NAME: Record<string, Classify> = {
         retryable: false,
     }),
 
-    PromptSlotError: (error) => ({
-        httpStatus: 400,
-        code: codeOf(error, 'PROMPT_SLOT_ERROR'),
-        message: messageOf(error, 'Prompt slot error'),
+    PromptVariableError: (error) => ({
+        httpStatus: (fields(error).statusCode as number | undefined) ?? 400,
+        code: codeOf(error, 'PROMPT_VARIABLE_ERROR'),
+        message: messageOf(error, 'Prompt variable error'),
         details: fields(error).details,
         retryable: false,
     }),
@@ -345,6 +354,39 @@ const BY_NAME: Record<string, Classify> = {
         httpStatus: 503,
         code: codeOf(error, 'JOB_ENQUEUE_FAILED'),
         message: messageOf(error, 'Could not queue the job. Retry the request.'),
+        retryable: true,
+    }),
+
+    // ── Per-run generation cap (`run-generation-cap.ts`) ──────────────
+    // The run has started every generation job its tenant allows. 429, and not
+    // retryable: the same run stays at its limit. `{limit, used}` goes through.
+    RunGenerationLimitError: (error) => ({
+        httpStatus: 429,
+        code: codeOf(error, 'RUN_GENERATION_LIMIT'),
+        message: messageOf(error, 'This pipeline run has reached its generation limit.'),
+        details: fields(error).details,
+        retryable: false,
+    }),
+    // A pipeline generation call that names no run cannot be counted: a caller bug.
+    RunIdRequiredError: (error) => ({
+        httpStatus: 400,
+        code: codeOf(error, 'RUN_ID_REQUIRED'),
+        message: messageOf(error, 'A pipeline generation call must carry callerContext.executionId.'),
+        retryable: false,
+    }),
+    // A pipeline node named another pipeline than its signed role: a caller bug or forgery.
+    PipelineMismatchError: (error) => ({
+        httpStatus: 403,
+        code: codeOf(error, 'PIPELINE_MISMATCH'),
+        message: messageOf(error, 'callerContext.pipelineId does not match the signed caller pipeline.'),
+        retryable: false,
+    }),
+    // The limit could not be read (`infra/tenants-client.ts`). Refused, not guessed;
+    // 503 and retryable because the next read may succeed.
+    TenantSettingsUnavailableError: (error) => ({
+        httpStatus: 503,
+        code: codeOf(error, 'TENANT_SETTINGS_UNAVAILABLE'),
+        message: messageOf(error, "Could not read the tenant's generation limit."),
         retryable: true,
     }),
 

@@ -177,7 +177,7 @@ permissions a user token holds. The route table maps each route to a permission;
 |---|---|
 | Pipelines, Nodes, Agents, Prompts, Schema and Entities APIs | Creating, activating, updating, observing and deleting resources, through API Gateway with a SigV4 signature. |
 | Integrations API | Listing the actor's integrations for binding matches. |
-| Models API | Reading the runtime model inventory for model requirements. |
+| Models API | `POST /models/runtime/requirements`: what an import would do about each model it needs (preview and checks, as dry runs) and the request that installs the missing ones, on behalf of the importing user. |
 | OpenSearch | The `ml-templates` browse index. |
 | S3 | Immutable manifests and bodies. |
 | Step Functions | The import and rollback executions. |

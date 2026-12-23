@@ -14,7 +14,7 @@
  *
  * | Component | Fields | Bindings |
  * |---|---|---|
- * | `metadata-table` | ONE governed namespace, **all** its fields (overflow behind the `morepill`) | `{ namespace: string }` |
+ * | `metadata-table` | ONE governed namespace, **all** its fields (folded ones behind the `morepill`) | `{ namespace: string }` |
  * | `field-group` | a **curated subset**, in AUTHORED order | `{ fields: string[], namespace?: string }` |
  *
  * A field group **with** a `namespace` is that namespace's listed fields and
@@ -54,14 +54,17 @@
  * exports cannot spend the zero-headroom `react-refresh` warning budget.
  */
 
+import {
+  showOfFrom,
+  type FieldDisplayEntry,
+  type FieldShow,
+  type UnnamedKeys,
+} from '@/features/asset-detail/components/panels/asset-metadata/metadata-model';
 import { modelLabels } from '@/shared/provenance/types';
 import type { EntityMetaVersion, EntityNamespaceVersions } from '../../api';
 import { isNamespacePayload } from '../../components/entity-metadata-model';
 import type { Entity } from '../../types';
 import type { ViewSectionDefinition } from '../types';
-
-/** Fields a `metadata-table` shows before the `＋N more fields` pill. */
-export const VISIBLE_FIELDS = 6;
 
 /** One rendered field row: the user's key verbatim, and its raw value. */
 export type MetadataFieldEntry = readonly [key: string, value: unknown];
@@ -202,16 +205,137 @@ export function sectionFieldEntries(
   return looseMetadataFields(entity);
 }
 
-/** `{visible, hiddenCount}` for a `limit`-capped field list. `null` = no cap. */
-export function withOverflow(
+/**
+ * Whether a field has no value to show — the SAME notion `formatMetadataValue` renders
+ * as the em dash: null, undefined, a blank string, an empty list or an empty object.
+ * `0` and `false` are values.
+ */
+export function isEmptyFieldValue(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') return Object.keys(value as object).length === 0;
+  return false;
+}
+
+/**
+ * The entries to draw. With `hideEmpty` on, a field with no value is dropped unless
+ * `keep(field)` says it must stay (a field the reader can edit inline has to remain
+ * reachable, or an empty field could never be filled in).
+ */
+export function withoutEmptyEntries(
   entries: readonly MetadataFieldEntry[],
-  limit: number | null,
-  showAll: boolean
-): { visible: MetadataFieldEntry[]; hiddenCount: number } {
-  if (limit === null || showAll || entries.length <= limit) {
-    return { visible: [...entries], hiddenCount: 0 };
+  hideEmpty: boolean,
+  keep: (field: string) => boolean
+): MetadataFieldEntry[] {
+  if (!hideEmpty) return [...entries];
+  return entries.filter(([field, value]) => !isEmptyFieldValue(value) || keep(field));
+}
+
+/** The most facts a `facts-strip` draws. A strip is one glance; a seventh fact is a table. */
+export const MAX_FACTS = 6;
+
+/** One drawn fact: the author's field key verbatim, and the value as display text. */
+export interface Fact {
+  field: string;
+  text: string;
+}
+
+/**
+ * The facts a `facts-strip` draws, in AUTHORED order.
+ *
+ * Reuses the `field-group` resolution on purpose ({@link fieldGroupNamespace} then
+ * {@link sectionFieldEntries}), so a fact reads the same value a field group bound to the
+ * same fields would, including the type-own-namespace fallback. What differs is the
+ * filter: a fact with no value is NOT drawn (a field group draws it as `—` because the row
+ * is what tells a reader the field exists; a strip has no room for a row of dashes), and
+ * only the first {@link MAX_FACTS} facts THAT HAVE A VALUE are kept, so an unset field early
+ * in the list does not cost a later one its place.
+ *
+ * `null` when no `bindings.fields` is authored: the strip has no "all fields" mode, because
+ * that is what `metadata-table` is for, and an unbound strip is the authoring gap rather
+ * than an empty answer.
+ *
+ * `format` is the display formatter, injected so this module stays free of the component
+ * layer; it returns `null` for "no value".
+ */
+export function factsOf(
+  section: ViewSectionDefinition,
+  entity: Entity | undefined,
+  format: (value: unknown) => string | null
+): Fact[] | null {
+  if (fieldsBinding(section) === null) return null;
+  const namespace = fieldGroupNamespace(section, entity);
+  const bound =
+    namespace === null ? section : { ...section, bindings: { ...section.bindings, namespace } };
+  const facts: Fact[] = [];
+  for (const [field, value] of sectionFieldEntries(bound, entity)) {
+    const text = format(value);
+    if (text === null) continue;
+    facts.push({ field, text });
+    if (facts.length === MAX_FACTS) break;
   }
-  return { visible: entries.slice(0, limit), hiddenCount: entries.length - limit };
+  return facts;
+}
+
+/**
+ * Split a table's entries into the rows it draws and the rows behind its `＋N more fields`
+ * pill, by the block's display settings (`displayOrder` and `splitForDisplay`, the same rule
+ * the asset card uses). A field with no value yet keeps its row: a table lists every field
+ * of the namespace, so the row is what tells the reader the field exists.
+ */
+export function splitTableEntries(
+  entries: readonly MetadataFieldEntry[],
+  order: readonly string[],
+  showOf: (name: string) => FieldShow,
+  unnamedKeys: UnnamedKeys
+): { shown: MetadataFieldEntry[]; more: MetadataFieldEntry[] } {
+  if (order.length === 0) return { shown: [...entries], more: [] };
+  const named = new Set(order);
+  const byKey = new Map(entries);
+  const shown: MetadataFieldEntry[] = [];
+  const more: MetadataFieldEntry[] = [];
+  for (const name of order) {
+    if (!byKey.has(name)) continue;
+    const show = showOf(name);
+    if (show === 'hidden') continue;
+    (show === 'more' ? more : shown).push([name, byKey.get(name)]);
+  }
+  if (unnamedKeys === 'hidden') return { shown, more };
+  const loose = entries
+    .filter(([key]) => !named.has(key))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return { shown, more: [...more, ...loose] };
+}
+
+/**
+ * Split an uncurated field group's entries by the entity type's own display settings.
+ *
+ * These are the entity's own values, set directly on it, and the type's block names some of
+ * them. A field the block puts under `more` goes behind the pill; a `hidden` field is not
+ * drawn; a field the block lists takes its listed place; everything else keeps the place and
+ * the visibility it had. A value the block does not name is NOT governed here, whatever the
+ * block's unnamed-keys pick says: this group is the ungoverned surface, so an unnamed value
+ * is ordinary content, not the stray key of an open block.
+ */
+export function splitLooseEntries(
+  entries: readonly MetadataFieldEntry[],
+  fieldDisplay: readonly FieldDisplayEntry[]
+): { shown: MetadataFieldEntry[]; more: MetadataFieldEntry[] } {
+  if (fieldDisplay.length === 0) return { shown: [...entries], more: [] };
+  const showOf = showOfFrom(fieldDisplay);
+  const rank = new Map<string, number>();
+  fieldDisplay.forEach((entry, index) => {
+    if (!rank.has(entry.name)) rank.set(entry.name, index);
+  });
+  const ordered = entries
+    .map((entry, index) => ({ entry, index, rank: rank.get(entry[0]) ?? Infinity }))
+    .sort((a, b) => (a.rank === b.rank ? a.index - b.index : a.rank - b.rank))
+    .map(({ entry }) => entry);
+  return {
+    shown: ordered.filter(([key]) => showOf(key) === 'card'),
+    more: ordered.filter(([key]) => showOf(key) === 'more'),
+  };
 }
 
 // The version chain
@@ -395,7 +519,15 @@ export function provenanceOf(
  */
 export function versionAuthorLabel(
   version: EntityMetaVersion,
-  labels: { unknownLabel: string; runLabel?: (ref: string) => string }
+  labels: {
+    unknownLabel: string;
+    runLabel?: (ref: string) => string;
+    /**
+     * Names a human author from their id. Without it the id itself is the label, which
+     * is what a reader saw in the version history: a user's UUID where a name belonged.
+     */
+    personLabel?: (id: string) => string;
+  }
 ): string {
   const modelId = modelLabels(version.provenance)[0] ?? '';
   const runId = typeof version.createdByRunId === 'string' ? version.createdByRunId : '';
@@ -405,7 +537,8 @@ export function versionAuthorLabel(
       : '';
     return [modelId, runLabel].filter(Boolean).join(' · ') || labels.unknownLabel;
   }
-  return version.createdBy || labels.unknownLabel;
+  if (!version.createdBy) return labels.unknownLabel;
+  return labels.personLabel ? labels.personLabel(version.createdBy) : version.createdBy;
 }
 
 // Key art

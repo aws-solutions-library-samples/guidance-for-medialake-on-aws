@@ -132,14 +132,37 @@ def test_requeue_sends_the_body_and_fails_loudly_without_a_queue() -> None:
         def send_message(self, **kwargs):
             sent.append(kwargs)
 
+    platform = {"tenant_id": {"StringValue": "PLATFORM", "DataType": "String"}}
     te.requeue_message("https://sqs/q", "{}", client=_Sqs())
-    assert sent == [{"QueueUrl": "https://sqs/q", "MessageBody": "{}"}]
+    assert sent == [
+        {"QueueUrl": "https://sqs/q", "MessageBody": "{}", "MessageAttributes": platform}
+    ]
     with pytest.raises(RuntimeError):
         te.requeue_message("", "{}", client=_Sqs())
     # An erasure that waits on something running elsewhere holds the message back.
     sent.clear()
     te.requeue_message("https://sqs/q", "{}", client=_Sqs(), delay_seconds=60)
-    assert sent == [{"QueueUrl": "https://sqs/q", "MessageBody": "{}", "DelaySeconds": 60}]
+    assert sent == [
+        {
+            "QueueUrl": "https://sqs/q",
+            "MessageBody": "{}",
+            "MessageAttributes": platform,
+            "DelaySeconds": 60,
+        }
+    ]
+
+
+def test_requeue_stamps_the_tenant_being_erased() -> None:
+    sent: list[dict] = []
+
+    class _Sqs:
+        def send_message(self, **kwargs):
+            sent.append(kwargs)
+
+    body = '{"detail-type": "TenantDeletionRequested", "detail": {"tenant_id": "t-9"}}'
+    te.requeue_message("https://sqs/q", body, client=_Sqs())
+    assert sent[0]["MessageAttributes"]["tenant_id"]["StringValue"] == "t-9"
+    assert sent[0]["MessageBody"] == body
 
 
 def test_publish_ack_raises_when_the_bus_does_not_accept_the_event() -> None:

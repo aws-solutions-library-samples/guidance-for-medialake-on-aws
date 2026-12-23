@@ -350,6 +350,21 @@ class TestTheSearchServiceCanRunSemanticRetrieval:
         for capability in ("collections:update", "collections:delete", "collections:create"):
             assert capability not in set(registry["search-service"])
 
+    def test_prompt_callers_may_act_for_the_person(self, registry):
+        """Models compiles and Pipelines binds a prompt as the person (prompts v3).
+
+        Without the seeded ``allowOnBehalfOf`` the authorizer refuses the call with
+        "Service 'models-api' may not act on behalf of a user", so every Prompt Run
+        and playground compile fails.
+        """
+        from constants import ServiceIdentity
+
+        routes = _route_permissions()
+        assert "models-api" in ServiceIdentity.ON_BEHALF_OF_SERVICES
+        assert routes[("POST", "prompts/*/compile")] in set(registry["models-api"])
+        assert "pipelines-api" in ServiceIdentity.ON_BEHALF_OF_SERVICES
+        assert routes[("POST", "prompts/*/bindings/validate")] in set(registry["pipelines-api"])
+
     def test_it_can_assert_a_relayed_tenant_admin_and_nothing_wider(self, registry):
         """`X-On-Behalf-Of-Admin` becomes `collections:admin` only inside this ceiling."""
         granted = set(registry["search-service"])

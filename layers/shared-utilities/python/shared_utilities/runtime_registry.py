@@ -232,6 +232,18 @@ class ResourceType(StrEnum):
     #: and can be redeployed. Deleted last of the SageMaker chain, after every
     #: endpoint config that names it, and before the IAM roles.
     SAGEMAKER_MODEL = "sagemaker_model"
+    #: Higgsfield custom reference (a prepared character/style, ``POST
+    #: /v1/custom-references``) created by the Models service for a reference-library
+    #: collection. Lives on the PROVIDER's platform under the
+    #: tenant's key, so the sweeper deletes it through that key: ``extra.secret_arn``
+    #: (the Integration secret holding ``apiKey``) is REQUIRED and the type is
+    #: ordered BEFORE ``secret`` so the key still exists when it runs. A hand-attached
+    #: resource is never registered, so it is never deleted.
+    HIGGSFIELD_CUSTOM_REFERENCE = "higgsfield_custom_reference"
+    #: ElevenLabs voice created from a voice library's samples, same lifecycle and
+    #: same ``extra.secret_arn`` requirement as the Higgsfield reference above. Voice
+    #: slots are a per-account quota on ElevenLabs, so an orphan takes a slot forever.
+    ELEVENLABS_VOICE = "elevenlabs_voice"
     IAM_ROLE = "iam_role"
     IAM_POLICY = "iam_policy"
     #: EventsV2 subscriber created at runtime (pipeline trigger routes). The
@@ -239,6 +251,24 @@ class ResourceType(StrEnum):
     #: and the ARN ends in a generated id no name can reconstruct. Ordered before the
     #: queue it delivers to, so no delivery dead-letters against a deleted queue.
     EVENTSV2_SUBSCRIBER = "eventsv2_subscriber"
+    #: An S3 bucket that holds customers' bytes and OUTLIVES its owner: the landing
+    #: bucket of a connector, kept when the connector is deleted. KEEP-ONLY (see
+    #: :data:`KEEP_ONLY_TYPES`): the row is a record of what was kept so it can be
+    #: listed. No sweep, deprovision or delete path deletes a resource of this type.
+    S3_BUCKET = "s3_bucket"
+
+
+#: Types that are recorded and shown but NEVER deleted by any sweep. The sweeper lists
+#: them as kept and leaves their rows; its deleter refuses them; no deleter exists.
+KEEP_ONLY_TYPES: frozenset[ResourceType] = frozenset({ResourceType.S3_BUCKET})
+
+
+def is_keep_only(resource_type: ResourceType | str) -> bool:
+    """True when ``resource_type`` is recorded for listing and never deleted."""
+    try:
+        return ResourceType(resource_type) in KEEP_ONLY_TYPES
+    except ValueError:
+        return False
 
 
 #: Dependency-safe deletion order. Lower numbers are deleted first. Resources
@@ -286,6 +316,11 @@ DELETION_ORDER: dict[ResourceType, int] = {
     ResourceType.SAGEMAKER_ENDPOINT_CONFIG: 58,
     ResourceType.SAGEMAKER_MODEL: 59,
     ResourceType.SCHEDULER_SCHEDULE: 61,
+    # Third-party provider resources are deleted with the tenant's provider key, read
+    # from the Integration SECRET — so they must go before ``SECRET`` (63). Nothing
+    # in the account depends on them.
+    ResourceType.HIGGSFIELD_CUSTOM_REFERENCE: 62,
+    ResourceType.ELEVENLABS_VOICE: 62,
     ResourceType.S3_LIFECYCLE_RULE: 63,
     # Secrets and Rekognition collections are leaves — nothing depends on them —
     # but they are read BY the runtime Lambdas, so they go after those.
@@ -304,6 +339,9 @@ DELETION_ORDER: dict[ResourceType, int] = {
     ResourceType.BATCH_JOB_DEFINITION: 69,
     ResourceType.IAM_ROLE: 70,
     ResourceType.IAM_POLICY: 80,
+    # Keep-only: the rank only orders the listing (before the IAM ranks, which must stay
+    # last); nothing is ever deleted at it.
+    ResourceType.S3_BUCKET: 62,
 }
 
 

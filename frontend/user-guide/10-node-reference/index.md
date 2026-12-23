@@ -6,27 +6,50 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 
 | Node | What it does |
 |---|---|
+| [Add Asset Comment](add-asset-comment.md) | Posts a comment on each asset or picked representation as the pipeline. |
 | [Build Asset Relationship](build-asset-relationship.md) | Links the pipeline's asset to another asset or to a canonical entity. The link carries this pipeline run, so Activity on the entity shows the run and step that made it. |
 | [Derived Source Attach](derived-source-attach.md) | Registers a covered derived asset's own TAMS Source as its one rendition, so it plays from its own Source. |
 | [Derived Source Purge](derived-source-purge.md) | Deletes a purged TAMS derived asset's own store Source and Flows, only those this deployment tagged for that asset. |
 | [Derived Source Write](derived-source-write.md) | Gives each derived asset with write-back its own TAMS Source and Flows and registers its range's segments by reference, in batches. |
 | [Ensure Analysis Representation](ensure-analysis-representation.md) | Decides whether a speech-analysis derivative (16 kHz mono PCM, purpose analysis/speech) already exists for this asset, so a pipeline can skip re-reading the master. The derivative is… |
+| [Find Assets](find-assets.md) | Looks assets up by checksum, storage location or identifier. |
+| [Get Asset](get-asset.md) | Reads assets and passes their details to the next step. |
 | [Live Source Availability](live-source-availability.md) | Writes where a TAMS source's stored media now starts onto its timeline and onto the derived assets that lost media. |
 | [Live Source Timeline](live-source-timeline.md) | Writes a TAMS media event onto the source asset's timeline, mints and times the derived assets the head moved through, and passes on a closed write-back range left without its own store Source. |
+| [Place Asset Hold](place-asset-hold.md) | Places a retention or investigation hold on assets. |
 | [Presign URL](presign-url.md) | Mints a short-lived, anonymously fetchable HTTPS URL for one of an asset's representations, so a downstream step can hand real bytes to a consumer that has no Media Lake credentials — an external… |
 | [Reclassify Asset](asset-reclassify.md) | Corrects an asset's closed mediaType after ingest by calling PATCH /v1/assets/{assetId}/classification. |
 | [Register Renditions](register-renditions.md) | Copies the reframed renditions a MediaConvert completion reports into managed storage and registers each as a proxy/reframe representation of the asset, or as a new asset derived from it. |
 | [Register Stem](stem-register.md) | Copies one separation stem into the managed Derived plane and registers it as a derived representation (audio-intelligence B3). |
+| [Remove Asset Relationship](remove-asset-relationship.md) | Removes relationship edges between assets. |
 | [Representation Register](representation-register.md) | Registers or reclassifies representations and can emit independent bounded embedded metadata for the exact version after create, reaffirm, or supersede. |
-| [Request Download](request-download.md) | Requests a download of the run's assets or representations on behalf of the user who started the run: one file direct, several zipped, shown on their Activity panel. |
-| [Retrieve Offline Media](retrieve-offline-media.md) | Makes an offline representation (Glacier, Deep Archive, Intelligent-Tiering archive) readable before the next step: passes through when readable, else retrieves and pauses the run. |
+| [Request Download](request-download.md) | Requests a zipped download for the run starter. |
+| [Retrieve Offline Media](retrieve-offline-media.md) | Brings one offline file back and waits until it reads. |
 | [S3 Copy](s3-copy.md) | Copies an upstream S3 object — or, in prefix mode, every object under an S3 prefix (e.g. a frame sequence plus its WebVTT scrub index) — into the managed Derived bucket and emits ready-to-register… |
-| [Set Storage Tier](set-storage-tier.md) | Moves the run's assets or representations to a storage tier (online, nearline, offline) or an exact S3 class through the asset service's bulk placement request. |
+| [Search Assets](search-assets.md) | Runs a Media Lake search and passes the hits to the next step. |
+| [Set Asset State](set-asset-state.md) | Archives, trashes or restores assets, or removes representations. |
+| [Set Share Link](set-share-link.md) | Creates, reuses or revokes share links on assets as the pipeline. |
+| [Set Storage Tier](set-storage-tier.md) | Moves picked files to a storage tier or S3 class. |
 | [Source Renditions Refresh](source-renditions-refresh.md) | Reads a watched TAMS Source whole and writes its renditions on the source asset; a read that is not complete writes nothing. |
+| [Start Connector Sync](start-connector-sync.md) | Starts a sync of a connector, or of one source, and reports whether it started. |
 | [Store Embeddings](store-embeddings.md) | Writes embedding vectors to the tenant's vector indexes through the vector route layer, routing each embedding family to its own index. |
 | [Transcript Slice Append](transcript-slice-append.md) | Adds one chunk's transcript cues to a transcript lane that grows while the video uploads, keeping the slices other chunks already published. |
 | [Update Asset Metadata](update-asset-metadata.md) | Writes governed metadata at one of three grains, chosen with the 'grain' selector. |
 | [Vocal Activity Regions](vocal-activity-regions.md) | Derives transcription spans from where the singing actually is, by reading frame energy on the separated vocal stem's 16 kHz mono ASR derivative. |
+
+## Collections
+
+| Node | What it does |
+|---|---|
+| [Add Collection Items](add-collection-items.md) | Adds assets, asset segments or entities to a collection. Each is added, skipped or failed on its own. |
+| [Create Collection](create-collection.md) | Creates a collection, with an optional parent, type and metadata. |
+| [Delete Collection](delete-collection.md) | Soft-deletes a collection. It can be recovered until its retention runs out. |
+| [Get Collection](get-collection.md) | Reads one collection: its name, description, type, owner, metadata, item count and version. |
+| [List Collection Items](list-collection-items.md) | Lists a collection's assets, segments and entities in the collection's order. |
+| [List Collections](list-collections.md) | Lists the collections the pipeline can read, filtered by parent, type, owner or name. |
+| [Remove Collection Items](remove-collection-items.md) | Removes items from a collection by reference key, asset id or reference. The assets themselves are untouched. |
+| [Update Collection](update-collection.md) | Changes a collection's name, description or metadata: merge fields, replace them all, or remove some. |
+| [Update Collection Item](update-collection-item.md) | Moves an item within a collection, or gives a segment item a new range. |
 
 ## Content analysis
 
@@ -55,6 +78,7 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Collect Voiceprints](voice-embed.md) | Reads a finished voiceprint job and returns one 256-d WeSpeaker vector per utterance, plus every utterance that could not be embedded and why. |
 | [Content Routing Classify](content-routing-classify.md) | Labels a video's content type, programme form and production stage with Nova 2 Lite; first pass on 16 frames, second tier on 32-frame contact sheets plus audio. |
 | [Content Routing Evidence](content-routing-evidence.md) | Chooses up to 16 frames across a video's filmstrip with quality gates (black, flat, blur, duplicate) and emits them with technical facts and audio regions for content routing. |
+| [Detect Objects](detect-objects.md) | Finds objects or labels in asset images with a platform vision model. |
 | [Diarize Segments](diarize-segment.md) | Reads a finished speaker-segmentation job and emits two timelines: speech and overlap. Pair it with Submit Speaker Segmentation across a Wait For Async Job step. |
 | [Face Cluster](face-cluster.md) | Groups tracks that are the same person and emits cluster ids that are STABLE within the run. |
 | [Face Detect](face-detect.md) | Detects faces across one window of frames, packing them into a single grid so DetectFaces is billed once per window instead of once per frame — 3,600 sampled frames per content hour become about 120… |
@@ -77,7 +101,6 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Reconcile Live Partition](reconcile-live-partition.md) | Folds a live hour's tail partition into interview, link, voice and lane actions, assigns parts to stories, and decides who each hour speaker is by one precedence. |
 | [Segment Image](segment-image.md) | Finds and masks objects with a Segment Anything model, on an image or on frames sampled from a video, and outputs each instance's score, box and mask. |
 | [Segment VAD Chunk](segment-window.md) | Runs speaker segmentation (VAD) over ONE fixed chunk of a long asset — submits its own async Models job and polls for it, so N chunks run concurrently as N Map iterations and the pipeline pays the… |
-| [Select Interview](select-interview.md) | Picks ONE item (by 1-based position) out of a list inside an upstream LLM analysis and flattens it so the entity nodes can address each value with a plain dot-path. |
 | [Separate Stems (submit)](separate-stems-submit.md) | Submits an audio source-separation job to the Models Service and hands back a job handle for a downstream Wait For Async Job step. |
 | [Separation Collect](separation-collect.md) | Reads a finished source-separation job and turns its result manifest into per-region, per-stem copy/register instructions plus the vocal-stem list the lyrics path transcribes. |
 | [Shot Detect](shot-detect.md) | Folds the embedding fan-out into the video.shots lane (PersonaIdentity). |
@@ -102,20 +125,23 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Transcribe Windows](transcribe-window.md) | Transcribes a long asset window by window — one async Models job per window, all submitted before any is awaited, so they decode concurrently and the pipeline pays the SLOWEST window rather than the… |
 | [Transcribe Windows (Collect)](transcribe-window-collect.md) | Gathers every window's finished transcription after a map-items fan-out of transcribe-window-submit: reads each chunk's job id off the map manifest, fetches the completed job from the Models… |
 | [Validate Hour](validate-hour.md) | Report-only check of a live hour analysed window by window against a whole-hour reference, including the hour's face checks; writes the diff. |
+| [Vector Search](vector-search.md) | Finds the nearest indexed items to a vector through a vector route. |
 | [Voiceprint Utterances (Batched)](voice-embed-batches.md) | Voiceprints every utterance of an asset across as many requests as the model will take. |
 
 ## Content generation
 
 | Node | What it does |
 |---|---|
-| [Agent Workflow](agent-workflow.md) | Run a multi-step AI agent workflow (placeholder only). Reserved shell for the Agents Service integration; not placeable until the agent runtime ships. |
+| [Generate Audio](generate-audio.md) | Makes audio from a prompt with a Models Service model, under a per-run cap. |
 | [Generate Text](generate-text.md) | Generates text (write, rewrite, draft, template) from a prompt or structured input by invoking a model via the Models Service with a prompt compiled by the Prompt Service. |
+| [Generate Video](generate-video.md) | Makes video from a prompt with a Models Service model, under a per-run cap. |
 | [Image Generation](image-generation.md) | Generate an image from a prompt through the Models Service, or edit a source image (image-to-image) on a model that takes one. |
 
 ## Data transformation
 
 | Node | What it does |
 |---|---|
+| [Build Clip List](build-clip-list.md) | Turns assets and asset segments (a collection's items, a lane's rows, or a list) into an ordered clip list: each clip's name, source range, reel, file and start timecode, laid end to end. |
 | [Dedupe Items](dedupe-items.md) | Keeps one entry per identity in a list: matches items on the first key field with a value, merges their fields by rule and maps every input item to its entry. |
 | [Export Segment Transcript](export-segment-transcript.md) | Writes an asset's transcript segment lane as the rich JSON transcript (sentences with start, end, speaker_id, text and confidence) that Load Output reads, and outputs its s3:// uri. |
 | [List Operations](list-ops.md) | Filters, sorts, limits, de-duplicates, flattens or groups a list and emits it as 'items', the list Map Items reads by default. |
@@ -125,6 +151,7 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Read Edit Decision List](edl-parse.md) | Reads a CMX3600 EDL, finds each event's source asset by clip name, file name or reel, and makes the cut's DERIVED_FROM edges from that list exactly the sources it names. |
 | [Transform](transform.md) | Builds a new payload from upstream outputs with one JSONata expression: rename, reshape, default, format, calculate, filter and map. |
 | [Web Search](web-search.md) | Searches the web with AgentCore Web Search and returns citations per query (URL, title, date, domain), optionally with a model's answer. Never stores result text. |
+| [Write Edit Decision List](write-edl.md) | Writes a clip list as a CMX3600 EDL: one cut per clip, laid end to end from the record start, with each source's clip name, file and reel. Saves the list under the run and outputs its location. |
 
 ## Entities
 
@@ -138,12 +165,15 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Create Entity](create-entity.md) | Creates a canonical entity, once per identity: a repeat create (retry, parallel Map item, another run) returns the existing entity. Reports whether each one resolved. |
 | [Face Resolve](face-resolve.md) | The synchronous identity write path: match before minting, mint, classify, attach faces — one governed route call per step, chunked. |
 | [Find & Match Entity](find-match-entity.md) | Finds an existing entity by external id or name. Exact mode matches exactly; scored mode scores fuzzy candidates and decides link, review or create. |
+| [Get Entity](get-entity.md) | Reads entities by id, with metadata, links and key art when asked. |
 | [Identify Speakers](speaker-identify.md) | Binds identities to diarized speakers using names lifted from the transcript. |
 | [Materialize Entity Graph](materialize-entity-graph.md) | Turns one analysis item into an entity and its typed edges from a collect-entities lookup; applies a live hour's outbox actions; or reconciles a whole asset with a run's items. |
 | [Merge On-Screen Names](merge-onscreen-names.md) | Joins the lower-third lane's per-frame name-card readings (analyze-image + the lower-third prompt) into the transcript analysis: aggregates one on-screen name per speaker turn and writes it… |
+| [Remove Entity Relationship](remove-entity-relationship.md) | Deletes relationships of an entity, by id or by type and other end. |
 | [Resolve Entities](resolve-entities.md) | Finds or creates every distinct entity a list of analysis items refers to, once per identity, before any fan-out; emits a lookup map and an outcome per entity. |
 | [Resolve Entity Location](resolve-entity-location.md) | Looks up a location entity's name or address, and attaches the coordinates and address automatically when the provider's match is confident enough. |
 | [Resolve Person Portrait](resolve-person-portrait.md) | Finds a reusably-licensed portrait for a person entity and sets it as their key art. |
+| [Set Entity State](set-entity-state.md) | Archives, trashes or restores entities. Never purges. |
 | [Update Entity Metadata](update-entity-metadata.md) | Writes validated, versioned metadata onto a canonical entity through the Entity scope owner (Epic 4). |
 
 ## Flow control
@@ -167,7 +197,9 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Map Items](map-items.md) | Chunk-first Map/Reduce over a collection (Inline mode). |
 | [Publish Event per Item](fan-out-events.md) | Announces each item of a list as its own event, so another pipeline runs once per item. Does not wait: the run continues without knowing how the item pipelines end. |
 | [Requeue Self](requeue-self.md) | Starts this same pipeline again once per item, from a scheduled run only, so a scheduled sweep can hand each piece of unfinished work to a normal run. |
+| [Resolve Team Members](resolve-team-members.md) | Lists the members of one or more teams as user ids. |
 | [Send Email](send-email.md) | Sends structured transactional email. Replaces free-text recipient lists with a structured array, adds HTML/plain-text switching, and supports attachments. |
+| [Send Notification](send-notification.md) | Sends an in-app message to people and teams as the pipeline. |
 | [Send Webhook](send-webhook.md) | Posts a JSON event to an HTTPS URL, optionally signed. |
 | [State Once](state-once.md) | Continues on First the first time a run of a state group reaches it and on Duplicate every later time, so a pipeline does something once per group. |
 | [Wait for Async Job](wait-for-async-job.md) | Pauses the pipeline (Step Functions .waitForTaskToken) until an external async job (e.g. a MediaConvert transcode) completes, then resumes downstream nodes with the completion result. |
@@ -187,7 +219,6 @@ Every node you can place on the canvas, grouped by category. Each page is genera
 | [Contact Sheet](contact-sheet.md) | Compose a list of frames into one or more JPEG proof sheets (a configurable grid, one tile per frame, an optional label per tile). Saves the sheets and returns their URIs. |
 | [Document Preview & Thumbnail (PDF)](document-proxy.md) | Renders the first page of a source PDF via pdfium (pypdfium2) into a WebP preview (bounded by the max dimension) plus a square WebP thumbnail. |
 | [Extract Frames](extract-frames.md) | Extracts a uniform frame grid from a video at a SUB-SECOND interval using ffmpeg, which the managed path cannot do: 'mediaconvert-submit.frame_interval_seconds' is an integer with a minimum of 1, so… |
-| [Extract Image Metadata](image-metadata-extract.md) | Extracts embedded EXIF, IPTC, and XMP metadata from images using Sharp. Returns structured metadata including dimensions, color space, format, density, and all embedded tags. |
 | [Extract Image Metadata (libvips + OpenEXR + Pillow)](image-metadata.md) | Reads technical and descriptive metadata from image sources without decoding full pixel data. |
 | [Extract Lower-Third Frames (ffmpeg)](extract-lower-third-frames.md) | Grabs targeted still frames from a source video with ffmpeg — several settled frames per speaker turn — cropped to the lower band where a broadcaster's name card (lower third) sits, for reading… |
 | [Finalize Embedding Set](finalize-embedding-set.md) | Writes an EmbeddingSet's single readiness transition (Playback spec section 7.1) after a Map/Reduce embedding run. |

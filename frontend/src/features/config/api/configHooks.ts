@@ -18,10 +18,40 @@ import type {
   UpdateSystemSettingsInput,
   TenantMembership,
   ActiveTenant,
+  TenantPolicy,
+  UpdateTenantPolicyInput,
 } from '../types/config.types';
 
 // Query keys
 export const configKeys = createQueryKeys('config');
+
+// Tenant policy (library flags, cost confirmation) — readable by every user of the tenant.
+
+export function useTenantPolicy(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: configKeys.custom('policy'),
+    queryFn: async () => {
+      const response = await api.get<ApiResponse<TenantPolicy>>('config/policy');
+      return response.data;
+    },
+    staleTime: 10 * 60 * 1000,
+    enabled: options?.enabled ?? true,
+  });
+}
+
+/** `PUT config/policy` (tenant admins): a partial merge, answering the effective policy. */
+export function useUpdateTenantPolicy() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: UpdateTenantPolicyInput) => {
+      const response = await api.put<ApiResponse<TenantPolicy>>('config/policy', input);
+      return response.data;
+    },
+    onSuccess: (policy) => {
+      queryClient.setQueryData(configKeys.custom('policy'), policy);
+    },
+  });
+}
 
 // System Settings Hooks
 

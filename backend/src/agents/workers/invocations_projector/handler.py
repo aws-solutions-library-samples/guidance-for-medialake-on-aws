@@ -50,6 +50,7 @@ from shared_utilities.invocation import (
     normalise_timestamp,
     normalise_usage_keys,
 )
+from shared_utilities.sqs_send import send_message_batch
 
 logger = Logger()
 tracer = Tracer()
@@ -260,7 +261,7 @@ def _entries(records: list[dict[str, Any]]) -> tuple[list[dict[str, str]], list[
                 continue
             fact = to_fact(item)
             entries.append(
-                {"Id": str(len(entries)), "MessageBody": json.dumps(fact.as_row(), default=str)}
+                {"body": json.dumps(fact.as_row(), default=str), "tenant_id": fact.tenant_id}
             )
         except Exception:  # noqa: BLE001 — one bad row must not block the stream
             logger.exception(
@@ -280,16 +281,20 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:  #
 
     queue_url = os.environ["INVOCATIONS_QUEUE_URL"]
     client = sqs_client()
-    for start in range(0, len(entries), 10):  # SendMessageBatch caps at 10
-        response = client.send_message_batch(
-            QueueUrl=queue_url, Entries=entries[start : start + 10]
-        )
-        if response.get("Failed"):
+    # Each message carries its tenant, so a Streams batch spanning tenants is sent as
+    # one batch call per tenant; the helper chunks each at the SQS limit of 10.
+    by_tenant: dict[str, list[dict[str, str]]] = {}
+    for entry in entries:
+        by_tenant.setdefault(entry["tenant_id"], []).append({"body": entry["body"]})
+    for tenant_id, messages in by_tenant.items():
+        responses = send_message_batch(queue_url, messages, tenant_id=tenant_id, client=client)
+        failed = [f for r in responses for f in r.get("Failed") or []]
+        if failed:
             # Fail the whole Streams batch rather than individual records: the stream
             # is replayable and the archiver's MERGE is idempotent, so a redelivery is
             # a no-op — whereas partially-enqueued work with no record of which
             # entries landed is not recoverable.
-            raise RuntimeError(f"send_message_batch rejected {len(response['Failed'])} entries")
+            raise RuntimeError(f"send_message_batch rejected {len(failed)} entries")
 
     logger.info("Projected agent invocations", extra={"enqueued": len(entries)})
     return {"batchItemFailures": failures}

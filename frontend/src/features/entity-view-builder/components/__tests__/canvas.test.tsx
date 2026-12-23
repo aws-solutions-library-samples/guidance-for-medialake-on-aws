@@ -102,7 +102,8 @@ describe('the canvas issues no ENTITY-scoped requests', () => {
   it('reads only tenant CATALOGS, which are shared and cached app-wide', () => {
     // Named rather than forbidden: a relationship section labels its type from the
     // catalog, an entity chip needs the type list, and the metadata renderers read the
-    // capabilities document — none of which depends on an entity. They are the same
+    // capabilities document and the block list (a metadata table's display settings) —
+    // none of which depends on an entity. They are the same
     // query keys the rest of the app already warms, so the canvas costs nothing extra.
     // The list is asserted exactly so a per-entity read cannot slip in beside them.
     renderCanvas();
@@ -110,6 +111,7 @@ describe('the canvas issues no ENTITY-scoped requests', () => {
     expect([...urls].sort()).toEqual([
       'entities/relationship-types',
       'entities/types',
+      'schemas/blocks',
       'schemas/capabilities',
     ]);
   });
@@ -467,5 +469,82 @@ describe('a hidden section stays reachable and says so', () => {
     expect(toggle).toHaveAttribute('aria-label', expect.stringContaining('SECTION.SHOW'));
     await user.click(toggle);
     expect(props.onToggleVisible).toHaveBeenCalledWith('only');
+  });
+});
+
+describe('the canvas draws a region as the columns its preset has', () => {
+  const REGION = (columns?: string, arrangement: 'stacked' | 'rail' = 'stacked') =>
+    ({
+      schemaVersion: '1',
+      entityTypeId: 'person',
+      arrangement,
+      groups: [{ id: 'g', label: 'Group', ...(columns ? { columns } : {}) }],
+      sections: [
+        { id: 'a1', component: 'field-group', placement: { group: 'g', zone: 'a' } },
+        { id: 'b1', component: 'field-group', placement: { group: 'g', zone: 'b' } },
+        { id: 'c1', component: 'field-group', placement: { group: 'g', zone: 'c' } },
+        { id: 'a2', component: 'field-group', placement: { group: 'g', zone: 'a' } },
+      ],
+    }) as unknown as ViewDefinitionBody;
+
+  it('draws three columns under `three`, each section in its own', () => {
+    renderCanvas({ body: REGION('three') });
+    expect(screen.getByTestId('canvas-lane-g')).toHaveAttribute('data-columns', 'three');
+    for (const [zone, ids] of [
+      ['a', ['a1', 'a2']],
+      ['b', ['b1']],
+      ['c', ['c1']],
+    ] as const) {
+      const column = screen.getByTestId(`canvas-column-g-${zone}`);
+      for (const id of ids) {
+        expect(within(column).getByTestId(`canvas-section-${id}`)).toBeInTheDocument();
+      }
+    }
+  });
+
+  it('offers a drop target at the end of every column, empty ones included', () => {
+    renderCanvas({ body: REGION('three') });
+    for (const zone of ['a', 'b', 'c']) {
+      expect(screen.getByTestId(`canvas-drop-gap:zone-end:${zone}:g`)).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId('canvas-drop-gap:lane-end:g')).toBeNull();
+  });
+
+  it('draws a section whose zone the preset lacks in the last column it has', () => {
+    renderCanvas({ body: REGION('two') });
+    const b = screen.getByTestId('canvas-column-g-b');
+    expect(within(b).getByTestId('canvas-section-c1')).toBeInTheDocument();
+    expect(screen.queryByTestId('canvas-column-g-c')).toBeNull();
+  });
+
+  it('keeps the plain list, with its lane-end target, for one column', () => {
+    renderCanvas({ body: REGION('one') });
+    expect(screen.getByTestId('canvas-lane-g')).toHaveAttribute('data-columns', 'one');
+    expect(screen.queryByTestId('canvas-column-g-a')).toBeNull();
+    expect(screen.getByTestId('canvas-drop-gap:lane-end:g')).toBeInTheDocument();
+  });
+
+  it('keeps a rail design with no zones as the plain list it always was', () => {
+    const plain = {
+      schemaVersion: '1',
+      entityTypeId: 'person',
+      arrangement: 'rail',
+      sections: [{ id: 'x', component: 'field-group' }],
+    } as unknown as ViewDefinitionBody;
+    renderCanvas({ body: plain });
+    expect(screen.getByTestId('canvas-lane-page')).toHaveAttribute('data-columns', 'one');
+  });
+
+  it('moves a section up and down within its own column', async () => {
+    const user = userEvent.setup();
+    const { props } = renderCanvas({
+      body: REGION('three'),
+      selection: { kind: 'section', sectionId: 'a2' },
+    });
+    const column = screen.getByTestId('canvas-column-g-a');
+    expect(within(column).getByTestId('canvas-section-move-up-a2')).toBeEnabled();
+    expect(within(column).getByTestId('canvas-section-move-down-a2')).toBeDisabled();
+    await user.click(within(column).getByTestId('canvas-section-move-up-a2'));
+    expect(props.onMove).toHaveBeenCalledWith('a2', -1);
   });
 });

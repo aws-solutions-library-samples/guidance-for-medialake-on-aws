@@ -73,6 +73,7 @@ from constructs.core import (
     core_vpc_subnet_attributes,
     import_observability,
 )
+from constructs.core.private_access import private_api_vpc_kwargs
 from constructs.core.role_import import import_same_account_role
 from constructs.core.rule_target_dlq import (
     RULE_TARGET_MAX_EVENT_AGE,
@@ -504,7 +505,8 @@ class EntityServiceStack(Stack):
         # only for the legacy per-service node-Lambda variables, which this stack
         # does not set. Pinned by
         # ``infra/tests/test_service_url_consolidation.py::test_platform_api_base_url_keeps_the_stage``.
-        # Sanctioned verification read — Pipelines internal route (IAM SigV4).
+        # Verification read — the public Pipelines route ``GET
+        # /pipelines/node-runs/{id}/verification`` (pipelines:read, SigV4).
         api_role.add_to_principal_policy(
             iam.PolicyStatement(
                 actions=["execute-api:Invoke"],
@@ -515,6 +517,15 @@ class EntityServiceStack(Stack):
                     # service has no such route (the authorizer maps only
                     # ``agents/invocations/*`` reads), so a grant would bound nothing.
                 ],
+            )
+        )
+        # Naming the person who made a link (``infra/people_directory.py``): reach to the
+        # users LIST route only. Authority is the ``entity-service`` ceiling's
+        # ``users:list`` (api_stack.py); both are required.
+        api_role.add_to_principal_policy(
+            iam.PolicyStatement(
+                actions=["execute-api:Invoke"],
+                resources=[f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/v1/users"],
             )
         )
         # Namespace promotion-config resolve through the shared API Gateway.
@@ -2267,7 +2278,29 @@ class EntityServiceStack(Stack):
                     # built from. The worker diffs the event's own before/after
                     # and only sweeps when a role actually moved.
                     SchemaSvc.EventTypes.BLOCK_PRESENTATION_UPDATED,
+                    # An index flag turned on in place can add a filterable asset field, which
+                    # the ASSETPRED# row (the predicate set of an asset link) is built from.
+                    SchemaSvc.EventTypes.BLOCK_SETTINGS_UPDATED,
                 ],
+            ),
+            targets=[
+                AppBusTarget.queue(
+                    project_read_plane_queue, **self._app_bus_target_options("read-plane")
+                )
+            ],
+        )
+        # A SYSTEM block publish names the reserved partition, which the schema rule above
+        # skips, so a tenant's relationship display values and ASSETPRED# row would stay stale
+        # after one. The indexes domain emits ContentIndexReconciled for each tenant once the
+        # tenant's own index is mapped; that is the tenant-scoped signal to sweep on.
+        app_bus_rule(
+            self,
+            "ReadPlaneContentIndexReconciledRule",
+            event_bus=read_plane_bus,
+            description="Content-index reconcile runs → read-plane predicate and display sweeps",
+            event_pattern=events.EventPattern(
+                source=[ContentIndexConst.EVENT_SOURCE],
+                detail_type=[ContentIndexConst.RECONCILED_DETAIL_TYPE],
             ),
             targets=[
                 AppBusTarget.queue(
@@ -2382,6 +2415,9 @@ class EntityServiceStack(Stack):
                     # edit reaches no entity surface until the next major —
                     # silently, for the same unmatched-pattern reason.
                     SchemaSvc.EventTypes.BLOCK_PRESENTATION_UPDATED,
+                    # The loose-blob switch moves in place; the type row keeps it for the
+                    # entity indexer.
+                    SchemaSvc.EventTypes.BLOCK_SETTINGS_UPDATED,
                 ],
             ),
             targets=[
@@ -4090,6 +4126,9 @@ class EntityServiceStack(Stack):
                 EnvVars.PLATFORM_API_BASE_URL: api_gateway_endpoint,
                 "ENVIRONMENT": environment,
             },
+            **private_api_vpc_kwargs(
+                self, resource_prefix=resource_prefix, environment=environment
+            ),
         )
         seed_fn.add_to_role_policy(
             iam.PolicyStatement(

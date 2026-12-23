@@ -25,6 +25,7 @@ from typing import Any
 import handler as h
 import pytest
 import summary as s
+from _link_contract import illegal_keys
 from medialake_node_core.output_contract import assert_output_matches_manifest, load_manifest
 from medialake_node_core.state import NO_CHANGE, StateConflictExhausted
 from node_middleware import NodeContext, NodeInput, NodePermanentError
@@ -33,8 +34,8 @@ MANIFEST = load_manifest(pathlib.Path(__file__).resolve().parents[1] / "node-man
 
 TENANT = "t-1"
 MODEL = {"kind": "providerModel", "providerId": "bedrock", "providerModelId": "sonnet"}
-PROMPT = {"promptId": "prm-summary", "alias": "latest"}
-STORY_PROMPT = {"promptId": "prm-story", "alias": "latest"}
+PROMPT = {"promptId": "prm-summary", "range": "^1"}
+STORY_PROMPT = {"promptId": "prm-story", "range": "^1"}
 SOURCE = "src-1"
 STORY_MINT = f"live-story:{SOURCE}:hour-1:2"
 INTERVIEW_MINT = "live-interview:hour-1:4"
@@ -329,11 +330,11 @@ class TestStorySummary:
         assert len(models.invocations) == 2
         story_call = models.invocations[1]
         assert story_call["prompt"]["promptRef"] == STORY_PROMPT
-        parts = json.loads(story_call["prompt"]["slots"]["parts"])
+        parts = json.loads(story_call["prompt"]["variables"]["parts"])
         # The interview's part had no summary: it takes this batch's description.
         assert parts[0]["summary"] == INTERVIEW_DESCRIPTION
         assert all("partMintKey" not in p for p in parts)
-        assert story_call["prompt"]["slots"]["title"] == "Nvidia reinstates Jensen Huang"
+        assert story_call["prompt"]["variables"]["title"] == "Nvidia reinstates Jensen Huang"
         result = _story(out)["result"]
         assert result["status"] == "summarized" and result["summary"] == STORY_SUMMARY
         assert out.data["summaries"]["stories_summarized"] == 1
@@ -341,7 +342,7 @@ class TestStorySummary:
     def test_older_parts_are_sent_as_kind_start_and_name(self, clock):
         models = FakeModels([STORY_ANSWER])
         out = _run(_ctx(models, [_story_action(parts=_parts(45))]))
-        parts = json.loads(models.invocations[0]["prompt"]["slots"]["parts"])
+        parts = json.loads(models.invocations[0]["prompt"]["variables"]["parts"])
         assert len(parts) == 45
         assert set(parts[0]) == {"kind", "startAt", "name"}
         assert {"guests", "summary", "excerpt"} <= set(parts[5])
@@ -532,6 +533,8 @@ class TestProposals:
         assert link["from"] == {"mintKey": STORY_MINT} and link["to"] == {"entityId": OTHER}
         assert link["metadata"]["reason"] == "cross_source"
         assert link["metadata"]["sharedEntityIds"] == ["entity-huang", "entity-nvidia"]
+        # The Entity Service refuses a key the relationship type does not declare.
+        assert illegal_keys("possibly-same-story", link["metadata"]) == []
         assert proposal["dependsOn"] == ["s9"]
         search = http.calls[0]
         assert search[1]["entityType"] == "story" and search[1]["k"] == "10"

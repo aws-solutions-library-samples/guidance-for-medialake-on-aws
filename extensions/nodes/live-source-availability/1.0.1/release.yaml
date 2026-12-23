@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-20
+date_source: authored
+change_kind: fix
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Finds the hours that lost media with the watched source's own clock, so it names the
+  same hours live-source-timeline 1.0.1 cuts. 1.0.0 assumed the hours started on the
+  store's raw time.

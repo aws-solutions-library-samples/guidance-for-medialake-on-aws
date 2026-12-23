@@ -44,7 +44,7 @@ from .handles import Handle, HandleKind, OutputField, derived_types  # noqa: F40
 
 
 class NodeCategory(StrEnum):
-    """The 9 intent-based node categories.
+    """The 11 intent-based node categories.
 
     Categories describe *user intent* (what the node does), not execution mechanism. Step Functions
     state-type selection is keyed off ``execution_pattern`` + ``node_type``, not
@@ -62,6 +62,9 @@ class NodeCategory(StrEnum):
     write entity-scoped versioned metadata (mirrors asset_operations for the
     entity scope owner)."""
     ASSET_OPERATIONS = "asset_operations"
+    COLLECTIONS = "collections"
+    """Collection operations — read, create, update and delete collections, and list,
+    add, move and remove their items (assets, asset segments and entities)."""
     THIRD_PARTY_INTEGRATION = "third_party_integration"
     """Tenant-configured external services that fetch/enrich data into the pipeline.
     Egress/sink nodes wait for the parked Output category; send-email remains flow."""
@@ -741,6 +744,10 @@ class NodeVersion(InternalModel):
     #: Read back so the API can tell the canvas which nodes resolve {{subject.*}}.
     #: Empty for an item that predates it = declares nothing.
     consumes: dict = Field(default_factory=dict)
+    #: Prompt variables the node fills itself at run time:
+    #: ``[{name, type, purpose}]``. The pipeline save check counts them as supplied
+    #: and the canvas shows them as provided by the node.
+    supplied_variables: list[dict] = Field(default_factory=list)
     #: The pipeline-state declaration as stored on the version item (manifest
     #: ``state``). Empty = the node keeps no state.
     state: dict = Field(default_factory=dict)
@@ -944,6 +951,15 @@ class LineageDeclaration(SourceManifestModel):
     ] = Field(default_factory=list)
 
 
+class SuppliedVariable(SourceManifestModel):
+    """One prompt variable a node supplies itself (``suppliedVariables``)."""
+
+    name: str = Field(min_length=1, max_length=64)
+    type: str = "text"
+    purpose: str | None = None
+    description: str = ""
+
+
 #: A pipeline-state slot or document name (pipeline).
 STATE_NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 
@@ -1123,6 +1139,8 @@ class NodeVersionDefinition(SourceManifestModel):
     #: is not runnable on a given asset. Defaults leave a node asset-agnostic.
     consumes: NodeConsumes = Field(default_factory=NodeConsumes)
     produces: NodeProduces | None = None
+    #: Prompt variables the node fills itself when it runs a prompt, so an author never maps them and the save check never asks for them.
+    supplied_variables: list[SuppliedVariable] = Field(default_factory=list)
     #: Pipeline-state scopes the node reads or writes (``ctx.state``). See
     #: :class:`NodeStateDeclaration`. Absent on every node that keeps no state.
     state: NodeStateDeclaration | None = None

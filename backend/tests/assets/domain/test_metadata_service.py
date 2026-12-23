@@ -12,6 +12,16 @@ from domain.metadata_service import (
 )
 from domain.models import ComplianceStatus
 
+from shared_utilities.namespace_governance import NamespaceNotGoverned, NamespaceNoUsableMajor
+from shared_utilities.schema_client import SchemaUnavailableError
+from tests.assets.domain.metadata_fakes import (
+    AcceptingValidator,
+    BindingResolver,
+    no_block,
+    no_usable_major,
+    unavailable,
+)
+
 
 class _FakeRepo:
     """Versioning-aware fake mirroring AssetRepository's metadata surface."""
@@ -54,16 +64,24 @@ class _FakeRepo:
 
 
 class _FailingValidator:
-    def validate(self, applied_schemas, patch):  # noqa: ARG002
-        return ComplianceStatus.NON_COMPLIANT, [
-            {"field": "title", "rule": "required", "message": "missing"}
-        ]
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+        return (
+            ComplianceStatus.NON_COMPLIANT,
+            [{"field": "title", "rule": "required", "message": "missing"}],
+            {},
+        )
 
 
 def test_unvalidated_when_no_schemas_persists_200():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"x": 1}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"x": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.ok
@@ -77,7 +95,13 @@ def test_compliant_when_schemas_pinned():
         {"asset_id": "a1", "schemas": [{"schema_id": "s1", "major": 1}], "metadata": {}}
     )
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"s1": {"k": "v"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"s1": {"k": "v"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([{"schema_id": "s1", "major": 1}]),
+        validator=AcceptingValidator(),
     )
 
     assert result.ok
@@ -95,6 +119,7 @@ def test_non_compliant_rejects_without_persisting():
         patch={"s1": {"bad": True}},
         user_id="u1",
         validator=_FailingValidator(),
+        write_mode_resolver=BindingResolver([{"schema_id": "s1", "major": 1}]),
     )
 
     assert not result.ok
@@ -108,7 +133,13 @@ def test_non_compliant_rejects_without_persisting():
 def test_merge_preserves_other_namespaces():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {"existing": {"a": 1}}})
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"new": {"b": 2}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"new": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.ok
@@ -125,7 +156,13 @@ def test_merge_preserves_other_namespaces():
 def test_fresh_namespace_creates_version_1_production_aliased():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"x": 1}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"x": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.created_versions == {"core": 1}
@@ -147,7 +184,13 @@ def test_existing_flat_namespace_lazily_migrates_to_version_1():
         }
     )
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"new": "field"}}, user_id="u2"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"new": "field"}},
+        user_id="u2",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     # VERSION#1 = pre-existing flat value, provenance from the core row
@@ -171,10 +214,22 @@ def test_existing_flat_namespace_lazily_migrates_to_version_1():
 def test_subsequent_write_appends_latest_plus_one():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"a": 1}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"b": 2}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.created_versions == {"core": 2}
@@ -188,11 +243,23 @@ def test_subsequent_write_appends_latest_plus_one():
 def test_migrated_namespace_not_remigrated_when_alias_exists():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {"core": {"a": 1}}})
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"b": 2}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     # second patch: alias exists → straight append, no second migration record
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": {"c": 3}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": {"c": 3}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     origins = [v["origin"] for _, v in sorted(repo.versions["core"].items())]
@@ -203,7 +270,13 @@ def test_migrated_namespace_not_remigrated_when_alias_exists():
 def test_non_dict_patch_value_replaces():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {"core": {"a": 1}}})
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"core": ["now", "a", "list"]}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"core": ["now", "a", "list"]},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert repo.versions["core"][2]["value"] == ["now", "a", "list"]
@@ -214,13 +287,25 @@ def test_merge_base_is_mirror_absorbs_worker_written_fields():
     """Fields merged straight into the mirror (technical worker) survive versioning."""
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"technical": {"codec": "h264"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"technical": {"codec": "h264"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     # worker writes the mirror directly (bypasses the patch service)
     repo._core["metadata"] = {"technical": {"codec": "h264", "duration": 42}}
 
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"technical": {"fps": 25}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"technical": {"fps": 25}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     v2 = repo.versions["technical"][2]
@@ -235,6 +320,8 @@ def test_multi_namespace_patch_versions_each_namespace():
         asset_id="a1",
         patch={"a": {"y": 2}, "b": {"z": 3}},
         user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert result.created_versions == {"a": 2, "b": 1}
@@ -246,7 +333,13 @@ def test_missing_asset_raises():
     repo = _FakeRepo(None)
     with pytest.raises(ValueError, match="not found"):
         apply_metadata_patch(
-            repo, tenant_id="t1", asset_id="ghost", patch={"core": {}}, user_id="u1"
+            repo,
+            tenant_id="t1",
+            asset_id="ghost",
+            patch={"core": {}},
+            user_id="u1",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
 
@@ -260,9 +353,15 @@ def _governed(ns, mode, **extra):
 
 
 def test_review_mode_lands_as_candidate_production_and_mirror_untouched():
-    repo = _FakeRepo({"asset_id": "a1", "schemas": [_governed("dc", "review")], "metadata": {}})
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"title": "x"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"title": "x"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "review")]),
+        validator=AcceptingValidator(),
     )
 
     assert result.ok  # not a validation failure
@@ -292,38 +391,131 @@ def test_gated_user_write_without_confidence_holds_candidate():
         }
     )
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"k": "v"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"k": "v"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "gated", confidence_threshold=0.9)]),
+        validator=AcceptingValidator(),
     )
 
     assert result.results[0]["state"] == "candidate"
     assert repo.aliases["dc"].get("candidate") == 1
 
 
-def test_unresolvable_config_fails_closed_to_candidate_not_500():
+# ---------------------------------------------------------------------------
+# The namespace rule: no block / no usable major -> 422, unavailable -> 503, nothing stored
+# ---------------------------------------------------------------------------
+
+
+def _assert_nothing_stored(repo):
+    assert repo.updated is None
+    assert repo.versions == {}
+    assert repo.aliases == {}
+
+
+_REFUSALS = [
+    (no_block, NamespaceNotGoverned, 422, "METADATA_NAMESPACE_NOT_GOVERNED"),
+    (no_usable_major, NamespaceNoUsableMajor, 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR"),
+    (unavailable, SchemaUnavailableError, 503, "SCHEMA_UNAVAILABLE"),
+]
+
+
+@pytest.mark.parametrize(("make", "exc_type", "status", "code"), _REFUSALS)
+def test_a_user_patch_is_refused_and_nothing_is_stored(make, exc_type, status, code):
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    with pytest.raises(exc_type) as raised:
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"dc": {"k": "v"}},
+            user_id="u1",
+            write_mode_resolver=make(),
+            validator=AcceptingValidator(),
+        )
+    assert (raised.value.status_code, raised.value.error_code) == (status, code)
+    _assert_nothing_stored(repo)
+
+
+@pytest.mark.parametrize(("make", "exc_type", "status", "code"), _REFUSALS)
+def test_a_system_write_is_refused_and_nothing_is_stored(make, exc_type, status, code):
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    with pytest.raises(exc_type) as raised:
+        record_system_namespace_write(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            namespace="dc",
+            value={"k": "v"},
+            principal="u1",
+            write_mode_resolver=make(),
+            validator=AcceptingValidator(),
+        )
+    assert (raised.value.status_code, raised.value.error_code) == (status, code)
+    _assert_nothing_stored(repo)
+
+
+def test_one_refused_namespace_leaves_every_namespace_of_the_patch_unwritten():
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    resolver = no_block(only={"second"})
+    with pytest.raises(NamespaceNotGoverned):
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"first": {"a": 1}, "second": {"b": 2}},
+            user_id="u1",
+            write_mode_resolver=resolver,
+            validator=AcceptingValidator(),
+        )
+    assert resolver.asked == ["first", "second"]
+    _assert_nothing_stored(repo)
+
+
+def test_an_unexpected_resolver_exception_is_a_503_not_a_candidate_write():
     class _ExplodingResolver:
         def resolve(self, applied_schemas, namespace):  # noqa: ARG002
-            raise RuntimeError("schema service down")
+            raise RuntimeError("boom")
 
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    with pytest.raises(SchemaUnavailableError):
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"dc": {"k": "v"}},
+            user_id="u1",
+            write_mode_resolver=_ExplodingResolver(),
+            validator=AcceptingValidator(),
+        )
+    _assert_nothing_stored(repo)
+
+
+def test_the_write_functions_have_no_default_resolver():
+    import inspect
+
+    import domain.metadata_service as service
+
+    for fn in (apply_metadata_patch, record_system_namespace_write):
+        param = inspect.signature(fn).parameters["write_mode_resolver"]
+        assert param.default is inspect.Parameter.empty
+    assert not hasattr(service, "SchemaBindingWriteModeResolver")
+    assert not hasattr(service, "_DEFAULT_WRITE_MODE_RESOLVER")
+    assert not hasattr(service, "record_migration_namespace_write")
+
+
+def test_unknown_write_mode_fails_closed_to_candidate():
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [_governed("dc", "banana")], "metadata": {}})
     result = apply_metadata_patch(
         repo,
         tenant_id="t1",
         asset_id="a1",
         patch={"dc": {"k": "v"}},
         user_id="u1",
-        write_mode_resolver=_ExplodingResolver(),
-    )
-
-    assert result.ok
-    assert result.results[0]["state"] == "candidate"
-    assert result.results[0]["write_mode"] is None
-    assert repo.updated is None
-
-
-def test_unknown_write_mode_fails_closed_to_candidate():
-    repo = _FakeRepo({"asset_id": "a1", "schemas": [_governed("dc", "banana")], "metadata": {}})
-    result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"k": "v"}}, user_id="u1"
+        write_mode_resolver=BindingResolver([_governed("dc", "banana")]),
+        validator=AcceptingValidator(),
     )
 
     assert result.results[0]["state"] == "candidate"
@@ -343,6 +535,8 @@ def test_mixed_patch_direct_advances_review_holds():
         asset_id="a1",
         patch={"free": {"a": 1}, "gov": {"b": 2}},
         user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("gov", "review")]),
+        validator=AcceptingValidator(),
     )
 
     # ungoverned namespace advanced; governed one held
@@ -363,7 +557,13 @@ def test_candidate_write_migrates_flat_value_first():
         }
     )
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"new": "v"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"new": "v"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "review")]),
+        validator=AcceptingValidator(),
     )
 
     # VERSION#1 = migrated flat value, production-aliased; VERSION#2 = candidate
@@ -376,12 +576,25 @@ def test_candidate_write_migrates_flat_value_first():
 
 
 def test_next_write_after_candidate_appends_above_latest():
-    repo = _FakeRepo({"asset_id": "a1", "schemas": [_governed("dc", "review")], "metadata": {}})
-    apply_metadata_patch(repo, tenant_id="t1", asset_id="a1", patch={"dc": {"a": 1}}, user_id="u1")
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "review")]),
+        validator=AcceptingValidator(),
+    )
     # namespace becomes ungoverned (config removed) → next write is direct
-    repo._core["schemas"] = []
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"b": 2}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     # candidate at 1 survives; direct write appended at 2, never overwrote
@@ -424,6 +637,8 @@ def test_system_write_stamps_run_provenance():
             "writtenAt": "t",
         },
         confidence=0.98,
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert outcome == {
@@ -458,6 +673,8 @@ def test_system_write_force_candidate_overrides_direct_mode():
         principal="nr-test-run",
         run_id="nr-test-run",
         force_candidate=True,
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     assert outcome["state"] == "candidate"
     assert outcome["gate_reason"] == "forced_candidate:unverified_or_test_run"
@@ -481,6 +698,8 @@ def test_system_write_mode_override_applies_caller_precedence():
         principal="nr-1",
         run_id="nr-1",
         write_mode_override="review",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     assert outcome["state"] == "candidate"
     assert outcome["effective_write_mode"] == "review"
@@ -494,6 +713,8 @@ def test_system_write_mode_override_applies_caller_precedence():
         principal="nr-2",
         run_id="nr-2",
         write_mode_override="bogus",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     assert outcome2["state"] == "production"
 
@@ -516,6 +737,8 @@ def test_system_write_never_touches_compliance_fields():
         namespace="technical",
         value={"codec": "h264"},
         principal="sys",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     assert "compliance_status" not in repo.updated
@@ -541,6 +764,8 @@ def test_system_write_replaces_not_merges():
         value={"codec": "h264"},
         principal="sys",
         run_id="exec-1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     # re-probe replaces the namespace wholesale — no stale keys survive
@@ -570,6 +795,10 @@ def test_system_write_governed_namespace_parks_candidate_no_mirror():
         principal="sys",
         run_id="exec-1",
         confidence=0.4,
+        write_mode_resolver=BindingResolver(
+            [_governed("technical", "gated", confidence_threshold=0.9)]
+        ),
+        validator=AcceptingValidator(),
     )
 
     assert outcome["state"] == "candidate"  # low confidence held by the gate
@@ -596,6 +825,10 @@ def test_system_write_high_confidence_passes_gate():
         principal="sys",
         run_id="exec-1",
         confidence=0.95,
+        write_mode_resolver=BindingResolver(
+            [_governed("technical", "gated", confidence_threshold=0.9)]
+        ),
+        validator=AcceptingValidator(),
     )
 
     assert outcome["state"] == "production"
@@ -610,6 +843,8 @@ def test_system_write_missing_asset_raises():
             namespace="technical",
             value={},
             principal="sys",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
 
@@ -627,6 +862,8 @@ def test_user_write_provenance_is_server_stamped_never_from_body():
             "dc": {"created_by": "attacker", "created_by_run_id": "fake-run"},
         },
         user_id="u-real",
+        write_mode_resolver=BindingResolver([_governed("dc", "review")]),
+        validator=AcceptingValidator(),
     )
 
     # provenance fields on the version records are server-stamped only
@@ -645,9 +882,15 @@ def test_user_write_provenance_is_server_stamped_never_from_body():
 
 def _candidate_repo():
     """Namespace with candidate v1 parked (review mode), no production yet."""
-    repo = _FakeRepo({"asset_id": "a1", "schemas": [_governed("dc", "review")], "metadata": {}})
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"title": "cand"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"title": "cand"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "review")]),
+        validator=AcceptingValidator(),
     )
     return repo
 
@@ -669,12 +912,35 @@ def test_promote_candidate_repoints_clears_candidate_and_syncs_mirror():
 
 def test_promote_older_version_leaves_candidate_parked():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
-    apply_metadata_patch(repo, tenant_id="t1", asset_id="a1", patch={"dc": {"a": 1}}, user_id="u1")
-    apply_metadata_patch(repo, tenant_id="t1", asset_id="a1", patch={"dc": {"b": 2}}, user_id="u1")
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
+    )
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"b": 2}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
+    )
     # park a candidate at v3
-    repo._core["schemas"] = [_governed("dc", "review")]
     repo._core["metadata"] = {"dc": {"a": 1, "b": 2}}
-    apply_metadata_patch(repo, tenant_id="t1", asset_id="a1", patch={"dc": {"c": 3}}, user_id="u1")
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"c": 3}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "review")]),
+        validator=AcceptingValidator(),
+    )
     assert repo.aliases["dc"]["candidate"] == 3
 
     repoint_production(
@@ -689,7 +955,13 @@ def test_rollback_repoints_without_copy_and_next_write_appends_above():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     for patch_val in ({"v": 1}, {"v": 2}, {"v": 3}):
         apply_metadata_patch(
-            repo, tenant_id="t1", asset_id="a1", patch={"dc": patch_val}, user_id="u1"
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"dc": patch_val},
+            user_id="u1",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
         repo._core["metadata"] = repo.updated["metadata"]
 
@@ -705,7 +977,13 @@ def test_rollback_repoints_without_copy_and_next_write_appends_above():
     # next write appends ABOVE the full history (latest untouched by rollback)
     repo._core["metadata"] = repo.updated["metadata"]
     result = apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"v": 4}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"v": 4}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     assert result.created_versions == {"dc": 4}
 
@@ -745,7 +1023,13 @@ def test_resolve_metadata_read_versioned_namespace_carries_version_metadata():
         {"asset_id": "a1", "schemas": [{"schema_id": "dc", "major": 1}], "metadata": {}}
     )
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"dc": {"title": "x"}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"title": "x"}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([{"schema_id": "dc", "major": 1}]),
+        validator=AcceptingValidator(),
     )
     repo._core["metadata"] = repo.updated["metadata"]
     repo._core["compliance_status"] = "compliant"
@@ -839,7 +1123,13 @@ def test_resolve_metadata_read_mirror_only_namespace_degrades_honestly():
 def test_resolve_metadata_read_union_is_sorted_and_complete():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {"zeta": {"z": 1}}})
     apply_metadata_patch(
-        repo, tenant_id="t1", asset_id="a1", patch={"alpha": {"a": 1}}, user_id="u1"
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"alpha": {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     repo._core["metadata"] = repo.updated["metadata"]
 
@@ -892,6 +1182,8 @@ def test_system_write_stamps_execution_id_for_friendly_attribution():
         principal="run-abc",
         run_id="run-abc",
         execution_id="exec-42",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     version = repo.versions["technical"][1]
@@ -914,6 +1206,8 @@ def test_system_write_without_execution_id_omits_the_field():
         namespace="technical",
         value={"codec": "h264"},
         principal="system",
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
 
     version = repo.versions["technical"][1]
@@ -943,6 +1237,8 @@ def test_system_write_rejects_an_unresolved_namespace_reference():
             namespace="{{ref:schema.transcript.summary}}",
             value={"transcriptStatus": "completed"},
             principal="run-abc",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
     assert excinfo.value.namespace == "{{ref:schema.transcript.summary}}"
@@ -962,6 +1258,8 @@ def test_user_patch_rejects_an_unresolved_namespace_reference():
             asset_id="a1",
             patch={"{{ref:schema.review.output}}": {"x": 1}},
             user_id="u1",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
     assert repo.versions == {}
@@ -983,6 +1281,8 @@ def test_a_patch_is_refused_whole_when_only_one_namespace_is_a_placeholder():
             asset_id="a1",
             patch={"technical": {"codec": "h264"}, "{{ref:schema.x}}": {"y": 2}},
             user_id="u1",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
     assert repo.versions == {}
@@ -1004,6 +1304,8 @@ def test_the_guard_is_refused_before_the_missing_asset_check():
             namespace="{{ref:schema.transcript.summary}}",
             value={},
             principal="system",
+            write_mode_resolver=BindingResolver(),
+            validator=AcceptingValidator(),
         )
 
 
@@ -1069,7 +1371,254 @@ def test_system_write_stamps_the_provenance_stamp_verbatim():
         principal="nr-1",
         run_id="nr-1",
         provenance=stamp,
+        write_mode_resolver=BindingResolver(),
+        validator=AcceptingValidator(),
     )
     v1 = repo.versions["descriptive"][1]
     assert v1["provenance"] == stamp
     assert "generated_by" not in v1 and "model_id" not in v1
+
+
+# ---------------------------------------------------------------------------
+# The value checked is the value stored; nothing pins a major (phase 5)
+# ---------------------------------------------------------------------------
+
+
+def test_a_patch_is_checked_as_merged_into_the_stored_value():
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {"dc": {"a": 1, "b": 2}}})
+    validator = AcceptingValidator()
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"b": 3}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "direct")]),
+        validator=validator,
+    )
+    [seen] = validator.seen
+    assert seen["values"] == {"dc": {"a": 1, "b": 3}}
+    assert seen["sent_keys"] == {"dc": frozenset({"b"})}
+    assert seen["bindings"] == {"dc": [{"schemaId": "dc", "major": 1}]}
+
+
+def test_a_new_namespace_is_checked_whole():
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    validator = AcceptingValidator()
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"b": 3}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "direct")]),
+        validator=validator,
+    )
+    assert validator.seen[0]["sent_keys"] == {}
+
+
+def test_an_unpinned_asset_is_checked_against_the_namespaces_own_binding():
+    """No ``schemas`` list on the asset: the binding comes from the resolved config."""
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}})
+    validator = AcceptingValidator()
+    result = apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"b": 3}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "direct", major=4)]),
+        validator=validator,
+    )
+    assert result.compliance_status == ComplianceStatus.COMPLIANT
+    assert validator.seen[0]["bindings"]["dc"] == [{"schemaId": "dc", "major": 4}]
+
+
+def test_a_system_write_is_checked_whole_and_refused_before_anything_is_stored():
+    from domain.metadata_service import MetadataValidationFailed
+
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}, "compliance_status": "compliant"})
+
+    class _Refusing:
+        def validate(self, bindings, values, *, sent_keys=None):
+            assert sent_keys is None
+            return ComplianceStatus.NON_COMPLIANT, [{"field": "x", "rule": "type"}], {}
+
+    with pytest.raises(MetadataValidationFailed) as refused:
+        record_system_namespace_write(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            namespace="dc",
+            value={"x": 1},
+            principal="svc",
+            write_mode_resolver=BindingResolver([_governed("dc", "direct")]),
+            validator=_Refusing(),
+        )
+    assert refused.value.errors == [{"field": "x", "rule": "type"}]
+    assert repo.versions == {}
+    assert repo.updated is None
+
+
+def test_the_writers_read_no_pin_off_the_row():
+    import inspect
+
+    from domain import metadata_service
+
+    for fn in (
+        metadata_service.apply_metadata_patch,
+        metadata_service.record_system_namespace_write,
+        metadata_service._resolve_gate_cfg,
+    ):
+        source = inspect.getsource(fn)
+        for pin in ("_binding_major", "_ensure_pinned", "_pinned_major", 'core.get("schemas"'):
+            assert pin not in source, (fn.__name__, pin)
+
+
+class _StampingValidator:
+    """Checks nothing and reports the artifact version it 'checked' against."""
+
+    def __init__(self, version):
+        self.version = version
+
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+        from domain.schema_validator import CompiledArtifact
+
+        artifacts = {
+            ns: CompiledArtifact(
+                schema_id=ns,
+                major=1,
+                resolved_version=self.version,
+                content_hash="h",
+                compiled_schema={"type": "object"},
+            )
+            for ns in values
+            if bindings.get(ns)
+        }
+        return ComplianceStatus.COMPLIANT, [], artifacts
+
+
+def test_a_user_write_stores_the_full_block_version_beside_the_value():
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}})
+    resolver = BindingResolver([_governed("dc", "direct")])
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=resolver,
+        validator=_StampingValidator("1.0.0"),
+    )
+    # a minor publishes; the next write records the minor
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"a": 2}},
+        user_id="u1",
+        write_mode_resolver=resolver,
+        validator=_StampingValidator("1.1.0"),
+    )
+    assert [repo.versions["dc"][n]["block_version"] for n in (1, 2)] == ["1.0.0", "1.1.0"]
+    assert "block_version" not in repo.versions["dc"][2]["value"]
+    assert project_version_record(repo.versions["dc"][2])["block_version"] == "1.1.0"
+
+
+def test_a_system_write_stores_the_block_version():
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}, "compliance_status": "compliant"})
+    record_system_namespace_write(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        namespace="dc",
+        value={"a": 1},
+        principal="svc",
+        write_mode_resolver=BindingResolver([_governed("dc", "direct")]),
+        validator=_StampingValidator("2.3.4"),
+    )
+    assert repo.versions["dc"][1]["block_version"] == "2.3.4"
+
+
+def test_the_metadata_read_returns_the_stamp_of_the_production_version():
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}})
+    apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"a": 1}},
+        user_id="u1",
+        write_mode_resolver=BindingResolver([_governed("dc", "direct")]),
+        validator=_StampingValidator("1.4.0"),
+    )
+    repo._core["metadata"] = {"dc": {"a": 1}}
+    read = resolve_metadata_read(repo, tenant_id="t1", asset_id="a1")
+    assert read["namespaces"][0]["block_version"] == "1.4.0"
+
+
+# ---------------------------------------------------------------------------
+# An asset-level write refuses a per-file (representation scope) namespace
+# ---------------------------------------------------------------------------
+
+
+def _per_file(namespace):
+    return BindingResolver([{"schema_id": namespace, "scope": "representation"}])
+
+
+@pytest.mark.parametrize("namespace", ["embedded.exif", "technical.video"])
+def test_a_user_patch_to_a_representation_namespace_is_refused_and_stores_nothing(namespace):
+    from shared_utilities.namespace_governance import NamespaceWrongScope
+
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}})
+    with pytest.raises(NamespaceWrongScope) as refused:
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={namespace: {"make": "x"}},
+            user_id="u1",
+            write_mode_resolver=_per_file(namespace),
+            validator=AcceptingValidator(),
+        )
+    assert (refused.value.status_code, refused.value.error_code) == (
+        422,
+        "METADATA_NAMESPACE_WRONG_SCOPE",
+    )
+    assert repo.versions == {} and repo.updated is None
+
+
+def test_a_system_envelope_to_a_representation_namespace_is_refused_and_stores_nothing():
+    from shared_utilities.namespace_governance import NamespaceWrongScope
+
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}, "compliance_status": "compliant"})
+    with pytest.raises(NamespaceWrongScope):
+        record_system_namespace_write(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            namespace="technical.video",
+            value={"width": 1},
+            principal="svc",
+            write_mode_resolver=_per_file("technical.video"),
+            validator=AcceptingValidator(),
+        )
+    assert repo.versions == {} and repo.updated is None
+
+
+def test_one_per_file_namespace_refuses_the_whole_patch():
+    from shared_utilities.namespace_governance import NamespaceWrongScope
+
+    repo = _FakeRepo({"asset_id": "a1", "metadata": {}})
+    with pytest.raises(NamespaceWrongScope):
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"dc": {"a": 1}, "embedded.exif": {"make": "x"}},
+            user_id="u1",
+            write_mode_resolver=BindingResolver(
+                [{"schema_id": "embedded.exif", "scope": "representation"}]
+            ),
+            validator=AcceptingValidator(),
+        )
+    assert repo.versions == {} and repo.updated is None

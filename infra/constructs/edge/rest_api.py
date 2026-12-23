@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from aws_cdk import Duration, RemovalPolicy
 from aws_cdk import aws_apigateway as apigateway
 from aws_cdk import aws_cognito as cognito
+from aws_cdk import aws_ec2 as ec2
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_secretsmanager as secretsmanager
 from aws_cdk import aws_ssm as ssm
@@ -55,6 +57,9 @@ class BaseApiGatewayProps:
     enable_waf: bool = True
     allowed_origins: list[str] = field(default_factory=lambda: ["http://localhost:5173"])
     endpoint_type: str = ApiGateway.EDGE
+    #: The ``execute-api`` interface endpoint a PRIVATE API answers on. Required for
+    #: PRIVATE, refused otherwise.
+    vpc_endpoint_id: str | None = None
     throttling_rate_limit: int | None = None
     throttling_burst_limit: int | None = None
     log_retention: logs.RetentionDays | None = None
@@ -191,9 +196,17 @@ class BaseApiGateway(Construct):
         if not props.environment or not props.environment.strip():
             raise ValueError("environment must be a non-empty string")
 
-        valid_endpoint_types = [ApiGateway.EDGE, ApiGateway.REGIONAL]
+        valid_endpoint_types = [ApiGateway.EDGE, ApiGateway.REGIONAL, ApiGateway.PRIVATE]
         if props.endpoint_type not in valid_endpoint_types:
-            raise ValueError(f"endpoint_type must be {ApiGateway.EDGE} or {ApiGateway.REGIONAL}")
+            raise ValueError(
+                f"endpoint_type must be {ApiGateway.EDGE}, {ApiGateway.REGIONAL} "
+                f"or {ApiGateway.PRIVATE}"
+            )
+        if (props.endpoint_type == ApiGateway.PRIVATE) != bool(props.vpc_endpoint_id):
+            raise ValueError(
+                f"a {ApiGateway.PRIVATE} API needs vpc_endpoint_id, and only a "
+                f"{ApiGateway.PRIVATE} API takes one"
+            )
 
         if props.throttling_rate_limit is not None and props.throttling_rate_limit <= 0:
             raise ValueError("throttling_rate_limit must be positive")
@@ -338,11 +351,7 @@ class BaseApiGateway(Construct):
 
     def _create_rest_api(self, props: BaseApiGatewayProps) -> apigateway.RestApi:
         """Create the REST API."""
-        endpoint_type = (
-            apigateway.EndpointType.EDGE
-            if props.endpoint_type == ApiGateway.EDGE
-            else apigateway.EndpointType.REGIONAL
-        )
+        endpoint: dict = self._endpoint_arguments(props)
 
         # Build REST API with explicit parameters instead of kwargs unpacking
         if props.deploy_api:
@@ -351,7 +360,7 @@ class BaseApiGateway(Construct):
                 "RestApi",
                 rest_api_name=f"{props.app_name}-{props.environment}-api",
                 description=f"Media Lake API - {props.environment}",
-                endpoint_types=[endpoint_type],
+                **endpoint,
                 cloud_watch_role=True,
                 # Binary media types for the entity-view map proxy
                 # (/entities/maps/* streams ALS vector tiles, sprite PNGs and glyph
@@ -379,7 +388,7 @@ class BaseApiGateway(Construct):
                 "RestApi",
                 rest_api_name=f"{props.app_name}-{props.environment}-api",
                 description=f"Media Lake API - {props.environment}",
-                endpoint_types=[endpoint_type],
+                **endpoint,
                 cloud_watch_role=True,
                 default_cors_preflight_options=apigateway.CorsOptions(
                     allow_origins=props.allowed_origins,
@@ -389,6 +398,69 @@ class BaseApiGateway(Construct):
                 ),
                 deploy=False,
             )
+
+    def _endpoint_arguments(self, props: BaseApiGatewayProps) -> dict:
+        """The ``RestApi`` arguments that decide who can reach the API.
+
+        Public (EDGE or REGIONAL): the endpoint type and nothing else, as before.
+
+        PRIVATE: the API answers only through an ``execute-api`` interface endpoint,
+        and its resource policy refuses a call that arrives through any other one.
+        The principal is ``*`` because the methods are authorized by the custom
+        authorizer, not by IAM; the ``aws:SourceVpce`` condition is what makes the
+        API private. Associating the endpoint with the API also gives it a second name,
+        ``<api-id>-<vpce-id>.execute-api.<region>.amazonaws.com``, that resolves to the
+        endpoint from anywhere; Media Lake's own callers use the API's usual name (see
+        ``constructs.core.private_access.alias_private_api_host``).
+        """
+        if props.endpoint_type != ApiGateway.PRIVATE:
+            endpoint_type = (
+                apigateway.EndpointType.EDGE
+                if props.endpoint_type == ApiGateway.EDGE
+                else apigateway.EndpointType.REGIONAL
+            )
+            # An allow-all policy, not "no policy": CloudFormation does not clear a
+            # resource policy when the property is removed, so a switch turned back off
+            # (found by deploying private_api -> off) left the deny-unless-VPCE
+            # statement on a REGIONAL API and every caller got 403. Allowing every
+            # caller is what an API without a policy does; the authorizer decides.
+            return {
+                "endpoint_types": [endpoint_type],
+                "policy": iam.PolicyDocument(
+                    statements=[
+                        iam.PolicyStatement(
+                            effect=iam.Effect.ALLOW,
+                            principals=[iam.AnyPrincipal()],
+                            actions=["execute-api:Invoke"],
+                            resources=["execute-api:/*"],
+                        )
+                    ]
+                ),
+            }
+
+        vpc_endpoint = ec2.InterfaceVpcEndpoint.from_interface_vpc_endpoint_attributes(
+            self, "PrivateApiEndpoint", vpc_endpoint_id=props.vpc_endpoint_id, port=443
+        )
+        invoke = {
+            "principals": [iam.AnyPrincipal()],
+            "actions": ["execute-api:Invoke"],
+            "resources": ["execute-api:/*"],
+        }
+        return {
+            "endpoint_configuration": apigateway.EndpointConfiguration(
+                types=[apigateway.EndpointType.PRIVATE], vpc_endpoints=[vpc_endpoint]
+            ),
+            "policy": iam.PolicyDocument(
+                statements=[
+                    iam.PolicyStatement(effect=iam.Effect.ALLOW, **invoke),
+                    iam.PolicyStatement(
+                        effect=iam.Effect.DENY,
+                        conditions={"StringNotEquals": {"aws:SourceVpce": props.vpc_endpoint_id}},
+                        **invoke,
+                    ),
+                ]
+            ),
+        }
 
     def _add_gateway_responses(self) -> None:
         """Add gateway responses with CORS headers for 4XX and 5XX errors."""

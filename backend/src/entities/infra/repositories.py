@@ -42,6 +42,7 @@ from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
 from domain.activity import ROLE_MIRROR, ROLE_PRIMARY, ActivityContext, changed_fields
 from domain.metadata_write import ANY_ALIAS, NO_LATEST, MetadataWrite
+from domain.primary_asset import primary_is_human_chosen
 from domain.relationship_identity import relationship_id_for
 from domain.write_errors import (
     ENTITY_MERGED,
@@ -67,6 +68,7 @@ from infra.entity_writes import (
 from infra.identity_keys import SYSTEM_TENANTS_PK, TENANTLIFECYCLE
 
 from shared_utilities import entity_keys as ek
+from shared_utilities.block_versions import newest_live_major
 from shared_utilities.collection_membership import ITEMS_ATTRIBUTE, collection_ids_of
 from shared_utilities.dynamo_utils import strip_dynamo_keys
 from shared_utilities.entity_redirects import follow_redirects
@@ -128,15 +130,12 @@ _ENTITY_TYPE_SK_PREFIX = "ENTITYTYPE#"
 def resolvable_major_of(major_statuses: dict[str, Any] | None) -> int | None:
     """The major new writes validate against: highest ``active``, else highest ``deprecated``.
 
-    The Schema service's own rule for a block's resolvable major, applied to the statuses the
-    version-level lifecycle events projected onto the type row.
+    The Schema service's own rule (``shared_utilities.block_versions``), applied to the
+    statuses the version-level lifecycle events projected onto the type row. A minor or patch
+    publish leaves its major ``active``; only deprecate and archive change a major's status.
     """
-    statuses = {int(m): str(s) for m, s in (major_statuses or {}).items() if str(m).isdigit()}
-    for wanted in ("active", "deprecated"):
-        majors = [m for m, s in statuses.items() if s == wanted]
-        if majors:
-            return max(majors)
-    return None
+    statuses = [(int(m), str(s)) for m, s in (major_statuses or {}).items() if str(m).isdigit()]
+    return newest_live_major(statuses)
 
 
 # The read plane's display-sweep watermark, on its OWN item rather than an attribute of
@@ -1396,8 +1395,8 @@ class EntityRepository:
                 row.get("relationship_type"),
                 row.get("source_id"),
                 row.get("target_id"),
-                str(metadata.get("startTime") or metadata.get("start_date") or ""),
-                str(metadata.get("endTime") or metadata.get("end_date") or ""),
+                str(metadata.get("startTime") or metadata.get("startDate") or ""),
+                str(metadata.get("endTime") or metadata.get("endDate") or ""),
             )
             if key in seen:
                 continue
@@ -1783,6 +1782,8 @@ class EntityRepository:
         geo_field: str | None = None,
         color: str | None = None,
         list_columns: list[str] | None = None,
+        field_display: list[dict[str, str]] | None = None,
+        unnamed_keys: str = "more",
         ontology_refs: list[str] | None = None,
         status: str = "active",
         origin: str = "tenant",
@@ -1790,8 +1791,17 @@ class EntityRepository:
         major_statuses: dict[str, str] | None = None,
         majors_revision: int | None = None,
         fields: list[dict[str, Any]] | None = None,
+        open_version: bool = False,
+        loose_blob_index: bool = False,
+        settings_seq: int = 0,
     ) -> bool:
         """Create/replace an entity-type projection row.
+
+        ``open_version`` and ``loose_blob_index`` are the live version's closure switch and the
+        block's loose-blob switch; the entity indexer reads them to put a type's loose keys in
+        ``metadata.{ns}._loose``. ``settings_seq`` is the block ``publish_seq`` the switch value
+        is current as of, so a publish processed after a newer settings change keeps the newer
+        switch (the caller carries it, see :meth:`set_entity_type_loose_blob_index`).
 
         ``slug`` is the entity type's stable id (the schema ``name``) used as
         an entity's ``entity_type_id``. ``schema_id`` is the row key.
@@ -1880,6 +1890,17 @@ class EntityRepository:
             # Written as a list of strings. Order is the whole point — it is the order the
             # author put the columns in, and the card renders the first N in that order.
             item["list_columns"] = [str(column) for column in list_columns if column]
+        if field_display:
+            # Display only: the order a detail card draws a type's fields in, and each one's
+            # state. The author's order, so kept as given; absent rather than `[]`.
+            item["field_display"] = [
+                {"name": str(entry["name"]), "show": str(entry.get("show") or "card")}
+                for entry in field_display
+                if entry.get("name")
+            ]
+        if unnamed_keys == "hidden":
+            # Absent means `more`, the default.
+            item["unnamed_keys"] = "hidden"
         if ontology_refs:
             # Interop annotation (`omc:NarrativeLocation`); absent rather than `[]`
             # when the type names none, like `list_columns`.
@@ -1890,6 +1911,12 @@ class EntityRepository:
             # artifact. Absent, never `[]`, when the event carried none, which reads back
             # as UNKNOWN; `[]` would claim the type declares no fields.
             item["fields"] = fields
+        if open_version:
+            item["open"] = True
+        if loose_blob_index:
+            item["loose_blob_index"] = True
+        if settings_seq:
+            item["settings_seq"] = int(settings_seq)
         if major_statuses:
             item["major_statuses"] = dict(major_statuses)
             resolvable = resolvable_major_of(major_statuses)
@@ -1943,6 +1970,31 @@ class EntityRepository:
                     "source_updated_at": source_updated_at,
                 },
             )
+            return False
+        return True
+
+    def set_entity_type_loose_blob_index(
+        self, tenant_id: str, schema_id: str, *, enabled: bool, seq: int
+    ) -> bool:
+        """Move a live type row's loose-blob switch in place, ordered on the block's ``publish_seq``.
+
+        Only a live row (present, not a tombstone) with no newer ``settings_seq`` changes. Returns
+        ``False`` for a row that is absent or already newer: an absent row has no switch to move,
+        and the publish that creates it carries the block's switch as of its own ``publish_seq``.
+        """
+        try:
+            _control().update_item(
+                Key={"PK": f"TENANT#{tenant_id}", "SK": f"{_ENTITY_TYPE_SK_PREFIX}{schema_id}"},
+                UpdateExpression="SET loose_blob_index = :on, settings_seq = :seq",
+                ConditionExpression=(
+                    "attribute_exists(entity_type_id) AND attribute_not_exists(removed) AND "
+                    "(attribute_not_exists(settings_seq) OR settings_seq <= :seq)"
+                ),
+                ExpressionAttributeValues={":on": bool(enabled), ":seq": int(seq)},
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
             return False
         return True
 
@@ -2121,6 +2173,8 @@ class EntityRepository:
         status: str = "active",
         origin: str = "tenant",
         fields: list[dict[str, Any]] | None = None,
+        major_statuses: dict[str, str] | None = None,
+        majors_revision: int | None = None,
     ) -> None:
         """Create/replace a relationship-type projection row.
 
@@ -2147,6 +2201,12 @@ class EntityRepository:
         link path checks an edge's values against and what the relationship-type wire
         offers the link dialog. Absent when the event carried none, which reads back as
         unknown and skips the edge-value rules.
+
+        ``major_statuses`` is ``{str(major): "active" | "deprecated"}`` for the source block's
+        resolvable majors, and ``resolvable_major`` is derived from it on every write, exactly as
+        on an entity-type row. The caller carries the stored value through a republish, because
+        this put replaces the row; the version-level lifecycle events change it through
+        :meth:`set_relationship_type_majors`.
         """
         item: dict[str, Any] = {
             "PK": f"TENANT#{tenant_id}",
@@ -2169,6 +2229,13 @@ class EntityRepository:
         }
         if fields is not None:
             item["fields"] = fields
+        if major_statuses:
+            item["major_statuses"] = dict(major_statuses)
+            resolvable = resolvable_major_of(major_statuses)
+            if resolvable is not None:
+                item["resolvable_major"] = resolvable
+        if majors_revision is not None:
+            item["majors_revision"] = majors_revision
         _control().put_item(Item=item)
 
     def remove_relationship_type(self, tenant_id: str, schema_id: str) -> None:
@@ -2180,13 +2247,20 @@ class EntityRepository:
             },
         )
 
-    def get_relationship_type(self, tenant_id: str, schema_id: str) -> dict[str, Any] | None:
-        """Fetch a single relationship-type projection row by tenant + schema id."""
+    def get_relationship_type(
+        self, tenant_id: str, schema_id: str, *, consistent: bool = False
+    ) -> dict[str, Any] | None:
+        """Fetch a single relationship-type projection row by tenant + schema id.
+
+        ``consistent`` is for the schema-event consumer, which reads the stored
+        ``major_statuses`` to carry them through a full-row put.
+        """
         response = _control().get_item(
             Key={
                 "PK": f"TENANT#{tenant_id}",
                 "SK": f"{_RELATIONSHIP_TYPE_SK_PREFIX}{schema_id}",
             },
+            ConsistentRead=consistent,
         )
         item = response.get("Item")
         return strip_dynamo_keys(item) if item else None
@@ -2240,9 +2314,53 @@ class EntityRepository:
         re-read; a row that is absent or a tombstone is left alone and reported ``False``
         (there is no type to demote).
         """
-        key = {"PK": f"TENANT#{tenant_id}", "SK": f"{_ENTITY_TYPE_SK_PREFIX}{schema_id}"}
+        return self._set_type_majors(
+            _ENTITY_TYPE_SK_PREFIX,
+            "entity_type_id",
+            self.get_entity_type,
+            tenant_id,
+            schema_id,
+            major_statuses,
+            expected_revision,
+        )
+
+    def set_relationship_type_majors(
+        self,
+        tenant_id: str,
+        schema_id: str,
+        major_statuses: dict[str, str],
+        *,
+        expected_revision: int | None,
+    ) -> bool:
+        """:meth:`set_entity_type_majors` for a ``RELTYPE#`` row, under the same revision rule."""
+        return self._set_type_majors(
+            _RELATIONSHIP_TYPE_SK_PREFIX,
+            "relationship_type_id",
+            lambda tenant, schema: self.get_relationship_type(tenant, schema, consistent=True),
+            tenant_id,
+            schema_id,
+            major_statuses,
+            expected_revision,
+        )
+
+    def _set_type_majors(
+        self,
+        sk_prefix: str,
+        id_attribute: str,
+        read_row: Any,
+        tenant_id: str,
+        schema_id: str,
+        major_statuses: dict[str, str],
+        expected_revision: int | None,
+    ) -> bool:
+        key = {"PK": f"TENANT#{tenant_id}", "SK": f"{sk_prefix}{schema_id}"}
         resolvable = resolvable_major_of(major_statuses)
-        names = {"#ms": "major_statuses", "#rv": "majors_revision", "#rm": "resolvable_major"}
+        names = {
+            "#ms": "major_statuses",
+            "#rv": "majors_revision",
+            "#rm": "resolvable_major",
+            "#id": id_attribute,
+        }
         values: dict[str, Any] = {
             ":ms": dict(major_statuses),
             ":next": (expected_revision or 0) + 1,
@@ -2252,7 +2370,7 @@ class EntityRepository:
             sets.append("#rm = :rm")
             values[":rm"] = resolvable
         expression = "SET " + ", ".join(sets) + ("" if resolvable is not None else " REMOVE #rm")
-        condition = "attribute_exists(entity_type_id) AND attribute_not_exists(removed) AND "
+        condition = "attribute_exists(#id) AND attribute_not_exists(removed) AND "
         if expected_revision is None:
             condition += "attribute_not_exists(#rv)"
         else:
@@ -2269,8 +2387,8 @@ class EntityRepository:
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
                 raise
-            current = self.get_entity_type(tenant_id, schema_id)
-            if not current or current.get("removed") or not current.get("entity_type_id"):
+            current = read_row(tenant_id, schema_id)
+            if not current or current.get("removed") or not current.get(id_attribute):
                 return False
             raise
         return True
@@ -2789,6 +2907,13 @@ class EntityRepository:
         def plan(before: dict[str, Any]) -> tuple[dict[str, Any], list[str]] | None:
             if not decide(before):
                 return None
+            # Automation never PICKS a primary for a human-chosen type (a person): an
+            # absent slot stays absent, and a vanished choice clears rather than
+            # promoting an asset nobody chose. See `domain/primary_asset.py`.
+            if primary_is_human_chosen(before.get("entity_type_id")):
+                if not before.get("primary_asset_id"):
+                    return None
+                return {}, ["primary_asset_id"]
             if new_asset_id is None:
                 return {}, ["primary_asset_id"]
             return {"primary_asset_id": new_asset_id}, []

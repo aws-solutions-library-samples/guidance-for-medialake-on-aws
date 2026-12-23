@@ -90,6 +90,7 @@ from shared_utilities import (
 )
 from shared_utilities.exceptions import (
     ForbiddenError,
+    MediaLakeError,
     UnprocessableEntityError,
     ValidationError,
 )
@@ -137,15 +138,18 @@ def _require_unattended_permitted(authorization: IdentityAuthorization, action: 
     ``validate_verification_transition`` un-unit-testable without an environment.
 
     Raises:
-        ForbiddenError: 403 when the transition is authorized by a policy and the
+        MediaLakeError: 403 ``UNATTENDED_IDENTITIES_OFF`` when the transition is authorized by a policy and the
             deployment does not permit unattended identities.
     """
     if authorization.by_human or _unattended_identities_permitted():
         return
-    raise ForbiddenError(
+    # Own code, so a pipeline node can tell this refusal from any other 403.
+    raise MediaLakeError(
         f"{action} authorized by policyRef '{authorization.policy_ref}' is refused: this "
         "deployment sets faces.unattended_identities=false, so an identity transition "
-        "requires a reviewId (a human decision). Route the proposal through a review."
+        "requires a reviewId (a human decision). Route the proposal through a review.",
+        error_code="UNATTENDED_IDENTITIES_OFF",
+        status_code=403,
     )
 
 

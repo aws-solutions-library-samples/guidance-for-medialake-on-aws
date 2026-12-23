@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { RequestContext } from '../../api/router.js';
+import type { RequestContext } from '@medialake/utilities';
 
 const mockGetJob = vi.fn();
 

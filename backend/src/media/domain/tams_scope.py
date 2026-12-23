@@ -74,12 +74,24 @@ class TimeRange:
 
 
 def parse_timestamp(value: str) -> int:
-    match = _TIMESTAMP.match(value.strip())
+    """A TAMS timestamp, ``<seconds>:<nanoseconds>``, as nanoseconds.
+
+    The part after the colon is a COUNT of nanoseconds, as TAMS defines it and as
+    :func:`format_timestamp` and ``shared_utilities.tams.models.TamsTimestamp`` write
+    it: ``"10:5"`` is 10 s and 5 ns, and ``"10:6000000"`` is 10.006 s. It used to be
+    read as a decimal fraction (``"10:5"`` as 10.5 s), which agreed with the count only
+    for nine digits, so a time whose nanoseconds are under a tenth of a second (every
+    third boundary of 6.006 s segments) was read up to a second late. Leading zeros are
+    accepted and change nothing (``"10:000000005"`` is also 5 ns).
+
+    The sign is the text's, not the seconds' value: ``"-0:5"`` is 5 ns before zero.
+    """
+    text = value.strip()
+    match = _TIMESTAMP.match(text)
     if match is None:
         raise ScopeError(400, "PLAYBACK_TIMERANGE_INVALID", f"not a TAMS timestamp: {value!r}")
-    seconds = int(match.group(1))
-    nanos = int((match.group(2) or "0").ljust(9, "0"))
-    return seconds * _NANOS + (nanos if seconds >= 0 else -nanos)
+    magnitude = abs(int(match.group(1))) * _NANOS + int(match.group(2) or "0")
+    return -magnitude if text.startswith("-") else magnitude
 
 
 def format_timestamp(ns: int) -> str:

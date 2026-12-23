@@ -1,7 +1,7 @@
 """The derived relationship id: one link, one id."""
 
 import pytest
-from domain.relationship_identity import relationship_id_for, time_anchor
+from domain.relationship_identity import position_anchor, relationship_id_for, time_anchor
 
 _BASE = {
     "tenant_id": "t-1",
@@ -27,7 +27,7 @@ def test_a_replayed_window_converges_and_two_windows_stay_two() -> None:
     """A redrive re-sends the same interview window, so it must land on the same row;
     two interviews are two windows, so the earliest-appearance cue keeps working."""
     first = {"startTime": "00:01:14.492", "endTime": "00:02:00.552", "speakerId": "S0"}
-    replay = {"start_time": "00:01:14.492 ", "end_time": "00:02:00.552", "speakerId": "S11"}
+    replay = {"startTime": "00:01:14.492 ", "endTime": "00:02:00.552", "speakerId": "S11"}
     second = {"startTime": "00:05:33.682", "endTime": "00:07:31.000"}
     assert relationship_id_for(**_BASE, metadata=first) == relationship_id_for(
         **_BASE, metadata=replay
@@ -72,10 +72,23 @@ def test_time_anchor_distinguishes_two_stints() -> None:
     )
     second = relationship_id_for(**_BASE, metadata={"startDate": "2023-02-01"})
     assert first != second
-    # Either casing, and surrounding whitespace, name the same anchor.
+    # Surrounding whitespace does not change the anchor.
     assert first == relationship_id_for(
-        **_BASE, metadata={"start_date": " 2019-01-01 ", "end_date": "2020-06-30"}
+        **_BASE, metadata={"startDate": " 2019-01-01 ", "endDate": "2020-06-30"}
     )
+
+
+def test_a_snake_case_twin_is_not_an_anchor() -> None:
+    """One spelling per key: ``start_date`` is neither read nor part of the identity."""
+    twin = {
+        "start_date": "2019-01-01",
+        "end_date": "2020-06-30",
+        "start_time": "1",
+        "end_time": "2",
+    }
+    assert time_anchor(twin) == (None, None)
+    assert position_anchor(twin) == (None, None)
+    assert relationship_id_for(**_BASE, metadata=twin) == relationship_id_for(**_BASE)
 
 
 def test_field_boundaries_cannot_collide() -> None:
@@ -91,7 +104,7 @@ def test_missing_identity_field_is_refused(field: str) -> None:
 
 
 def test_time_anchor_ignores_non_strings_and_blanks() -> None:
-    assert time_anchor({"startDate": 2019, "end_date": "  "}) == (None, None)
+    assert time_anchor({"startDate": 2019, "endDate": "  "}) == (None, None)
     assert time_anchor(None) == (None, None)
 
 
@@ -219,7 +232,7 @@ _PRODUCER_LINKS = {
             "relationship_type": "affiliated-with",
             "source_id": "entity-person-1",
             "target_id": "entity-org-1",
-            "metadata": {"start_date": "2019-01-01", "end_date": "2021-06-30", "role": "Minister"},
+            "metadata": {"startDate": "2019-01-01", "endDate": "2021-06-30", "role": "Minister"},
         },
         "rel-43db7f6c35b43a96a7bb6e2876e40ffb",
     ),

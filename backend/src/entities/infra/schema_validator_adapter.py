@@ -1,15 +1,16 @@
 """Compiled-schema validator adapter — Entity parity.
 
 Implements the ``MetadataValidator`` protocol (``entities.domain.metadata_service``) by
-resolving each pinned block major's compiled artifact through the shared
+resolving each namespace's compiled artifact, at the major the namespace config named
+(``schema_bindings``, from ``resolvableMajor``), through the shared
 ``shared_utilities.schema_client`` (``GET /v1/schemas/blocks/{blockId}/versions/{major}/artifact``,
 SigV4-signed with ``X-Source-Service: entity-service``, 8 s, cached: the body by content
 hash, the status for 60 s) and delegating the decision to the domain-pure validator
 (``entities.domain.schema_validator``).
 
-**Fails closed**. A patched namespace the entity pins
+**Fails closed**. A written namespace that has a binding
 whose artifact cannot be resolved — the Schema service is unreachable, refuses, answers
-an unreadable body, or does not know the pinned major — refuses the write with
+an unreadable body, or does not know the bound major — refuses the write with
 ``SchemaUnavailableError`` (503 ``SCHEMA_UNAVAILABLE``). It used to be dropped from the
 artifact set, so the domain validator saw no contract for it and the payload was written
 unvalidated. The asset path keeps its own documented semantics.
@@ -79,7 +80,7 @@ class CompiledSchemaValidator:
     # -- Artifact resolution --------------------------------------------------
 
     def _required_artifact(self, tenant_id: str, schema_id: str, major: int) -> CompiledArtifact:
-        """The artifact a pinned namespace validates against, or a 503 refusal.
+        """The artifact a bound namespace validates against, or a 503 refusal.
 
         Raises:
             SchemaUnavailableError: the artifact could not be resolved, for any reason.
@@ -87,9 +88,9 @@ class CompiledSchemaValidator:
         artifact = self._schema.block_artifact(tenant_id, schema_id, major)
         if artifact is None:
             raise SchemaUnavailableError(
-                f"The pinned schema {schema_id}@{major} cannot be resolved, so this write "
-                "cannot be validated and was refused. Retry; if it persists, re-pin the "
-                "namespace to a published major."
+                f"The schema {schema_id}@{major} cannot be resolved, so this write "
+                "cannot be validated and was refused. Retry; if it persists, check that the "
+                "block has a published major."
             )
         return _to_compiled(artifact)
 
@@ -112,48 +113,51 @@ class CompiledSchemaValidator:
             return None
 
     def _artifacts_for(
-        self, tenant_id: str, applied_schemas: list[dict], patch: dict
+        self, tenant_id: str, bindings_by_namespace: dict[str, list[dict]], values: dict
     ) -> dict[str, CompiledArtifact]:
-        """Resolve compiled artifacts for every patched namespace that is pinned.
+        """Resolve the compiled artifact of every written namespace that has a binding.
 
         Raises:
-            SchemaUnavailableError: a pinned namespace's artifact cannot be resolved. The
+            SchemaUnavailableError: a bound namespace's artifact cannot be resolved. The
                 write is refused rather than written unvalidated.
         """
         by_namespace: dict[str, CompiledArtifact] = {}
-        pinned = {
-            b.get("schema_id"): _binding_major(b)
-            for b in (applied_schemas or [])
-            if isinstance(b, dict) and b.get("schema_id")
-        }
-        for namespace in patch:
-            major = pinned.get(namespace)
-            if major is None:
-                continue  # not a pinned schema → unvalidated (domain handles)
-            by_namespace[namespace] = self._required_artifact(tenant_id, namespace, major)
+        for namespace in values:
+            for binding in bindings_by_namespace.get(namespace) or []:
+                if not isinstance(binding, dict):
+                    continue
+                schema_id = binding.get("schemaId") or binding.get("schema_id")
+                if not schema_id:
+                    continue
+                by_namespace[namespace] = self._required_artifact(
+                    tenant_id, schema_id, _binding_major(binding)
+                )
+                break
         return by_namespace
 
     # -- MetadataValidator protocol -------------------------------------------
 
-    def validate(self, applied_schemas: list[dict], patch: dict):
-        """Validate a schema-scoped patch.
+    def validate(
+        self,
+        bindings_by_namespace: dict[str, list[dict]],
+        values: dict,
+        *,
+        sent_keys: dict[str, frozenset[str]] | None = None,
+    ):
+        """Validate the values a write will store, one per namespace.
 
-        Returns ``(compliance_status, validation_errors)`` — the protocol shape
-        the Entity write path consumes. A non-compliant result drives the route's
-        422 ``ENTITY_VALIDATION_FAILED`` (nothing persists).
+        ``bindings_by_namespace[ns]`` is the namespace config's ``schema_bindings``; ``values``
+        holds each value after the write is merged into the stored one; ``sent_keys`` names, for a
+        namespace that already holds a value, the keys the write sent.
+
+        Returns ``(compliance_status, validation_errors, artifacts)``. A non-compliant result
+        drives the route's 422 ``ENTITY_VALIDATION_FAILED`` (nothing persists); ``artifacts``
+        maps each checked namespace to the artifact it was checked against.
         """
         tenant_id = get_request_context().tenant_id
-        artifacts = self._artifacts_for(tenant_id, applied_schemas, patch)
-        # Namespaces already pinned on the entity are EXISTING assignments — a
-        # user patch never assigns a schema for the first time (that pins the
-        # binding); so the deprecated-schema rule warns rather than rejects.
-        existing = {
-            b.get("schema_id")
-            for b in (applied_schemas or [])
-            if isinstance(b, dict) and b.get("schema_id")
-        }
-        status, errors, _warnings = validate_patch(artifacts, patch, existing_namespaces=existing)
-        return status, errors
+        artifacts = self._artifacts_for(tenant_id, bindings_by_namespace, values)
+        status, errors, _warnings = validate_patch(artifacts, values, sent_keys=sent_keys)
+        return status, errors, artifacts
 
     # -- Artifact accessor ----------------------------------------
 
@@ -193,28 +197,6 @@ class CompiledSchemaValidator:
         treat as "unknown", never as "no fields".
         """
         return self._resolve_artifact(tenant_id, schema_id, major)
-
-    # -- Capability accessor --------------------------------------
-
-    def capabilities_for(self, applied_schemas: list[dict], namespace: str) -> dict[str, dict]:
-        """Per-field capability metadata for a pinned namespace.
-
-        Exposes the ``x-medialake-capabilities`` block off the resolved artifact
-        so the editability check needs no extra Schema call. Returns ``{}`` when
-        the namespace is not pinned or unresolvable. This adapter provides the
-        accessor only — it does NOT enforce editability/grants.
-        """
-        tenant_id = get_request_context().tenant_id
-        pinned = {
-            b.get("schema_id"): _binding_major(b)
-            for b in (applied_schemas or [])
-            if isinstance(b, dict) and b.get("schema_id")
-        }
-        major = pinned.get(namespace)
-        if major is None:
-            return {}
-        artifact = self._resolve_artifact(tenant_id, namespace, major)
-        return artifact.capabilities() if artifact is not None else {}
 
 
 def build_default_validator() -> CompiledSchemaValidator:

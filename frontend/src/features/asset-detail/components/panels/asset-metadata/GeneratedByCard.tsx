@@ -21,7 +21,7 @@
 import { memo, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { ChevronDown } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { useAssetPermissions } from '@/authorization';
 import { useDisclosureCommand, type DisclosureCommand } from '@/shared/components/panel';

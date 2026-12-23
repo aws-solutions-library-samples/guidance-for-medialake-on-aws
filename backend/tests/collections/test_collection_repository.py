@@ -99,6 +99,21 @@ class TestCreateAndGet:
         with pytest.raises(ValueError):
             repo.create(make(grants=Grants(users={"u2": grant()})))
 
+    def test_create_with_a_team_grant_is_refused(self, repo):
+        with pytest.raises(ValueError):
+            repo.create(make(grants=Grants(teams={"t1": grant()})))
+
+    def test_a_tenant_wide_grant_may_be_on_the_row_from_the_start(self, repo):
+        """It has no by-grantee row to write, and a pipeline's own collection needs it in
+        the same write that creates it."""
+        from domain.models import GranteeKind
+
+        wide = grant().model_copy(
+            update={"grantee_kind": GranteeKind.TENANT, "grantee_id": make().tenant_id}
+        )
+        repo.create(make(grants=Grants(tenant={wide.grantee_id: wide})))
+        assert list(repo.get("c1").grants.tenant) == [wide.grantee_id]
+
     def test_tenants_do_not_see_each_other(self, repo, dynamodb, clock):
         repo.create(make())
         other = CollectionRepository(TABLE_NAME, "tenant-2", dynamodb=dynamodb, clock=clock)
@@ -151,12 +166,10 @@ class TestUpdate:
         assert [c.collection_id for c in repo.list_children(None).items] == ["a", "b"]
 
     def test_none_removes_an_attribute(self, repo):
-        repo.create(make(block_major=2))
+        repo.create(make(type_id="demo"))
         assert (
-            repo.update(
-                "c1", expected_version=1, changes={"block_major": None}, updated_by="u"
-            ).block_major
-            is None
+            repo.update("c1", expected_version=1, changes={"type_id": None}, updated_by="u").type_id
+            == "default"
         )
 
     def test_grants_cannot_be_written_through_update(self, repo):

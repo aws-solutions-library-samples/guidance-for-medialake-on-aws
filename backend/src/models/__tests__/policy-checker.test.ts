@@ -32,6 +32,8 @@ function makeResolvedModel(
         displayName: 'Test Model',
         description: 'A test model',
         capabilities: ['chat'],
+        inputModalities: ['TEXT'],
+        outputModalities: ['TEXT'],
         supportsStreaming: false,
         supportsAsyncJobs: false,
         status: 'active',
@@ -55,6 +57,8 @@ function makePolicy(
         allowedModels: opts.allowed ?? [],
         blockedModels: opts.blocked ?? [],
         allowCustomModels: true,
+        allowTrainingEligibleModels: false,
+        allowGlobalCrossRegionInference: false,
         updatedBy: 'admin',
         updatedAt: '2025-01-01T00:00:00Z',
     };

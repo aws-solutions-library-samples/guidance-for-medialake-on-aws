@@ -231,10 +231,13 @@ def test_merging_refuses_a_conflicting_mapping_type(seed):
         merge(left, right)
 
 
-def _segment_block_fields() -> dict[str, set[str]]:
-    """namespace -> field names of every ``plane == "segment"`` block in the V2 catalog.
+def _segment_block_fields(scope: str | None = None) -> dict[str, set[str]]:
+    """namespace -> field names of the V2 catalog blocks of one kind.
 
-    A segment lane field's mapping is generated from its block at runtime
+    By default every ``plane == "segment"`` block; with ``scope="representation"`` every
+    per-file block (the source file's named values, indexed on the asset document).
+
+    A block field's mapping is generated from its block at runtime
     (the indexes reconciler adds ``metadata.{namespace}``), so it is absent from the static
     projection; that the generator produces an entry for every catalog field is pinned by
     ``backend/tests/architecture/test_segment_field_queryability.py``.
@@ -247,7 +250,9 @@ def _segment_block_fields() -> dict[str, set[str]]:
         from domain.catalog import SYSTEM_BLOCKS  # noqa: PLC0415
 
         return {
-            b.namespace: {f.name for f in b.fields} for b in SYSTEM_BLOCKS if b.plane == "segment"
+            b.namespace: {f.name for f in b.fields}
+            for b in SYSTEM_BLOCKS
+            if (b.scope == scope if scope else b.plane == "segment")
         }
     finally:
         for m in [m for m in sys.modules if m.split(".")[0] == "domain"]:
@@ -273,12 +278,15 @@ def test_every_seeded_binding_targets_a_mapped_field(seed, projection_properties
     projection once lacked the entity fields its binding named, and the lane compiled
     `match_none` for every entity filter."""
     missing: list[str] = []
-    blocks = _segment_block_fields()
+    segment_blocks = _segment_block_fields()
+    per_file_blocks = _segment_block_fields("representation")
     for projection in seed["PROJECTIONS"]:
         properties = projection_properties[projection]
         for binding in seed["_bindings_item"]("t-1", projection)["bindings"]:
             for operation, physical in binding["operations"].items():
-                if projection == "segment" and _block_bound(physical, blocks):
+                if projection == "segment" and _block_bound(physical, segment_blocks):
+                    continue
+                if projection == "asset" and _block_bound(physical, per_file_blocks):
                     continue
                 if _mapping_leaf(properties, physical) is None:
                     missing.append(
@@ -1112,3 +1120,29 @@ def test_the_storage_tier_is_a_seeded_asset_facet(seed, projection_properties):
     assert tier["operations"] == {"facet": "storage_tier", "filter": "storage_tier"}
     assert _mapping_leaf(projection_properties["asset"], "storage_tier") == {"type": "keyword"}
     assert "asset.storageTier" in {f["field_id"] for f in seed["_FACETS"]}
+
+
+def test_every_technical_binding_targets_a_field_the_block_names(seed) -> None:
+    """The asset document carries the source file's NAMED values, so a technical binding
+    reads ``metadata.technical.{kind}.{field}`` with ``field`` a field name of that block.
+
+    The old targets were MediaInfo's own names (``duration_seconds``, ``format``,
+    ``bit_rate``); nothing writes those any more, so a binding left on one would render
+    a control against nothing.
+    """
+    catalog = REPO_ROOT / "backend" / "src" / "schema" / "domain" / "catalog"
+    fields = {
+        f["field_id"]: f["name"]
+        for f in json.loads((catalog / "fields.json").read_text(encoding="utf-8"))["fields"]
+    }
+    names: dict[str, set[str]] = {}
+    for block in json.loads((catalog / "blocks.json").read_text(encoding="utf-8"))["blocks"]:
+        if block["namespace"].startswith("technical."):
+            names[block["namespace"]] = {fields[r["field_id"]] for r in block["field_refs"]}
+    bindings = seed["_TECHNICAL_BINDINGS"]
+    assert bindings, "guards the guard: no technical bindings were read"
+    for binding in bindings:
+        for target in binding["operations"].values():
+            _, namespace_kind, leaf = target.rsplit(".", 2)
+            namespace = f"technical.{namespace_kind}"
+            assert leaf in names[namespace], f"{target} is not a field of {namespace}"

@@ -16,13 +16,12 @@ it again. Use the manual pipeline for a deliberate re-run.
 both entry points. The suite ships both and the body here is generated from the manual
 one, which is what keeps the two graphs from drifting apart unnoticed.
 
-**What it needs at import.** `content_routing_namespace_id` — the Content Routing schema's
-**block id** in this deployment, not the string `analysis.content-routing`. The metadata
-event carries whatever key the writer used, and `content-routing-pipeline` writes with
-`{{ref:schema.content.routing}}`, which resolves to the id the import minted. So the Content
-Routing Suite must be imported first, and the id read off it (Schemas → Content Routing).
-A wrong id is not an error: it leaves an EventBridge rule that matches nothing and a
-pipeline that never runs.
+**What it needs.** Nothing at import. The trigger names `analysis.content-routing`, the
+namespace the Content Routing schema's block claims and the Content Routing Pipeline
+writes. The metadata event carries that name, so the two match on any deployment. Routing
+has to be installed for anything to be written there: import the Content Routing Suite,
+before or after this pipeline. Without it the rule matches nothing and the pipeline never
+runs.
 
 **Tuning.** Every knob is shared with the manual pipeline — variables are package-scoped,
 so one value tunes both. The measured rationale for each default lives in

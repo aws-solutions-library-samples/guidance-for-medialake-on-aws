@@ -151,7 +151,9 @@
       "REQUIRED_CAPABILITIES": "Platform capabilities",
       "REQUIRED_INTEGRATIONS": "Required integrations",
       "TENANT_TARGETING": "Availability"
-    }
+    },
+    "HELD_BODY": "Something shown below blocks it. Fix that, then import.",
+    "HELD_TITLE": "Eligible, but this import cannot run yet"
   },
   "ERROR_CODES": {
     "CODE": {
@@ -190,7 +192,8 @@
       "TEMPLATE_033": "This install cannot run as it is: a resource it shares with something you already have cannot satisfy every entry's accepted versions, or a resource no template manages already holds its name. The preview names each blocker and the release that clears it.",
       "TEMPLATE_034": "A shared resource this install needs to create or upgrade is being changed by another import right now. Try again when that one finishes.",
       "TEMPLATE_035": "This release breaks its predecessor's public contract without a new major version. Publish it as a new major, restore what was removed, or waive a change that is provably not public.",
-      "TEMPLATE_036": "A shared resource is already installed with different variable values than this install supplies."
+      "TEMPLATE_036": "This import needs a self-hosted model it cannot install: only a platform administrator can install it, no shipped version is in range, its installation needs repair, or two resources need it at versions that cannot both hold. Nothing was created.",
+      "TEMPLATE_037": "This resource was created but kept off, because a self-hosted model it needs did not become ready. Fix the model, then retry the import to turn it on."
     },
     "DOMAIN": {
       "ENTITY_VIEWS": "The Entity Views service refused this.",
@@ -212,7 +215,7 @@
       "REPLACE_RANGE_REQUIRED": "This lane is written by time range. The write must name the range it replaces.",
       "ROLLBACK_FAILED": "Undoing this did not finish. Some of what it created may still exist and needs checking by hand.",
       "SEGMENT_CHUNK_CONFLICT": "Part of this range changed while you were working on it. Reload the range and apply the change again.",
-      "SEGMENT_CHUNK_TOO_LARGE": "Too many segments fall within one chunk of this lane. Use a shorter chunk setting for this namespace.",
+      "SEGMENT_CHUNK_TOO_LARGE": "A segment is too large to store, or the change covers too much of this lane at once. Make the segment smaller, or write a shorter time range per request.",
       "SEGMENT_FIELD_NOT_EDITABLE": "The active schema does not allow one or more changed segment fields to be edited. Review the field errors and try again.",
       "SEGMENT_GRAIN_MISMATCH": "This namespace is not configured for timeline segments, so segment data cannot be written to it.",
       "SEGMENT_ID_CONFLICT": "The segment identifier is not unique in this lane version. The lane must be repaired before this edit can be saved.",
@@ -270,12 +273,20 @@
     "TITLE": "Import {{name}}",
     "VARIABLES": "Variables",
     "WARNINGS_TITLE": "{{amount}} problem(s) in the template's own declarations",
-    "MODELS_TITLE": "Self-hosted models this package needs",
-    "MODELS_NOTE": "Importing does not install models. Content that needs a missing model fails until an operator installs a matching version.",
+    "MODELS_TITLE": "Self-hosted models this import needs",
+    "MODELS_NOTE": "Missing models are installed with the import. A pipeline that needs one turns on when the model is ready.",
+    "MODELS_BLOCKED": "This import cannot run: a model below cannot be installed by this import.",
     "MODEL_MET": "installed at {{version}}",
-    "MODEL_NOT_INSTALLED": "not installed",
-    "MODEL_OUT_OF_RANGE": "installed at {{version}}, outside the required range",
-    "MODEL_UNKNOWN": "could not check: the installed models are not readable with your permissions",
+    "MODEL_INSTALL": "not installed, so {{version}} is installed with this import",
+    "MODEL_UPGRADE": "upgraded to {{version}} with this import",
+    "MODEL_PENDING": "already being installed",
+    "MODEL_ADMIN_REQUIRED": "only a platform administrator can install this model",
+    "MODEL_UNAVAILABLE": "no shipped version is in the required range",
+    "MODEL_WAITING": "its installation needs repair by an operator",
+    "MODEL_REFUSED": "the model service refused to place it",
+    "MODEL_UNKNOWN": "could not check: the model service did not answer",
+    "MODEL_CONFLICT": "needed at ranges no one version satisfies, so the import cannot run",
+    "MODEL_REQUIRED_BY": "needed by {{resources}}",
     "WILL_PARK": "Submitting now will pause at 'awaiting_bindings' until the missing values or bindings are supplied."
   },
   "IMPORTS_VIEW": {
@@ -312,6 +323,20 @@
     "TABLE_CAPTION": "Your tenant's import history, newest first"
   },
   "JOB": {
+    "MODELS_TITLE": "Self-hosted models",
+    "MODEL_STATE_WAITING": "installing, the pipelines that need it turn on when it is ready",
+    "MODEL_STATE_READY": "ready",
+    "MODEL_STATE_FAILED": "did not become ready",
+    "MODEL_STATE_STOPPED": "still installing, but this import stopped waiting",
+    "MODEL_REASON_ADMIN_REQUIRED": "only a platform administrator can install or upgrade it",
+    "MODEL_REASON_UNAVAILABLE": "no shipped version is in the required range",
+    "MODEL_REASON_NEEDS_REPAIR": "its installation needs repair by an operator",
+    "MODEL_REASON_REFUSED": "the model service refused to place it",
+    "MODEL_REASON_REMOVED": "its installation was removed while the import waited",
+    "MODEL_REASON_OUT_OF_RANGE": "the installed version moved outside the required range",
+    "MODEL_REASON_TIMED_OUT": "it was not ready within an hour",
+    "MODEL_REASON_UNREACHABLE": "the model service could not be reached",
+    "WAITING_FOR_MODELS": "Off until {{models}} is ready",
     "ACTION": {
       "CANCEL": "Cancel import",
       "REACTIVATE": "Activate inactive resources",

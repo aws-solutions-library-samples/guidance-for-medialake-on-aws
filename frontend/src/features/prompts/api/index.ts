@@ -1,11 +1,13 @@
 /**
- * Prompt Service v2 — React Query hooks.
+ * Prompt Service v3 — React Query hooks.
  *
- * Catalog CRUD is generated via {@link createResourceHooks}; everything else
- * (draft editing with optimistic locking, versions, aliases, compile preview,
- * usage) uses explicit `useMutation`/`useQuery` calls.
+ * Catalog CRUD is generated via {@link createResourceHooks}; everything else (draft
+ * editing, versions and the publish preview, labels, compile, bindings, export and
+ * import, usage) uses explicit `useMutation`/`useQuery` calls against the routes in
+ * `backend/src/prompts/api/routes`.
  *
  * All paths are written WITHOUT a leading slash (Ky `prefixUrl`).
+ *
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,29 +19,34 @@ import {
   restoreLists,
   scheduleListReconcile,
   snapshotLists,
-  type ApiResponse,
   type ApiItemsResponse,
+  type ApiResponse,
 } from '@/shared/api';
 import { logger } from '@/utils/logger';
 import type {
-  AliasMutationResult,
   BindingValidation,
   CompileInput,
   CompileResult,
   CreatePromptInput,
-  DraftContentInput,
   DraftValidation,
+  LabelsResult,
+  ModelRef,
   Prompt,
+  PromptBinding,
+  PromptContent,
   PromptDraft,
   PromptFilters,
+  PromptReference,
   PromptUsage,
   PromptVersion,
+  PublishInput,
+  PublishPreview,
   SaveDraftResult,
   UpdatePromptInput,
   UsagePeriod,
 } from '../types';
 
-// Query keys
+// ─── Query keys ───────────────────────────────────────────────────────
 
 export const promptKeys = createQueryKeys<PromptFilters>('prompts');
 
@@ -51,13 +58,18 @@ export const promptDraftKeys = {
 export const promptVersionKeys = {
   all: ['prompts', 'versions'] as const,
   list: (id: string) => [...promptVersionKeys.all, 'list', id] as const,
-  detail: (id: string, version: number) =>
+  detail: (id: string, version: string) =>
     [...promptVersionKeys.all, 'detail', id, version] as const,
 };
 
-export const promptAliasKeys = {
-  all: ['prompts', 'aliases'] as const,
-  list: (id: string) => [...promptAliasKeys.all, 'list', id] as const,
+export const promptLabelKeys = {
+  all: ['prompts', 'labels'] as const,
+  list: (id: string) => [...promptLabelKeys.all, 'list', id] as const,
+};
+
+export const promptBindingKeys = {
+  all: ['prompts', 'bindings'] as const,
+  list: (id: string) => [...promptBindingKeys.all, 'list', id] as const,
 };
 
 export const promptUsageKeys = {
@@ -65,7 +77,14 @@ export const promptUsageKeys = {
   period: (id: string, period: string) => [...promptUsageKeys.all, id, period] as const,
 };
 
-// Catalog CRUD (factory)
+function invalidatePrompt(queryClient: ReturnType<typeof useQueryClient>, promptId: string) {
+  queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
+  queryClient.invalidateQueries({ queryKey: promptVersionKeys.list(promptId) });
+  queryClient.invalidateQueries({ queryKey: promptLabelKeys.list(promptId) });
+  queryClient.invalidateQueries({ queryKey: promptDraftKeys.detail(promptId) });
+}
+
+// ─── Catalog CRUD (factory) ───────────────────────────────────────────
 
 const hooks = createResourceHooks<Prompt, CreatePromptInput, UpdatePromptInput, PromptFilters>({
   name: 'Prompt',
@@ -79,30 +98,21 @@ const hooks = createResourceHooks<Prompt, CreatePromptInput, UpdatePromptInput, 
 export const usePrompts = hooks.useList;
 /** Cursor/infinite list — feed to the data grid's server adapter. */
 export const usePromptsInfinite = hooks.useInfiniteList;
-/** Single prompt detail. */
+/** Single prompt detail (id or slug). */
 export const usePrompt = hooks.useDetail;
 /** PATCH catalog metadata (`mutate({ id, data })`). */
 export const useUpdatePrompt = hooks.useUpdate;
-
-/**
- * Create a prompt. Routes through the factory's `useCreate`, which optimistically
- * inserts the authoritative (POST-returned) prompt into the catalog list caches
- * (flat + infinite) and reconciles with the server after the projection SLA — so
- * a newly created prompt appears in the catalog immediately instead of missing
- * for ~1-2s while OpenSearch projects it.
- */
+/** Create; the factory inserts the returned prompt into the list caches. */
 export const useCreatePrompt = hooks.useCreate;
 
-/** Soft-archive a prompt (`DELETE /prompts/{id}` returns the archived prompt). */
+/** Archive (`POST /prompts/{id}/archive`); recoverable until the purge window ends. */
 export function useArchivePrompt() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (promptId: string) => {
-      const response = await api.delete<ApiResponse<Prompt>>(`prompts/${promptId}`);
+      const response = await api.post<ApiResponse<Prompt>>(`prompts/${promptId}/archive`);
       return response.data;
     },
-    // Optimistically drop the row from the catalog lists (flat + infinite) so it
-    // disappears immediately, with rollback on failure.
     onMutate: async (promptId: string) => {
       await queryClient.cancelQueries({ queryKey: promptKeys.lists() });
       const previousLists = snapshotLists(queryClient, promptKeys.lists());
@@ -115,14 +125,11 @@ export function useArchivePrompt() {
     },
     onSuccess: (_data, promptId) => {
       queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-      // Reconcile after the projection SLA rather than invalidating immediately
-      // (an immediate refetch could resurrect the just-archived row for ~1-2s).
       scheduleListReconcile(queryClient, promptKeys.lists());
     },
   });
 }
 
-/** Restore an archived prompt. */
 export function useRestorePrompt() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -131,35 +138,27 @@ export function useRestorePrompt() {
       return response.data;
     },
     onSuccess: (_data, promptId) => {
-      queryClient.invalidateQueries({ queryKey: promptKeys.lists() });
       queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Restore failed', { message: error.message });
+      scheduleListReconcile(queryClient, promptKeys.lists());
     },
   });
 }
 
-/** Duplicate a prompt into a new draft-only prompt. */
 export function useDuplicatePrompt() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ promptId, name }: { promptId: string; name: string }) => {
-      const response = await api.post<ApiResponse<Prompt>>(`prompts/${promptId}/duplicate`, {
-        name,
+    mutationFn: async (input: { promptId: string; name: string; version?: string }) => {
+      const response = await api.post<ApiResponse<Prompt>>(`prompts/${input.promptId}/duplicate`, {
+        name: input.name,
+        ...(input.version ? { version: input.version } : {}),
       });
       return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: promptKeys.lists() });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Duplicate failed', { message: error.message });
-    },
+    onSuccess: () => scheduleListReconcile(queryClient, promptKeys.lists()),
   });
 }
 
-// Draft
+// ─── Draft ────────────────────────────────────────────────────────────
 
 export function useDraft(promptId?: string) {
   return useQuery({
@@ -168,49 +167,25 @@ export function useDraft(promptId?: string) {
       const response = await api.get<ApiResponse<PromptDraft>>(`prompts/${promptId}/draft`);
       return response.data;
     },
-    enabled: !!promptId,
+    enabled: Boolean(promptId),
     staleTime: 10 * 1000,
   });
 }
 
-/**
- * Replace the draft content. Sends the last-seen `updatedAt` in the
- * `If-Unmodified-Since-Version` header for optimistic locking; a stale write
- * yields a `409 PROMPTS-009` from the backend.
- *
- * The body is a full replace of every writable field. `capabilityRequirements` is
- * the sole exception — it is derived from the content server-side and the request
- * schema forbids unknown keys, so sending it back would be a 422.
- */
+/** `PUT /prompts/{id}/draft` — a full replace; answers the draft plus validation. */
 export function useSaveDraft(promptId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      content,
-      expectedUpdatedAt,
-    }: {
-      content: DraftContentInput;
-      expectedUpdatedAt?: string;
-    }) => {
+    mutationFn: async (content: PromptContent) => {
       const response = await api.put<ApiResponse<SaveDraftResult>>(
         `prompts/${promptId}/draft`,
-        content,
-        expectedUpdatedAt
-          ? { headers: { 'If-Unmodified-Since-Version': expectedUpdatedAt } }
-          : undefined
+        content
       );
       return response.data;
     },
     onSuccess: (result) => {
-      // Refresh the draft cache so the next save sees the new `updatedAt`.
       queryClient.setQueryData(promptDraftKeys.detail(promptId), result.draft);
       queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-      // For a never-published prompt the catalog row's category/modality/
-      // capability facets track the draft, so the list is stale after a save.
-      queryClient.invalidateQueries({ queryKey: promptKeys.lists() });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Save draft failed', { message: error.message });
     },
   });
 }
@@ -223,33 +198,23 @@ export function useValidateDraft(promptId: string) {
       );
       return response.data;
     },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Validate draft failed', { message: error.message });
-    },
   });
 }
 
-/**
- * Render the *unpublished* draft into IR. Unlike `/compile` this skips the
- * publish gates, so an author can see the output that explains why a gate would
- * fire rather than being blocked from seeing it.
- */
+/** Preview compile of the draft (no model call). */
 export function useCompileDraft(promptId: string) {
   return useMutation({
-    mutationFn: async (input: Pick<CompileInput, 'slots' | 'history'>) => {
+    mutationFn: async (variables: Record<string, unknown>) => {
       const response = await api.post<ApiResponse<CompileResult>>(
         `prompts/${promptId}/draft/compile`,
-        { slots: input.slots ?? {}, history: input.history ?? [] }
+        { variables }
       );
       return response.data;
     },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Compile draft failed', { message: error.message });
-    },
   });
 }
 
-// Versions
+// ─── Versions, publish, labels ────────────────────────────────────────
 
 export function useVersions(promptId?: string) {
   return useQuery({
@@ -260,176 +225,192 @@ export function useVersions(promptId?: string) {
       );
       return response.data.items;
     },
-    enabled: !!promptId,
+    enabled: Boolean(promptId),
     staleTime: 30 * 1000,
+  });
+}
+
+export function useVersion(promptId?: string, version?: string) {
+  return useQuery({
+    queryKey: promptVersionKeys.detail(promptId ?? '', version ?? ''),
+    queryFn: async () => {
+      const response = await api.get<ApiResponse<PromptVersion>>(
+        `prompts/${promptId}/versions/${version}`
+      );
+      return response.data;
+    },
+    enabled: Boolean(promptId && version),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** The computed bump, signature diff and bindings left behind. */
+export function usePublishPreview(promptId: string) {
+  return useMutation({
+    mutationFn: async () => {
+      const response = await api.post<ApiResponse<PublishPreview>>(
+        `prompts/${promptId}/versions/preview`
+      );
+      return response.data;
+    },
   });
 }
 
 export function usePublishVersion(promptId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (releaseNotes: string) => {
+    mutationFn: async (input: PublishInput) => {
       const response = await api.post<ApiResponse<PromptVersion>>(`prompts/${promptId}/versions`, {
-        releaseNotes,
+        releaseNotes: input.releaseNotes ?? '',
+        ...(input.bump ? { bump: input.bump } : {}),
+        moveLabels: input.moveLabels ?? [],
       });
       return response.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: promptVersionKeys.list(promptId) });
-      queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-      queryClient.invalidateQueries({ queryKey: promptDraftKeys.detail(promptId) });
-      // Publish derives category/modalities/capabilities onto the catalog row, so
-      // the list facets are stale too.
-      queryClient.invalidateQueries({ queryKey: promptKeys.lists() });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Publish version failed', { message: error.message });
+      invalidatePrompt(queryClient, promptId);
+      scheduleListReconcile(queryClient, promptKeys.lists());
     },
   });
 }
 
-export function useDeprecateVersion(promptId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ version, message }: { version: number; message: string }) => {
-      const response = await api.post<ApiResponse<PromptVersion>>(
-        `prompts/${promptId}/versions/${version}/deprecate`,
-        { message }
-      );
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: promptVersionKeys.list(promptId) });
-      queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Deprecate version failed', { message: error.message });
-    },
-  });
-}
-
-// Aliases
-
-export function useAliases(promptId?: string) {
+export function useLabels(promptId?: string) {
   return useQuery({
-    queryKey: promptAliasKeys.list(promptId ?? ''),
+    queryKey: promptLabelKeys.list(promptId ?? ''),
     queryFn: async () => {
-      const response = await api.get<ApiResponse<{ aliases: Record<string, number> }>>(
-        `prompts/${promptId}/aliases`
-      );
-      return response.data.aliases;
+      const response = await api.get<ApiResponse<LabelsResult>>(`prompts/${promptId}/labels`);
+      return response.data.labels;
     },
-    enabled: !!promptId,
+    enabled: Boolean(promptId),
     staleTime: 30 * 1000,
   });
 }
 
-export function useSetAlias(promptId: string) {
+/** Move (or create) a label; `confirm` acknowledges bindings on it. */
+export function useSetLabel(promptId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ alias, version }: { alias: string; version: number }) => {
-      const response = await api.put<ApiResponse<AliasMutationResult>>(
-        `prompts/${promptId}/aliases/${alias}`,
-        { version }
+    mutationFn: async (input: { label: string; version: string; confirm?: boolean }) => {
+      const response = await api.put<ApiResponse<LabelsResult>>(
+        `prompts/${promptId}/labels/${encodeURIComponent(input.label)}`,
+        { version: input.version, confirm: input.confirm ?? false }
       );
       return response.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: promptAliasKeys.list(promptId) });
-      queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Set alias failed', { message: error.message });
-    },
+    onSuccess: () => invalidatePrompt(queryClient, promptId),
   });
 }
 
-export function useDeleteAlias(promptId: string) {
+export function useDeleteLabel(promptId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (alias: string) => {
-      await api.delete(`prompts/${promptId}/aliases/${alias}`);
+    mutationFn: async (label: string) => {
+      await api.delete(`prompts/${promptId}/labels/${encodeURIComponent(label)}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: promptAliasKeys.list(promptId) });
-      queryClient.invalidateQueries({ queryKey: promptKeys.detail(promptId) });
-    },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Delete alias failed', { message: error.message });
-    },
+    onSuccess: () => invalidatePrompt(queryClient, promptId),
   });
 }
 
-// Compile (published alias/version)
+// ─── Bindings ─────────────────────────────────────────────────────────
 
-/**
- * Compile a published version. `slots` only — the request schema is strict, so a
- * `variables` key is a 422 naming the unknown field rather than a silently empty
- * render.
- */
-export function useCompilePrompt(promptId: string) {
-  return useMutation({
-    mutationFn: async (input: CompileInput) => {
-      const response = await api.post<ApiResponse<CompileResult>>(`prompts/${promptId}/compile`, {
-        alias: input.alias,
-        version: input.version,
-        slots: input.slots ?? {},
-        history: input.history ?? [],
-      });
-      return response.data;
+export function useBindings(promptId?: string) {
+  return useQuery({
+    queryKey: promptBindingKeys.list(promptId ?? ''),
+    queryFn: async () => {
+      const response = await api.get<ApiItemsResponse<PromptBinding>>(
+        `prompts/${promptId}/bindings`
+      );
+      return response.data.items;
     },
-    onError: (error: Error) => {
-      logger.error('[Prompt] Compile failed', { message: error.message });
-    },
+    enabled: Boolean(promptId),
+    staleTime: 30 * 1000,
   });
 }
 
 /**
- * Validate a consumer's slot NAMES against a prompt, by id or slug, without
- * rendering. Used by the canvas to build a node's slot form from the prompt's
- * declaration and to show unknown/missing slots as the author types; pipelines
- * save runs the same check server-side and refuses a mismatch (PIPE_018–020).
- *
- * A query rather than a mutation: it is a pure read keyed on its inputs, so the
- * same prompt+slot set across several nodes is fetched once.
- *
- * The slot names are part of the key, so filling the first slot (or clearing
- * one) starts a NEW query with no data of its own. Without a placeholder the
- * declaration drops to `undefined` for the length of that request, the form
- * unmounts every slot row and mounts fresh inputs when the answer arrives: the
- * input being typed into is replaced after its first character and the rest of
- * the typing is lost. The previous answer is kept only while the prompt and
- * alias are unchanged — a different prompt must not show the old one's slots.
+ * Validate a node's binding against a published reference: names only, with
+ * the node's model so the fit is checked too. Used by the canvas field.
  */
 export function useValidateBindings(
-  promptRef: string | undefined,
-  slotNames: string[],
-  alias?: string | null
+  promptId: string | undefined,
+  variableNames: string[],
+  reference: PromptReference | undefined,
+  model?: ModelRef | null
 ) {
-  const key = [...slotNames].sort();
-  const ref = promptRef ?? '';
-  const aliasKey = alias ?? '';
+  const refKey = JSON.stringify(reference ?? {});
+  const modelKey = JSON.stringify(model ?? null);
   return useQuery({
-    queryKey: ['prompts', 'bindings', ref, aliasKey, key],
+    queryKey: ['prompts', 'bindings', 'validate', promptId ?? '', refKey, variableNames, modelKey],
+    // The variable names are part of the key, so filling the first variable (or clearing one)
+    // starts a NEW query with no data of its own. Without a placeholder the declaration drops to
+    // `undefined` for the length of that request, the form unmounts every row and mounts fresh
+    // inputs when the answer arrives, and the author loses the rest of what they were typing.
+    // The previous answer is kept only while the prompt, its reference and the model are
+    // unchanged: a different prompt must not show the old one's variables.
     placeholderData: (previous, previousQuery) =>
       previous !== undefined &&
-      previousQuery?.queryKey[2] === ref &&
-      previousQuery?.queryKey[3] === aliasKey
+      previousQuery?.queryKey[3] === (promptId ?? '') &&
+      previousQuery?.queryKey[4] === refKey &&
+      previousQuery?.queryKey[6] === modelKey
         ? previous
         : undefined,
     queryFn: async () => {
       const response = await api.post<ApiResponse<BindingValidation>>(
-        `prompts/${encodeURIComponent(ref)}/bindings/validate`,
-        { alias: alias || undefined, slotNames: key }
+        `prompts/${promptId}/bindings/validate`,
+        {
+          ...(reference ?? {}),
+          variableNames,
+          ...(model ? { model } : {}),
+        }
       );
       return response.data;
     },
-    enabled: Boolean(promptRef),
-    staleTime: 30_000,
+    enabled: Boolean(promptId),
+    staleTime: 30 * 1000,
   });
 }
 
-// Usage
+// ─── Compile ──────────────────────────────────────────────────────────
+
+/** `POST /prompts/{ref}/compile` — a published reference or the draft. */
+export function useCompilePrompt(promptId: string) {
+  return useMutation({
+    mutationFn: async (input: CompileInput) => {
+      const response = await api.post<ApiResponse<CompileResult>>(`prompts/${promptId}/compile`, {
+        ...(input.reference ?? {}),
+        ...(input.draft ? { draft: true } : {}),
+        variables: input.variables ?? {},
+      });
+      return response.data;
+    },
+  });
+}
+
+// ─── Export / import ──────────────────────────────────────────────────
+
+/** The prompt as YAML in the template `body.yaml` shape (`?version=` or the draft). */
+export async function exportPromptYaml(promptId: string, version?: string): Promise<string> {
+  const response = await api
+    .raw()
+    .get(`prompts/${promptId}/export${version ? `?version=${encodeURIComponent(version)}` : ''}`);
+  return response.text();
+}
+
+export function useImportPrompt() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (yamlText: string) => {
+      const response = await api
+        .raw()
+        .post('prompts/import', { body: yamlText, headers: { 'Content-Type': 'application/yaml' } })
+        .json<ApiResponse<Prompt>>();
+      return response.data;
+    },
+    onSuccess: () => scheduleListReconcile(queryClient, promptKeys.lists()),
+  });
+}
+
+// ─── Usage ────────────────────────────────────────────────────────────
 
 export function useUsage(promptId?: string, period: UsagePeriod = '7d') {
   return useQuery({
@@ -440,7 +421,7 @@ export function useUsage(promptId?: string, period: UsagePeriod = '7d') {
       });
       return response.data;
     },
-    enabled: !!promptId,
+    enabled: Boolean(promptId),
     staleTime: 60 * 1000,
   });
 }

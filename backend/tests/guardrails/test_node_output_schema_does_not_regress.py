@@ -54,8 +54,6 @@ import pathlib
 from collections import defaultdict
 from itertools import pairwise
 
-import pytest
-
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 NODES = REPO_ROOT / "extensions" / "nodes"
 
@@ -147,23 +145,25 @@ def test_a_second_version_in_the_major_is_paired_and_a_dropped_output_is_seen() 
     assert prev_paths - paths == {str(dropped["path"])}
 
 
-@pytest.mark.parametrize(
-    ("node_id", "prev_version", "prev_paths", "version", "paths"),
-    _PAIRS,
-    ids=[f"{n}@{a}->{b}" for n, a, _pa, b, _pb in _PAIRS],
-)
-def test_a_minor_does_not_drop_a_declared_output(
-    node_id: str, prev_version: str, prev_paths: set[str], version: str, paths: set[str]
-) -> None:
-    if (node_id, prev_version, version) in EXEMPTIONS:
-        return
-    dropped = sorted(prev_paths - paths)
-    assert not dropped, (
-        f"{node_id}@{version} declares {len(paths)} output path(s) where {prev_version} "
-        f"declared {len(prev_paths)}; it drops {dropped}. Within a major an output may only "
-        "be added. If the new version forgot its output_schema, G15 is now skipping every "
-        "shipped reference into it and still reporting green — declare it from the handler's "
-        "real return. If a predecessor path was a ghost, remove it from the predecessor too."
+def test_a_minor_does_not_drop_a_declared_output() -> None:
+    """Looped, not parametrized: ``_PAIRS`` is legitimately empty while every node ships one
+    version, and an empty parameter set made pytest skip this test."""
+    failures = []
+    for node_id, prev_version, prev_paths, version, paths in _PAIRS:
+        if (node_id, prev_version, version) in EXEMPTIONS:
+            continue
+        dropped = sorted(prev_paths - paths)
+        if dropped:
+            failures.append(
+                f"{node_id}@{version} declares {len(paths)} output path(s) where "
+                f"{prev_version} declared {len(prev_paths)}; it drops {dropped}."
+            )
+    assert not failures, (
+        "\n".join(failures)
+        + "\nWithin a major an output may only be added. If the new version forgot its "
+        "output_schema, G15 is now skipping every shipped reference into it and still "
+        "reporting green — declare it from the handler's real return. If a predecessor "
+        "path was a ghost, remove it from the predecessor too."
     )
 
 

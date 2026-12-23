@@ -369,6 +369,25 @@ class TestEventBridgePublisher:
     )
     _DETAIL = {"tenant_id": "t-1", "endpoint_id": "whk_a", "delivery_id": "dlv_1"}
 
+    def test_the_queue_sender_stamps_the_tenant_and_keeps_the_fifo_ids(self):
+        from unittest.mock import MagicMock
+
+        from webhooks.infra.aws_adapters import SqsQueueSender
+
+        client = MagicMock()
+        SqsQueueSender(client=client).send(
+            queue_url="https://sqs/q.fifo",
+            body='{"k": 1}',
+            group_id="conn-1",
+            deduplication_id="dedupe-1",
+            tenant_id="t-1",
+        )
+        kwargs = client.send_message.call_args.kwargs
+        assert kwargs["MessageBody"] == '{"k": 1}'
+        assert kwargs["MessageGroupId"] == "conn-1"
+        assert kwargs["MessageDeduplicationId"] == "dedupe-1"
+        assert kwargs["MessageAttributes"]["tenant_id"]["StringValue"] == "t-1"
+
     def test_classic_without_an_arn(self, monkeypatch):
         from unittest.mock import MagicMock
 

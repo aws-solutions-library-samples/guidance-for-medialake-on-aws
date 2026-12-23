@@ -54,6 +54,7 @@ from config.models.yaml_models import (
     CloudFrontGeoConfig,
     CloudFrontWafConfig,
     CognitoConfig,
+    ConnectorsConfig,
     ConnectorSyncConfig,
     DownloadsConfig,
     EntitiesConfig,
@@ -105,6 +106,7 @@ class DeploymentSection(BaseModel):
         friendly_name: Human-readable display name surfaced in the UI (default: "Media Lake")
         ui_debounce_ms: Debounce (ms) for UI inputs that drive a server fetch (default: 300)
         poster_frame_seconds: Seconds into a video of the still shown before it plays (default: 3)
+        spaces_exclude_examples: Leave example Spaces out of the UI build (default: True)
         enable_encryption: Enable encryption for resources (default: True)
         enable_versioning: Enable versioning for S3 buckets (default: True)
         enable_cloudtrail: Enable CloudTrail logging (default: True)
@@ -153,6 +155,15 @@ class DeploymentSection(BaseModel):
             "on the generate-webvtt node (poster_frame_seconds, default 3)."
         ),
     )
+    spaces_exclude_examples: bool = Field(
+        default=True,
+        description=(
+            "Leave the example Spaces (a manifest with example: true, such as the starter "
+            "and the social-feed example) out of the UI build, so they are neither in the "
+            "bundle nor in the launcher. True when absent; the dev environment file sets "
+            "false. The CDK context key spaces_exclude_examples, if given, wins."
+        ),
+    )
     enable_encryption: bool = Field(default=True, description="Enable encryption")
     enable_versioning: bool = Field(default=True, description="Enable S3 versioning")
     enable_cloudtrail: bool = Field(default=True, description="Enable CloudTrail")
@@ -186,6 +197,10 @@ class DeploymentSection(BaseModel):
     )
     max_comments_per_asset: int = _limit_field(
         "max_comments_per_asset", "Comments across every subject of one asset."
+    )
+    lane_applying_stale_seconds: int = _limit_field(
+        "lane_applying_stale_seconds",
+        "Seconds a lane write may stay applying before it reads as failed and is rolled back.",
     )
 
     @model_validator(mode="after")
@@ -358,13 +373,19 @@ class ProvisionedConcurrencyConfig(BaseModel):
         default_factory=lambda: ProvisionedConcurrencyCategories(),
     )
     functions: dict[str, int] = Field(
-        default_factory=lambda: {"search-api": 1, "media-api": 3, "assets-api": 2},
+        default_factory=lambda: {
+            "search-api": 1,
+            "media-api": 3,
+            "assets-api": 2,
+            "agents-gateway-interceptor": 1,
+        },
         description=(
             "Per-function overrides, keyed by short function name. The default keeps "
             "one warm search API environment (see SearchServiceStack), three media API "
             "environments (a TAMS asset page sends three segment reads at once) and two "
             "assets API environments (the asset read, the playback resolve and the media "
-            "API's viewer check arrive together)."
+            "API's viewer check arrive together), and one AgentCore Gateway interceptor "
+            "environment (a cold one made Claude's first load of the inline player time out)."
         ),
     )
 
@@ -753,16 +774,16 @@ class AuditSection(BaseModel):
         description="Days an audit record is kept in DynamoDB before its TTL removes it.",
     )
     index_hot_days: int = Field(
-        default=_OpenSearch.AUDIT_LOGS_DEFAULT_HOT_DAYS,
+        default=_OpenSearch.ACTIVITY_EVENTS_DEFAULT_HOT_DAYS,
         ge=1,
-        description="Days a searchable audit-logs index stays writable before it rolls over.",
+        description="Days a searchable activity-events index stays writable before it rolls over.",
     )
     index_retention_days: int = Field(
-        default=_OpenSearch.AUDIT_LOGS_DEFAULT_TOTAL_DAYS,
+        default=_OpenSearch.ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS,
         ge=2,
         description=(
-            "Index age at which a searchable audit-logs index is deleted. Applies from the "
-            "next index rollover (ISM snapshots its policy onto an index)."
+            "Index age at which a searchable activity-events index is deleted. Applies from "
+            "the next index rollover (ISM snapshots its policy onto an index)."
         ),
     )
     tenant_deletion: Literal["erase", "retain"] = Field(
@@ -1736,6 +1757,10 @@ class MergedConfig(BaseModel):
         default_factory=lambda: MediaConvertConfig(),
         description="MediaConvert pipeline queue (from deploy-config.yaml; default 2 feeds).",
     )
+    connectors: ConnectorsConfig = Field(
+        default_factory=lambda: ConnectorsConfig(),
+        description="Connector account-level switches (from deploy-config.yaml; default off).",
+    )
     connector_sync: ConnectorSyncConfig = Field(
         default_factory=lambda: ConnectorSyncConfig(),
         description="Connector sync intake reservation and consumer pacing (deploy-config.yaml).",
@@ -1873,6 +1898,9 @@ class CostRetentionSection(BaseModel):
     )
     invocations_warm_total_days: int = Field(
         default=90, ge=1, description="ISM age at deletion for the invocations fast tier"
+    )
+    prompt_usage_rollup_days: int = Field(
+        default=400, ge=1, description="TTL of the prompt usage rollups"
     )
     cold_days: int = Field(default=0, ge=0, description="Iceberg retention days; 0 = never expire")
     cold_storage_class: Literal["STANDARD", "INTELLIGENT_TIERING"] = Field(

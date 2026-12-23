@@ -130,7 +130,7 @@ for _mod_name in ["handler", "models", "repositories", "search_gateway"]:
 # (models, repositories, search_gateway) resolve to the API-level modules
 # via sys.path, which is fine because worker tests use @patch on the
 # qualified worker module paths.
-for _worker in ["index_audit_events", "retry_index"]:
+for _worker in ["index_audit_events", "retry_index", "export_activity"]:
     for _mod_name in ["models", "repositories", "search_gateway", "logic"]:
         _full = f"audit.workers.{_worker}.{_mod_name}"
         try:

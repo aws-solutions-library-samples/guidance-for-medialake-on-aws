@@ -15,6 +15,12 @@ out/
 *.d.ts.map
 
 # =============================================================================
+# Spaces: the sync step's copy of extensions/spaces/ (never edited, never committed)
+# =============================================================================
+frontend/src/spaces/
+frontend/src/.spaces-stage-*/
+
+# =============================================================================
 # AI
 # =============================================================================
 _bmad/
@@ -159,6 +165,9 @@ aws-exports.json
 # The .example.yaml template stays tracked.
 # =============================================================================
 infra/deploy-config.yaml
+# Written by scripts/resolve-deploy-config.py (make resolve-config).
+infra/deploy-config.effective.yaml
+infra/deploy-config.external.json
 
 # =============================================================================
 # Front End
@@ -204,6 +213,8 @@ storybook-static/
 # =============================================================================
 *.tgz
 .cache/
+# Reports written by the scheduled security scan jobs (.gitlab/ci/security-scan.yml).
+security-reports/
 .parcel-cache/
 .turbo/
 output.mp4

@@ -42,11 +42,13 @@
 import { MissingComponentSection } from './SectionPlaceholders';
 import { AssetGallerySection } from './assets/AssetGallerySection';
 import { AssetTableSection } from './assets/AssetTableSection';
+import { FactsStripSection } from './metadata/FactsStripSection';
 import { FieldGroupSection } from './metadata/FieldGroupSection';
 import { MetadataTableSection } from './metadata/MetadataTableSection';
 import { HierarchyCardsSection } from './relationships/HierarchyCardsSection';
 import { RelationshipListSection } from './relationships/RelationshipListSection';
 import { RelationshipTableSection } from './relationships/RelationshipTableSection';
+import { SegmentBarSection } from './relationships/SegmentBarSection';
 import { SequenceStripSection } from './relationships/SequenceStripSection';
 import { EntityGraphSection } from './graph/EntityGraphSection';
 import { GraphLauncherSection } from './support/GraphLauncherSection';
@@ -69,6 +71,8 @@ export const COMPONENT_REGISTRY: Record<ViewComponentKey, ViewComponent> = {
   // is which fields they hand it (see `metadata/metadataSectionModel.ts`).
   'metadata-table': MetadataTableSection,
   'field-group': FieldGroupSection,
+  // A compact, read-only row of up to six key facts; same bindings as `field-group`.
+  'facts-strip': FactsStripSection,
   // The asset sections. Both go through `useAssetSection`; the difference
   // is a tile grid versus a semantic `<table>` (see `assets/assetSectionModel.ts`).
   'asset-gallery': AssetGallerySection,
@@ -84,6 +88,8 @@ export const COMPONENT_REGISTRY: Record<ViewComponentKey, ViewComponent> = {
   // shipped path (`rendererOf` degrades it to the list with one logged warning), and the
   // two are deliberately not unified.
   timeline: TimelineSection,
+  // WHEN things happen: one track per counterpart, each link a segment on one time bar.
+  'segment-bar': SegmentBarSection,
   'hierarchy-cards': HierarchyCardsSection,
   map: MapSection,
   'graph-launcher': GraphLauncherSection,

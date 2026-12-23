@@ -26,6 +26,10 @@ _VENDORED = {".venv", "venv", "node_modules", "site-packages", "__pycache__"}
 _NOT_THE_API: dict[str, str] = {
     "layers/shared-utilities/python/shared_utilities/health_route.py": "signs for OpenSearch (es)",
     "layers/shared-utilities/python/shared_utilities/caller_proof.py": "presigns the proof itself",
+    "extensions/connectors/gcs/1.0.0/src/gcs_auth.py": (
+        "signs a GetCallerIdentity request that is Google's sign-in subject token (sent to "
+        "Google's token service, never to the Media Lake API)"
+    ),
 }
 
 _PROOF_CALLS = {"add_caller_proof", "proof_headers", "caller_proof_headers", "_proof_header"}

@@ -29,6 +29,7 @@ vi.mock('../ChatAssetCard', async (importOriginal) => ({
 }));
 
 import { AssistantThread } from '../AssistantThread';
+import { ThreadQueryProvider } from './ThreadQueryProvider';
 
 const THINKING = 'Thinking...';
 
@@ -50,7 +51,9 @@ function Harness({ agent }: { agent: ScriptedAgent }) {
   }, [runtime]);
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AssistantThread />
+      <ThreadQueryProvider>
+        <AssistantThread />
+      </ThreadQueryProvider>
     </AssistantRuntimeProvider>
   );
 }
@@ -69,7 +72,7 @@ function setup() {
   return { emit, agent };
 }
 
-const indicator = () => screen.queryByRole('status', { name: THINKING });
+const indicator = () => screen.queryByText(THINKING);
 
 describe('assistant progress while the reply has no text yet', () => {
   it('shows a thinking indicator from run start until the first text delta', async () => {
@@ -95,7 +98,7 @@ describe('assistant progress while the reply has no text yet', () => {
 
     // A running tool's own card names the step; no second indicator under it.
     await emit({ type: 'TOOL_CALL_START', toolCallId: 'c1', toolCallName: 'search_assets' });
-    await waitFor(() => expect(screen.getByText(/running…/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Running')).toBeInTheDocument());
     expect(indicator()).toBeNull();
 
     // The tool finished and the model is thinking again: progress is visible.

@@ -13,6 +13,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@/shared/api';
+import type { ConnectorTypeEntry } from '../types';
 import {
   FEED_ENDPOINT,
   FEED_ENTRY,
@@ -570,5 +571,137 @@ describe('the Idempotency-Key of a create', () => {
 
     const [first, second] = onCreate.mock.calls.map((call) => call[0].idempotencyKey);
     expect(second).not.toBe(first);
+  }, 20_000);
+});
+
+describe('a type that lands its copies in its own bucket', () => {
+  const LANDING_ENTRY = {
+    ...FEED_ENTRY,
+    connectorType: 'made-up-landing',
+    displayName: 'Made-up landing',
+    version: '2.0.0',
+    landingBucket: { ingest: { connector: 'made-up-landing', version: '2.0.0' } },
+    sourceStorage: { provider: 'made-up' },
+  };
+
+  it('shows only its own settings: no destination connector and no path, and reads no connector list', async () => {
+    useConnectorCatalogMock.mockReturnValue({ data: [LANDING_ENTRY], isLoading: false });
+    const user = userEvent.setup();
+    renderWizard();
+
+    await user.click(screen.getByText('Made-up landing'));
+    await user.click(next());
+
+    expect(screen.getByRole('textbox', { name: /^Endpoint/ })).toBeInTheDocument();
+    expect(screen.queryByText(/destination/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Loading the connectors/i)).not.toBeInTheDocument();
+    expect(mockGet).not.toHaveBeenCalledWith(expect.stringMatching(/^connectors(\?|$)/));
+  });
+
+  it('sends exactly the settings the declaration names', async () => {
+    useConnectorCatalogMock.mockReturnValue({ data: [LANDING_ENTRY], isLoading: false });
+    const user = userEvent.setup();
+    const { onCreate } = renderWizard();
+
+    await user.click(screen.getByText('Made-up landing'));
+    await user.click(next());
+    await user.type(screen.getByTestId('connector-modal-name'), 'Landing');
+    await user.click(screen.getByRole('textbox', { name: /^Endpoint/ }));
+    await user.paste('https://feed.example.test/v1');
+    await user.click(screen.getByText('select-feed-integration'));
+    await user.click(next());
+    await user.click(create());
+
+    const sent = onCreate.mock.calls[0][0];
+    expect(Object.keys(sent.config).sort()).toEqual(['endpoint', 'integrationId', 'pollSeconds']);
+  }, 20_000);
+});
+
+describe('settings typed back after the customer-side setup (setup.outputs)', () => {
+  // A made-up type whose setup names one output. The output is declared required, so the
+  // wizard asking for it (or validating it) would block Next.
+  const SETUP_ENTRY = {
+    ...FEED_ENTRY,
+    connectorType: 'made-up-setup',
+    displayName: 'Made-up setup',
+    parameters: [
+      ...FEED_ENTRY.parameters,
+      { name: 'returnedId', type: 'text', label: 'Returned ID', required: true },
+    ],
+    configSchema: {
+      ...FEED_ENTRY.configSchema,
+      properties: {
+        ...(FEED_ENTRY.configSchema?.properties as Record<string, unknown>),
+        returnedId: { type: 'string', pattern: '^[0-9a-f-]{36}$' },
+      },
+      required: ['integrationId', 'endpoint', 'returnedId'],
+    },
+    defaults: { pollSeconds: 60, returnedId: 'from-a-default' },
+    setup: {
+      kind: 'file',
+      path: 'customer/',
+      values: [],
+      secrets: [],
+      outputs: ['returnedId'],
+    },
+  } as ConnectorTypeEntry;
+
+  async function fillAndReview(user: User, typeLabel: string) {
+    await user.click(screen.getByText(typeLabel));
+    await user.click(next());
+    await user.type(screen.getByTestId('connector-modal-name'), 'Later');
+    await user.click(screen.getByRole('textbox', { name: /^Endpoint/ }));
+    await user.paste('https://feed.example.test/v1');
+    await user.click(screen.getByText('select-feed-integration'));
+  }
+
+  it('does not render, send or require an output, and says so once on the review', async () => {
+    useConnectorCatalogMock.mockReturnValue({ data: [SETUP_ENTRY], isLoading: false });
+    const user = userEvent.setup();
+    const { onCreate } = renderWizard();
+
+    await fillAndReview(user, 'Made-up setup');
+    expect(screen.queryByRole('textbox', { name: /^Returned ID/ })).not.toBeInTheDocument();
+    // Required in the declaration, but not asked for: Next is open without it.
+    expect(next()).toBeEnabled();
+    await user.click(next());
+
+    const notes = screen.getAllByTestId('connector-modal-review-later');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent('Returned ID');
+    expect(reviewRow('returnedId')).toBeNull();
+
+    await user.click(create());
+    const sent = onCreate.mock.calls[0][0];
+    // Not sent, even though the declared defaults carry a value for it.
+    expect(Object.keys(sent.config).sort()).toEqual(['endpoint', 'integrationId', 'pollSeconds']);
+  }, 20_000);
+
+  it('a type without outputs asks for every setting and has no note', async () => {
+    const WITHOUT = {
+      ...SETUP_ENTRY,
+      connectorType: 'made-up-plain',
+      displayName: 'Made-up plain',
+      defaults: { pollSeconds: 60 },
+      setup: null,
+    } as ConnectorTypeEntry;
+    useConnectorCatalogMock.mockReturnValue({ data: [WITHOUT], isLoading: false });
+    const user = userEvent.setup();
+    const { onCreate } = renderWizard();
+
+    await fillAndReview(user, 'Made-up plain');
+    const field = screen.getByRole('textbox', { name: /^Returned ID/ });
+    // Required and empty: Next stays closed until it is filled.
+    expect(next()).toBeDisabled();
+    await user.click(field);
+    await user.paste('0f8fad5b-d9cb-469f-a165-70867728950e');
+    expect(next()).toBeEnabled();
+    await user.click(next());
+
+    expect(screen.queryByTestId('connector-modal-review-later')).not.toBeInTheDocument();
+    await user.click(create());
+    expect(onCreate.mock.calls[0][0].config.returnedId).toBe(
+      '0f8fad5b-d9cb-469f-a165-70867728950e'
+    );
   }, 20_000);
 });

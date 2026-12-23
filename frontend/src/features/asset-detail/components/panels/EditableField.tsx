@@ -78,11 +78,11 @@ export function EditableField({
   );
 
   // Update edit value when prop value changes
-  useEffect(() => {
-    if (!isEditing) {
-      setEditValue(value);
-    }
-  }, [value, isEditing]);
+  const [syncedFrom, setSyncedFrom] = useState({ value, isEditing });
+  if (syncedFrom.value !== value || syncedFrom.isEditing !== isEditing) {
+    setSyncedFrom({ value, isEditing });
+    if (!isEditing) setEditValue(value);
+  }
 
   // Focus input when entering edit mode
   useEffect(() => {

@@ -16,7 +16,12 @@ import { createUser } from '@/authorization/__tests__/fixtures';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(here, '../../../..');
-const SIDEBAR = path.join(SRC, 'shared/components/layout/LeftMenuSidebar.tsx');
+// Both menus: the Spaces one, and the console one (main's menu, drawn while the `spaces`
+// release flag is off). Each must gate a link on what its route enforces.
+const SIDEBARS = [
+  path.join(SRC, 'shared/components/layout/LeftMenuSidebar.tsx'),
+  path.join(SRC, 'shared/components/layout/console/ConsoleLeftMenuSidebar.tsx'),
+];
 
 /**
  * Deliberate differences, each with its reason. Keep this list short.
@@ -33,8 +38,8 @@ interface NavGate {
   subject: string;
 }
 
-function navGates(): NavGate[] {
-  const src = fs.readFileSync(SIDEBAR, 'utf8');
+function navGates(sidebar: string): NavGate[] {
+  const src = fs.readFileSync(sidebar, 'utf8');
   const gates: NavGate[] = [];
   // Each nav item object literal: find `path` and `permission` within it.
   const itemRe = /\{[^{}]*?(?:\{[^{}]*\}[^{}]*?)*\}/g;
@@ -62,8 +67,8 @@ function routeGate(routePath: string): { action: string; subject: string } | nul
   return m ? { action: m[1], subject: m[2] } : null;
 }
 
-describe('sidebar ↔ route permission parity', () => {
-  const gates = navGates();
+describe.each(SIDEBARS)('sidebar ↔ route permission parity: %s', (sidebar) => {
+  const gates = navGates(sidebar);
 
   it('finds the nav items (anti-vacuity)', () => {
     expect(gates.length).toBeGreaterThan(20);

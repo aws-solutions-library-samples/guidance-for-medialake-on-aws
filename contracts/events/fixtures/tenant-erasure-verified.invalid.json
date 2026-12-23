@@ -1,0 +1,9 @@
+{
+  "detail-type": "TenantErasureVerified",
+  "source": "media-lake.audit",
+  "detail": {
+    "tenant_id": "t-acme",
+    "event_id": "evt-01J8Z4K3A1",
+    "timestamp": "2026-12-19T10:20:00Z"
+  }
+}

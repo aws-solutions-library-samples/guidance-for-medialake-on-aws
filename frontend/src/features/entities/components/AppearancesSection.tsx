@@ -20,7 +20,7 @@
  */
 
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { useAsset } from '@/features/asset-detail/api/queries';
 import { useI18n } from '@/i18n';
 import { formatDuration } from '@/shared/utils';

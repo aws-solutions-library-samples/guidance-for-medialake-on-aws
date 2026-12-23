@@ -40,11 +40,19 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "externalIds", "show": "card" },
+      { "name": "orgType", "show": "card", "job": "subtitle" },
+      { "name": "country", "show": "card" },
+      { "name": "website", "show": "card" }
+    ],
     "icon": "building",
     "color": "violet",
     "pluralDisplayName": "Organizations",
-    "titleField": "name",
-    "subtitleField": "orgType",
     "listColumns": [
       "name",
       "orgType",

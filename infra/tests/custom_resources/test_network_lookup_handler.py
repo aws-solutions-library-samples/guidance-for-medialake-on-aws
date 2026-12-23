@@ -82,6 +82,18 @@ class TestLookup:
         assert data["VpcCidr"] == "10.60.0.0/16"
         assert result["PhysicalResourceId"] == "network-lookup-vpc-0123456789abcdef0"
 
+    def test_shared_private_subnets_return_no_model_attributes(self):
+        data = handler.lookup(_props(ModelsUsePrivateSubnets="true"), _Ec2(Vpc()))["Data"]
+        assert "PrivateRouteTable2" in data
+        assert not [k for k in data if k.startswith("Model")]
+
+    @pytest.mark.parametrize(
+        ("value", "expected"), [("true", True), ("false", False), (None, False)]
+    )
+    def test_models_use_private_subnets_property(self, value, expected):
+        props = _props() if value is None else _props(ModelsUsePrivateSubnets=value)
+        assert handler.inputs_from(props).models_use_private_subnets is expected
+
     def test_csv_properties_are_accepted(self):
         result = handler.lookup(_props(PrivateSubnetIds=",".join(PRIVATE)), _Ec2(Vpc()))
         assert "PrivateAz2" in result["Data"]

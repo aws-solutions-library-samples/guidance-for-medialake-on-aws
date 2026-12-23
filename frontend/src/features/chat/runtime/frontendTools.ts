@@ -10,7 +10,10 @@
  */
 import type { BaseEvent } from '@ag-ui/core';
 
-/** Must match the runtime's allow-list (`agui_runtime.FRONTEND_TOOL_NAMES`). */
+/**
+ * Must match the runtime's allow-list (`agui_runtime.FRONTEND_TOOL_NAMES` in the highest
+ * interface-agent version); `frontendTools.test.ts` fails when the two drift.
+ */
 export const FRONTEND_TOOL_NAMES = [
   'canvas_get_pipeline',
   'canvas_apply_edits',
@@ -18,6 +21,7 @@ export const FRONTEND_TOOL_NAMES = [
   'canvas_deploy',
   'bin_add_assets',
   'bin_run_pipeline',
+  'results_refine',
 ] as const;
 export type FrontendToolName = (typeof FRONTEND_TOOL_NAMES)[number];
 
@@ -175,6 +179,27 @@ export const FRONTEND_TOOL_SPECS: Record<
       'plus the current validation issues. Call it before editing if you have not seen the ' +
       'canvas this turn.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  results_refine: {
+    description:
+      'Update an open results tab in place instead of opening a new one. Call it BEFORE the ' +
+      'search or asset call whose result should replace that tab, and pass tab_id, the id of ' +
+      'the tab to update; the first call after it in this turn that produces a result to show ' +
+      '(a search, an asset) updates that tab. Leave tab_id out, or call nothing, to open a new ' +
+      'tab. Changes nothing by itself. Answers { refined: true, tab_id, tabs } when the tab was ' +
+      'found, or { refined: false, reason: "no_tab_id" or "unknown_tab", tabs } when nothing ' +
+      'changed; tabs lists the open results tabs as { tab_id, kind: "search" or "asset", ' +
+      'title }, which is how you learn the ids.',
+    parameters: {
+      type: 'object',
+      properties: {
+        tab_id: {
+          type: 'string',
+          description: 'Id of the open results tab to update, from the tabs list',
+        },
+      },
+      additionalProperties: false,
+    },
   },
   canvas_apply_edits: {
     description:

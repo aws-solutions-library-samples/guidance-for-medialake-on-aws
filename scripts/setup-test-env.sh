@@ -461,13 +461,18 @@ install_shared_node() {
 
 install_hooks() {
     step "pre-commit hooks"
+    # The hooks build their Python environments with python3.13
+    # (default_language_version in .pre-commit-config.yaml).
+    if ! command -v python3.13 >/dev/null 2>&1 && command -v uv >/dev/null 2>&1; then
+        uv python install 3.13 || warn "could not install python3.13 with uv"
+    fi
     if command -v pre-commit >/dev/null 2>&1; then
         pre-commit install
         pre-commit install --hook-type commit-msg
         pre-commit install --hook-type pre-push
         ok "pre-commit hooks installed"
     else
-        warn "pre-commit not installed; skipping (run: pip install pre-commit)"
+        warn "pre-commit not installed; skipping (run: make install-hooks, which pins the CI version)"
     fi
 }
 

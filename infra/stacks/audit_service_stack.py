@@ -1,13 +1,16 @@
 """CDK stack for the Audit Service.
 
 Deploys:
-- Audit Worker Lambda (SQS → DynamoDB + OpenSearch)
+- Audit Worker Lambda (SQS → DynamoDB + the activity-events OpenSearch index)
 - Audit Retry Worker Lambda (SQS → OpenSearch re-index)
-- Audit Purge Lambda (scheduled daily cleanup)
-- Audit API Lambda (GET /audit)
+- Activity Export worker (async, writes CSV/NDJSON to the runtime-data bucket)
+- Audit API Lambda, mounted on /activity (list, facets, get, export)
 - EventBridge rule to capture all domain events
 - API Gateway deployment trigger
 
+Retention: DynamoDB records expire via the table's NATIVE TTL on ``expires_at``
+(no sweep Lambda); the hot index ages out under ISM; the Iceberg ``events``
+table keeps everything.
 """
 
 from dataclasses import dataclass
@@ -15,15 +18,16 @@ from dataclasses import dataclass
 from aws_cdk import Duration, RemovalPolicy, Stack
 from aws_cdk import aws_ec2 as ec2
 from aws_cdk import aws_events as events
-from aws_cdk import aws_events_targets as events_targets
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda_destinations as lambda_destinations
 from aws_cdk import aws_lambda_event_sources as lambda_events
 from aws_cdk import aws_ssm as ssm
 
-from constants import ColdTier, SSMPaths
+from constants import ColdTier, EnvVars, SSMPaths
 from constants import OpenSearch as OsConst
 from constructs._cdk import Construct
 from constructs.compute import LambdaFactory, LambdaFactoryProps
+from constructs.compute.lambda_profiles import LambdaProfiles
 from constructs.compute.opensearch_client_layer import OpenSearchClientLayerConstruct
 from constructs.compute.python_lambda import PythonLambdaConstruct
 from constructs.core import (
@@ -54,7 +58,7 @@ class AuditServiceStackProps:
 
 
 class AuditServiceStack(Stack):
-    """Audit Service stack — owns /audit API and audit event processing.
+    """Audit Service stack — owns the /activity API and audit event processing.
 
     Fully self-contained. Looks up shared resources from SSM Parameter Store.
 
@@ -93,6 +97,9 @@ class AuditServiceStack(Stack):
                 resource_prefix, environment, OsConst.CATEGORY_ACTIVITY_AUDIT
             ),
         )
+        api_gateway_endpoint = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.api_gateway_rest_api_endpoint(resource_prefix, environment)
+        )
         kms_key_arn = ssm.StringParameter.value_for_string_parameter(
             self, SSMPaths.core_kms_key_arn(resource_prefix, environment)
         )
@@ -104,6 +111,15 @@ class AuditServiceStack(Stack):
         )
         authorizer_id = ssm.StringParameter.value_for_string_parameter(
             self, SSMPaths.api_gateway_authorizer_id(resource_prefix, environment)
+        )
+        # The shared runtime-data bucket hosts export files under this domain's
+        # own prefix (``activity-exports/``); the boundary is the prefix, so the
+        # grants below are prefix-scoped, never ``bucket/*``.
+        runtime_data_bucket_name = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.runtime_data_bucket_name(resource_prefix, environment)
+        )
+        runtime_data_bucket_arn = ssm.StringParameter.value_for_string_parameter(
+            self, SSMPaths.runtime_data_bucket_arn(resource_prefix, environment)
         )
 
         # --- Service-owned resources ---
@@ -126,6 +142,9 @@ class AuditServiceStack(Stack):
                 resource_prefix=resource_prefix,
                 encryption_type=EncryptionType.CUSTOMER_MANAGED,
                 encryption_key=encryption_key,
+                # Native TTL replaces the former daily full-table purge Scan: the
+                # ingest worker stamps `expires_at` (epoch seconds) on every record.
+                time_to_live_attribute="expires_at",
                 removal_policy=props.removal_policy,
             ),
         )
@@ -257,13 +276,24 @@ class AuditServiceStack(Stack):
             vpc=True,
             environment_variables={
                 **common_env,
-                "AUDIT_INGEST_QUEUE_URL": audit_ingest_queue.queue_url,
                 "AUDIT_INDEX_RETRY_QUEUE_URL": audit_retry_queue.queue_url,
                 "AUDIT_DYNAMO_RETENTION_DAYS": str(self._props.record_retention_days),
-                OsConst.ENV_AUDIT_LOGS_WRITE_ALIAS: OsConst.AUDIT_LOGS_WRITE_ALIAS,
-                OsConst.ENV_ACTIVITY_LOGS_WRITE_ALIAS: OsConst.ACTIVITY_LOGS_WRITE_ALIAS,
+                OsConst.ENV_ACTIVITY_EVENTS_WRITE_ALIAS: OsConst.ACTIVITY_EVENTS_WRITE_ALIAS,
+                # The shared REST API (with its /v1 stage), read through
+                # shared_utilities.service_urls. The worker asks the Users service for
+                # the name of a user actor an event names by id only, signed as
+                # SERVICE#audit-service (users:read).
+                EnvVars.PLATFORM_API_BASE_URL: api_gateway_endpoint,
             },
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+        )
+        # Cross-domain READ over the signed API, scoped to the one route it calls.
+        worker_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityActorNames",
+                actions=["execute-api:Invoke"],
+                resources=[f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/v1/users/*"],
+            )
         )
         worker_fn.function.add_event_source(
             lambda_events.SqsEventSource(
@@ -288,8 +318,7 @@ class AuditServiceStack(Stack):
             environment_variables={
                 **common_env,
                 "AUDIT_INDEX_RETRY_QUEUE_URL": audit_retry_queue.queue_url,
-                OsConst.ENV_AUDIT_LOGS_WRITE_ALIAS: OsConst.AUDIT_LOGS_WRITE_ALIAS,
-                OsConst.ENV_ACTIVITY_LOGS_WRITE_ALIAS: OsConst.ACTIVITY_LOGS_WRITE_ALIAS,
+                OsConst.ENV_ACTIVITY_EVENTS_WRITE_ALIAS: OsConst.ACTIVITY_EVENTS_WRITE_ALIAS,
             },
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
         )
@@ -299,28 +328,10 @@ class AuditServiceStack(Stack):
             )
         )
 
-        # 3. Audit Purge (scheduled daily — DynamoDB only, ISM handles OS lifecycle)
-        purge_fn = factory.worker_function(
-            "AuditPurgeFn",
-            entry="backend/src/audit/workers/purge_old_events",
-            execution_role=activity_audit_role,
-            domain_layer=audit_domain_layer,
-            layers_extra=[opensearch_layer],
-            vpc=True,
-            environment_variables={
-                **common_env,
-                "AUDIT_DYNAMO_RETENTION_DAYS": str(self._props.record_retention_days),
-            },
-            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
-        )
-        events.Rule(
-            self,
-            "PurgeSchedule",
-            schedule=events.Schedule.rate(Duration.days(1)),
-            targets=[events_targets.LambdaFunction(purge_fn.function)],
-        )
+        # (No purge Lambda: DynamoDB expiry is the table's native TTL on
+        # `expires_at`, set above; the index lifecycle is ISM's.)
 
-        # 3b. Audit Deprovision + Erasure-Verification worker.
+        # 3. Audit Deprovision + Erasure-Verification worker.
         # Subscribes to the tenant-erasure cascade: erases/retains the tenant's audit
         # data per compliance policy on TenantDeletionRequested, and verifies the
         # cross-domain cascade on each TenantDataErased ack.
@@ -335,8 +346,27 @@ class AuditServiceStack(Stack):
                 **common_env,
                 # Compliance retention policy: "erase" (default) or "retain".
                 "AUDIT_ERASURE_MODE": self._props.tenant_deletion,
+                # Erasure also deletes the tenant's export files (each is a
+                # snapshot of the erased data) rather than waiting out the
+                # prefix's 7-day lifecycle rule.
+                "ACTIVITY_EXPORTS_BUCKET": runtime_data_bucket_name,
             },
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "infra/**"],
+        )
+        deprovision_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportsErase",
+                actions=["s3:DeleteObject"],
+                resources=[f"{runtime_data_bucket_arn}/activity-exports/*"],
+            )
+        )
+        deprovision_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportsEraseList",
+                actions=["s3:ListBucket"],
+                resources=[runtime_data_bucket_arn],
+                conditions={"StringLike": {"s3:prefix": "activity-exports/*"}},
+            )
         )
         # Route only the cascade detail-types to the worker; EventBridge retries
         # + a DLQ ensure an erasure/verify failure is not silently dropped.
@@ -384,12 +414,60 @@ class AuditServiceStack(Stack):
             ],
         )
 
-        # 4. Audit API
+        # 4. Activity Export worker — one async invoke per POST /activity/export.
+        # LONG_IO: the work is paging OpenSearch and one S3 put; 50k rows is
+        # minutes of IO at worst, never compute.
+        # Named explicitly so the API can carry the name (and the shared role an
+        # invoke grant) as plain strings: referencing the function token from
+        # the SHARED role's policy is a CloudFormation cycle (policy → function
+        # → role → policy).
+        export_fn_name = f"{resource_prefix}-{environment}-activity-export"
+        export_fn = factory.worker_function(
+            "ActivityExportFn",
+            function_name="activity-export",
+            entry="backend/src/audit/workers/export_activity",
+            execution_role=activity_audit_role,
+            domain_layer=audit_domain_layer,
+            layers_extra=[opensearch_layer],
+            profile=LambdaProfiles.LONG_IO,
+            vpc=True,
+            environment_variables={
+                **common_env,
+                OsConst.ENV_ACTIVITY_EVENTS_READ_ALIAS: OsConst.ACTIVITY_EVENTS_READ_ALIAS,
+                "ACTIVITY_EXPORTS_BUCKET": runtime_data_bucket_name,
+            },
+            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+        )
+        # Prefix-scoped S3 access. All five functions share one execution role,
+        # so these statements accumulate on it — the boundary that matters is the
+        # ``activity-exports/`` prefix, never the bucket. KMS via S3 only (the
+        # bucket is CMK-encrypted).
+        exports_objects_arn = f"{runtime_data_bucket_arn}/activity-exports/*"
+        export_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportsWrite",
+                actions=["s3:PutObject"],
+                resources=[exports_objects_arn],
+            )
+        )
+        export_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportsKey",
+                actions=["kms:GenerateDataKey", "kms:Decrypt"],
+                resources=[kms_key_arn],
+                conditions={
+                    "StringEquals": {"kms:ViaService": f"s3.{self.region}.{self.url_suffix}"}
+                },
+            )
+        )
+
+        # 5. Audit API — mounted on /activity (the user-facing name; "audit"
+        # stays the internal stack/table/domain identifier).
         self._api_fn = factory.api_function(
             "AuditApiFn",
             entry="backend/src/audit/api",
             handler="handler.handler",
-            resource_path="audit",
+            resource_path="activity",
             rest_api=rest_api,
             authorizer_id=authorizer_id,
             execution_role=activity_audit_role,
@@ -398,9 +476,39 @@ class AuditServiceStack(Stack):
             vpc=True,
             environment_variables={
                 **common_env,
-                OsConst.ENV_AUDIT_LOGS_READ_ALIAS: OsConst.AUDIT_LOGS_READ_ALIAS,
+                OsConst.ENV_ACTIVITY_EVENTS_READ_ALIAS: OsConst.ACTIVITY_EVENTS_READ_ALIAS,
+                "ACTIVITY_EXPORT_FUNCTION_NAME": export_fn_name,
+                "ACTIVITY_EXPORTS_BUCKET": runtime_data_bucket_name,
             },
             exclude=["**/__pycache__", "**/*.pyc", "**/tests/**", "domain/**", "infra/**"],
+        )
+        # The API starts export jobs asynchronously and presigns their results.
+        # Literal ARN, not grant_invoke: see export_fn_name above.
+        self._api_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportInvoke",
+                actions=["lambda:InvokeFunction"],
+                resources=[
+                    f"arn:{self.partition}:lambda:{self.region}:{self.account}:function:{export_fn_name}"
+                ],
+            )
+        )
+        self._api_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportsRead",
+                actions=["s3:GetObject"],
+                resources=[exports_objects_arn],
+            )
+        )
+        self._api_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="ActivityExportsReadKey",
+                actions=["kms:Decrypt"],
+                resources=[kms_key_arn],
+                conditions={
+                    "StringEquals": {"kms:ViaService": f"s3.{self.region}.{self.url_suffix}"}
+                },
+            )
         )
 
         # --- EventBridge rule: capture all domain events ---
@@ -428,12 +536,11 @@ class AuditServiceStack(Stack):
         self._create_cold_tier(factory, deprovision_fn, archive_queue, audit_table)
 
         # --- DynamoDB grants ---
-        all_fns = [worker_fn, retry_fn, purge_fn, deprovision_fn, self._api_fn]
+        all_fns = [worker_fn, retry_fn, deprovision_fn, export_fn, self._api_fn]
         for fn in all_fns:
-            audit_table.grant_read_write_data(fn.function)  # type: ignore[attr-defined]
+            audit_table.grant_read_write_data(fn.function)
 
         # --- SQS grants ---
-        audit_ingest_queue.grant_send_messages(worker_fn.function)
         audit_retry_queue.grant_send_messages(worker_fn.function)
         audit_retry_queue.grant_send_messages(retry_fn.function)
 

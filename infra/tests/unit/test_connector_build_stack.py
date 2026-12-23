@@ -190,7 +190,7 @@ class TestStackResources:
     def test_creates_codebuild_projects_for_all_types(self, stack):
         """Stack creates CodeBuild projects for all connector types."""
         template = assertions.Template.from_stack(stack)
-        template.resource_count_is("AWS::CodeBuild::Project", 3)
+        template.resource_count_is("AWS::CodeBuild::Project", 5)
 
     def test_creates_ssm_parameters(self, stack):
         """Stack creates SSM parameters for cross-stack references."""
@@ -338,10 +338,12 @@ class TestStackProperties:
 
     def test_build_projects_property(self, stack):
         """build_projects property returns dict of projects."""
-        assert len(stack.build_projects) == 3
+        assert len(stack.build_projects) == 5
         assert "s3" in stack.build_projects
         assert "tams" in stack.build_projects
         assert "box" in stack.build_projects
+        assert "gcs" in stack.build_projects
+        assert "azure-blob" in stack.build_projects
 
     def test_get_build_project_returns_project(self, stack):
         """get_build_project returns correct project."""

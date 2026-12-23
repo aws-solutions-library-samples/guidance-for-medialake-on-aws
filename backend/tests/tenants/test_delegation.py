@@ -133,7 +133,7 @@ def _create_table():
 
 
 def _seed_tenant(table, tenant_id="acme"):
-    # Include the nested branding + feature_flags maps the partial-merge updates
+    # Include the nested branding + settings maps the partial-merge updates
     # (`SET branding.appName = ...`) require to already exist on the item — this
     # is what create_tenant writes for a real tenant.
     table.put_item(
@@ -146,7 +146,7 @@ def _seed_tenant(table, tenant_id="acme"):
             "status": "active",
             "is_default": False,
             "branding": {"appName": "Acme", "logoUrl": "", "primaryColor": "#000000"},
-            "feature_flags": {"semanticSearch": False, "apiKeys": False},
+            "settings": {"api_keys_enabled": False},
             "limits": {"maxUsers": 100, "maxStorageGb": 100, "maxAssets": 10000},
         }
     )
@@ -299,7 +299,7 @@ class TestDelegationRoutes:
         )
         denied = _resolve(
             app,
-            _event("PATCH", "/tenants/acme/features", {"semanticSearch": True}),
+            _event("PATCH", "/tenants/acme/settings", {"apiKeysEnabled": True}),
             platform=False,
         )
         assert denied["statusCode"] == 403
@@ -311,10 +311,35 @@ class TestDelegationRoutes:
         )
         allowed = _resolve(
             app,
-            _event("PATCH", "/tenants/acme/features", {"semanticSearch": True}),
+            _event("PATCH", "/tenants/acme/settings", {"apiKeysEnabled": True}),
             platform=False,
         )
         assert allowed["statusCode"] == 200
+
+    def test_the_old_member_name_is_a_400_on_the_settings_route(self, env):
+        app, _table = env
+        old_name = _resolve(
+            app,
+            _event("PATCH", "/tenants/acme/settings", {"apiKeys": True}),
+            platform=True,
+        )
+        assert old_name["statusCode"] == 400
+        new_name = _resolve(
+            app,
+            _event("PATCH", "/tenants/acme/settings", {"apiKeysEnabled": True}),
+            platform=True,
+        )
+        assert new_name["statusCode"] == 200
+        assert new_name["body"]["data"]["settings"]["apiKeysEnabled"] is True
+
+    def test_the_old_features_route_no_longer_exists(self, env):
+        app, _table = env
+        old_route = _resolve(
+            app,
+            _event("PATCH", "/tenants/acme/features", {"apiKeysEnabled": True}),
+            platform=True,
+        )
+        assert old_route["statusCode"] == 404
 
     def test_cascade_delete_erases_delegation_postures(self, env):
         """Cascade delete erases the delegation-related delegation records."""

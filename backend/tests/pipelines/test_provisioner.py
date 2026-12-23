@@ -3778,7 +3778,7 @@ class TestMultiRuleTriggers:
 class TestCallerIdentityTagConvergence:
     """The signed-identity binding tags on an existing role (shared tenant trigger role).
 
-    Observed live on a fleet redeploy: every pipeline of the tenant converged the one
+    Observed live when every pipeline of the tenant converged the one
     trigger role at once, IAM answered ``ConcurrentModification`` to one TagRole and
     that pipeline's deploy failed.
     """

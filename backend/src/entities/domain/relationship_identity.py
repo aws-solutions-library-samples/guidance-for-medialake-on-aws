@@ -1,7 +1,7 @@
 """Relationship identity — what makes two link writes "the same link".
 
 A typed link is identified by ``(tenant, relationship_type, source, target)`` plus
-its **time anchor** (``start_date`` / ``end_date``), and its ``relationship_id`` is
+its **time anchor** (``startDate`` / ``endDate``), and its ``relationship_id`` is
 derived from exactly that tuple. Writing the same link twice therefore addresses
 the same row, and the repository's conditional put turns the second write into a
 no-op instead of a second row.
@@ -25,7 +25,7 @@ Why the time anchors are part of identity
 -----------------------------------------
 Two kinds of anchor make two links between one pair legitimately different facts:
 
-- a CALENDAR anchor (``start_date`` / ``end_date``), the only edge properties the
+- a CALENDAR anchor (``startDate`` / ``endDate``), the only edge properties the
   graph read contract exposes — two stints at one organisation are two
   ``affiliated-with`` links;
 - a MEDIA-POSITION anchor (``startTime`` / ``endTime``), where in the asset the
@@ -61,14 +61,14 @@ from __future__ import annotations
 import hashlib
 from decimal import Decimal
 
-#: Same key ladder as the graph read contract and ``_time_anchor_from_metadata``.
-_START_KEYS = ("start_date", "startDate")
-_END_KEYS = ("end_date", "endDate")
+#: Calendar anchors. A link carries each key under ONE spelling: no shipped writer sends a
+#: snake_case twin (``start_date``), so none is read.
+START_DATE_KEY = "startDate"
+END_DATE_KEY = "endDate"
 
-#: Media-position anchors: WHERE in the asset the link applies. Same ladder as
-#: ``get_entity._EDGE_START_KEYS`` / the frontend's ``relationshipStartSeconds``.
-_POSITION_START_KEYS = ("startTime", "start_time")
-_POSITION_END_KEYS = ("endTime", "end_time")
+#: Media-position anchors: WHERE in the asset the link applies. One spelling, as above.
+START_TIME_KEY = "startTime"
+END_TIME_KEY = "endTime"
 
 #: Field separator for the hashed material. A control character no id, type slug
 #: or ISO date can contain, so ``("a#b", "c")`` and ``("a", "b#c")`` never collide.
@@ -79,7 +79,7 @@ POSITION_IDENTITY_KEY = "positionIdentity"
 OPEN_POSITION_IDENTITY = "open"
 
 #: Identity fields of an open link besides the endpoints and type. ``startTime`` is
-#: read through the position ladder (``start_time`` also counts).
+#: read through the position ladder (no snake_case twin).
 OPEN_IDENTITY_SOURCE_KEY = "sourceAssetId"
 OPEN_IDENTITY_HOUR_KEY = "hourAssetId"
 
@@ -129,14 +129,13 @@ def time_anchor(metadata: dict | None) -> tuple[str | None, str | None]:
     if not isinstance(metadata, dict):
         return None, None
 
-    def _first(keys: tuple[str, ...]) -> str | None:
-        for key in keys:
-            value = metadata.get(key)
-            if isinstance(value, str) and value.strip():
-                return value.strip()
+    def _text(key: str) -> str | None:
+        value = metadata.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
         return None
 
-    return _first(_START_KEYS), _first(_END_KEYS)
+    return _text(START_DATE_KEY), _text(END_DATE_KEY)
 
 
 def position_anchor(metadata: dict | None) -> tuple[str | None, str | None]:
@@ -150,20 +149,17 @@ def position_anchor(metadata: dict | None) -> tuple[str | None, str | None]:
     if not isinstance(metadata, dict):
         return None, None
 
-    def _first(keys: tuple[str, ...]) -> str | None:
-        for key in keys:
-            value = metadata.get(key)
-            if isinstance(value, bool) or value is None:
-                continue
-            if isinstance(value, str):
-                if value.strip():
-                    return value.strip()
-                continue
-            if isinstance(value, int | float | Decimal):
-                return format(Decimal(str(value)).normalize(), "f")
+    def _canonical(key: str) -> str | None:
+        value = metadata.get(key)
+        if isinstance(value, bool) or value is None:
+            return None
+        if isinstance(value, str):
+            return value.strip() or None
+        if isinstance(value, int | float | Decimal):
+            return format(Decimal(str(value)).normalize(), "f")
         return None
 
-    return _first(_POSITION_START_KEYS), _first(_POSITION_END_KEYS)
+    return _canonical(START_TIME_KEY), _canonical(END_TIME_KEY)
 
 
 def relationship_id_for(

@@ -70,6 +70,7 @@ import { shortModelId } from '../asset-metadata/metadata-model';
 import { useWorkflowWriter } from '../../../api/writer-label';
 import { OpenRunLink } from '../asset-metadata/OpenRunLink';
 import { GenerationSource } from '../../metadata/GenerationSource';
+import { useAssetTimeFormat } from '../../../hooks/useAssetTimeFormat';
 import { ProvenanceBadge, ProvenanceDisclosure } from '../../metadata/ProvenanceDisclosure';
 import { VersionProvenanceDetails } from '../../metadata/VersionProvenanceDetails';
 import {
@@ -181,14 +182,20 @@ export function SegmentVersionAuthor({
 }
 
 /** `00:10–01:00`; a whole-lane version has no range. */
-function formatRange(range: LaneRangeMs | null | undefined): string | null {
+function formatRange(
+  range: LaneRangeMs | null | undefined,
+  formatTime: (ms: number) => string = formatTimecode
+): string | null {
   if (!range) return null;
-  return `${formatTimecode(range.fromMs)}–${formatTimecode(range.toMs)}`;
+  return `${formatTime(range.fromMs)}–${formatTime(range.toMs)}`;
 }
 
 /** The conflict ranges a 409 names, as one readable list. */
-function formatRanges(ranges: LaneRangeMs[]): string {
-  return ranges.map((r) => formatRange(r)).join(', ');
+function formatRanges(
+  ranges: LaneRangeMs[],
+  formatTime: (ms: number) => string = formatTimecode
+): string {
+  return ranges.map((r) => formatRange(r, formatTime)).join(', ');
 }
 
 /**
@@ -265,6 +272,8 @@ export const SegmentVersionPanel = memo(function SegmentVersionPanel({
   onClose,
 }: SegmentVersionPanelProps) {
   const { t } = useI18n(['assets']);
+  // Wall-clock time of day for a live source on a real clock.
+  const formatTime = useAssetTimeFormat(assetId, formatTimecode);
   const isOpen = namespace != null;
 
   const [selected, setSelected] = useState<number[]>([]);
@@ -320,7 +329,9 @@ export const SegmentVersionPanel = memo(function SegmentVersionPanel({
     logger.error('[SegmentVersionPanel] production move failed', { error });
     const ranges = conflictRanges(error);
     if (ranges.length > 0) {
-      toast.error(t('DETAIL.SHELL.SEGMENTS.CONFLICT_RANGES', { ranges: formatRanges(ranges) }));
+      toast.error(
+        t('DETAIL.SHELL.SEGMENTS.CONFLICT_RANGES', { ranges: formatRanges(ranges, formatTime) })
+      );
       return;
     }
     toast.error(isForbidden(error) ? forbiddenMessage(error, t(failKey)) : t(failKey));
@@ -345,7 +356,7 @@ export const SegmentVersionPanel = memo(function SegmentVersionPanel({
             toast.error(
               t('DETAIL.SHELL.SEGMENTS.PROMOTE_CONFLICT', {
                 version: conflict.pendingVersion,
-                ranges: formatRanges(conflict.ranges),
+                ranges: formatRanges(conflict.ranges, formatTime),
               })
             );
           }
@@ -546,7 +557,7 @@ export const SegmentVersionPanel = memo(function SegmentVersionPanel({
             </div>
             <ul className="flex flex-col gap-1.5" data-testid="segment-pending-list">
               {pending.map((v) => {
-                const range = formatRange(v.range);
+                const range = formatRange(v.range, formatTime);
                 return (
                   <li key={v.version} ref={v.version === scrollTarget ? focusRowRef : undefined}>
                     <div
@@ -642,19 +653,20 @@ export const SegmentVersionPanel = memo(function SegmentVersionPanel({
                 const isSelected = selected.includes(v.version);
                 const isProduction = v.version === production;
                 const isRejected = v.outcome === 'rejected';
-                const range = formatRange(v.range);
+                const isFailed = v.outcome === 'failed';
+                const range = formatRange(v.range, formatTime);
                 // Revert undoes this version's change, so it reads true only for an applied
                 // one; restore puts a range back to how it was at this version, so it reads
                 // true for every applied version but the one production is already at.
-                const showRevert = canRollback && !isRejected;
-                const showRestore = canRollback && !isRejected && !isProduction;
+                const showRevert = canRollback && !isRejected && !isFailed;
+                const showRestore = canRollback && !isRejected && !isFailed && !isProduction;
                 return (
                   <li key={v.version} ref={v.version === scrollTarget ? focusRowRef : undefined}>
                     <div
                       className={clsx(
                         'flex flex-col gap-1 rounded-lg border px-2.5 py-2',
                         isSelected ? 'border-primary bg-primary/5' : 'border-border bg-surface/60',
-                        isRejected && 'opacity-60'
+                        (isRejected || isFailed) && 'opacity-60'
                       )}
                       data-testid={`segment-version-row-${v.version}`}
                     >
@@ -682,6 +694,15 @@ export const SegmentVersionPanel = memo(function SegmentVersionPanel({
                           {isRejected && (
                             <span className="inline-flex items-center rounded-full border border-border bg-surface px-1.5 py-0.5 text-[9px] font-bold text-text-tertiary">
                               {t('DETAIL.SHELL.SEGMENTS.HISTORY_REJECTED_CHIP')}
+                            </span>
+                          )}
+                          {isFailed && (
+                            <span
+                              className="inline-flex items-center rounded-full border border-error/40 bg-error/10 px-1.5 py-0.5 text-[9px] font-bold text-error"
+                              title={v.failedReason ?? undefined}
+                              data-testid={`segment-version-failed-${v.version}`}
+                            >
+                              {t('DETAIL.SHELL.SEGMENTS.HISTORY_FAILED_CHIP')}
                             </span>
                           )}
                           {v.kind && v.kind !== 'edit' && v.kind !== 'replace' && (

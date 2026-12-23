@@ -172,7 +172,9 @@ is_crosscutting_backend() {
 for f in "${CHANGED[@]}"; do
     # ---- lint buckets (independent of test mapping) ----
     case "$f" in
-        *.py)          [ -e "$f" ] && PY_LINT_FILES="$(add_unique "$PY_LINT_FILES" "$f")" ;;
+        # Only the paths the ruff pre-commit hook and the CI lint job cover, so a scoped
+        # run never reports findings the gate does not (or misses ones it does).
+        *.py)          case "$f" in infra/*|backend/*|layers/shared-utilities/*) [ -e "$f" ] && PY_LINT_FILES="$(add_unique "$PY_LINT_FILES" "$f")" ;; esac ;;
         *.ts|*.tsx)    case "$f" in frontend/*) [ -e "$f" ] && TS_LINT_FILES="$(add_unique "$TS_LINT_FILES" "$f")" ;; esac ;;
     esac
 

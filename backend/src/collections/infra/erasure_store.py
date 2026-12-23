@@ -242,6 +242,7 @@ class EventBridgeErasureAck:
         from domain.models import get_current_timestamp
 
         from shared_utilities.events import prepare_detail, publish_prepared
+        from shared_utilities.tenant_erasure import erasure_ack_activity
 
         detail = {
             "tenant_id": self._tenant_id,
@@ -253,5 +254,6 @@ class EventBridgeErasureAck:
             # One ack per tenant: a redelivered request re-sends the same event id.
             "event_id": f"collections-erasure-{self._tenant_id}",
         }
+        detail["activity"] = erasure_ack_activity(detail)
         prepared = prepare_detail("media-lake.collections", "TenantDataErased", detail)
         return all(publish_prepared([prepared]))

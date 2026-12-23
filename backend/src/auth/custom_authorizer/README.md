@@ -105,6 +105,7 @@ Authorization: ApiKey ml_live_abc123xyz...
 - Scoped permissions (actions + resources)
 - Automatic expiration handling — fail-closed: an absent/unparseable `expiresAt` denies
 - Rotation with a grace window — a rotated key is denied on the read path once its `grace_expires_at` elapses
+- Tenant switch — when a tenant turns the setting `api_keys_enabled` off, its keys are refused (`tenant_setting_gates.py`, read from the `settings` map of the tenant's config row through `tenant_settings.py`). Creating and rotating a key is refused too (`ROUTE_TENANT_SETTING_GATES` in `route_permissions.py`, checked after the permission check). An unreadable setting refuses. A switch-off is seen within about a minute (60-second per-tenant cache; the API Gateway result cache is off)
 
 > **Read-only authorizer.** The authorizer has **read** access to the API-keys table only. Usage-stat tracking (`lastUsedAt`/`usageCount`) was intentionally removed from the authorizer (least privilege); all writes — create/revoke/rotate — belong to the API-key management API (`backend/src/auth/api/`).
 

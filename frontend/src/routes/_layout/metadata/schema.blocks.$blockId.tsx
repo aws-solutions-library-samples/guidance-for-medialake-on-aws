@@ -12,11 +12,11 @@ export const Route = createFileRoute('/_layout/metadata/schema/blocks/$blockId' 
 
 function SchemaBlockDetailRoute() {
   const { blockId } = Route.useParams();
-  // `update` rather than `read`: this page's reason to exist is the major lifecycle —
-  // drafting, publishing, deprecating, archiving. A read-only visitor would see every
-  // action refused, so the gate matches what the page is for.
+  // `read`: a viewer reads a block's fields, versions, settings and index state. The page
+  // hides or disables each action the caller's grants do not cover (`useSchemaPermissions`),
+  // and the server refuses it regardless.
   return (
-    <RequirePermission action="update" subject="Schema">
+    <RequirePermission action="read" subject="Schema">
       <QueryErrorResetBoundary>
         {({ reset }) => (
           <FeatureErrorBoundary feature="SchemaBlockDetail" onReset={reset}>

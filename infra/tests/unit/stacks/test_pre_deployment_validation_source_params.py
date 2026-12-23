@@ -92,5 +92,17 @@ def test_no_timestamp_parameter_is_published(template: assertions.Template) -> N
     assert sorted(source_param_names) == [
         f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/source/branch",
         f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/source/commit",
+        f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/source/external-config",
         f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/source/revision",
     ]
+
+
+def test_external_config_parameter_names_the_overlay_or_none(
+    template: assertions.Template,
+) -> None:
+    """``none`` without an applied external deploy config, else ``s3://...``."""
+    name = f"/{TEST_RESOURCE_PREFIX}/{TEST_ENVIRONMENT}/source/external-config"
+    params = template.find_resources("AWS::SSM::Parameter", {"Properties": {"Name": name}})
+    assert len(params) == 1
+    value = next(iter(params.values()))["Properties"]["Value"]
+    assert value == "none" or str(value).startswith("s3://")

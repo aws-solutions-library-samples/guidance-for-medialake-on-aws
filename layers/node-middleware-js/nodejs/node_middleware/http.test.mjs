@@ -251,3 +251,79 @@ describe("signedFetch — X-Source-Service", () => {
         );
     });
 });
+
+
+// ---------------------------------------------------------------------------
+// X-ML-Execution-Id — the run a step's call belongs to
+// ---------------------------------------------------------------------------
+//
+// On Collections routes the custom authorizer decides a node's call as the person
+// who started its run. It learns the run from this header and the person from the
+// run's own record. Python's HttpClient sends it; without it a JS node's call would
+// quietly be decided as the pipeline's run-as, or as the pipeline itself.
+
+const { EXECUTION_ID_HEADER } = await import("./http.ts");
+const { runWithExecution, currentExecutionId } = await import("./run_context.ts");
+
+/** The headers `signedFetch` sent for one call to `url` as `service`. */
+const sentHeaders = async (url, service, headers = {}) => {
+    let captured = null;
+    await signedFetch(
+        url,
+        { method: "GET", headers },
+        {
+            fetchFn: async (_url, init) => {
+                captured = init.headers;
+                return new Response("{}", { status: 200 });
+            },
+            service,
+        },
+    );
+    return lowerHeaders(captured);
+};
+
+const API = "https://x.execute-api.us-east-1.amazonaws.com/v1/collections/c1";
+
+describe("signedFetch — X-ML-Execution-Id", () => {
+    it("is the header name the authorizer reads", () => {
+        assert.equal(EXECUTION_ID_HEADER, "X-ML-Execution-Id");
+    });
+
+    it("names the run on a Media Lake call made inside an invocation", async () => {
+        const headers = await runWithExecution("exec-123", () => sentHeaders(API, "execute-api"));
+        assert.equal(headers[EXECUTION_ID_HEADER.toLowerCase()], "exec-123");
+    });
+
+    it("sends nothing outside an invocation, or for a run with no id", async () => {
+        assert.equal((await sentHeaders(API, "execute-api"))[EXECUTION_ID_HEADER.toLowerCase()], undefined);
+        const headers = await runWithExecution("", () => sentHeaders(API, "execute-api"));
+        assert.equal(headers[EXECUTION_ID_HEADER.toLowerCase()], undefined);
+    });
+
+    it("does not tell another AWS service which run this is", async () => {
+        const headers = await runWithExecution("exec-123", () =>
+            sentHeaders("https://bedrock.us-east-1.amazonaws.com/model/x/invoke", "bedrock"),
+        );
+        assert.equal(headers[EXECUTION_ID_HEADER.toLowerCase()], undefined);
+    });
+
+    it("keeps a caller-supplied value and does not add a second copy", async () => {
+        const headers = await runWithExecution("exec-123", () =>
+            sentHeaders(API, "execute-api", { "x-ml-execution-id": "exec-mine" }),
+        );
+        assert.equal(headers[EXECUTION_ID_HEADER.toLowerCase()], "exec-mine");
+    });
+
+    it("does not leak one invocation's run into the next", async () => {
+        await runWithExecution("exec-first", async () => {
+            assert.equal(currentExecutionId(), "exec-first");
+        });
+        assert.equal(currentExecutionId(), undefined);
+        const [a, b] = await Promise.all([
+            runWithExecution("exec-a", () => sentHeaders(API, "execute-api")),
+            runWithExecution("exec-b", () => sentHeaders(API, "execute-api")),
+        ]);
+        assert.equal(a[EXECUTION_ID_HEADER.toLowerCase()], "exec-a");
+        assert.equal(b[EXECUTION_ID_HEADER.toLowerCase()], "exec-b");
+    });
+});

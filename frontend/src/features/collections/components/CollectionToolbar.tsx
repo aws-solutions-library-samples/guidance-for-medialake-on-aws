@@ -4,6 +4,7 @@ import { CollectionFieldsDropdown } from '@/shared/components/cards/CollectionFi
 import {
   Badge,
   Button,
+  Checkbox,
   Input,
   Popover,
   Select,
@@ -25,6 +26,14 @@ export interface CollectionToolbarProps {
   /** Server-side filters beyond ownership. */
   filters: Pick<CollectionFilters, 'typeId' | 'rootOnly'>;
   onFiltersChange: (filters: Pick<CollectionFilters, 'typeId' | 'rootOnly'>) => void;
+
+  /**
+   * Whether deleted collections are shown (muted, with Recover) in the tree. A view
+   * filter, not a query filter: the list route returns live collections only. The control
+   * is offered only when `onShowDeletedChange` is given.
+   */
+  showDeleted?: boolean;
+  onShowDeletedChange?: (show: boolean) => void;
 
   /** Shown beside the search box so a filtered view states its own size. */
   resultCount?: number;
@@ -59,15 +68,19 @@ export function CollectionToolbar({
   onSearchChange,
   filters,
   onFiltersChange,
+  showDeleted = false,
+  onShowDeletedChange,
   resultCount,
   resultCountIsPartial = false,
   className,
 }: CollectionToolbarProps) {
   const { t } = useI18n(['collections', 'common']);
-  const { data: types } = useCollectionTypes();
+  const { data: types } = useCollectionTypes(undefined, { expectedStatuses: [403] });
   const viewMode = useViewMode();
 
-  const activeFilterCount = (filters.typeId ? 1 : 0) + (filters.rootOnly ? 1 : 0);
+  // "Show deleted" counts: it changes what the page shows, so it must never be invisible.
+  const activeFilterCount =
+    (filters.typeId ? 1 : 0) + (filters.rootOnly ? 1 : 0) + (showDeleted ? 1 : 0);
 
   return (
     <div
@@ -183,11 +196,24 @@ export function CollectionToolbar({
               {(item) => <SelectItem id={item.id}>{item.label}</SelectItem>}
             </Select>
 
+            {onShowDeletedChange && (
+              <Checkbox
+                isSelected={showDeleted}
+                onChange={onShowDeletedChange}
+                data-testid="collections-filter-show-deleted"
+              >
+                {t('TREE_TOOLS.SHOW_DELETED')}
+              </Checkbox>
+            )}
+
             {activeFilterCount > 0 && (
               <Button
                 variant="ghost"
                 size="sm"
-                onPress={() => onFiltersChange({})}
+                onPress={() => {
+                  onFiltersChange({});
+                  onShowDeletedChange?.(false);
+                }}
                 data-testid="collections-filters-reset"
               >
                 {t('common:ACTIONS.RESET')}

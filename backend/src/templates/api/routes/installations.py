@@ -50,6 +50,7 @@ from domain.installations import Installation, InstallationState
 from domain.update_plan import Choice, Disposition, UpdatePlan
 from handler import app, tracer
 from infra import sfn_callback
+from infra.installation_planner import assert_models_installable
 from pydantic import Field, StringConstraints
 from routes.imports import (
     _actor,
@@ -260,7 +261,7 @@ def _mark_operating(ctx: Any, installation: Installation, state: str, job_id: st
 
 
 def _assert_executable(planned: Any) -> None:
-    if not planned.executable:
+    if planned.blockers:
         raise InstallBlockedError(
             f"{planned.installation_key} cannot be {planned.intent.value}d: "
             + "; ".join(
@@ -270,6 +271,7 @@ def _assert_executable(planned: Any) -> None:
             ),
             blockers=planned.blockers,
         )
+    assert_models_installable(planned, verb=f"{planned.intent.value}d")
 
 
 @app.get("/templates/installations")

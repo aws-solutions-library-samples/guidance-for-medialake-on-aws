@@ -117,7 +117,7 @@ def _stage_release_json(nodes_root: Path) -> int:
     """
     import json
 
-    import yaml  # type: ignore[import-untyped]
+    import yaml
 
     # release.json is git-ignored, so removing a version's release.yaml (or the whole
     # version in git) leaves yesterday's JSON behind; it must not outlive its source.
@@ -146,7 +146,7 @@ def _stage_retired_json(nodes_root: Path) -> bool:
     """
     import json
 
-    import yaml  # type: ignore[import-untyped]
+    import yaml
 
     source = nodes_root / "retired.yaml"
     target = nodes_root / "retired.json"

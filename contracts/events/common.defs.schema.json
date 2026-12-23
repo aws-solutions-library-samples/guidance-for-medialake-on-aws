@@ -163,7 +163,7 @@
         "representation",
         "segment"
       ],
-      "description": "Grain the metadata namespace value attaches to. `observation` was REMOVED — `is_output_contract` replaces it and VALID_GRAINS already excluded it. SUPERSEDED for V2 by the split into blockPlane (intrinsic to a Block) + mountPosition (asset-plane mounts only); this def stays for the V1 instance-metadata events until their emitters move to the blockPlane/mountPosition split."
+      "description": "Grain the metadata namespace value attaches to. `observation` was REMOVED — `is_output_contract` replaces it and VALID_GRAINS already excluded it. SUPERSEDED for V2 by blockPlane (intrinsic to a Block) and the block's scope; this def stays for the V1 instance-metadata events until their emitters move to blockPlane."
     },
     "metadataAlias": {
       "type": "string",
@@ -271,14 +271,6 @@
       ],
       "description": "Intrinsic to a Block and immutable. Decides storage shape, index, whether a GranularityPolicy is required, and the emitted document_kind. A block is asset-plane XOR segment-plane."
     },
-    "mountPosition": {
-      "type": "string",
-      "enum": [
-        "whole",
-        "representation"
-      ],
-      "description": "Asset-plane MOUNTS only. A segment-plane block has no position choice; spans sit on the asset timeline, shared across representations."
-    },
     "blockNamespace": {
       "type": "string",
       "minLength": 1,
@@ -287,7 +279,22 @@
     "blockMajor": {
       "type": "integer",
       "minimum": 1,
-      "description": "A block MAJOR. Meaningful from 1; 0 is not pinnable. Majors coexist — a newer one does not retire an older one."
+      "description": "A block MAJOR, the unit a binding names. Meaningful from 1. Majors coexist — a newer one does not retire an older one."
+    },
+    "blockVersion": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "examples": ["1.2.0"],
+      "description": "A block version, MAJOR.MINOR.PATCH. Inside a major the newest row is live; a minor or patch supersedes the row before it."
+    },
+    "versionPart": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "publishSeq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Per-block counter that rises on every publish. The content-index reconcile compares it, so a minor is seen."
     },
     "contentHash": {
       "type": "string",
@@ -588,6 +595,77 @@
         },
         "metadata": {
           "$ref": "#/$defs/metadataSelection"
+        }
+      }
+    },
+    "activity": {
+      "type": "object",
+      "description": "The semantic activity block every user-visible event carries (shared_utilities.activity). Declared by the emitter at publish time; labels are denormalized at emit so the record shows who/what the ids named at the moment of the act. The actor key is OMITTED when no principal could be resolved — an unknown caller never masquerades as a system action.",
+      "required": [
+        "action",
+        "resource",
+        "severity"
+      ],
+      "properties": {
+        "actor": {
+          "type": "object",
+          "required": [
+            "id",
+            "type"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "{type}:{bare id}, e.g. user:<sub>, service:pipeline-node, api_key:<key id>.",
+              "minLength": 1
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "user",
+                "service",
+                "api_key",
+                "system"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "description": "Display name at emit time (JWT name claims, else email); may be empty."
+            }
+          }
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "description": "What happened, as a verb: created, deleted, permitted, denied, erased, ..."
+        },
+        "resource": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string",
+              "description": "Human name of the resource at emit time; may be empty."
+            }
+          }
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "error",
+            "critical"
+          ]
         }
       }
     }

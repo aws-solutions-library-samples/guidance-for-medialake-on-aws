@@ -16,8 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
-import { useNavigate } from '@tanstack/react-router';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { Search as SearchIcon } from 'lucide-react';
 import { CardConfigProvider, CardGridSkeleton, VirtualCardGrid } from '@/shared/components/cards';
 import { AddToCollectionDialog } from '@/shared/components/cards/actions/AddToCollectionDialog';

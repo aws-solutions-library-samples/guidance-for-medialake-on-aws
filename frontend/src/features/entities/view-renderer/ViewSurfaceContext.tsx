@@ -33,6 +33,7 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { ContextSummaryActionSlot } from '../api';
+import type { ActivityPanelTab } from './activity/panelState';
 import type { LaunchContext } from './workflowLaunch';
 
 /**
@@ -144,7 +145,7 @@ export interface ViewSurface {
    * Open the page's Provenance & activity panel. Optional: a
    * surface without one (the view builder's preview) leaves the header control out.
    */
-  openActivity?: (tab?: 'origin' | 'activity') => void;
+  openActivity?: (tab?: ActivityPanelTab) => void;
   /** Re-read everything the page shows about the entity (`⋯` Refresh data). */
   refreshData?: () => void;
   /** Move the entity to Trash (callers with `entities:delete`; absent otherwise). */

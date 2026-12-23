@@ -1,0 +1,14 @@
+api_version: medialake.release/v1
+released_at: 2026-12-20
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.1.0
+notes: |
+  A connector says how its store stamps media time. Two new settings: "Store clock"
+  (TAI, the TAMS standard and the default, or UTC) and "Clock offset (seconds)". The
+  worker records both on every watched source at each check, and the TAMS pipelines use
+  them: times shown for the source and its hours are real wall time, and each new hour
+  starts on the real hour. A connector that leaves the settings alone behaves as before
+  except that its new hours start 37 seconds later, on the real hour, since a TAI
+  store's stamps run 37 seconds ahead of UTC. A connector on 1.1.0 upgrades in place.

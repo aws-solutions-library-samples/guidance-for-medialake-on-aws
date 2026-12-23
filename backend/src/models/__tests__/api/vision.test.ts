@@ -155,6 +155,38 @@ describe("/vision", () => {
     });
   });
 
+  it("accepts the callerContext a pipeline node sends", async () => {
+    resolveModelReference.mockResolvedValue(resolved());
+    invokeInternalFunctionMeasured.mockResolvedValue({
+      billedSeconds: 1,
+      payload: { modelId: "m", task: "object-detection", count: 0, results: [] },
+    });
+    const res = await call({
+      model: ROW.providerModelId,
+      input: { images: [IMG] },
+      callerContext: { pipelineId: "p-1", executionId: "exec-1", nodeId: "n-1" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(invokeInternalFunctionMeasured).toHaveBeenCalledTimes(1);
+  });
+
+  it("still refuses an unknown top-level field", async () => {
+    const res = await call({
+      model: "m",
+      input: { images: [IMG] },
+      callerContext: { executionId: "exec-1" },
+      surprise: true,
+    });
+    expect(res.statusCode).toBe(422);
+    expect(JSON.parse(res.body).error.code).toBe("VALIDATION_ERROR");
+    expect(invokeInternalFunctionMeasured).not.toHaveBeenCalled();
+  });
+
+  it("still refuses an unknown field inside input", async () => {
+    const res = await call({ model: "m", input: { images: [IMG], extra: 1 } });
+    expect(res.statusCode).toBe(422);
+  });
+
   it("refuses another tenant's image before invoking", async () => {
     resolveModelReference.mockResolvedValue(resolved());
     const res = await call({

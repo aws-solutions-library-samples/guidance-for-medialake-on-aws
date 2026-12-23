@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests._support import lifecycle_contract as contract
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 ENTITY = "entity-02cff130-5427-4e5b-97e3-271937c68496"
 
@@ -31,7 +31,7 @@ def _seed(repo, tenant: str, entity_id: str = ENTITY) -> None:
             "name": "Maria Ruiz",
             "entity_type_id": "person",
         },
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -47,7 +47,7 @@ def test_trashed_leaves_the_minimal_document(indexer):
     logic, gateway, repo = indexer
     tenant = contract.valid("entity-trashed")["detail"]["tenant_id"]
     _seed(repo, tenant)
-    repo.soft_delete(tenant, ENTITY, ctx=test_ctx())
+    repo.soft_delete(tenant, ENTITY, ctx=make_test_ctx())
     _process(logic, "entity-trashed")
     doc = gateway.index_entity.call_args.args[0]
     assert doc["status"] == "deleted" and doc["purge_at"] and doc["deleted_at"]
@@ -57,8 +57,8 @@ def test_restored_rebuilds_the_full_document(indexer):
     logic, gateway, repo = indexer
     tenant = contract.valid("entity-restored")["detail"]["tenant_id"]
     _seed(repo, tenant)
-    repo.soft_delete(tenant, ENTITY, ctx=test_ctx())
-    repo.restore(tenant, ENTITY, ctx=test_ctx())
+    repo.soft_delete(tenant, ENTITY, ctx=make_test_ctx())
+    repo.restore(tenant, ENTITY, ctx=make_test_ctx())
     _process(logic, "entity-restored")
     assert gateway.index_entity.call_args.args[0]["status"] == "active"
 
@@ -67,14 +67,14 @@ def test_purging_removes_the_document_and_a_late_event_cannot_bring_it_back(inde
     logic, gateway, repo = indexer
     tenant = contract.valid("entity-purging")["detail"]["tenant_id"]
     _seed(repo, tenant)
-    repo.soft_delete(tenant, ENTITY, ctx=test_ctx())
+    repo.soft_delete(tenant, ENTITY, ctx=make_test_ctx())
     # claim_for_purge works in the conftest tenant; claim in this fixture's tenant instead.
     from infra.identity_repository import IdentityRepository
 
     job = IdentityRepository().purge_job_item(
         tenant, ENTITY, reason="trash_expired", requested_by={"type": "system"}
     )
-    assert repo.claim_purge(tenant, ENTITY, ctx=test_ctx(), job=job, from_trash=True)
+    assert repo.claim_purge(tenant, ENTITY, ctx=make_test_ctx(), job=job, from_trash=True)
     _process(logic, "entity-purging")
     gateway.delete_entity.assert_called_with(tenant, ENTITY)
     gateway.index_entity.assert_not_called()

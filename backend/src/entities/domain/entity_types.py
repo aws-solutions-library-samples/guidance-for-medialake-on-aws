@@ -86,6 +86,17 @@ class EntityTypePresentation:
     #: reads the point the read plane copied from it; carried here so a builder can
     #: tell which counterpart types can be plotted at all.
     geo_field: str | None = None
+    #: ``(name, show)`` pairs in the order a detail card draws them; ``show`` is ``card``,
+    #: ``more`` or ``hidden``. Display only; a field not listed is ``card``. The ORDER is the
+    #: author's decision. Tuple for the same frozen-dataclass reason as ``list_columns``.
+    field_display: tuple[tuple[str, str], ...] = ()
+    #: What a card does with a value the block does not name: ``more`` or ``hidden``.
+    unnamed_keys: str = "more"
+    #: ``(name, type, unit)`` for each field of the type's live version, in declared order:
+    #: what a card needs to format a value by its type and unit instead of by its name. Empty
+    #: when the row carries no field summary (a type published before the summary existed).
+    #: The fourth member is the field's enum value names as ``(value, locale, text)`` triples.
+    field_formats: tuple[tuple[str, str, str | None, tuple[tuple[str, str, str], ...]], ...] = ()
 
     def is_empty(self) -> bool:
         """True when the block carries nothing — i.e. the type has no Block.
@@ -107,6 +118,9 @@ class EntityTypePresentation:
                 self.color,
                 self.list_columns,
                 self.geo_field,
+                self.field_display,
+                self.field_formats,
+                self.unnamed_keys != "more",
             )
         )
 

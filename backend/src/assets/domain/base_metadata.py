@@ -6,11 +6,10 @@ the catalog block ``descriptive.base`` like any other namespace: versioned, gate
 the block's promotion policy, and written only by a principal that holds the
 ``write`` metadata grant on that namespace (or a verified pipeline run).
 
-Nothing pins a schema onto an asset, so the compiled-schema validator never checks
-this namespace. It is checked here instead, against a fixed model of the two fields
-the asset owns, wherever a write targets it (user patch, the base route, pipeline
-envelope). ``title`` is part of the catalog block but not of this model: writing it
-here would create a second title that nothing reads.
+The block names exactly ``description`` and ``tags`` and is closed, so the compiled-schema
+validator refuses any other key (``title`` included: it is the asset's name and lives on the
+core). This module only normalizes what the block cannot express (tag case, de-duplication,
+length limits); a key it does not know passes through untouched for the block to refuse.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ MAX_DESCRIPTION_LENGTH = 4096
 MAX_TAGS = 100
 MAX_TAG_LENGTH = 128
 
-_FIELDS = frozenset({"description", "tags"})
+_NORMALIZED = frozenset({"description", "tags"})
 
 
 class BaseMetadataInvalid(ValueError):
@@ -45,7 +44,8 @@ def _error(field: str, rule: str, message: str) -> dict:
 def normalize_base_fields(fields: Any) -> dict:
     """Check and normalize a (partial) ``descriptive.base`` value.
 
-    Returns the value with tags lower-cased, trimmed, de-duplicated and sorted.
+    Returns the value with tags lower-cased, trimmed, de-duplicated and sorted. Keys other than
+    ``description`` and ``tags`` are returned as given: the block refuses them.
     Raises :class:`BaseMetadataInvalid` with every problem found.
     """
     if not isinstance(fields, Mapping):
@@ -53,15 +53,7 @@ def normalize_base_fields(fields: Any) -> dict:
             [_error("", "type", f"{BASE_NAMESPACE} must be an object of description and tags")]
         )
     errors: list[dict] = []
-    for name in sorted(set(fields) - _FIELDS):
-        rule, message = (
-            ("core_field", "title is the asset's name; change it with PATCH /assets/{id}")
-            if name == "title"
-            else ("unknown_field", f"{name!r} is not a {BASE_NAMESPACE} field")
-        )
-        errors.append(_error(name, rule, message))
-
-    out: dict = {}
+    out: dict = {k: v for k, v in fields.items() if k not in _NORMALIZED}
     if "description" in fields:
         description = fields["description"]
         if not isinstance(description, str):

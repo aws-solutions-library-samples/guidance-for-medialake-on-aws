@@ -71,7 +71,7 @@ import {
     raiseContractError,
 } from "./errors.ts";
 import { guessContentType } from "./content_type.ts";
-import { runAsHandler, runWithLogger } from "./run_context.ts";
+import { runAsHandler, runWithExecution, runWithLogger } from "./run_context.ts";
 import {
     advanceReplayPointer,
     buildStepIdentity,
@@ -1022,16 +1022,19 @@ export function nodeHandler(
         try {
             const replayBlock = (event as { replay?: unknown })?.replay;
             return await runWithLogger(ctx.logger, () =>
-                runBuilt(fn, ctx, block, lambdaContext, {
-                    start,
-                    startedAt,
-                    nodeRunId,
-                    correlationId,
-                    replayBlock:
-                        replayBlock !== null && typeof replayBlock === "object"
-                            ? (replayBlock as Record<string, unknown>)
-                            : null,
-                }),
+                // Every signed call this invocation makes names its run (http.ts).
+                runWithExecution(ctx.execution_id, () =>
+                    runBuilt(fn, ctx, block, lambdaContext, {
+                        start,
+                        startedAt,
+                        nodeRunId,
+                        correlationId,
+                        replayBlock:
+                            replayBlock !== null && typeof replayBlock === "object"
+                                ? (replayBlock as Record<string, unknown>)
+                                : null,
+                    }),
+                ),
             );
         } catch (err) {
             abandonedWork = err instanceof Error && err.name === "NodeTimeoutError";

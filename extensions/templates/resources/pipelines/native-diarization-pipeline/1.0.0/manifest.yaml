@@ -48,3 +48,7 @@ spec:
         maximum: 40
       description: >-
         How many word-alignment jobs of one asset run at the same time.
+  dependencies:
+    - type: depends_on
+      target: speech-diarization-schema
+      version_range: ^1.0.0

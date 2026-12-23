@@ -22,7 +22,10 @@ node artifact.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -153,6 +156,101 @@ class TestHashCoversEveryBakedTree:
             f"Shared package(s) {sorted(on_disk - hashed_trees)} exist but are not "
             "in the container image hash."
         )
+
+
+#: ``COPY extensions/nodes/<node>/<version>/<path> …`` — any node's tree.
+_COPY_NODE_TREE = re.compile(
+    r"^\s*COPY\s+(extensions/nodes/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/\S*)", re.MULTILINE
+)
+#: The buildspec block that turns those COPY lines into ``--extra-path`` arguments.
+_NODE_SOURCE_BLOCK = re.compile(
+    r"# --- Another node's source.*?\n(.*?)# --- end another node's source", re.DOTALL
+)
+
+
+def _cross_node_copies(dockerfile: Path) -> set[str]:
+    """Repo-relative trees ``dockerfile`` copies from a node version other than its own."""
+    own = dockerfile.parent.relative_to(REPO_ROOT).as_posix()
+    return {
+        m.group(1).rstrip("/")
+        for m in _COPY_NODE_TREE.finditer(dockerfile.read_text(encoding="utf-8"))
+        if f"extensions/nodes/{m.group(2)}/{m.group(3)}" != own
+    }
+
+
+def _node_source_extra_paths(images_build_commands: str, dockerfile: Path) -> list[str]:
+    """Run the buildspec's own block for ``dockerfile`` and return the paths it hashes."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is needed to run the buildspec block")
+    block = _NODE_SOURCE_BLOCK.search(images_build_commands)
+    assert block, (
+        "The container buildspec has no block that hashes another node's tree a Dockerfile "
+        "copies. Without it, a change to that tree leaves the copying node's hash unchanged "
+        "and its image keeps the old copy."
+    )
+    out = subprocess.run(
+        [bash, "-c", block.group(1) + '\nprintf "%s" "$NODE_SOURCE_EXTRA_PATH_ARGS"'],
+        cwd=REPO_ROOT,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "CODEBUILD_SRC_DIR": str(REPO_ROOT),
+            "CONTEXT": dockerfile.parent.relative_to(REPO_ROOT).as_posix(),
+            "DOCKERFILE": dockerfile.name,
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    words = out.stdout.split()
+    assert words[0::2] == ["--extra-path"] * (len(words) // 2), out.stdout
+    prefix = f"{REPO_ROOT}/"
+    return [w.removeprefix(prefix) for w in words[1::2]]
+
+
+class TestHashCoversAnotherNodesTree:
+    """A node may run another node's handler on other compute (audio-normalize-fargate
+    runs audio-normalize's ``src/`` on ECS). Its hash covers only its own version folder,
+    so the other node's tree must be an ``--extra-path`` too, or a fix to the shared
+    handler never rebuilds the copying node's image."""
+
+    @pytest.fixture(scope="class")
+    def copying_dockerfiles(self) -> dict[Path, set[str]]:
+        found = {}
+        for dockerfile in (REPO_ROOT / "extensions" / "nodes").rglob("Dockerfile*"):
+            copies = _cross_node_copies(dockerfile)
+            if copies:
+                found[dockerfile] = copies
+        return found
+
+    def test_a_dockerfile_copies_another_nodes_tree(self, copying_dockerfiles):
+        """Guard the guard: the parity below is vacuous with no such Dockerfile."""
+        fargate = REPO_ROOT / "extensions/nodes/audio-normalize-fargate/1.0.0/Dockerfile"
+        assert copying_dockerfiles.get(fargate) == {
+            "extensions/nodes/audio-normalize/1.0.0/src",
+            "extensions/nodes/audio-normalize/1.0.0/src/requirements.txt",
+        }
+
+    def test_every_tree_copied_from_another_node_is_hashed(
+        self, copying_dockerfiles, images_build_commands
+    ):
+        for dockerfile, copies in copying_dockerfiles.items():
+            hashed = _node_source_extra_paths(images_build_commands, dockerfile)
+            missing = sorted(
+                c for c in copies if not any(c == h or c.startswith(h + "/") for h in hashed)
+            )
+            assert not missing, f"{dockerfile}: copied but not hashed: {missing}"
+            for path in hashed:
+                assert (REPO_ROOT / path).exists(), path
+
+    def test_a_dockerfile_that_copies_only_its_own_tree_adds_nothing(self, images_build_commands):
+        own = REPO_ROOT / "extensions/nodes/audio-normalize/1.0.0/Dockerfile"
+        assert not _cross_node_copies(own)
+        assert _node_source_extra_paths(images_build_commands, own) == []
+
+    def test_the_node_hash_call_passes_the_block_output(self, images_build_commands):
+        call = images_build_commands.split("SOURCE_HASH=$(python", 2)[-1].split(")", 1)[0]
+        assert "$NODE_SOURCE_EXTRA_PATH_ARGS" in call, call
 
 
 class TestZipNodesDeliberatelyDoNotHashSharedTrees:

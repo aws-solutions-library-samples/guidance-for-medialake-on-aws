@@ -157,6 +157,10 @@ class NodeContext:
 
     Attributes:
         pipeline_id: Owning pipeline id.
+        pipeline_name: The pipeline's name, from the start input. Never empty
+            in a real run.
+        triggered_by: User id of the person who started the run; ``""`` when
+            no person did (an event, a schedule, a parent pipeline).
         execution_id: Current Step Functions execution id (the
             pipeline-run grain of the lineage graph).
         execution_arn: Full ARN of the current SFN execution (from
@@ -193,6 +197,8 @@ class NodeContext:
         retry_attempt: SFN retry counter (``0`` on first attempt).
         parent_pipeline_id: Pipeline that triggered this one, if chained.
         parent_execution_id: Parent pipeline execution id, if chained.
+        root_execution_id: Execution id of the run at the top of the chain
+            (a top-level run's own id; ``None`` only outside a deployed run).
         config: Fully-resolved config dict with ``{{secrets.X}}``
             placeholders substituted in-memory.
         assets: :class:`~medialake_node_core.assets.AssetAccessor` instance.
@@ -214,6 +220,8 @@ class NodeContext:
     node_id: str
     instance_id: str
     version: str
+    pipeline_name: str = ""
+    triggered_by: str = ""
     step_name: str = ""
     execution_arn: str = ""
     redrive_epoch: int = 0
@@ -261,6 +269,7 @@ class NodeContext:
     secret_redactions: dict[str, str] = field(default_factory=dict, repr=False)
     parent_pipeline_id: str | None = None
     parent_execution_id: str | None = None
+    root_execution_id: str | None = None
 
     #: The execution's SUBJECT asset ids, from the trigger envelope
     #: (``trigger-output/3``). This is the run's referent — WHAT the pipeline is
@@ -463,7 +472,7 @@ class NodeContext:
         role: str | None = None,
         invocation_id: str | None = None,
         prompt_id: str | None = None,
-        prompt_version: int | None = None,
+        prompt_version: str | int | None = None,
         prompt_alias: str | None = None,
         prompt_name: str | None = None,
         prompt_slug: str | None = None,

@@ -416,6 +416,19 @@ class TestCreatePipelineDeploy:
         assert payload["tenant_id"] == TENANT_ID
         assert payload["version_token"] == version_token
 
+    def test_deploy_payload_names_the_requester(self, app, monkeypatch) -> None:
+        """The worker has no request context: the API sends who asked, by name."""
+        monkeypatch.setattr(_MockContext, "raw_claims", {"displayName": "Ann Smith"})
+        mock_client = MagicMock()
+        mock_client.invoke.return_value = {"StatusCode": 202}
+        _install_mock_lambda_client(mock_client)
+
+        _resolve(app, _make_event("POST", "/pipelines", body=_sample_body(deploy=True)))
+
+        payload = json.loads(mock_client.invoke.call_args.kwargs["Payload"].decode("utf-8"))
+        assert payload["user_id"] == USER_ID
+        assert payload["user_label"] == "Ann Smith"
+
     def test_malformed_payload_returns_422(self, app) -> None:
         """Missing required ``name`` field → 422 from the Pydantic handler."""
         mock_client = MagicMock()
@@ -521,6 +534,12 @@ class TestRedeployPipeline:
         assert kwargs["InvocationType"] == "Event"
         payload = json.loads(kwargs["Payload"].decode("utf-8"))
         assert payload["action"] == "deploy"
+
+    def test_redeploy_payload_names_the_requester(self, app, monkeypatch) -> None:
+        monkeypatch.setattr(_MockContext, "raw_claims", {"displayName": "Ann Smith"})
+        outcome = self._seed_and_redeploy(app, status="deployed")
+        payload = json.loads(outcome["lambda"].invoke.call_args.kwargs["Payload"].decode())
+        assert payload["user_label"] == "Ann Smith"
 
 
 # ===========================================================================

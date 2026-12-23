@@ -39,7 +39,7 @@ class TestNodeCategoryEnum:
     """NodeCategory has exactly 10 members."""
 
     def test_member_count(self):
-        assert len(NodeCategory) == 10
+        assert len(NodeCategory) == 11
 
     @pytest.mark.parametrize(
         "value",
@@ -52,6 +52,7 @@ class TestNodeCategoryEnum:
             "review",
             "entities",
             "asset_operations",
+            "collections",
             "flow",
         ],
     )

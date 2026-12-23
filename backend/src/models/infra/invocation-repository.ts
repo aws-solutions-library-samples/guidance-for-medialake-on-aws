@@ -140,8 +140,22 @@ export interface InvocationRecord {
      * this table directly, without replaying the event stream.
      */
     promptId?: string;
-    promptVersion?: number;
-    promptAlias?: string | null;
+    /** The semantic version compiled; `null` for a draft run (prompts v3). */
+    promptVersion?: string | null;
+    promptLabel?: string | null;
+    promptRange?: string | null;
+    /** Why the model ran: `pipeline`, `models_service`, `agent`, `chat`, `test`. */
+    executionSource?: string;
+    /** Adaptations the fit check made and settings it dropped. */
+    adaptations?: { kind: string; message: string; field?: string }[];
+    droppedSettings?: string[];
+    /** `false` when the caller turned the provider's safety checker off. */
+    safetyChecker?: boolean;
+    /** `s3://bucket/key` of the offloaded snapshot and variables. */
+    payloadRef?: string;
+    payloadTruncated?: boolean;
+    /** `sha256:` digest of the compiled content. */
+    contentDigest?: string;
     /** Provenance snapshot of what was called — see domain/provenance.ts. */
     generation?: GenerationSnapshot;
     enforcementApplied?: string;

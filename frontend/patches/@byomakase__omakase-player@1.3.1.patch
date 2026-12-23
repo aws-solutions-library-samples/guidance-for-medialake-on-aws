@@ -1,5 +1,5 @@
 diff --git a/dist/omakase-player.es.js b/dist/omakase-player.es.js
-index e79fbf7a077c3a5335748bbc88b80642e5de0070..171bd8f045e98c2068598afc541036d52b3634f9 100644
+index e79fbf7a077c3a5335748bbc88b80642e5de0070..61cd6bdb2e25ea01a162e2a941a7459e16f060ba 100644
 --- a/dist/omakase-player.es.js
 +++ b/dist/omakase-player.es.js
 @@ -25236,6 +25236,7 @@ var kk = class {
@@ -47,6 +47,30 @@ index e79fbf7a077c3a5335748bbc88b80642e5de0070..171bd8f045e98c2068598afc541036d5
  		let t = (n, i) => {
  			if (i.frag.type !== "main") return;
  			e.off(r.FRAG_BUFFERED, t);
+@@ -87248,7 +87253,7 @@ var c3 = class extends q4 {
+ 		super();
+ 	}
+ 	set thumbnailTrack(e) {
+-		this._thumbnailTrack = e, this.querySelector("img").src = "";
++		this._thumbnailTrack = e, this.querySelector("img")?.remove();
+ 	}
+ 	set thumbnailFn(e) {
+ 		this._thumbnailFn = e;
+@@ -87256,12 +87261,12 @@ var c3 = class extends q4 {
+ 	set timeRange(e) {
+ 		this._timeRange = e, this._timeRangeBreaker.break(), this._timeRange.onMouseOver$.pipe(F(this._timeRangeBreaker.observer), F(this._destroyBreaker.observer)).subscribe((e) => {
+ 			this._thumbnailTrack && this._thumbnailFn && this._thumbnailFn(this._thumbnailTrack.id, e).pipe(F(this._destroyBreaker.observer)).subscribe((e) => {
+-				e && (this.querySelector("img").src = e.url);
++				e && ((this.querySelector("img") ?? this.appendChild(Object.assign(document.createElement("img"), { alt: "" }))).src = e.url);
+ 			});
+ 		});
+ 	}
+ 	connectedCallback() {
+-		this.innerHTML = "<img src=\"\"/>", this._timeRange && (this.timeRange = this._timeRange);
++		this.replaceChildren(), this._timeRange && (this.timeRange = this._timeRange);
+ 	}
+ 	disconnectedCallback() {
+ 		this._destroyBreaker.break();
 @@ -93297,7 +93302,10 @@ var A8 = { ...o8 }, j8 = class {
  					source: r.state,
  					loadOptions: n

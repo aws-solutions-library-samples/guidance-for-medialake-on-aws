@@ -30,8 +30,37 @@ class TestTimestamps:
         assert parse_timestamp("1761200000:500000000") == T0 + NS // 2
         assert format_timestamp(T0 + NS // 2) == "1761200000:500000000"
 
-    def test_short_nanos_are_a_fraction(self):
-        assert parse_timestamp("10:5") == 10 * NS + 500_000_000
+    def test_the_part_after_the_colon_is_a_count_of_nanoseconds(self):
+        """TAMS writes ``<seconds>:<nanoseconds>`` without padding. Read as a decimal
+        fraction, ``10:5`` was 10.5 s and a 6.006 s boundary landed 594 ms late."""
+        assert parse_timestamp("10:5") == 10 * NS + 5
+        assert parse_timestamp("10:6000000") == 10 * NS + 6_000_000
+        assert parse_timestamp("10:000000005") == 10 * NS + 5  # leading zeros change nothing
+        assert parse_timestamp("10:0") == 10 * NS
+
+    @pytest.mark.parametrize(
+        "ns",
+        [0, 1, 5, 6_000_000, 99_999_999, 100_000_000, 999_999_999, T0 + 6_006_000_000, -5, -NS - 5],
+    )
+    def test_every_time_survives_a_round_trip(self, ns):
+        assert parse_timestamp(format_timestamp(ns)) == ns
+
+    def test_it_agrees_with_the_shared_tams_model(self):
+        from shared_utilities.tams.models import TamsTimestamp
+
+        for text in ("1761200006:6000000", "0:1", "1761200000:999999999", "-3:250"):
+            assert parse_timestamp(text) == TamsTimestamp.parse(text).total_nanoseconds
+
+    def test_a_range_on_a_short_nanosecond_boundary_is_passed_on_unchanged(self):
+        """What the player asks for is what the store is asked for: a 6.006 s segment
+        boundary used to come back out 594 ms later than it went in."""
+        asked = "[1761200006:6000000_1761200012:12000000)"
+        assert parse_timerange(asked).tams() == asked
+        assert clip(parse_timerange(asked), TimeRange(T0, T0 + HOUR)).tams() == asked
+
+    def test_the_sign_is_the_texts(self):
+        assert parse_timestamp("-0:5") == -5
+        assert parse_timestamp("-2:5") == -(2 * NS + 5)
 
     def test_seconds_only(self):
         assert parse_timestamp("10") == 10 * NS

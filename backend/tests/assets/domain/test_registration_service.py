@@ -146,6 +146,9 @@ def test_register_new_asset_writes_four_axis_tree_and_returns_ids():
     core = kw["core"]
     assert core["status"] == "active"
     assert core["asset_type"] == "video"
+    # The registered file is the asset's source file: its tags are the global metadata.
+    assert core["source_representation_id"] == rep["representation_id"]
+    assert core["source_representation_id"] == result["representation_id"]
     # The atomic mint targets the ingested storage_uri (the LOCPTR key).
     assert kw["uri"] == "s3://b/k.mp4"
     assert kw["provider"] == "s3"

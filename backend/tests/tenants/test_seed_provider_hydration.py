@@ -74,8 +74,8 @@ def test_seeded_default_tenant_hydrates_into_tenant_model():
     assert tenant is not None, "seeded default tenant must be readable"
     assert tenant.name == "Default Organization"
     assert tenant.is_default is True
-    # Feature flags hydrate through the ``feature_flags`` validation alias.
-    assert tenant.features.semantic_search is True
+    # Tenant settings hydrate from the ``settings`` map the seed writes.
+    assert tenant.settings.api_keys_enabled is True
 
 
 @mock_aws
@@ -93,9 +93,9 @@ def test_seeded_new_tenant_hydrates_into_tenant_model():
     assert tenant.is_default is False
 
 
-def test_seed_feature_flag_catalog_matches_domain_model():
-    """Guardrail: the seed's DEFAULT_FEATURE_FLAGS must equal the fields the
-    tenants domain ``TenantFeatures`` model declares.
+def test_seed_tenant_settings_catalog_matches_domain_model():
+    """Guardrail: the seed's DEFAULT_TENANT_SETTINGS must equal the fields the
+    tenants domain ``TenantSettings`` model declares.
 
     A stale flag in the seed (e.g. the removed ``ai_tagging`` /
     ``video_transcription``) would be written to every new tenant AND pushed
@@ -103,12 +103,12 @@ def test_seed_feature_flag_catalog_matches_domain_model():
     tenants without a real capability. Locking the two together makes any
     divergence a test failure rather than silent bad data.
     """
-    from domain.models import TenantFeatures
+    from domain.models import TenantSettings
 
-    from shared_utilities.system_config_seeds import DEFAULT_FEATURE_FLAGS
+    from shared_utilities.system_config_seeds import DEFAULT_TENANT_SETTINGS
 
-    domain_fields = set(TenantFeatures.model_fields)
-    assert set(DEFAULT_FEATURE_FLAGS) == domain_fields, (
-        f"seed catalog {sorted(DEFAULT_FEATURE_FLAGS)} != "
-        f"domain TenantFeatures {sorted(domain_fields)}"
+    domain_fields = set(TenantSettings.model_fields)
+    assert set(DEFAULT_TENANT_SETTINGS) == domain_fields, (
+        f"seed catalog {sorted(DEFAULT_TENANT_SETTINGS)} != "
+        f"domain TenantSettings {sorted(domain_fields)}"
     )

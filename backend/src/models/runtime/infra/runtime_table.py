@@ -162,7 +162,7 @@ def hub_package_pk(source_key: str) -> str:
 
 
 #: The one Hub import token record of this deployment.
-HUB_TOKEN_PK = "PLATFORM#HUBTOKEN"
+HUB_TOKEN_PK = "PLATFORM#HUBTOKEN"  # lambda-security: not-a-secret (a table partition key)
 
 
 def location_pk(location_id: str) -> str:
@@ -179,7 +179,7 @@ _SK_DEPLOYKEY = "DEPLOYMENT"
 _SK_SOURCE = "INSTALLATION"
 _SK_PREVIEW = "PREVIEW"
 _SK_PREFLIGHT = "PREFLIGHT"
-_SK_HUB_TOKEN = "HUBTOKEN"
+_SK_HUB_TOKEN = "HUBTOKEN"  # lambda-security: not-a-secret (a table sort key)
 _SK_LOCATION = "LOCATION"
 #: The location listing partition (one item per satellite location, written at attach).
 LOCATIONS_PK = "LOCATIONS"

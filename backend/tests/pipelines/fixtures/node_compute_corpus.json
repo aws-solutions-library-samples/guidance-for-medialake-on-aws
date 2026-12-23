@@ -14,14 +14,6 @@
       "timeout_s": 0
     }
   },
-  "agent-workflow@1.0.0": {
-    "execution_pattern": "agentcore",
-    "expected": {
-      "memory_mb": 1024,
-      "timeout_s": 300,
-      "ephemeral_storage_mb": 512
-    }
-  },
   "align-window-collect@1.0.0": {
     "execution_pattern": "lambda",
     "expected": {
@@ -658,14 +650,6 @@
       "ephemeral_storage_mb": 512
     }
   },
-  "image-metadata-extract@1.0.0": {
-    "execution_pattern": "lambda",
-    "expected": {
-      "memory_mb": 1024,
-      "timeout_s": 120,
-      "ephemeral_storage_mb": 512
-    }
-  },
   "image-metadata@1.0.0": {
     "execution_pattern": "lambda",
     "expected": {
@@ -1010,14 +994,6 @@
     "expected": {
       "memory_mb": 1024,
       "timeout_s": 870,
-      "ephemeral_storage_mb": 512
-    }
-  },
-  "select-interview@1.0.0": {
-    "execution_pattern": "lambda",
-    "expected": {
-      "memory_mb": 1024,
-      "timeout_s": 35,
       "ephemeral_storage_mb": 512
     }
   },

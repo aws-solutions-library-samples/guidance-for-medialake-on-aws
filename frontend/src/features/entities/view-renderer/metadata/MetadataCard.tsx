@@ -45,7 +45,7 @@
 import { isEntityWritable } from '../../model/activityModel';
 import { useId, useState } from 'react';
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { Archive, Lock, TriangleAlert } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { usePermission } from '@/authorization';
@@ -66,6 +66,7 @@ import {
 import type { Entity } from '../../types';
 import { isRailPlacement } from '../layout';
 import { SectionErrorState } from '../ViewSection';
+import { useReportSectionEmpty, useSectionFlags } from '../SectionVisibilityContext';
 import { useViewSurface } from '../ViewSurfaceContext';
 import type { ViewSectionDefinition } from '../types';
 import { EditableField } from './EditableField';
@@ -76,10 +77,12 @@ import {
   isGateHeldCandidate,
   isInlineEditingEnabled,
   versionCountOf,
-  withOverflow,
+  withoutEmptyEntries,
   type MetadataFieldEntry,
 } from './metadataSectionModel';
 import { useNamespaceFieldWriter } from './useNamespaceFieldWriter';
+
+const NO_ENTRIES: readonly MetadataFieldEntry[] = [];
 
 /** the design system's write mode that explains why a save can land as a candidate. */
 const REVIEW_WRITE_MODE = 'review';
@@ -128,8 +131,11 @@ interface MetadataCardProps {
   namespace: string | null;
   /** Field rows in render order — the caller decided which and in what order. */
   entries: readonly MetadataFieldEntry[];
-  /** Cap before the `＋N more fields` pill. `null` renders every row. */
-  fieldLimit: number | null;
+  /**
+   * Rows behind the `＋N more fields` pill (the block folds them). Absent for a curated
+   * group, which renders exactly what its author listed.
+   */
+  moreEntries?: readonly MetadataFieldEntry[];
   /**
    * Whether a schema block claims `namespace`, so its config (title, write mode) can
    * be read. `false` for an entity type's own namespace that no block claims
@@ -146,7 +152,7 @@ export function MetadataCard({
   summary,
   namespace,
   entries,
-  fieldLimit,
+  moreEntries = NO_ENTRIES,
   namespaceHasBlock = true,
 }: MetadataCardProps) {
   const { t } = useI18n('entities');
@@ -219,7 +225,21 @@ export function MetadataCard({
    */
   const lockedBySchema = typeEntry?.displayName?.trim() || typeToken;
 
-  const { visible, hiddenCount } = withOverflow(entries, fieldLimit, showAll);
+  // Empty fields are dropped first, so "+N more" counts fields that have something to
+  // show. A field the reader can edit inline stays, empty or not.
+  const { hideEmptyFields } = useSectionFlags(section);
+  const shown = withoutEmptyEntries(entries, hideEmptyFields, canEditField);
+  const behindPill = withoutEmptyEntries(moreEntries, hideEmptyFields, canEditField);
+  // The block's display settings decided which rows sit behind the pill; there is no cap.
+  const visible = showAll ? [...shown, ...behindPill] : shown;
+  const hiddenCount = showAll ? 0 : behindPill.length;
+  // The section has nothing to show once no field is left to draw, on the card or behind
+  // the pill. Held back until the entity has loaded (an absent entity yields no entries)
+  // and while the chain read fails.
+  useReportSectionEmpty(
+    section,
+    entity !== undefined && !versionsQuery.isError && shown.length === 0 && behindPill.length === 0
+  );
 
   // DESIGN gives the `.line` key column two widths: 108px in the rail arrangement,
   // 96px in a zone card. The section's own placement is the only thing that knows

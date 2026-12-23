@@ -247,16 +247,17 @@ class NodeRequirementDecl(SourceManifestModel):
 
 
 class ModelRequirementDecl(SourceManifestModel):
-    """A self-hosted model the package's content needs (runtime-models).
+    """A self-hosted model some content needs (runtime-models).
 
-    Declared beside ``node_requirements`` and planned the same way, but it is not a
-    resource: there is no ``model`` resource kind, and an uninstall leaves the model
-    (it is deployment-wide). The import plan reports whether a matching model is
-    installed; when the job finalizes, a missing one is installed (an out-of-range one
-    upgraded) through the Models Service, and the outcome is recorded in the
-    installation. An import succeeds either way. ``model_id`` is the model package id
-    (``extensions/models/<model_id>``) and ``version_range`` the semver range its
-    installed version must satisfy.
+    Declared on a package or on a standalone resource, beside ``node_requirements``,
+    and planned the same way, but it is not a resource: there is no ``model`` resource
+    kind, and an uninstall leaves the model (it is deployment-wide). The import plan
+    gathers the declarations of everything it creates, merges them to one row per model
+    (``domain.model_requirements``) and reports whether a matching model is installed;
+    when the job finalizes, a missing one is installed (an out-of-range one upgraded)
+    through the Models Service, and the outcome is recorded in the installation.
+    ``model_id`` is the model package id (``extensions/models/<model_id>``) and
+    ``version_range`` the semver range its installed version must satisfy.
     """
 
     model_id: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,127}$")
@@ -499,17 +500,22 @@ class TemplatePackageSpec(SourceManifestModel):
     #: resources; required for a drop (``assert_logical_ids_stable``).
     removed_resources: list[RemovedResourceDecl] = Field(default_factory=list)
     node_requirements: list[NodeRequirementDecl] = Field(default_factory=list)
-    #: Self-hosted models the content needs. Planned, never installed.
+    #: Self-hosted models the package's pipelines call. The import installs any that are
+    #: missing, as it does for the models its resources declare themselves.
     model_requirements: list[ModelRequirementDecl] = Field(default_factory=list)
     hydration: HydrationDecl = Field(default_factory=HydrationDecl)
     security_suppressions: list[SecuritySuppression] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _unique_models(self) -> TemplatePackageSpec:
-        ids = [r.model_id for r in self.model_requirements]
-        if dupes := sorted({i for i in ids if ids.count(i) > 1}):
-            raise ValueError(f"model_requirements names {dupes} more than once")
+        _assert_models_unique(self.model_requirements)
         return self
+
+
+def _assert_models_unique(requirements: list[ModelRequirementDecl]) -> None:
+    ids = [r.model_id for r in requirements]
+    if dupes := sorted({i for i in ids if ids.count(i) > 1}):
+        raise ValueError(f"model_requirements names {dupes} more than once")
 
 
 class TemplatePackageSource(SourceManifestModel):
@@ -573,11 +579,22 @@ class StandaloneResourceSpec(SourceManifestModel):
     #: Defaulted, so releases published before the field existed still validate — and
     #: an empty list is the honest answer for a resource whose nodes need nothing.
     node_requirements: list[NodeRequirementDecl] = Field(default_factory=list)
+    #: The self-hosted models this resource calls. Any kind may declare them; today only
+    #: pipelines do. An import gathers them over everything it creates, including what
+    #: it pulls in as a dependency, so importing the resource on its own, or as another
+    #: resource's dependency, installs what it needs. Defaulted, so releases published
+    #: before the field existed still validate.
+    model_requirements: list[ModelRequirementDecl] = Field(default_factory=list)
     hydration: HydrationDecl = Field(default_factory=HydrationDecl)
     security_suppressions: list[SecuritySuppression] = Field(default_factory=list)
     #: Breaking changes against the predecessor on the same compatibility line that
     #: the author declares are not public (``TEMPLATE-035`` otherwise).
     compatibility_waivers: list[CompatibilityWaiver] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unique_models(self) -> StandaloneResourceSpec:
+        _assert_models_unique(self.model_requirements)
+        return self
 
 
 class StandaloneResourceSource(SourceManifestModel):
@@ -685,6 +702,7 @@ class PublishedStandaloneSpec(InternalModel):
     snapshot: ResourceSnapshot
     variables: list[VariableDecl] = Field(default_factory=list)
     dependencies: list[PublishedDependency] = Field(default_factory=list)
+    model_requirements: list[ModelRequirementDecl] = Field(default_factory=list)
 
 
 class PublishedStandaloneResource(InternalModel):

@@ -24,9 +24,6 @@ sources:
 - id: agents-models-registry
   title: backend/src/agents/domain/models_registry.py
   resource: ../../../backend/src/agents/domain/models_registry.py
-- id: agents-prompt-projection
-  title: backend/src/agents/domain/prompt_projection.py
-  resource: ../../../backend/src/agents/domain/prompt_projection.py
 - id: agents-chat-capabilities
   title: backend/src/agents/domain/chat_capabilities.py
   resource: ../../../backend/src/agents/domain/chat_capabilities.py
@@ -89,7 +86,6 @@ computes a content digest, and emits `AgentVersionPublished`. The service checks
 | Skill references | Each `{skill_id, version}` names a published skill version that is entitled to the agent's owner. |
 | Direct tools | Each identifier names a known tool. |
 | Release notes | At most 2,000 characters. |
-| Prompt references | Each referenced prompt version is selectable in the prompt projection, and its content carries the recorded digest. The service copies the content into the version. A copy in the request body is ignored. |
 
 A publish creates two deployments on the shared runtimes: `jwt` with `agui` for chat runs, and
 `iam` with `http` for task, child and external runs. Both use the qualifier `live`, weight
@@ -174,14 +170,9 @@ Every change emits `ModelProfileChanged` with the tenant `SYSTEM`. A profile car
 display name of at most 120 characters, the provider model identifier, fallback provider model
 identifiers, modalities, a `chat` flag and a status.
 
-### Prompt projection
+### Prompts
 
-The agents service keeps a projection of the prompts domain, so a publish never reads the
-prompts domain on the request path. The prompt projection worker consumes the events
-`PromptVersionPublished`, `PromptVersionDeprecated`, `PromptArchived` and `PromptRestored` from
-the source `media-lake.prompts`. A published version becomes selectable, a deprecated version is
-not selectable, an archived prompt hides every version, and a restore shows them again.
-Each event applies once per event identifier.
+The agents service keeps no copy of the prompts domain. An agent or skill that uses a prompt reads and applies it at run time through the Prompts API (the `use_prompt` and `run_prompt` tools), so a published prompt version reaches the next run without a new agent version.
 
 ### Chat capabilities
 

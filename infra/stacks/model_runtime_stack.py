@@ -10,7 +10,8 @@ What it owns:
 * the ``modelctl-images`` repository and the ``modelctl-artifacts`` bucket;
 * ``modelctl-runtime-boundary``, attached to every IAM role this stack creates;
 * the shared ``modelctl-sagemaker-async-exec`` role (F5);
-* the restricted S3 gateway endpoint on the isolated model route tables;
+* the restricted S3 gateway endpoint on the isolated model route tables (none when
+  ``models_use_private_subnets`` puts models in the private subnets);
 * the shared async SNS topics, the endpoint-state EventBridge rule and the empty Hub
   import secret;
 * the ``deploy_model`` worker with the SageMaker-driver IAM, bundled from the ``runtime`` package
@@ -296,6 +297,12 @@ class ModelRuntimeStackProps:
     location_accounts: tuple[str, ...] = ()
     #: ``models.runtime.locations.organization_id``: replaces the account list when set.
     location_organization_id: str | None = None
+    #: ``network.existing_vpc.models_use_private_subnets``: the model subnets are the
+    #: private subnets, whose route tables already carry (or may carry) the general S3
+    #: gateway endpoint, and a route table takes one S3 gateway endpoint. So no
+    #: restricted endpoint is created; the model security group still limits egress to
+    #: HTTPS to S3.
+    models_use_private_subnets: bool = False
 
 
 class ModelRuntimeStack(Stack):
@@ -371,7 +378,10 @@ class ModelRuntimeStack(Stack):
         self._lambda_exec_role = self._create_lambda_exec_role()
 
         # ── Network: the restricted S3 gateway endpoint ──────────
-        self._s3_endpoint = self._create_restricted_s3_endpoint()
+        # Not with shared private subnets: see ModelRuntimeStackProps.
+        self._s3_endpoint = (
+            None if props.models_use_private_subnets else self._create_restricted_s3_endpoint()
+        )
 
         # ── Hub import secret ──────────────────────────────────
         self._hub_secret = secretsmanager.Secret(
@@ -1751,7 +1761,7 @@ class ModelRuntimeStack(Stack):
             f"aws:ResourceTag/{ModelRuntime.TAG_RESOURCE_OWNER}": ModelRuntime.RESOURCE_OWNER_VALUE,
         }
         net = self._network
-        vpc = {
+        vpc: dict[str, dict[str, Any]] = {
             "ForAllValues:StringEquals": {
                 "lambda:SubnetIds": list(net["subnet_ids"]),
                 "lambda:SecurityGroupIds": [net["security_group_id"]],
@@ -2500,7 +2510,7 @@ class ModelRuntimeStack(Stack):
     def _create_build_state_machine(self) -> sfn.StateMachine:
         """``modelctl-build``: resolve, images (.sync), role, staging (.sync), finalize."""
         request = {f"{k}.$": f"$.{k}" for k in _BUILD_REQUEST_FIELDS}
-        lambda_retry = {
+        lambda_retry: dict[str, Any] = {
             "errors": [
                 "Lambda.ServiceException",
                 "Lambda.AWSLambdaException",
@@ -2807,7 +2817,7 @@ class ModelRuntimeStack(Stack):
         receives the Hub import token as a ``SECRETS_MANAGER`` variable only on the branch
         for a run the API marked ``withToken`` (a ``valid`` token, or a token check).
         """
-        lambda_retry = {
+        lambda_retry: dict[str, Any] = {
             "errors": [
                 "Lambda.ServiceException",
                 "Lambda.AWSLambdaException",

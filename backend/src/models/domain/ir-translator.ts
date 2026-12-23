@@ -1,15 +1,15 @@
 /**
  * IR → wire translation for AI-SDK destinations.
  *
- * The Prompt Service hands over a provider-agnostic IR; this module turns it into
- * `ModelMessage[]` for the Vercel AI SDK, which then speaks Bedrock's, Fireworks',
- * or any other adapter's dialect. Everything provider-specific that CAN be
- * expressed generically is expressed here once, so no adapter re-derives it.
+ * The Prompt Service hands over a provider-agnostic IR whose media parts carry
+ * asset REFERENCES; `execute-invocation` resolves those to fetchable URLs
+ * ({@link resolveIrMedia}) before this module turns the IR into `ModelMessage[]`
+ * for the Vercel AI SDK, which then speaks Bedrock's, Fireworks' or any other
+ * adapter's dialect. Everything provider-specific that CAN be expressed
+ * generically is expressed here once, so no adapter re-derives it.
  *
- * v1 collapsed this whole step into `JSON.stringify(content)`, which turned an
- * image reference into the literal text `{"type":"media",...}` and made every
- * multimodal prompt silently useless. Each mapping below exists because a part
- * type has a real wire representation that a string does not.
+ * A text part's `cacheBoundary` becomes a Bedrock `cachePoint` when the fit check
+ * said the model honours caching; other providers ignore it.
  *
  * Destinations with no messages array at all (fal, TwelveLabs Pegasus) do NOT go
  * through here — see `infra/pegasus-adapter.ts` and `flattenIrToPrompt`.
@@ -25,12 +25,61 @@
 import type { ModelMessage, FilePart, ImagePart, ProviderMetadata, TextPart } from 'ai';
 import type { DestinationProfile } from './destination-profile.js';
 import type {
-    EntityAnchor,
     IntermediateRepresentation,
-    IrMessage,
-    IrPart,
+    IrMediaPart,
     IrRole,
+    IrTextPart,
 } from './prompt-ir.js';
+import { isTextPart } from './prompt-ir.js';
+
+/**
+ * A media part whose reference has been resolved to a URL the provider can fetch
+ * (`execute-invocation` does this through the Assets service). `url` is null
+ * when resolution was impossible; the translator then names the problem in text.
+ */
+export interface ResolvedMediaPart extends IrMediaPart {
+    url: string | null;
+    /** Why `url` is null, when it is. */
+    unresolved?: string;
+}
+
+/** An IR whose media parts carry resolved URLs. */
+export interface ResolvedIr {
+    messages: { role: IrRole; parts: (IrTextPart | ResolvedMediaPart)[] }[];
+}
+
+/**
+ * Attach resolved URLs to an IR's media parts in order. `resolve` is called once per
+ * media part; a thrown error becomes an `unresolved` reason rather than a failed run,
+ * so the request echo names the part that could not be fetched.
+ */
+export async function resolveIrMedia(
+    ir: IntermediateRepresentation,
+    resolve: (part: IrMediaPart) => Promise<string | null>,
+): Promise<ResolvedIr> {
+    const messages: ResolvedIr['messages'] = [];
+    for (const message of ir.messages) {
+        const parts: (IrTextPart | ResolvedMediaPart)[] = [];
+        for (const part of message.parts) {
+            if (isTextPart(part)) {
+                parts.push(part);
+                continue;
+            }
+            try {
+                const url = await resolve(part);
+                parts.push({ ...part, url, ...(url ? {} : { unresolved: 'no URL could be resolved' }) });
+            } catch (error) {
+                parts.push({
+                    ...part,
+                    url: null,
+                    unresolved: error instanceof Error ? error.message : String(error),
+                });
+            }
+        }
+        messages.push({ role: message.role, parts });
+    }
+    return { messages };
+}
 
 /** A part of a user message that the AI SDK accepts. */
 type UserPart = TextPart | ImagePart | FilePart;
@@ -117,141 +166,85 @@ export function mimeTypeForUrl(url: string, mediaClass: string): string {
  * meaningless key.
  */
 function cacheOptions(
-    part: IrPart,
+    part: IrTextPart | ResolvedMediaPart,
     profile: DestinationProfile,
+    options: TranslateOptions,
 ): { providerOptions?: ProviderMetadata } {
-    if (!part.cacheable || !profile.supportsPromptCaching) return {};
-    if (profile.providerId !== 'bedrock') return {};
+    if (!isTextPart(part) || !part.cacheBoundary) return {};
+    if (options.useCacheBoundaries === false) return {};
+    if (!profile.supportsPromptCaching || profile.providerId !== 'bedrock') return {};
     return { providerOptions: { bedrock: { cachePoint: { type: 'default' } } } };
 }
 
 /**
- * How an entity anchor is described to a destination without native named media
- * sources.
+ * Turn a resolved media part into the AI SDK part that carries it.
  *
- * The capability gate already rejects a prompt that REQUIRES anchors on such a
- * destination. This path handles the softer case: anchors are present but the
- * prompt does not depend on the `<@name>` mechanic, so the image is still sent
- * and the name is introduced in prose. Naming it in text is what lets a
- * subsequent `<@name>` mention in the body still refer to something.
+ * `image` becomes an `ImagePart` because providers have a dedicated image slot
+ * with its own size and format handling; everything else becomes a `FilePart`,
+ * the SDK's general binary channel. Both take a `URL` — never bytes — so a 2 GB
+ * video is fetched by the provider rather than base64-inflated through a Lambda.
  */
-function entityAnchorParts(anchors: EntityAnchor[], profile: DestinationProfile): UserPart[] {
-    const parts: UserPart[] = [];
-    for (const anchor of anchors) {
-        const label = anchor.description
-            ? `Reference image for "${anchor.name}": ${anchor.description}`
-            : `Reference image for "${anchor.name}".`;
-        parts.push({ type: 'text', text: label });
-        const mediaPart = mediaPartFor(
-            { type: 'image_ref', mediaUrl: anchor.mediaUrl, mediaType: anchor.mediaType },
-            profile,
-        );
-        if (mediaPart) parts.push(mediaPart);
+function mediaPartFor(part: ResolvedMediaPart): UserPart | null {
+    const label = part.name ? `'${part.name}'` : part.type;
+    if (!part.url) {
+        // Dropping it silently would send a prompt that reads as if the media were
+        // attached, so surface it as text the caller can see in the request echo.
+        return { type: 'text', text: `[unresolvable media reference ${label}: ${part.unresolved ?? 'no URL'}]` };
     }
-    return parts;
-}
-
-/**
- * Turn a media IR part into the AI SDK part that carries it.
- *
- * `image_ref` becomes an `ImagePart` because providers have a dedicated image
- * slot with its own size and format handling; everything else becomes a
- * `FilePart`, which is the SDK's general binary channel. Both take a `URL` —
- * never bytes — so a 2 GB video is fetched by the provider rather than
- * base64-inflated through a Lambda with a 6 MB response limit.
- */
-function mediaPartFor(part: IrPart, profile: DestinationProfile): UserPart | null {
-    if (!part.mediaUrl) return null;
-    const mediaClass = String(part.mediaType ?? 'file');
-    const mimeType = mimeTypeForUrl(part.mediaUrl, mediaClass);
+    const mediaClass = String(part.type ?? 'file');
+    const mimeType = mimeTypeForUrl(part.url, mediaClass);
 
     let url: URL;
     try {
-        url = new URL(part.mediaUrl);
+        url = new URL(part.url);
     } catch {
-        // A non-absolute media URL cannot be fetched by a provider. Dropping it
-        // silently would send a prompt that reads as if the media were attached,
-        // so surface it as text the caller can see in the request echo.
-        return { type: 'text', text: `[unresolvable media reference: ${part.mediaUrl}]` };
+        return { type: 'text', text: `[unresolvable media reference ${label}: ${part.url}]` };
     }
 
-    // Parseability is not reachability. `new URL('s3://bucket/key')` succeeds —
-    // the URL spec accepts any scheme — but no provider can fetch it, so a
-    // bare-`try/catch` guard would hand Bedrock an `s3://` image and get an
-    // opaque provider error. Presigning belongs to the caller (the `presign-url`
-    // node exists for it), so name the problem instead.
+    // Parseability is not reachability. `new URL('s3://bucket/key')` succeeds but
+    // no provider can fetch it.
     if (!FETCHABLE_PROTOCOLS.has(url.protocol)) {
         return {
             type: 'text',
-            text: `[media reference requires a presigned https URL, got '${url.protocol.replace(':', '')}': ${part.mediaUrl}]`,
+            text: `[media reference ${label} requires a fetchable https URL, got '${url.protocol.replace(':', '')}': ${part.url}]`,
         };
     }
 
-    if (part.type === 'image_ref') {
-        return { type: 'image', image: url, mediaType: mimeType, ...cacheOptions(part, profile) };
+    if (part.type === 'image') {
+        return { type: 'image', image: url, mediaType: mimeType };
     }
-    return { type: 'file', data: url, mediaType: mimeType, ...cacheOptions(part, profile) };
+    return { type: 'file', data: url, mediaType: mimeType };
 }
 
-/** Render a schema part as the JSON block the model is meant to read. */
-function schemaPartText(part: IrPart): string | null {
-    if (!part.jsonSchema) return part.text?.trim() || null;
-    const block = JSON.stringify(part.jsonSchema, null, 2);
-    const prefix = part.text?.trim();
-    return prefix ? `${prefix}\n${block}` : block;
-}
 
 /** Convert one IR part into zero or more AI SDK user parts. */
-function translatePart(part: IrPart, profile: DestinationProfile): UserPart[] {
-    switch (part.type) {
-        case 'text': {
-            const text = part.text?.trim();
-            return text ? [{ type: 'text', text, ...cacheOptions(part, profile) }] : [];
-        }
-        case 'image_ref':
-        case 'video_ref':
-        case 'audio_ref':
-        case 'file_ref': {
-            const media = mediaPartFor(part, profile);
-            return media ? [media] : [];
-        }
-        case 'json_schema':
-        case 'schema_ref': {
-            // The renderer already resolved a `schema_ref` to text; a
-            // `json_schema` part still carries the raw schema. Either way this is
-            // a schema the model READS (reference-in-prompt), not the output
-            // contract — that travels separately and is enforced by the caller.
-            const text = schemaPartText(part);
-            return text ? [{ type: 'text', text, ...cacheOptions(part, profile) }] : [];
-        }
-        case 'entity_ref': {
-            // A single anchor inline in the body: emit its label then its image,
-            // so the `<@name>` mention in the surrounding prose has a referent.
-            const parts: UserPart[] = [];
-            const label = part.entityName
-                ? part.text
-                    ? `"${part.entityName}": ${part.text}`
-                    : `Reference image for "${part.entityName}".`
-                : part.text?.trim();
-            if (label) parts.push({ type: 'text', text: label });
-            const media = mediaPartFor({ ...part, type: 'image_ref' }, profile);
-            if (media) parts.push(media);
-            return parts;
-        }
-        default:
-            return [];
+function translatePart(
+    part: IrTextPart | ResolvedMediaPart,
+    profile: DestinationProfile,
+    options: TranslateOptions,
+): UserPart[] {
+    if (isTextPart(part)) {
+        const text = part.text?.trim();
+        if (text) return [{ type: 'text', text, ...cacheOptions(part, profile, options) }];
+        // An empty text part that only carries a boundary: nothing to send.
+        return [];
     }
+    if (part.library || part.resourceId) {
+        // A reference-library entry has no chat representation; the generation
+        // translator maps it. On a chat model its samples arrive as resolved media.
+        if (!part.url) return [];
+    }
+    const media = mediaPartFor(part);
+    return media ? [media] : [];
 }
+
 
 /**
  * Map an IR role onto an AI SDK role.
  *
- * `none` means the prompt was authored for a destination with no role concept.
- * On a destination that HAS roles it becomes `user`, which is the only role
- * guaranteed to accept arbitrary content everywhere. `tool` also becomes `user`:
- * a real `tool` message requires a `toolCallId` pairing with a preceding tool
- * call, which a rendered prompt has no way to supply, and an unpaired tool
- * message is rejected by every provider.
+ * `tool` becomes `user`: a real `tool` message requires a `toolCallId` pairing
+ * with a preceding tool call, which a rendered prompt has no way to supply, and
+ * an unpaired tool message is rejected by every provider.
  */
 function translateRole(role: IrRole): 'system' | 'user' | 'assistant' {
     switch (role) {
@@ -260,7 +253,6 @@ function translateRole(role: IrRole): 'system' | 'user' | 'assistant' {
             return role;
         case 'user':
         case 'tool':
-        case 'none':
         default:
             return 'user';
     }
@@ -276,41 +268,45 @@ function textOnly(parts: UserPart[]): string {
 
 export interface TranslateOptions {
     /**
-     * Extra instruction appended as a final system message — used by
-     * `prompt_instructed` enforcement to state the required output shape.
+     * Extra instruction appended as a final system message — used by best-effort
+     * structured output to state the required output shape.
      */
     appendSystemInstruction?: string;
+    /** From the fit check: emit cache boundaries for this model (default true). */
+    useCacheBoundaries?: boolean;
 }
 
 /**
- * Translate the IR into `ModelMessage[]` for the AI SDK.
+ * Translate a resolved IR into `ModelMessage[]` for the AI SDK.
  *
- * Entity anchors are prepended to the first user message rather than appended:
- * a reference image has to be established before the prose that mentions it,
- * exactly as a human reader would need.
+ * Media inside a system message is deferred into a user message: the SDK's system
+ * message is `content: string` and cannot carry parts.
  */
 export function translateIrToCoreMessages(
-    ir: IntermediateRepresentation,
+    ir: ResolvedIr,
     profile: DestinationProfile,
     options: TranslateOptions = {},
 ): ModelMessage[] {
     const messages: ModelMessage[] = [];
-    const anchorParts = ir.entityAnchors.length ? entityAnchorParts(ir.entityAnchors, profile) : [];
-    let anchorsEmitted = anchorParts.length === 0;
 
     for (const irMessage of ir.messages) {
         const role = translateRole(irMessage.role);
-        const parts = irMessage.parts.flatMap((p) => translatePart(p, profile));
+        const parts = irMessage.parts.flatMap((p) => translatePart(p, profile, options));
         if (parts.length === 0) continue;
 
         if (role === 'system') {
-            // A system message is `content: string` in the SDK — no parts array —
-            // so media in a system segment cannot be represented. Text is kept;
-            // anything else would have to be dropped silently, so it is instead
-            // deferred into the first user message below.
             const systemText = textOnly(parts);
             const nonText = parts.filter((p) => p.type !== 'text');
-            if (systemText) messages.push({ role: 'system', content: systemText });
+            if (systemText) {
+                const cached = parts.find((p) => p.type === 'text' && 'providerOptions' in p) as
+                    | (TextPart & { providerOptions?: ProviderMetadata })
+                    | undefined;
+                messages.push({
+                    role: 'system',
+                    content: systemText,
+                    ...(cached?.providerOptions ? { providerOptions: cached.providerOptions } : {}),
+                });
+            }
             if (nonText.length) {
                 messages.push({ role: 'user', content: nonText as UserPart[] });
             }
@@ -318,22 +314,12 @@ export function translateIrToCoreMessages(
         }
 
         if (role === 'assistant') {
-            // Assistant turns come from conversation history, which the renderer
-            // emits as text only.
             const assistantText = textOnly(parts);
             if (assistantText) messages.push({ role: 'assistant', content: assistantText });
             continue;
         }
 
-        const content = anchorsEmitted ? parts : [...anchorParts, ...parts];
-        anchorsEmitted = true;
-        messages.push({ role: 'user', content });
-    }
-
-    // Anchors declared but no user message to attach them to: emit them alone
-    // rather than dropping the media the author explicitly attached.
-    if (!anchorsEmitted) {
-        messages.push({ role: 'user', content: anchorParts });
+        messages.push({ role: 'user', content: parts });
     }
 
     if (options.appendSystemInstruction) {
@@ -341,91 +327,116 @@ export function translateIrToCoreMessages(
     }
 
     // Every provider requires at least one message. An IR that renders to nothing
-    // (all segments conditional-skipped) would otherwise fail deep inside the
-    // provider SDK with an opaque error.
+    // would otherwise fail deep inside the provider SDK with an opaque error.
     if (messages.length === 0) {
-        throw new Error(
-            'Prompt rendered to an empty message list — every segment was skipped by its conditional or produced no content',
-        );
+        throw new Error('Prompt rendered to an empty message list — the body produced no content');
     }
 
     return messages;
 }
 
 /**
- * Flatten the IR into one prompt string plus its media, for destinations with no
- * messages array at all (fal, TwelveLabs Pegasus).
+ * Flatten a resolved IR into one prompt string plus its media, for destinations
+ * with no messages array at all (fal, TwelveLabs Pegasus, the generation
+ * translator).
  *
- * Role labels are prefixed in prose (`System: …`) rather than dropped, because
- * losing the distinction between an instruction and the content it applies to
- * changes what the prompt asks. The capability gate independently rejects
- * prompts whose roles are load-bearing (`needsRoles`), so this path only ever
- * sees prompts that tolerate flattening.
+ * Role labels are prefixed in prose (`System: …`) only when the prompt has more
+ * than one role; a single-turn prompt prefixed with "User:" reads as transcript
+ * noise to a model that has no role concept.
  */
 export interface FlattenedPrompt {
     prompt: string;
-    /** Media URLs in IR order, coarse class preserved. */
-    media: { url: string; mediaClass: string; entityName?: string }[];
+    /** Media in IR order with purpose and name, so a translator can map by purpose. */
+    media: {
+        url: string;
+        mediaClass: string;
+        name?: string;
+        purpose?: string;
+        strength?: number | null;
+        controlType?: string | null;
+        library?: ResolvedMediaPart['library'];
+        resourceId?: string | null;
+    }[];
 }
 
-export function flattenIrToPrompt(ir: IntermediateRepresentation): FlattenedPrompt {
+/**
+ * How a destination writes a media part INTO its prompt text. Called once per
+ * media part, with its 1-based index among the media of the same class; the token
+ * returned is spliced where the part sat in the author's text (Pegasus `<@name>`,
+ * Kling `@Element1` / `<<<voice_1>>>`). `null` leaves the text alone: the media is
+ * attached by purpose, which is every destination without inline references.
+ */
+export type InlineTokenRenderer = (part: ResolvedMediaPart, indexInClass: number) => string | null;
+
+/** Pegasus names a media source in the prompt as `<@name>`; the main video is `main`. */
+export const pegasusInlineToken: InlineTokenRenderer = (part) =>
+    part.purpose === 'reference' && part.name ? `<@${part.name}>` : null;
+
+/** Kling O1 (fal): `@Element1` for the Nth subject element, `<<<voice_1>>>` for the Nth voice. */
+export const klingInlineToken: InlineTokenRenderer = (part, index) => {
+    if (part.purpose === 'subject' && part.type === 'image') return `@Element${index}`;
+    if (part.purpose === 'voice' || part.type === 'audio') return `<<<voice_${index}>>>`;
+    return null;
+};
+
+export function flattenIrToPrompt(ir: ResolvedIr, inlineToken?: InlineTokenRenderer): FlattenedPrompt {
     const chunks: string[] = [];
     const media: FlattenedPrompt['media'] = [];
+    const indexByClass = new Map<string, number>();
 
-    for (const anchor of ir.entityAnchors) {
-        media.push({ url: anchor.mediaUrl, mediaClass: String(anchor.mediaType), entityName: anchor.name });
-    }
-
-    // Label roles only when the prompt actually has more than one. A
-    // single-turn prompt prefixed with "User:" reads as transcript noise to a
-    // model that has no role concept, and Pegasus prompts are overwhelmingly
-    // single-turn.
     const distinctRoles = new Set(ir.messages.map((m) => m.role));
     const labelRoles = distinctRoles.size > 1;
 
     for (const message of ir.messages) {
         const label = labelRoles ? roleLabel(message.role) : '';
+        // Text on either side of a media part joins with a space, so a token spliced
+        // where the author wrote `{{media photo}}` reads as part of its sentence; two
+        // text parts with nothing between them (a cache boundary) stay paragraphs.
+        let run = '';
+        let afterMedia = false;
+        const flush = () => {
+            const text = run.trim();
+            if (text) chunks.push(label ? `${label} ${text}` : text);
+            run = '';
+        };
         for (const part of message.parts) {
-            switch (part.type) {
-                case 'text': {
-                    const text = part.text?.trim();
-                    if (text) chunks.push(label ? `${label} ${text}` : text);
-                    break;
+            if (isTextPart(part)) {
+                const text = part.text?.trim();
+                if (!text) continue;
+                if (run && afterMedia) run = `${run} ${text}`;
+                else {
+                    flush();
+                    run = text;
                 }
-                case 'json_schema':
-                case 'schema_ref': {
-                    const text = schemaPartText(part);
-                    if (text) chunks.push(text);
-                    break;
-                }
-                case 'image_ref':
-                case 'video_ref':
-                case 'audio_ref':
-                case 'file_ref': {
-                    if (part.mediaUrl) {
-                        media.push({ url: part.mediaUrl, mediaClass: String(part.mediaType ?? 'file') });
-                    }
-                    break;
-                }
-                case 'entity_ref': {
-                    if (part.mediaUrl && part.entityName) {
-                        media.push({
-                            url: part.mediaUrl,
-                            mediaClass: String(part.mediaType ?? 'image'),
-                            entityName: part.entityName,
-                        });
-                    }
-                    if (part.text?.trim()) chunks.push(part.text.trim());
-                    break;
-                }
+                afterMedia = false;
+                continue;
+            }
+            if (part.url || part.library || part.resourceId) {
+                const mediaClass = String(part.type ?? 'file');
+                const index = (indexByClass.get(mediaClass) ?? 0) + 1;
+                indexByClass.set(mediaClass, index);
+                const token = inlineToken?.(part, index) ?? null;
+                if (token) run = run ? `${run} ${token}` : token;
+                afterMedia = true;
+                media.push({
+                    url: part.url ?? '',
+                    mediaClass,
+                    name: part.name,
+                    purpose: part.purpose ?? 'context',
+                    strength: part.strength ?? null,
+                    controlType: part.controlType ?? null,
+                    library: part.library ?? null,
+                    resourceId: part.resourceId ?? null,
+                });
             }
         }
+        flush();
     }
 
     return { prompt: chunks.join('\n\n'), media };
 }
 
-/** Prose role prefix for a flattened prompt; empty for roleless content. */
+/** Prose role prefix for a flattened prompt. */
 function roleLabel(role: IrRole): string {
     switch (role) {
         case 'system':
@@ -436,7 +447,6 @@ function roleLabel(role: IrRole): string {
             return 'User:';
         case 'tool':
             return 'Tool result:';
-        case 'none':
         default:
             return '';
     }

@@ -13,6 +13,24 @@
     call get_playback for that asset (tools/call); the result opens the player here. A
     host that does not proxy tool calls gets a ui/message asking Claude to play it.
 
+  A live-source asset (a watched source, or a range cut from one) has no proxy file. For
+  it get_playback hands the player a WINDOW instead of a video URL: about ten minutes of
+  the source store's own MPEG-TS segments, each a presigned URL with its start and length
+  in the asset's milliseconds (embed.tams). The player writes an HLS media playlist from
+  that list in memory and plays it with hls.js (Media Source Extensions); the segments
+  are fetched straight from the store, nothing is rendered or copied for it. Playback
+  time is mapped back to the asset's own time, so the transcript, marks, comments and
+  clips mean the same as in a file. Earlier / Later (and reaching the end) ask
+  get_playback for the neighbouring window through the host. hls.js is inlined below by
+  the Gateway interceptor (hls.min.js beside this file); this needs the host's
+  content policy to admit the store's host for fetch and blob: for media, and when it
+  does not the player says why and shows the link.
+
+  A source whose video and audio are separate flows hands the player two lists
+  (embed.tams.segments is the video flow's, embed.tams.audio.segments the audio flow's).
+  They play as an HLS master playlist with the audio as an alternate rendition, each
+  with its own in-memory playlist; the asset's time is still read from the video list.
+
   When the host proxies tool calls, the player also has review actions: Mark in / Mark
   out a clip, comment on the asset, the moment or the clip (add_comment), read the
   comments (list_comments, a click seeks), and add the asset or clip to a collection
@@ -94,6 +112,11 @@
   .card[disabled] { cursor: default; opacity: .6; outline: none; }
   .thumb { aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; position: relative; }
   .thumb .dur { position: absolute; right: 4px; bottom: 4px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; padding: 1px 4px; border-radius: 3px; }
+  /* No picture (yet): the Media Lake mark on a dark tile, not a black box. */
+  .thumb.empty { background: linear-gradient(135deg, #0f172a, #1e3a5f); display: flex; align-items: center; justify-content: center; }
+  .thumb .mark { width: 30%; max-width: 56px; color: #93c5fd; opacity: .6; }
+  .thumb:not(.empty) .mark { display: none; }
+  .thumb .live { position: absolute; left: 4px; top: 4px; background: #dc2626; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .04em; padding: 1px 5px; border-radius: 3px; }
   .card .cap { padding: 6px 8px; }
   .card .cap .t { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .back { margin-bottom: 6px; }
@@ -145,8 +168,9 @@
         <div class="bar" id="bar" hidden><div class="span" id="span"></div><div class="span mark" id="markSpan" hidden></div><div class="head" id="head"></div></div>
         <div class="meta">
           <span class="title" id="title"></span>
-          <span class="muted"><span id="range"></span> <button class="link" id="open" type="button">Open in Media Lake</button></span>
+          <span class="muted"><button class="link" id="earlier" type="button" hidden>Earlier</button> <span id="range"></span> <button class="link" id="later" type="button" hidden>Later</button> <button class="link" id="open" type="button">Open in Media Lake</button></span>
         </div>
+        <div class="muted" id="recorded" hidden></div>
       </div>
       <div id="review" hidden>
         <div class="actions">
@@ -193,6 +217,13 @@
   let asset = null;          // the asset in the player: {assetId, title}
   let marks = { inS: null, outS: null };
   let collectTarget = null;  // {label, refs: [...]} for the collection picker
+  let win = null;            // a segment window being played: see makeWindow
+  let hls = null;            // the hls.js instance playing it
+  let fromGrid = false;      // the player was opened from a grid card
+  let loadingWindow = false; // a neighbouring window is being fetched
+  let autoplay = false;      // start playing once the next window is ready
+  let blocked = "";          // what the host's content policy last refused, for the message
+  let viewSeq = 0;           // the player view on screen; listeners of an older one do nothing
 
   // --- MCP Apps transport (JSON-RPC 2.0 over postMessage) --------------------------
   function send(msg) { window.parent.postMessage(msg, "*"); }
@@ -205,6 +236,53 @@
     });
   }
   function notify(method, params) { send({ jsonrpc: "2.0", method, params: params || {} }); }
+
+  // --- the stream library (hls.js), read only for a live window --------------------
+  // Its own resource, not part of this page (which stays small, so the host's first
+  // load is quick). Read through the host, checked against the digest the server wrote
+  // here, and only then run. "" when the server has no usable copy.
+  const HLS_URI = "__HLS_URI__";
+  const HLS_SHA256 = "__HLS_SHA256__";
+  let hlsLoad = null;
+  async function sha256Hex(text) {
+    const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function runScript(text, viaBlob) {
+    return new Promise((resolve) => {
+      const s = document.createElement("script");
+      if (viaBlob) {
+        const url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+        s.src = url;
+        s.onload = s.onerror = () => { URL.revokeObjectURL(url); resolve(); };
+        document.head.appendChild(s);
+      } else {
+        s.textContent = text;
+        document.head.appendChild(s);
+        resolve();
+      }
+    });
+  }
+  function loadHls() {
+    if (window.Hls) return Promise.resolve(true);
+    if (!HLS_URI || !HLS_SHA256) return Promise.resolve(false);
+    if (!hlsLoad) {
+      hlsLoad = request("resources/read", { uri: HLS_URI }, 30000)
+        .then(async (r) => {
+          const c = ((r && r.contents) || []).find((x) => typeof x.text === "string");
+          if (!c) return false;
+          // The text comes the same way as this page; the digest also catches a host
+          // that hands back another resource. A frame without SubtleCrypto skips it.
+          if (window.crypto && crypto.subtle && (await sha256Hex(c.text)) !== HLS_SHA256) return false;
+          // Inline first; a host whose policy refuses inline script may allow blob:.
+          await runScript(c.text, false);
+          if (!window.Hls) await runScript(c.text, true);
+          return !!window.Hls;
+        })
+        .catch(() => false);
+    }
+    return hlsLoad;
+  }
 
   window.addEventListener("message", (event) => {
     // Only the host frame talks to us.
@@ -255,7 +333,52 @@
     reportSize();
   }
   function message(text) { $("msg").textContent = text; show("msg"); }
-  function stopVideo() { video.pause(); video.removeAttribute("src"); video.load(); }
+  function stopVideo() {
+    if (hls) { try { hls.destroy(); } catch (_) {} hls = null; }
+    video.pause(); video.removeAttribute("src"); video.load();
+  }
+  // --- wall-clock time (a live-source window whose clock is known) -------------------
+  // embed.tams.wallOriginMs is the UTC instant (epoch ms) of the asset's time 0, sent
+  // only when the source's clock is a real one. Times are then shown in the viewer's own
+  // time zone, and the recorded instant as ISO 8601 with the local offset. Without it
+  // (a file asset, an unknown clock) every time stays the asset's own m:ss.
+  const pad = (n) => String(n).padStart(2, "0");
+  function wallDate(assetS) { return win && win.wallMs != null ? new Date(win.wallMs + assetS * 1000) : null; }
+  /** A time of the asset as the viewer reads it: local HH:MM:SS, else the asset's m:ss. */
+  function at(assetS) {
+    const d = wallDate(assetS);
+    return d ? pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) : fmt(assetS);
+  }
+  /** ISO 8601 with the local offset: 2026-12-14T15:56:48-05:00. */
+  function isoLocal(d) {
+    const off = -d.getTimezoneOffset(), a = Math.abs(off);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" +
+      pad(d.getMinutes()) + ":" + pad(d.getSeconds()) + (off >= 0 ? "+" : "-") + pad(Math.floor(a / 60)) + ":" + pad(a % 60);
+  }
+  let recordedShown = "";
+  /** When the frame on screen was recorded; hidden when the clock is unknown. */
+  function showRecorded(assetS) {
+    const d = wallDate(typeof assetS === "number" ? assetS : now()), e = $("recorded");
+    if (!d) { e.hidden = true; recordedShown = ""; return; }
+    const text = "Recorded " + isoLocal(d);
+    if (text !== recordedShown) { recordedShown = text; e.textContent = text; e.hidden = false; }
+  }
+  /** Playback time in the asset's own seconds (a segment window starts mid-asset). */
+  function now() { return win ? winAsset(video.currentTime) : video.currentTime; }
+  /** Go to a time of the asset; outside the window being played, fetch the one that has it. */
+  function seek(assetS, play) {
+    if (win && (assetS < win.startS || assetS >= win.endS)) { loadWindow(assetS * 1000, play); return; }
+    video.currentTime = win ? winMedia(assetS) : assetS;
+    if (play) video.play().catch(() => {});
+  }
+  // What the host's content policy refuses is the usual reason a window cannot play, so
+  // it is kept for the message: the directive and the host only, never a whole URL (a
+  // segment URL is a credential).
+  document.addEventListener("securitypolicyviolation", (e) => {
+    let where = String(e.blockedURI || "");
+    try { where = new URL(where).host; } catch (_) { where = where.split("?")[0].slice(0, 40); }
+    blocked = String(e.violatedDirective || "") + " " + where;
+  });
 
   // Signed links expire (video: duration + 15 min; posters: 15 min). A chat reopened
   // later redraws the stored result with its old links, so the view asks for fresh ones
@@ -289,7 +412,9 @@
     return { data: data || {}, embed: embed && typeof embed === "object" ? embed : null };
   }
 
-  function onResult(result, fromCard) {
+  // sameView: the result is another window of the asset already in the player, so the
+  // way back to the grid (if there was one) stays.
+  function onResult(result, fromCard, sameView) {
     if (result.isError) { message("This is not available."); return; }
     const { data, embed } = parseResult(result);
     if (Array.isArray(data.items)) {
@@ -300,10 +425,24 @@
       }
       gridResult = result; renderGrid(data, embed); return;
     }
-    renderPlayer(data, embed, fromCard && !!gridResult);
+    renderPlayer(data, embed, sameView ? fromGrid : (fromCard && !!gridResult));
   }
 
   // --- grid (show_assets) -------------------------------------------------------------
+  /** The Media Lake mark (the favicon's two paths), built as nodes. */
+  function brandMark() {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "mark"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+    for (const d of ["m8 3 4 8 5-5 5 15H2L8 3z", "M4.14 15.08c2.62-1.57 5.24-1.43 7.86.42 2.74 1.94 5.49 2 8.23.19"]) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d); path.setAttribute("fill", "none"); path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "2"); path.setAttribute("stroke-linecap", "round"); path.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(path);
+    }
+    return svg;
+  }
+
   function renderGrid(data, embed) {
     stopVideo();
     const posters = {};
@@ -315,10 +454,18 @@
     for (const item of data.items) {
       if (!item || typeof item.assetId !== "string") continue;
       const card = el("button", "card"); card.type = "button";
-      const thumb = el("div", "thumb");
+      // The mark until a picture has loaded: a live source has no poster, and a poster
+      // that is gone or refused must not leave a black box.
+      const thumb = el("div", "thumb empty");
+      thumb.appendChild(brandMark());
       const poster = safeHttps(posters[item.assetId]);
-      // CSS url() with a quoted, escaped https URL only; never raw input.
-      if (poster) thumb.style.backgroundImage = "url(" + JSON.stringify(poster) + ")";
+      if (poster) {
+        const probe = new Image();
+        // CSS url() with a quoted, escaped https URL only; never raw input.
+        probe.onload = () => { thumb.style.backgroundImage = "url(" + JSON.stringify(poster) + ")"; thumb.classList.remove("empty"); };
+        probe.src = poster;
+      }
+      if (item.live === true) thumb.appendChild(el("span", "live", "LIVE"));
       if (typeof item.durationMs === "number") thumb.appendChild(el("span", "dur", fmt(item.durationMs / 1000)));
       card.appendChild(thumb);
       const cap = el("div", "cap");
@@ -362,15 +509,20 @@
     $("back").hidden = !cameFromGrid;
     $("back").onclick = () => gridResult && onResult(gridResult, false);
     $("title").textContent = data.title || data.assetId || "";
+    fromGrid = !!cameFromGrid;
+    stopVideo(); win = null; blocked = "";
+    showRecorded();
+    $("earlier").hidden = true; $("later").hidden = true;
     const videoUrl = embed && safeHttps(embed.videoUrl);
     const again = { asset_id: data.assetId };
     if (typeof data.startMs === "number") again.startMs = data.startMs;
     if (typeof data.endMs === "number") again.endMs = data.endMs;
     const label = "Play " + (data.title || data.assetId || "that video") + " again.";
+    const tams = embed && embed.tams && Array.isArray(embed.tams.segments) ? embed.tams : null;
+    if (tams) { renderWindow(data, embed, tams, again, label, playerUrl); return; }
     if (videoUrl && isExpired(embed) && refresh(PLAYBACK_TOOL, data.assetId ? again : toolArgs, label)) return;
     if (!videoUrl) {
-      message(data.note || (data.status === "ready" ? "Open the asset in Media Lake to play it." : "No playable version yet."));
-      if (playerUrl) { $("msg").appendChild(document.createElement("br")); const b = $("open").cloneNode(true); b.hidden = false; b.onclick = $("open").onclick; $("msg").appendChild(b); }
+      linkOnly(data.note || (data.status === "ready" ? "Open the asset in Media Lake to play it." : "No playable version yet."), playerUrl);
       return;
     }
     const startS = typeof data.startMs === "number" ? data.startMs / 1000 : 0;
@@ -384,7 +536,11 @@
     renderTranscript(Array.isArray(embed.transcript) ? embed.transcript : []);
     setupReview(data);
     show("player");
+    // A listener left from an earlier view (a card played before this one) must not act
+    // on this one: each view has a number, and its listeners check it.
+    const view = ++viewSeq;
     video.addEventListener("loadedmetadata", () => {
+      if (view !== viewSeq) return;
       // The real shape (portrait, 4:3, scope) replaces the 16:9 placeholder.
       if (video.videoWidth && video.videoHeight) document.documentElement.style.setProperty("--ar", video.videoWidth + " / " + video.videoHeight);
       if (!state.durationS && isFinite(video.duration)) state.durationS = video.duration;
@@ -394,8 +550,228 @@
     video.removeEventListener("timeupdate", onTime);
     video.addEventListener("timeupdate", onTime);
     video.addEventListener("error", () => {
+      if (view !== viewSeq) return;
       if (!refresh(PLAYBACK_TOOL, data.assetId ? again : toolArgs, label)) stale(label);
     }, { once: true });
+  }
+
+  /** The message and the link into Media Lake's own player, when nothing plays here. */
+  function linkOnly(text, playerUrl) {
+    message(text);
+    if (!playerUrl) return;
+    $("msg").appendChild(document.createElement("br"));
+    const b = $("open").cloneNode(true); b.hidden = false; b.onclick = $("open").onclick;
+    $("msg").appendChild(b);
+  }
+
+  // --- segment window (a live-source asset) -------------------------------------------
+  // embed.tams = {segments: [{url, s, d}], hasEarlier, hasLater, growing}: s and d are
+  // the segment's start and length in the asset's milliseconds. Played back, segment i
+  // starts at media time m = the lengths before it, so with a gap in the list (media the
+  // store no longer holds) media time and asset time differ by more than an offset: both
+  // directions go through the table.
+  const WINDOW_S = 600;      // what get_playback hands out per call
+  // Names only: no playlist is ever fetched (see WindowPlaylist).
+  const PLAYLIST_URL = "https://window.invalid/media.m3u8";
+  const VIDEO_URL = "https://window.invalid/video.m3u8";
+  const AUDIO_URL = "https://window.invalid/audio.m3u8";
+  function makeWindow(tams) {
+    const segs = []; let media = 0;
+    for (const x of tams.segments) {
+      if (!x || typeof x.s !== "number" || typeof x.d !== "number" || x.d <= 0) continue;
+      const url = safeHttps(x.url); if (!url) continue;
+      segs.push({ url, a: x.s / 1000, d: x.d / 1000, m: media }); media += x.d / 1000;
+    }
+    if (!segs.length) return null;
+    const last = segs[segs.length - 1];
+    // A source whose video and audio are separate flows: tams.audio.segments is the audio
+    // flow's list (and tams.segments the video flow's). It only plays beside the video;
+    // the asset's time is always read from the video list. Audio that ends before the
+    // video begins has nothing to play against.
+    const audio = [];
+    const list = tams.audio && Array.isArray(tams.audio.segments) ? tams.audio.segments : [];
+    for (const x of list) {
+      if (!x || typeof x.s !== "number" || typeof x.d !== "number" || x.d <= 0) continue;
+      const url = safeHttps(x.url); if (!url) continue;
+      if ((x.s + x.d) / 1000 <= segs[0].a + 0.001) continue;
+      audio.push({ url, a: x.s / 1000, d: x.d / 1000 });
+    }
+    const lang = tams.audio && typeof tams.audio.language === "string" && /^[A-Za-z0-9-]{1,44}$/.test(tams.audio.language) ? tams.audio.language : "";
+    // The UTC instant of the asset's time 0, when the source's clock is a real one.
+    const wallMs = typeof tams.wallOriginMs === "number" && isFinite(tams.wallOriginMs) ? tams.wallOriginMs : null;
+    return { segs, audio: audio.length ? audio : null, lang, wallMs, startS: segs[0].a, endS: last.a + last.d, lenS: media,
+             hasEarlier: !!tams.hasEarlier, hasLater: !!tams.hasLater, growing: !!tams.growing };
+  }
+  /** The last segment whose key (a: asset start, m: media start) is at or before value. */
+  function segAt(key, value) {
+    let lo = 0, hi = win.segs.length - 1, at = 0;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (win.segs[mid][key] <= value) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+    return win.segs[at];
+  }
+  function winAsset(mediaS) { const g = segAt("m", mediaS); return g.a + Math.min(g.d, Math.max(0, mediaS - g.m)); }
+  function winMedia(assetS) { const g = segAt("a", assetS); return g.m + Math.min(g.d, Math.max(0, assetS - g.a)); }
+
+  function mediaPlaylist(entries) {
+    let target = 1;
+    for (const e of entries) if (e.d) target = Math.max(target, Math.ceil(e.d));
+    const out = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:" + target, "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-PLAYLIST-TYPE:VOD"];
+    for (const e of entries) {
+      if (e.gap) out.push("#EXT-X-DISCONTINUITY"); else out.push("#EXTINF:" + e.d.toFixed(3) + ",", e.url);
+    }
+    out.push("#EXT-X-ENDLIST");
+    return out.join("\n") + "\n";
+  }
+  /** An HLS media playlist over the window's segments, in memory. With `paired` (the
+      video beside a separate audio playlist) the lists arrive without a gap, and no
+      break is written: two playlists must break at the same places to play together. */
+  function playlistText(segs, paired) {
+    const entries = []; let end = null;
+    for (const g of segs) {
+      // Media missing between two segments: tell the player the timeline breaks here.
+      if (!paired && end != null && Math.abs(g.a - end) > 0.5) entries.push({ gap: true });
+      entries.push({ d: g.d, url: g.url });
+      end = g.a + g.d;
+    }
+    return mediaPlaylist(entries);
+  }
+  /** The audio flow's playlist, on the video's clock. Playback time 0 is where the
+      video's first segment begins (originS), and audio segments do not start where video
+      segments do, so the first entry's length is how far it reaches past that point:
+      every later entry then starts where it really does. */
+  function audioPlaylistText(audio, originS) {
+    return mediaPlaylist(audio.map((g, i) => ({ d: i === 0 ? Math.max(0.001, g.a + g.d - originS) : g.d, url: g.url })));
+  }
+  /** The playlist that names the two: the video, and the audio as its rendition. */
+  function masterText(lang) {
+    return ["#EXTM3U", "#EXT-X-VERSION:4",
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES' + (lang ? ',LANGUAGE="' + lang + '"' : "") + ',URI="' + AUDIO_URL + '"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=6000000,AUDIO="audio"',
+      VIDEO_URL].join("\n") + "\n";
+  }
+
+  function renderWindow(data, embed, tams, again, label, playerUrl) {
+    const w = makeWindow(tams);
+    if (w && isExpired(embed) && refresh(PLAYBACK_TOOL, data.assetId ? again : toolArgs, label)) return;
+    if (w && !window.Hls && HLS_URI && !hlsLoad) {
+      message("Loading the player...");
+      const view = viewSeq;
+      loadHls().then(() => { if (view === viewSeq) renderWindow(data, embed, tams, again, label, playerUrl); });
+      return;
+    }
+    const Hls = window.Hls;
+    const why = !w ? "This part of the asset has no media to play."
+      : !Hls ? "The player could not be loaded here."
+      : !Hls.isSupported() ? "This app cannot play streamed media here."
+      : "";
+    if (why) { linkOnly(why + " Open the asset in Media Lake to play it.", playerUrl); return; }
+    win = w;
+    // With separate audio, start no earlier than the audio does: nothing plays where
+    // one of the two is missing.
+    const audioS = win.audio ? win.audio[0].a : win.startS;
+    const fromS = audioS > win.startS && audioS < win.endS ? audioS : win.startS;
+    const startS = typeof data.startMs === "number" ? Math.min(Math.max(data.startMs / 1000, fromS), win.endS) : fromS;
+    const endS = typeof data.endMs === "number" ? data.endMs / 1000 : null;
+    state = { startS, endS, durationS: typeof data.durationMs === "number" ? data.durationMs / 1000 : null };
+    video.removeAttribute("poster");
+    $("bar").hidden = true;
+    $("range").textContent = at(win.startS) + " - " + at(win.endS) + (state.durationS ? " of " + fmt(state.durationS) : "");
+    showRecorded(startS);
+    renderTranscript(Array.isArray(embed.transcript) ? embed.transcript : []);
+    setupReview(data);
+    $("earlier").hidden = !(canCallTools && asset && win.hasEarlier);
+    $("later").hidden = !(canCallTools && asset && win.hasLater);
+    // Ten minutes back from where this window begins; later, from where it ends.
+    $("earlier").onclick = () => loadWindow(Math.max(0, win.startS - WINDOW_S) * 1000, !video.paused);
+    $("later").onclick = () => loadWindow(win.endS * 1000, !video.paused);
+    show("player");
+
+    const view = ++viewSeq;
+    // One playlist for a flow that carries both; for separate flows, the playlist that
+    // names the two and one for each.
+    const texts = {};
+    if (win.audio) {
+      texts[PLAYLIST_URL] = masterText(win.lang);
+      texts[VIDEO_URL] = playlistText(win.segs, true);
+      texts[AUDIO_URL] = audioPlaylistText(win.audio, win.startS);
+    } else texts[PLAYLIST_URL] = playlistText(win.segs, false);
+    // hls.js asks its playlist loader for each playlist; this one answers from memory.
+    class WindowPlaylist {
+      constructor() {
+        this.context = null; this.timer = 0;
+        this.stats = { aborted: false, loaded: 0, retry: 0, total: 0, chunkCount: 0, bwEstimate: 0,
+          loading: { start: 0, first: 0, end: 0 }, parsing: { start: 0, end: 0 }, buffering: { start: 0, first: 0, end: 0 } };
+      }
+      load(context, _config, callbacks) {
+        this.context = context;
+        const stats = this.stats; stats.loading.start = performance.now();
+        const text = Object.prototype.hasOwnProperty.call(texts, context.url) ? texts[context.url] : null;
+        this.timer = setTimeout(() => {
+          stats.loading.first = stats.loading.end = performance.now();
+          if (text == null) { callbacks.onError({ code: 404, text: "" }, context, null, stats); return; }
+          stats.loaded = stats.total = text.length;
+          callbacks.onSuccess({ url: context.url, data: text }, stats, context, null);
+        }, 0);
+      }
+      abort() { clearTimeout(this.timer); this.stats.aborted = true; }
+      destroy() { clearTimeout(this.timer); }
+      getCacheAge() { return null; }
+      getResponseHeader() { return null; }
+    }
+    let recovered = false;
+    const failed = (what) => {
+      if (view !== viewSeq) return;
+      stopVideo(); win = null;
+      // A refused request is most often an expired link: one fresh window, then the link.
+      if (/ 40[13]$/.test(what) && refresh(PLAYBACK_TOOL, data.assetId ? again : toolArgs, label)) return;
+      const cause = blocked ? "the app's content policy blocked " + blocked : what;
+      linkOnly("This could not be played here (" + cause + "). Open the asset in Media Lake to play it.", playerUrl);
+    };
+    try {
+      // No worker: the host's content policy may refuse one, and a 6 Mbps stream
+      // transmuxes comfortably on the page. Start where the moment is, not at 0.
+      hls = new Hls({ pLoader: WindowPlaylist, enableWorker: false, startPosition: winMedia(startS),
+                      maxBufferLength: 30, backBufferLength: 60 });
+    } catch (e) { failed("player setup"); return; }
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (view !== viewSeq) return;
+      if (autoplay) { autoplay = false; video.play().catch(() => {}); }
+    });
+    hls.on(Hls.Events.ERROR, (_event, d) => {
+      if (view !== viewSeq || !d || !d.fatal) return;
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) { recovered = true; hls.recoverMediaError(); return; }
+      const code = d.response && typeof d.response.code === "number" ? " " + d.response.code : "";
+      failed(String(d.type) + "/" + String(d.details) + code);
+    });
+    video.addEventListener("loadedmetadata", () => {
+      if (view !== viewSeq) return;
+      if (video.videoWidth && video.videoHeight) document.documentElement.style.setProperty("--ar", video.videoWidth + " / " + video.videoHeight);
+      drawSpan(); reportSize();
+    }, { once: true });
+    video.removeEventListener("timeupdate", onTime);
+    video.addEventListener("timeupdate", onTime);
+    // The element itself can refuse the stream before hls.js reports anything: a host
+    // whose policy has no blob: for media rejects the MediaSource URL (seen with the
+    // policy the MCP Apps specification gives). Without this the view stayed black.
+    video.addEventListener("error", () => {
+      if (view !== viewSeq || !win) return;
+      failed("media element error " + (video.error ? video.error.code : ""));
+    }, { once: true });
+    video.addEventListener("ended", () => {
+      // The end of a window is not the end of the asset: carry on into the next one.
+      if (view === viewSeq && win && win.hasLater) loadWindow(win.endS * 1000, true);
+    }, { once: true });
+    hls.loadSource(PLAYLIST_URL);
+    hls.attachMedia(video);
+  }
+
+  /** Fetch the window that holds a time of the asset (ms) and play it in this view. */
+  function loadWindow(ms, play) {
+    if (!canCallTools || !asset || loadingWindow) return;
+    loadingWindow = true; autoplay = !!play;
+    say("status", "Loading that part...");
+    request("tools/call", { name: PLAYBACK_TOOL, arguments: { asset_id: asset.assetId, startMs: Math.max(0, Math.round(ms)) } }, 30000)
+      .then((r) => { loadingWindow = false; refreshed = false; onResult(r || {}, false, true); })
+      .catch(() => { loadingWindow = false; autoplay = false; say("status", "That part could not be loaded.", true); });
   }
 
   function renderTranscript(list) {
@@ -411,20 +787,20 @@
     };
     for (const r of rows) {
       const row = el("div", "tx-row");
-      row.appendChild(el("span", "tx-time", fmt(r.s / 1000)));
+      row.appendChild(el("span", "tx-time", at(r.s / 1000)));
       const body = el("span");
       if (typeof r.sp === "string" && r.sp) body.appendChild(el("span", "tx-sp", r.sp));
       body.appendChild(document.createTextNode(r.t));
       row.appendChild(body);
-      row.addEventListener("click", () => { video.currentTime = r.s / 1000; video.play().catch(() => {}); });
+      row.addEventListener("click", () => seek(r.s / 1000, true));
       box.appendChild(row); rowEls.push(row);
     }
   }
 
-  function onTime() { drawHead(); followTranscript(); }
+  function onTime() { drawHead(); followTranscript(); showRecorded(); }
   function followTranscript() {
     if (!rows.length) return;
-    const ms = video.currentTime * 1000;
+    const ms = now() * 1000;
     // Rows are time-ordered: binary search for the last row starting at or before now.
     let lo = 0, hi = rows.length - 1, at = -1;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (rows[mid].s <= ms) { at = mid; lo = mid + 1; } else hi = mid - 1; }
@@ -440,23 +816,32 @@
     }
   }
 
+  /** Where a time of the asset sits on the bar, in percent; null when the length is unknown.
+      The bar is the whole asset for a file and the window being played for a segment window. */
+  function barPct(assetS) {
+    if (win) return 100 * winMedia(Math.min(Math.max(assetS, win.startS), win.endS)) / win.lenS;
+    const d = state && state.durationS;
+    return d ? 100 * assetS / d : null;
+  }
   function drawSpan() {
-    const d = state && state.durationS; if (!d || state.endS == null) return;
+    if (!state || state.endS == null) return;
+    const a = barPct(state.startS), b = barPct(state.endS); if (a == null) return;
     $("bar").hidden = false;
-    $("span").style.left = (100 * state.startS / d) + "%";
-    $("span").style.width = Math.max(0.5, 100 * (state.endS - state.startS) / d) + "%";
+    $("span").style.left = a + "%";
+    $("span").style.width = Math.max(0.5, b - a) + "%";
   }
   function drawMarks() {
-    const d = state && state.durationS, m = $("markSpan");
+    const m = $("markSpan");
     const a = marks.inS, b = marks.outS;
     $("markClear").hidden = a == null && b == null;
-    $("markLabel").textContent = a == null ? "" : (b == null ? "at " + fmt(a) : fmt(a) + " - " + fmt(b));
-    if (!d || a == null) { m.hidden = true; return; }
+    $("markLabel").textContent = a == null ? "" : (b == null ? "at " + at(a) : at(a) + " - " + at(b));
+    const from = a == null ? null : barPct(a);
+    if (from == null) { m.hidden = true; return; }
     $("bar").hidden = false; m.hidden = false;
-    m.style.left = (100 * a / d) + "%";
-    m.style.width = Math.max(0.5, 100 * ((b == null ? a : b) - a) / d) + "%";
+    m.style.left = from + "%";
+    m.style.width = Math.max(0.5, barPct(b == null ? a : b) - from) + "%";
   }
-  function drawHead() { const d = state && state.durationS; if (d && !$("bar").hidden) $("head").style.left = (100 * video.currentTime / d) + "%"; }
+  function drawHead() { const p = barPct(now()); if (p != null && !$("bar").hidden) $("head").style.left = p + "%"; }
 
   // --- review actions (tools/call through the host) -----------------------------------
   /** Call a Media Lake tool; resolve with the parsed data, reject with the server's text. */
@@ -481,7 +866,7 @@
   }
   function whereLabel() {
     if (marks.inS == null) return "the whole asset";
-    return marks.outS == null || marks.outS <= marks.inS ? "the moment at " + fmt(marks.inS) : "the clip " + fmt(marks.inS) + " - " + fmt(marks.outS);
+    return marks.outS == null || marks.outS <= marks.inS ? "the moment at " + at(marks.inS) : "the clip " + at(marks.inS) + " - " + at(marks.outS);
   }
   const secondsOf = (t) => (t && typeof t.value === "number" && typeof t.rate === "number" && t.rate > 0) ? t.value / t.rate : null;
   /** [startS, endS|null] of a comment subject, or null for the whole asset. */
@@ -501,10 +886,12 @@
     $("doComments").textContent = "Show comments";
     drawMarks();
   }
-  $("markIn").onclick = () => { marks.inS = video.currentTime; if (marks.outS != null && marks.outS <= marks.inS) marks.outS = null; drawMarks(); };
+  // Marks are the asset's own seconds, so a clip or a comment marked in a segment window
+  // names the same moment as one marked in a file.
+  $("markIn").onclick = () => { marks.inS = now(); if (marks.outS != null && marks.outS <= marks.inS) marks.outS = null; drawMarks(); };
   $("markOut").onclick = () => {
     if (marks.inS == null) marks.inS = 0;
-    if (video.currentTime > marks.inS) marks.outS = video.currentTime; else say("status", "Mark out must be after mark in.", true);
+    if (now() > marks.inS) marks.outS = now(); else say("status", "Mark out must be after mark in.", true);
     drawMarks();
   };
   $("markClear").onclick = () => { marks = { inS: null, outS: null }; drawMarks(); };
@@ -538,8 +925,8 @@
       for (const c of items) {
         const row = el("div", "cm"), span = subjectSpan(c.subject);
         if (span) {
-          const w = el("span", "when", span[1] == null ? fmt(span[0]) : fmt(span[0]) + "-" + fmt(span[1]));
-          w.onclick = () => { video.currentTime = span[0]; video.play().catch(() => {}); };
+          const w = el("span", "when", span[1] == null ? at(span[0]) : at(span[0]) + "-" + at(span[1]));
+          w.onclick = () => seek(span[0], true);
           row.appendChild(w);
         }
         row.appendChild(document.createTextNode(c.body));
@@ -559,7 +946,7 @@
     const ref = markedRef();
     const clip = ref && ref.extent.kind === "time_range";
     openCollect({
-      label: clip ? "the clip " + fmt(marks.inS) + " - " + fmt(marks.outS) + " of " + asset.title : asset.title,
+      label: clip ? "the clip " + at(marks.inS) + " - " + at(marks.outS) + " of " + asset.title : asset.title,
       refs: [clip ? ref : { kind: "asset", assetId: asset.assetId }],
       status: "status", after: "player",
     });
@@ -624,7 +1011,7 @@
   // --- handshake --------------------------------------------------------------------
   request("ui/initialize", {
     protocolVersion: "2026-01-26",
-    appInfo: { name: "media-lake-viewer", version: "1.2.0" },
+    appInfo: { name: "media-lake-viewer", version: "1.4.0" },
     appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
   }).then((r) => {
     const ctx = (r && r.hostContext) || {};

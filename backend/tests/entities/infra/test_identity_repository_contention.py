@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from botocore.exceptions import ClientError
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +79,7 @@ def _attach(repo):
         crop_key="tenants/t-1/faces/crop-0.jpg",
         attached_by={"principal": "pipeline-node"},
         authorized_by={"policy_ref": "faces/unattended-resolve@v1", "run_id": "run-1"},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -159,5 +159,5 @@ class TestDeactivateRetriesLostContention:
     def test_the_decrement_on_the_shared_index_row_is_re_sent(self, wired):
         repo, client, _table, _slept = wired
         client.transact_write_items.side_effect = [_cancelled(*CONFLICT), None]
-        repo.IdentityRepository().deactivate_face("t-1", "e-1", "face-abc", ctx=test_ctx())
+        repo.IdentityRepository().deactivate_face("t-1", "e-1", "face-abc", ctx=make_test_ctx())
         assert client.transact_write_items.call_count == 2

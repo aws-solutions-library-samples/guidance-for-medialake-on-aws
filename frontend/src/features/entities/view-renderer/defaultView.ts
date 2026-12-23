@@ -33,6 +33,12 @@
  * - **Every section has a heading.** A section with no label reads "Section".
  * - **Largest first.** Relationship sections are ordered by how many links they hold, so
  *   the page opens on what the entity is mostly connected to.
+ * - **The poster goes left when there is one.** An entity with key art to draw uses the
+ *   `rail` arrangement, as the designed person page does: the art in the left column with
+ *   its metadata under it, and everything else in one column beside it. An entity with
+ *   nothing to draw stays `stacked`, so no page spends a column on a monogram. "Has key
+ *   art" is asked of the same functions the rail draws with (see {@link hasKeyArt}),
+ *   so the generator and the rail cannot disagree about whether there is a picture.
  * - **Lists preview and page.** Each relationship section shows a short preview with
  *   "View all", so an entity with hundreds of links stays a few screens tall.
  * - **The direction is stated, never derived.** The summary names the direction of each
@@ -45,7 +51,10 @@
 
 import type { ContextSummary, RelationshipTypeOption } from '../api';
 import { isNamespacePayload } from '../components/entity-metadata-model';
+import { entityCardArt } from '../model/entityCard';
 import type { Entity } from '../types';
+import { resolveThumbnail } from './headerBindings';
+import { isIdentityEntity } from './identity/isIdentityEntity';
 import type { ViewDefinitionBody, ViewSectionDefinition } from './types';
 
 /** Rows a relationship section shows before "View all". */
@@ -65,7 +74,8 @@ export interface DefaultViewLabels {
 export interface DefaultViewInput {
   entityTypeId: string;
   /** The entity read. Absent while it is in flight: metadata sections wait for it. */
-  entity?: Pick<Entity, 'metadata'>;
+  entity?: Pick<Entity, 'metadata'> &
+    Partial<Pick<Entity, 'thumbnail' | 'thumbnailAssetType' | 'primaryAssetId' | 'identityKind'>>;
   /** The context summary. Absent while in flight or when it failed. */
   summary?: Pick<ContextSummary, 'counts'>;
   /** The relationship-type catalog. Absent while in flight: headings are humanized ids. */
@@ -73,6 +83,24 @@ export interface DefaultViewInput {
   labels: DefaultViewLabels;
   /** A namespace's name as a person knows it (`useNamespaceLabel`). */
   namespaceLabel: (namespace: string) => string;
+}
+
+/**
+ * Whether the rail would draw a picture for this entity.
+ *
+ * The rail resolves its art in `useHeaderModel`: `resolveThumbnail` for an image, then
+ * `entityCardArt` for a playable primary asset (a poster with the player armed over it).
+ * Both are asked here with the generated header, which names no thumbnail binding, so
+ * the entity's own `thumbnail` (server-resolved: key art, else the primary asset) is the
+ * only pointer in play. A curator's explicit map choice resolves to no image and is not
+ * counted: the rail draws no map by default, so it would be an empty frame. A person's
+ * stored face crop is not counted either, because it arrives from a later read.
+ */
+function hasKeyArt(entity: DefaultViewInput['entity']): boolean {
+  if (!entity) return false;
+  const thumbnail = resolveThumbnail(entity as Entity, undefined, null);
+  if (thumbnail !== null) return true;
+  return entityCardArt(entity as Entity, thumbnail).kind !== 'image';
 }
 
 /** `has-key-entity` → `Has key entity`: a heading for a type the catalog has not named. */
@@ -146,14 +174,33 @@ export function defaultViewBody({
   const groups = relationshipGroups(summary);
   const assetTotal = summary?.counts?.assets?.total ?? 0;
 
-  // The side column: what the entity IS (its metadata) and its media.
-  const side: ViewSectionDefinition[] = [
-    ...namespaces.map((namespace): ViewSectionDefinition => ({
-      id: `default-metadata-${slug(namespace)}`,
-      component: 'metadata-table',
-      label: namespaceLabel(namespace),
-      bindings: { namespace },
-    })),
+  /*
+    A namespace field that holds the entity's own picture (the stored key-art path, which
+    the entity read repeats as `thumbnail`) is not something to read: the header or the
+    rail already draws it, and as a table cell it is a raw storage path. So the generated
+    table names the other fields, and a namespace that holds nothing else is not placed.
+  */
+  const art = typeof entity?.thumbnail === 'string' ? entity.thumbnail : '';
+  const shownFields = (namespace: string): string[] | null => {
+    const fields = Object.entries(metadata[namespace] as Record<string, unknown>);
+    const kept = fields.filter(([, value]) => art === '' || value !== art).map(([field]) => field);
+    return kept.length === fields.length ? null : kept;
+  };
+
+  // What the entity IS: its governed namespaces, then its loose fields.
+  const profile: ViewSectionDefinition[] = [
+    ...namespaces.flatMap((namespace): ViewSectionDefinition[] => {
+      const fields = shownFields(namespace);
+      if (fields !== null && fields.length === 0) return [];
+      return [
+        {
+          id: `default-metadata-${slug(namespace)}`,
+          component: 'metadata-table',
+          label: namespaceLabel(namespace),
+          bindings: fields === null ? { namespace } : { namespace, fields },
+        },
+      ];
+    }),
     ...(hasLooseFields
       ? [
           {
@@ -164,17 +211,21 @@ export function defaultViewBody({
           } satisfies ViewSectionDefinition,
         ]
       : []),
-    ...(assetTotal > 0
+  ];
+  // Its media.
+  const media: ViewSectionDefinition[] =
+    assetTotal > 0
       ? [
           {
             id: 'default-assets',
             component: 'asset-gallery',
             label: labels.assets,
             style: { aspect: '16:9' },
-          } satisfies ViewSectionDefinition,
+          },
         ]
-      : []),
-  ];
+      : [];
+  // The side column of the stacked page: both.
+  const side = [...profile, ...media];
 
   const relationships = groups.map((group, index): ViewSectionDefinition => ({
     id: `default-rel-${slug(group.relationshipType)}-${group.direction}`,
@@ -198,14 +249,29 @@ export function defaultViewBody({
   */
   const [lead, ...rest] = relationships;
   const sections: ViewSectionDefinition[] = [];
-  if (lead) sections.push({ ...lead, placement: { zone: 'a', span: 2 } });
-  rest.forEach((section, index) => {
-    const zone = side.length > 0 || index % 2 === 0 ? 'a' : 'b';
-    sections.push({ ...section, placement: { zone } });
-  });
-  // With no relationships at all the side column is the page, so it takes the left.
-  const sideZone = relationships.length > 0 ? 'b' : 'a';
-  side.forEach((section) => sections.push({ ...section, placement: { zone: sideZone } }));
+  /*
+    With key art the page is `rail`. The rail carries the identity content, so the
+    metadata (what the entity IS) goes under the poster, as the person page does, and the
+    rest runs in one full-width column beside it: the rail arrangement has no zones. Only
+    sections that exist are placed, so a rail with no metadata is the poster and title.
+  */
+  const railed = hasKeyArt(entity);
+  if (railed) {
+    profile.forEach((section) => sections.push({ ...section, placement: { rail: true } }));
+    // The media is content, not identity: it sits beside the poster, not under it.
+    if (lead) sections.push(lead);
+    rest.forEach((section) => sections.push(section));
+    media.forEach((section) => sections.push(section));
+  } else {
+    if (lead) sections.push({ ...lead, placement: { zone: 'a', span: 2 } });
+    rest.forEach((section, index) => {
+      const zone = side.length > 0 || index % 2 === 0 ? 'a' : 'b';
+      sections.push({ ...section, placement: { zone } });
+    });
+    // With no relationships at all the side column is the page, so it takes the left.
+    const sideZone = relationships.length > 0 ? 'b' : 'a';
+    side.forEach((section) => sections.push({ ...section, placement: { zone: sideZone } }));
+  }
 
   // Every relationship type at once, as a table or a graph: the one section that answers
   // "everything this entity is related to". Placed only when there is something to show.
@@ -214,15 +280,25 @@ export function defaultViewBody({
       id: 'default-related-entities',
       component: 'entity-graph',
       label: labels.relatedEntities,
-      placement: { zone: 'a', span: 2 },
+      ...(railed ? {} : { placement: { zone: 'a', span: 2 } }),
     });
   }
 
   return {
     schemaVersion: '1',
     entityTypeId,
-    arrangement: 'stacked',
-    header: { titleBinding: 'name', keyArt: false, aspect: '16:10', breadcrumb: false },
+    arrangement: railed ? 'rail' : 'stacked',
+    header: {
+      titleBinding: 'name',
+      keyArt: false,
+      // A person's picture is a portrait, so the rail crops it as the designed person page
+      // does. Anything else is most often a frame of video, which a portrait box would cut.
+      aspect:
+        railed && isIdentityEntity({ entityTypeId, identityKind: entity?.identityKind })
+          ? '4:5'
+          : '16:10',
+      breadcrumb: false,
+    },
     sections,
     graph: { enabled: relationships.length > 0, defaultDepth: 2, allowedDepths: [1, 2, 3] },
     actions: [],

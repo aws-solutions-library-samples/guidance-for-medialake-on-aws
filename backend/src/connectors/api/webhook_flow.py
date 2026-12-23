@@ -33,8 +33,10 @@ from typing import Any
 
 import boto3
 from domain import webhook_lifecycle as hooks
+from domain.declaration import webhook_needs_own_key
 from domain.ingest_mode import tick_minutes
 from domain.naming import ConnectorResourceNames
+from domain.profile_context import render_profile_context
 from domain.worker_settings import config_of
 from infra.worker_config import push_worker_config, worker_variables
 from infra.worker_dispatch import WorkerCallFailed, invoke_worker
@@ -895,6 +897,20 @@ def _activate(run: _Run, remaining_ms: Callable[[], int] | None) -> dict[str, An
                 hooks.ENDPOINT_URL_FIELD: endpoint.url,
             }
         )
+        # The profile's context, when the type declares one (``webhook.context``): known
+        # only now that the endpoint has its own address (E4).
+        context = render_profile_context(
+            declaration_for(item),
+            {
+                "endpoint_url": endpoint.url,
+                "connector_short_id": names.short_id(connector_id),
+                "aws_account_id": provisioner.account_id,
+                "role_name": names.role(connector_id),
+                "settings": config_of(item),
+            },
+        )
+        if context:
+            endpoints.set_endpoint_profile_context(tenant_id, endpoint.endpoint_id, context)
         # 5. The worker's grants, then its environment (merged, read back).
         run.created["role_policy"] = True
         refresh_connector_role_policy(item)
@@ -1088,3 +1104,114 @@ def run_deactivate(event: Mapping[str, Any], context: Any = None) -> dict[str, A
         return _deactivate_mode_switch(item, run_id)
     finally:
         _release(str(item["tenant_id"]), str(item["connector_id"]), run_id)
+
+
+# =============================================================================
+# The endpoint of a landing connector, made in the create run
+# =============================================================================
+
+
+def landing_endpoint_step(*, item: Mapping[str, Any], declaration: Any) -> Callable[[Any], None]:
+    """The plan step that makes a landing connector's hooks queue, key and public endpoint.
+
+    The same pieces activation makes (the hooks FIFO queue and its dead-letter queue, the
+    key secret, the connector endpoint, the control worker's hooks variables, the hooks
+    mapping), but in the create run and with no store webhook to register: the customer's
+    own deployment is what sends the notifications. The key secret is made only for a type
+    whose profile uses one (:func:`domain.declaration.webhook_needs_own_key`); a profile
+    without one is created with no ``secretArn``. Once the endpoint exists its address is
+    known, so the type's ``webhook.context`` is rendered and sent
+    (:func:`domain.profile_context.render_profile_context`); until then the endpoint
+    refuses every delivery.
+
+    What it makes is recorded on ``run.created`` as it is made (``hooksDlqUrl``,
+    ``hooksQueueUrl``, ``webhookKeySecretArn``, ``webhookEndpointId``,
+    ``webhookEndpointUrl``, ``hooksMappingUUID``), so the plan's rollback removes it.
+    Raises ``ValueError`` for a type with no ``webhook`` block: the endpoint's profile is
+    the type's to name, and the default is the wrong one for a landing type.
+    """
+    tenant_id = str(item["tenant_id"])
+    connector_id = str(item["connector_id"])
+
+    def step(run: Any) -> None:
+        prov = run.provisioner
+        names = ConnectorResourceNames.from_env()
+        declared = declaration.webhook
+        if declared is None:
+            raise ValueError("a landing type that declares notify must declare its webhook profile")
+        function_name = str(run.values["function_name"])
+        # 1. The queues, the dead-letter queue first.
+        timeout = prov.worker_timeout_seconds(function_name)
+        dlq = prov.create_hooks_dlq(connector_id, tenant_id)
+        run.created["hooksDlqUrl"] = dlq["url"]
+        queue = prov.create_hooks_queue(
+            connector_id, tenant_id, dlq_arn=dlq["arn"], timeout_seconds=timeout
+        )
+        run.created["hooksQueueUrl"] = queue["url"]
+        # 2. The key, unless the profile has none or the keys are an integration's.
+        secret_arn: str | None = None
+        if webhook_needs_own_key(declaration):
+            secret_arn = prov.create_webhook_key_secret(
+                tenant_id=tenant_id,
+                connector_id=connector_id,
+                ingress_role_name=os.environ.get("WEBHOOKS_INGRESS_ROLE_NAME", ""),
+            )
+            run.created["webhookKeySecretArn"] = secret_arn
+        elif declared.keys_on_integration:
+            secret_arn = _integration_keys_secret(item, declared.signing_keys_from or "")
+        # 3. The endpoint. An existing one is an earlier attempt's: revoke it and mint again.
+        endpoint = endpoints.create_endpoint(
+            tenant_id,
+            connector_id=connector_id,
+            queue_url=queue["url"],
+            secret_arn=secret_arn,
+            profile=declared.profile,
+        )
+        if endpoint.existing:
+            endpoints.delete_endpoint(tenant_id, endpoint.endpoint_id)
+            endpoint = endpoints.create_endpoint(
+                tenant_id,
+                connector_id=connector_id,
+                queue_url=queue["url"],
+                secret_arn=secret_arn,
+                profile=declared.profile,
+            )
+        run.created["webhookEndpointId"] = endpoint.endpoint_id
+        run.created["webhookEndpointUrl"] = endpoint.url
+        # 4. The profile's context, now that the endpoint's own address is known (E4, E6).
+        context = render_profile_context(
+            declaration,
+            {
+                "endpoint_url": endpoint.url,
+                "connector_short_id": names.short_id(connector_id),
+                "aws_account_id": prov.account_id,
+                "role_name": names.role(connector_id),
+                "settings": config_of(item),
+            },
+        )
+        if context:
+            endpoints.set_endpoint_profile_context(tenant_id, endpoint.endpoint_id, context)
+        # 5. The control worker's hooks variables (merged, never a new map).
+        push_worker_config(
+            {"connector_id": connector_id, "lambda_function_name": function_name},
+            None,
+            set_variables={
+                hooks.HOOKS_QUEUE_URL_VARIABLE: queue["url"],
+                hooks.ENDPOINT_URL_VARIABLE: endpoint.url,
+                **(
+                    {hooks.KEY_SECRET_ARN_VARIABLE: secret_arn}
+                    if run.created.get("webhookKeySecretArn")
+                    else {}
+                ),
+            },
+            pre_wait=ACTIVATION_PRE_WAIT,
+            lambda_client_resolver=lambda _item: prov.lambda_client,
+        )
+        # 6. The mapping that feeds the control worker from the hooks queue.
+        mapping = prov.create_hooks_event_source_mapping(
+            queue_arn=queue["arn"], function_name=function_name
+        )
+        run.created["hooksMappingUUID"] = mapping
+        prov.set_hooks_mapping_enabled(mapping, enabled=True)
+
+    return step

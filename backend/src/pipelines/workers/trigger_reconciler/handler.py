@@ -52,6 +52,7 @@ from aws_lambda_powertools import Logger, Metrics, Tracer
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
 from shared_utilities import background_middleware
+from shared_utilities.sqs_send import send_message
 from shared_utilities.time_utils import utc_iso
 from shared_utilities.trigger_envelope import OriginKind, build_envelope
 
@@ -247,7 +248,7 @@ def _enqueue_redrive(pt: PipelineTrigger, asset_id: str, execution_name: str) ->
             "envelope": envelope,
         },
     }
-    _sqs_client().send_message(QueueUrl=pt.queue_url, MessageBody=json.dumps(event, default=str))
+    send_message(pt.queue_url, event, tenant_id=pt.tenant_id, client=_sqs_client())
 
 
 @dataclass

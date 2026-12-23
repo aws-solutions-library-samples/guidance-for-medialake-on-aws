@@ -27,7 +27,7 @@ class Config:
     # EventBridge event bus name (used by the router to publish realtime envelopes)
     EVENT_BUS_NAME: str = os.environ.get("EVENT_BUS_NAME", "")
 
-    # Dismiss semantics (WST-5). Default: hard delete. When enabled, ``dismiss``
+    # Dismiss semantics. Default: hard delete. When enabled, ``dismiss``
     # instead marks the row ``dismissed`` with a ``dismissed_at`` timestamp
     # (retained for audit); list/unread-count exclude dismissed rows.
     SOFT_DISMISS: bool = os.environ.get("NOTIFICATIONS_SOFT_DISMISS", "false").lower() == "true"

@@ -157,25 +157,39 @@ class TestHappyPathFirstDeploy:
                     recorded.append(kwargs)
                     return {"FailedEntryCount": 0, "Entries": []}
 
-            deploy_pipeline(
-                {
-                    "action": "deploy",
-                    "pipeline_id": PIPELINE,
-                    "tenant_id": TENANT,
-                    "version_token": token,
-                },
-                repo=env.repo,
-                provisioner=env.provisioner,
-                sfn_gen=env.sfn_gen,
-                events_client=_Spy(),
-                node_definitions=env.node_definitions,
-            )
+            from pipelines.workers.deploy_pipeline.handler import requester_label
+
+            # The API sends the requester's display name; the worker has no request context.
+            with requester_label({"user_id": "user-123", "user_label": "Ann Smith"}):
+                deploy_pipeline(
+                    {
+                        "action": "deploy",
+                        "pipeline_id": PIPELINE,
+                        "tenant_id": TENANT,
+                        "version_token": token,
+                        "user_id": "user-123",
+                    },
+                    repo=env.repo,
+                    provisioner=env.provisioner,
+                    sfn_gen=env.sfn_gen,
+                    events_client=_Spy(),
+                    node_definitions=env.node_definitions,
+                )
 
             assert len(recorded) == 1
             entry = recorded[0]["Entries"][0]
             assert entry["EventBusName"] == EVENT_BUS_NAME
             assert entry["DetailType"] == "PipelineDeployed"
             assert entry["Source"] == "media-lake.pipelines"
+            # The worker publishes a dict, so the class's activity declaration only
+            # reaches the event if the worker applies it (found live: the deploy row
+            # in the Activity page had no actor, action or pipeline name).
+            activity = json.loads(entry["Detail"])["activity"]
+            assert activity["actor"]["label"] == "Ann Smith"
+            assert activity["action"] == "deployed"
+            assert activity["resource"]["type"] == "pipeline"
+            assert activity["resource"]["id"] == PIPELINE
+            assert activity["severity"] == "info"
 
 
 class TestNoOpRedeploy:

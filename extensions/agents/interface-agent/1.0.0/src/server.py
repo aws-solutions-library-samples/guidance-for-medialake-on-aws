@@ -29,35 +29,33 @@ Environment variables:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 import logging
 import os
 import queue
 import threading
 import time
+from dataclasses import dataclass
 from typing import Any
 
 import boto3
-from bedrock_agentcore import BedrockAgentCoreApp
-from bedrock_agentcore.memory.integrations.strands.config import AgentCoreMemoryConfig
-from bedrock_agentcore.memory.integrations.strands.session_manager import (
-    AgentCoreMemorySessionManager,
-)
-from strands import Agent
-from strands.models.bedrock import BedrockModel
+import fabric_run
 
 # Imported at module scope, not lazily inside the turn, so a missing dependency
 # breaks the container at boot instead of returning a RUN_ERROR to every user. This
 # is the only run path now, so there is no degraded mode worth preserving.
 from ag_ui.core import CustomEvent, EventType, RunAgentInput, RunErrorEvent
-
 from agui_runtime import build_agui_agent
-
-import fabric_run
+from bedrock_agentcore import BedrockAgentCoreApp
+from bedrock_agentcore.memory.integrations.strands.config import AgentCoreMemoryConfig
+from bedrock_agentcore.memory.integrations.strands.session_manager import (
+    AgentCoreMemorySessionManager,
+)
 from c2_client import C2Client, C2Error
 from c3_profile import part
 from log_capture import safe_fields
 from model_pin import ModelNotPinned, enforce_pinned_model
+from strands import Agent
+from strands.models.bedrock import BedrockModel
 from token_handling import take_forwarded_token
 
 logging.basicConfig(level=logging.INFO)
@@ -177,8 +175,8 @@ app = BedrockAgentCoreApp()
 # pre-AG-UI design, where actions were flushed after the stream; nothing consumes
 # it now, and its one remaining job is numbering `actionId` within a turn. Do not
 # reintroduce a flush without removing the handler, or a card would arrive twice.
-import threading as _threading_ui  # noqa: F401 (retained import; collector uses contextvars)
 import contextvars as _contextvars_ui
+import threading as _threading_ui  # noqa: F401 (retained import; collector uses contextvars)
 
 # A ContextVar rather than thread-local: Strands may run a tool in an executor
 # thread or a child task, and a ContextVar propagates across asyncio tasks and
@@ -946,11 +944,15 @@ async def _invoke_agui_native(payload: dict[str, Any], context=None):
                     "Tools offered",
                     extra=safe_fields(offered=len(offered_tools), deferred=len(deferred)),
                 )
+                # use_prompt / run_prompt are local tools over the turn's gateway client;
+                # they exist only while that client is open.
+                from prompt_tools import prompt_tools
+
                 agent = _build_agent(
                     artifact,
                     None,
                     turn.tenant_id,
-                    tools=[*offered_tools, *skill_tools],
+                    tools=[*offered_tools, *skill_tools, *prompt_tools()],
                     action_prompt=action_prompt,
                 )
                 # Every allowed name, deferred ones included, so approval gating and the
@@ -1089,6 +1091,7 @@ async def _drive_agui(
     the template passed in here — the distinction the cost path got wrong.
     """
     from agui_runtime import allowed_client_tools
+    from prompt_tools import PROMPT_TOOL_NAMES
     from skills_runtime import LOCAL_TOOL_NAMES
 
     # Client tools are an allow-list (agui_runtime.FRONTEND_TOOL_NAMES): anything else a
@@ -1104,7 +1107,7 @@ async def _drive_agui(
 
     agui = build_agui_agent(
         agent,
-        tool_names=list(tool_names) + ["propose_ui_action", *sorted(LOCAL_TOOL_NAMES)],
+        tool_names=list(tool_names) + ["propose_ui_action", *sorted(LOCAL_TOOL_NAMES | PROMPT_TOOL_NAMES)],
         custom_event_cls=custom_event_cls,
         session_manager_provider=lambda _input: turn.session_manager,
         hooks=[h for h in (usage, *(hooks or [])) if h is not None] or None,

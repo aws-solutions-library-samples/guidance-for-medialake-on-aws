@@ -22,11 +22,8 @@ const mockTenant: Tenant = {
     maxAssets: 10000,
     maxCollections: 1000,
   },
-  featureFlags: {
-    semanticSearch: true,
-    workflowCanvas: true,
-    apiKeys: false,
-    onboardingEnabled: true,
+  settings: {
+    apiKeysEnabled: false,
   },
   branding: {},
 };
@@ -55,15 +52,15 @@ describe('TenantOverview', () => {
     expect(screen.getByText('1,000')).toBeInTheDocument();
   });
 
-  it('renders enabled feature flags as success chips', () => {
-    render(<TenantOverview tenant={mockTenant} isLoading={false} />);
-    expect(screen.getByText('semanticSearch')).toBeInTheDocument();
-    expect(screen.getByText('workflowCanvas')).toBeInTheDocument();
+  it('renders enabled settings as success chips', () => {
+    const enabled: Tenant = { ...mockTenant, settings: { apiKeysEnabled: true } };
+    render(<TenantOverview tenant={enabled} isLoading={false} />);
+    expect(screen.getByText('apiKeysEnabled')).toBeInTheDocument();
   });
 
-  it('renders disabled feature flags as default chips', () => {
+  it('renders disabled settings as default chips', () => {
     render(<TenantOverview tenant={mockTenant} isLoading={false} />);
-    expect(screen.getByText('apiKeys')).toBeInTheDocument();
+    expect(screen.getByText('apiKeysEnabled')).toBeInTheDocument();
   });
 
   it('renders nothing when tenant is undefined', () => {
@@ -74,6 +71,6 @@ describe('TenantOverview', () => {
   it('renders section headings', () => {
     render(<TenantOverview tenant={mockTenant} isLoading={false} />);
     expect(screen.getByText('GENERAL.LIMITS')).toBeInTheDocument();
-    expect(screen.getByText('GENERAL.FEATURE_FLAGS')).toBeInTheDocument();
+    expect(screen.getByText('GENERAL.SETTINGS')).toBeInTheDocument();
   });
 });

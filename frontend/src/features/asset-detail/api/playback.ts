@@ -541,11 +541,21 @@ export interface SourcePlayback {
   originSeconds: number | null;
 }
 
-/** A TAMS timestamp (`"<s>:<ns>"`) as seconds. */
+/**
+ * A TAMS timestamp (`"<s>:<ns>"`) as seconds.
+ *
+ * The part after the colon is a COUNT of nanoseconds, as TAMS defines it and as
+ * {@link toTamsTimestamp} and the API write it: `"10:5"` is 10 s and 5 ns, and
+ * `"10:6000000"` is 10.006 s. It used to be read as a decimal fraction (`"10:5"` as
+ * 10.5 s), which agrees with the count only for nine digits, so an origin whose
+ * nanoseconds are under a tenth of a second placed every moment up to a second late.
+ * The sign is the text's: `"-0:5"` is 5 ns before zero.
+ */
 export function tamsSeconds(timestamp: string | undefined): number | null {
-  const match = /^(-?\d+):(\d{1,9})$/.exec(timestamp ?? '');
+  const match = /^(-?)(\d+):(\d{1,9})$/.exec(timestamp ?? '');
   if (!match) return null;
-  return Number(match[1]) + Number(match[2].padEnd(9, '0')) / 1e9;
+  const magnitude = Number(match[2]) + Number(match[3]) / 1e9;
+  return match[1] ? -magnitude : magnitude;
 }
 
 /** Seconds as a TAMS timestamp. */

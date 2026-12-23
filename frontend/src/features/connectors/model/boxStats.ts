@@ -9,20 +9,14 @@
 export interface BoxStats {
   files: {
     tracked: number;
-    copied: number;
-    /** Queued for a copy or being copied. */
-    copying: number;
-    failed: number;
     removedAtSource: number;
     /** Seen in a folder watched without copying what was already there. */
     notCopied: number;
     /** Asset updates the worker gave up on after 2 days; `null` when the worker does not say. */
     assetUpdateFailed: number | null;
-    bytesCopied: number;
     /** False when the partition was larger than one answer reads: the counts are a floor. */
     exact: boolean;
   };
-  openCopies: number;
   changes: {
     lastCheckedAt: string | null;
     /** How old the change list position is. */
@@ -34,7 +28,6 @@ export interface BoxStats {
   watchedFolders: number;
   /** How changes reach the connector now, and how many Box webhooks stand. */
   webhooks: BoxWebhookStats;
-  destination: { connectorId: string; bucket: string; prefix: string };
 }
 
 /**
@@ -104,21 +97,15 @@ export function parseBoxStats(raw: unknown): BoxStats | null {
   if (!isRecord(raw) || !isRecord(raw.files)) return null;
   const files = raw.files;
   const changes = isRecord(raw.changes) ? raw.changes : {};
-  const destination = isRecord(raw.destination) ? raw.destination : {};
   const error = isRecord(changes.lastError) ? changes.lastError : null;
   return {
     files: {
       tracked: num(files.tracked),
-      copied: num(files.copied),
-      copying: num(files.copying),
-      failed: num(files.failed),
       removedAtSource: num(files.removedAtSource),
       notCopied: num(files.notCopied),
       assetUpdateFailed: optNum(files.assetUpdateFailed),
-      bytesCopied: num(files.bytesCopied),
       exact: files.exact !== false,
     },
-    openCopies: num(raw.openCopies),
     changes: {
       lastCheckedAt: optStr(changes.lastCheckedAt),
       behindSeconds: optNum(changes.behindSeconds),
@@ -131,10 +118,5 @@ export function parseBoxStats(raw: unknown): BoxStats | null {
     lastFullWalkAt: optStr(raw.lastFullWalkAt),
     watchedFolders: num(raw.watchedFolders),
     webhooks: parseWebhooks(raw.webhooks),
-    destination: {
-      connectorId: str(destination.connectorId),
-      bucket: str(destination.bucket),
-      prefix: str(destination.prefix),
-    },
   };
 }

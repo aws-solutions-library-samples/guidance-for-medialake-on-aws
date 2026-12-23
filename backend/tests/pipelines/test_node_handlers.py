@@ -14,10 +14,6 @@ Covers task 13.6:
   ``match_field`` + ``cases[{value, label}]`` maps to conditional-branch
   ``branches[{id, label, field, operator:"eq", value}]`` plus a mandatory
   ``default`` output (always present).
-- ``image-metadata-extract``: TypeScript
-  file-presence + ``package.json`` contract checks. The full behavioural
-  suite belongs in a Vitest project co-located with the handler and is
-  out of scope for this task.
 
 """
 
@@ -60,7 +56,6 @@ _IMAGE_GEN_DIR = _REPO_ROOT / "extensions" / "nodes" / "image-generation" / "1.0
 _CONDITIONAL_BRANCH_DIR = (
     _REPO_ROOT / "extensions" / "nodes" / "conditional-branch" / "1.0.0" / "src"
 )
-_METADATA_DIR = _REPO_ROOT / "extensions" / "nodes" / "image-metadata-extract" / "1.0.0" / "src"
 
 
 def _load_module(name: str, path: Path) -> types.ModuleType:
@@ -567,67 +562,3 @@ class TestConditionalBranch:
         # Envelope: {data, source_instance_id, source_handle, artifacts}.
         assert res["output"]["data"] == data
         assert res["output"]["source_handle"] == "branch_approved"
-
-
-# ===========================================================================
-# Contract tests for TypeScript handlers
-# ===========================================================================
-
-
-class TestImageMetadataExtractContract:
-    """Surface-level contract checks for the TS handler source file.
-
-    These used to assert the handler EXPORTED its own ``parseS3Uri`` /
-    ``readInputJson`` / ``writeJson``, i.e. they pinned a hand-rolled copy of the
-    middleware contract in place. Each JS node re-implementing that contract is
-    what let the runtimes drift: the nodes wrote their documents to S3 and never
-    published the ``NodeRun*`` events that report them, so every JS node's step
-    inspector was empty. The handlers now run inside the JS ``nodeHandler``
-    wrapper — the peer of the Python ``@node_handler`` — and these tests pin the
-    absence of the duplication instead.
-    """
-
-    def test_handler_runs_inside_the_middleware_wrapper(self) -> None:
-        handler_ts = _METADATA_DIR / "handler.ts"
-        assert handler_ts.exists(), f"{handler_ts} must exist"
-        content = handler_ts.read_text()
-        assert "nodeHandler(" in content, (
-            "the handler must be wrapped in nodeHandler so the middleware owns "
-            "input resolution, document persistence, lineage events and metering"
-        )
-        assert "node_middleware/index" in content
-
-    def test_handler_does_not_reimplement_the_contract(self) -> None:
-        content = (_METADATA_DIR / "handler.ts").read_text()
-        for banned in (
-            "export const parseS3Uri",
-            "export const readInputJson",
-            "export const resolveNodeInput",
-            "export const writeJson",
-            "PutObjectCommand",
-        ):
-            assert banned not in content, (
-                f"{banned} is the middleware's job. A per-node copy is how the "
-                "two runtimes drifted apart."
-            )
-
-    def test_package_json_declares_required_deps(self) -> None:
-        pkg_path = _METADATA_DIR / "package.json"
-        assert pkg_path.exists()
-        pkg = json.loads(pkg_path.read_text())
-        assert "sharp" in pkg["dependencies"]
-        # The bundled middleware dynamically imports both SDK clients; esbuild
-        # resolves those bare specifiers through THIS node's node_modules.
-        assert "@aws-sdk/client-s3" in pkg["dependencies"]
-        assert "@aws-sdk/client-eventbridge" in pkg["dependencies"]
-
-
-# ---------------------------------------------------------------------------
-# NOTE — full behavioural tests for the TypeScript handlers (mocking S3,
-# running real Sharp resizes, asserting dimensions and content-types)
-# belong in a Vitest project co-located with each handler:
-#
-#   extensions/nodes/image-metadata-extract/1.0.0/src/handler.test.ts
-#
-# Those are out of scope for this Python-only test module.
-# ---------------------------------------------------------------------------

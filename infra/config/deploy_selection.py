@@ -6,8 +6,8 @@ at import time.
 * :func:`select_environments` — honour ``-c environment=dev[,prod]``.
 * :func:`resolve_environment_account` — keep an account-bound environment away from
   credentials for another account.
-* :func:`resolve_cloudfront_inputs` — per-environment custom domain / WAF inputs,
-  with the legacy global ``-c`` context values as a deprecated fallback.
+* :func:`resolve_cloudfront_inputs` — per-environment custom domain / WAF inputs;
+  the removed global ``-c`` CloudFront context values fail the synth.
 """
 
 from __future__ import annotations
@@ -17,19 +17,17 @@ from dataclasses import dataclass
 
 from config.errors import ConfigurationError
 from config.models.merged_models import MergedConfig
-from config.models.yaml_models import (
-    CloudFrontCustomDomainConfig,
-    _validate_cloudfront_web_acl_arn,
-)
+from config.models.yaml_models import CloudFrontCustomDomainConfig
 
-#: Context keys that used to configure CloudFront for EVERY environment in the app.
-LEGACY_CLOUDFRONT_CONTEXT_KEYS: tuple[str, ...] = (
-    "custom_domain_name",
-    "hosted_zone_id",
-    "hosted_zone_name",
-    "certificate_arn",
-    "web_acl_arn",
-)
+#: Removed context keys that used to configure CloudFront for EVERY environment in the
+#: app, and the deploy-config.yaml setting that replaced each.
+REMOVED_CLOUDFRONT_CONTEXT_KEYS: dict[str, str] = {
+    "custom_domain_name": "cloudfront.custom_domain.domain_name",
+    "hosted_zone_id": "cloudfront.custom_domain.hosted_zone_id",
+    "hosted_zone_name": "cloudfront.custom_domain.hosted_zone_name",
+    "certificate_arn": "cloudfront.custom_domain.certificate_arn",
+    "web_acl_arn": "cloudfront.waf.web_acl_arn",
+}
 
 
 def select_environments(configured: list[str], requested: str | None) -> list[str]:
@@ -93,8 +91,6 @@ class CloudFrontInputs:
     custom_domain: CloudFrontCustomDomainConfig | None
     #: Existing CLOUDFRONT-scope ACL to attach (no ACL is created when set).
     web_acl_arn: str | None
-    #: Legacy context keys that were used (for the deprecation warning).
-    legacy_keys_used: tuple[str, ...] = ()
 
     @property
     def domain_name(self) -> str | None:
@@ -104,52 +100,23 @@ class CloudFrontInputs:
 def resolve_cloudfront_inputs(
     config: MergedConfig,
     get_context: Callable[[str], object],
-    *,
-    environment_count: int,
 ) -> CloudFrontInputs:
-    """Per-environment CloudFront inputs.
+    """Per-environment CloudFront inputs from ``deploy-config.yaml``.
 
-    ``deploy-config.yaml`` (``cloudfront.custom_domain``, ``cloudfront.waf.web_acl_arn``)
-    wins. The legacy ``-c custom_domain_name/hosted_zone_*/certificate_arn/web_acl_arn``
-    context values still work for one release, but they apply to EVERY environment in
-    the app run, so they are refused when more than one environment is synthesized —
-    that is how one environment's certificate ended up on another's distribution.
+    ``cloudfront.custom_domain`` and ``cloudfront.waf.web_acl_arn`` are the only inputs.
+    The old ``-c custom_domain_name/hosted_zone_*/certificate_arn/web_acl_arn`` context
+    values applied to EVERY environment in the app run (that is how one environment's
+    certificate ended up on another's distribution). They are refused, not ignored, so a
+    deploy that still passes one does not quietly lose its domain or WAF.
     """
-    legacy = {k: get_context(k) for k in LEGACY_CLOUDFRONT_CONTEXT_KEYS}
-    used = tuple(k for k, v in legacy.items() if v)
-    if used and environment_count > 1:
+    used = [k for k in REMOVED_CLOUDFRONT_CONTEXT_KEYS if get_context(k)]
+    if used:
+        moves = ", ".join(f"{k} -> {REMOVED_CLOUDFRONT_CONTEXT_KEYS[k]}" for k in used)
         raise ConfigurationError(
-            f"-c {', '.join(used)} apply to every environment but "
-            f"{environment_count} environments are being synthesized",
+            f"-c {', '.join(used)} no longer configure CloudFront",
             field_path="context",
-            suggestion=(
-                "Move them to cloudfront.custom_domain / cloudfront.waf.web_acl_arn in "
-                "deploy-config.yaml, or add -c environment=<name>"
-            ),
+            suggestion=f"Set them per environment in deploy-config.yaml instead: {moves}",
         )
 
     edge = config.cloudfront_edge
-    custom_domain = edge.custom_domain
-    if custom_domain is None and legacy["custom_domain_name"]:
-        try:
-            custom_domain = CloudFrontCustomDomainConfig(
-                domain_name=str(legacy["custom_domain_name"]),
-                hosted_zone_id=legacy["hosted_zone_id"] or None,
-                hosted_zone_name=legacy["hosted_zone_name"] or None,
-                certificate_arn=legacy["certificate_arn"] or None,
-            )
-        except ValueError as exc:
-            raise ConfigurationError(
-                f"invalid -c custom domain context: {exc}", field_path="context"
-            ) from exc
-
-    web_acl_arn = edge.waf.web_acl_arn
-    if not web_acl_arn and legacy["web_acl_arn"]:
-        try:
-            web_acl_arn = _validate_cloudfront_web_acl_arn(str(legacy["web_acl_arn"]))
-        except ValueError as exc:
-            raise ConfigurationError(str(exc), field_path="context.web_acl_arn") from exc
-
-    return CloudFrontInputs(
-        custom_domain=custom_domain, web_acl_arn=web_acl_arn, legacy_keys_used=used
-    )
+    return CloudFrontInputs(custom_domain=edge.custom_domain, web_acl_arn=edge.waf.web_acl_arn)

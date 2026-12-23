@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/webhooks/gcs-notification.schema.json",
+  "title": "GcsNotification",
+  "description": "One Cloud Storage notice on a Google connector's hooks queue (a FIFO queue, group = connectorId + ':' + a number 0 to 63 from SHA-256 of the object name, MessageDeduplicationId = sha256(endpointId | \"gcs\" | Pub/Sub message id), so Pub/Sub's redeliveries collapse). The webhooks ingress sends it after it verified Google's signed push token (issuer, audience = the endpoint address, sender = the push service account, email_verified) on a connector endpoint with the gcs_pubsub profile; tenantId and connectorId come from the endpoint record, never from the request body. A hint is a reason to look at one object, never data the worker trusts: the worker re-reads Cloud Storage. Only the seven hint fields are taken from the push body's message.attributes and message.messageId; every one is untrusted text, bounded in length, with no control characters. No token, header, raw body or message data is ever on a message. Open-content: consumers must ignore unknown fields. The worker's own message kinds are not defined here.",
+  "type": "object",
+  "required": ["v", "kind", "deliveryId", "endpointId", "tenantId", "connectorId", "receivedAt", "hint"],
+  "properties": {
+    "v": { "const": 1, "description": "Message version." },
+    "kind": { "const": "gcs.notification" },
+    "deliveryId": { "type": "string", "pattern": "^dlv_[a-z2-7]+$" },
+    "endpointId": { "type": "string", "pattern": "^whk_[a-z2-7]{32}$" },
+    "tenantId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "receivedAt": { "type": "string", "format": "date-time" },
+    "hint": {
+      "type": "object",
+      "required": ["eventType", "bucket", "name", "generation", "messageId"],
+      "properties": {
+        "eventType": {
+          "enum": ["OBJECT_FINALIZE", "OBJECT_DELETE", "OBJECT_ARCHIVE", "OBJECT_METADATA_UPDATE"],
+          "description": "Cloud Storage's event type. The worker ignores OBJECT_METADATA_UPDATE."
+        },
+        "bucket": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$",
+          "description": "The bucket named in the notice. The worker drops a notice for another bucket than its own."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+          "description": "The object name: at most 1,024 bytes of UTF-8, no control characters."
+        },
+        "generation": { "$ref": "#/$defs/generation", "description": "The object generation the notice is about." },
+        "overwrittenByGeneration": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/generation" }],
+          "description": "Set on an OBJECT_DELETE caused by an overwrite; the finalize notice for the new generation follows."
+        },
+        "eventTime": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "maxLength": 40, "format": "date-time" }
+          ],
+          "description": "When Cloud Storage says the event happened."
+        },
+        "messageId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$",
+          "description": "Pub/Sub's message id: stable across redeliveries, so it is the dedupe key."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "generation": {
+      "type": "string",
+      "pattern": "^[0-9]{1,20}$",
+      "description": "A Cloud Storage generation: a 64-bit integer as text."
+    }
+  }
+}

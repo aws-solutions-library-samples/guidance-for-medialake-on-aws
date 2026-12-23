@@ -7,6 +7,7 @@
   },
   "category": "asset_operations",
   "title": "Set Storage Tier",
+  "summary": "Moves picked files to a storage tier or S3 class.",
   "description": "Moves the run's assets or representations to a storage tier (online, nearline, offline) or an exact S3 class through the asset service's bulk placement request.",
   "icon": "database",
   "execution_pattern": "lambda",
@@ -60,12 +61,12 @@
           {
             "path": "item_count",
             "type": "number",
-            "description": "Items requested after purpose filtering."
+            "description": "Items in the placement. Always queued + already_in_class + already_readable + pending + refused_count: no item vanishes."
           },
           {
             "path": "queued",
             "type": "number",
-            "description": "Items whose move was queued."
+            "description": "Items queued for the move (a reused bulk's completed items count here too)."
           },
           {
             "path": "already_in_class",
@@ -73,14 +74,24 @@
             "description": "Items already in the target class."
           },
           {
+            "path": "already_readable",
+            "type": "number",
+            "description": "Items already readable in place (a dry run's answer). Never a refusal."
+          },
+          {
+            "path": "pending",
+            "type": "number",
+            "description": "Items the service took and has not decided yet (a real run). Read GET /assets/bulk/tier/{bulk_id} for their outcome."
+          },
+          {
             "path": "refused",
             "type": "array",
-            "description": "Items the service refused, each with asset_id, representation_id, reason and message."
+            "description": "The refusals the node can name: its own (a representation not on its asset) and a dry run's. A real run's service-side refusals are a count only; read them from GET /assets/bulk/tier/{bulk_id}."
           },
           {
             "path": "refused_count",
             "type": "number",
-            "description": "How many items were refused."
+            "description": "How many items were refused: the named ones plus a real run's service-side refused, failed and stalled items."
           },
           {
             "path": "reused",
@@ -110,13 +121,68 @@
       "name": "items",
       "type": "json",
       "label": "Items",
-      "description": "What to move: a {{...}} reference to a batch's produced list or a representations[] output. Leave empty to read params.batch.produced, representations, or the trigger's asset from the upstream payload.",
+      "description": "Assets or representations to act on. Empty reads the previous step's output.",
+      "help": "Assets or representations to act on. Empty reads the previous step's output.",
       "required": false,
       "face": true,
       "input_mode": "either",
       "allow_expression": true,
       "value_schema": {
-        "description": "A list of {asset_id, representation_id?, purposes?} entries, or an object carrying one under produced/representations."
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, asset id strings, or an object holding one under produced/representations."
+      }
+    },
+    {
+      "name": "scope",
+      "type": "select",
+      "label": "Act On",
+      "description": "Act on whole assets or on picked representations.",
+      "help": "Act on whole assets or on picked representations.",
+      "required": false,
+      "default": "representations",
+      "face": true,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Whole asset"
+        },
+        {
+          "value": "representations",
+          "label": "Picked representations"
+        }
+      ]
+    },
+    {
+      "name": "purposes",
+      "type": "representation_type",
+      "label": "Purposes",
+      "description": "Keep representations with one of these purposes.",
+      "help": "Keep representations with one of these purposes.",
+      "required": false,
+      "face": false,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "representation_ids",
+      "type": "array",
+      "label": "Representation IDs",
+      "description": "Exact representation ids. Wins over purposes.",
+      "help": "Exact representation ids. Wins over purposes.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
       }
     },
     {
@@ -181,41 +247,6 @@
       ]
     },
     {
-      "name": "include_derived",
-      "type": "boolean",
-      "label": "Include Derived Representations",
-      "description": "For items naming only an asset: move every representation, not just the sources (proxies, thumbnails and sprites stay where they are by default).",
-      "default": false,
-      "face": true
-    },
-    {
-      "name": "purposes",
-      "type": "multiselect",
-      "label": "Purposes",
-      "description": "Keep only items carrying one of these purposes (entries without purposes are kept). Empty keeps everything.",
-      "default": [],
-      "face": false,
-      "options": [
-        {
-          "value": "source/original",
-          "label": "Original"
-        },
-        {
-          "value": "master/mezzanine",
-          "label": "Mezzanine"
-        },
-        {
-          "value": "proxy/viewing",
-          "label": "Viewing Proxy"
-        },
-        {
-          "value": "proxy/reframe",
-          "label": "Reframed Copy"
-        }
-      ],
-      "options_strict": false
-    },
-    {
       "name": "fail_on_refused",
       "type": "boolean",
       "label": "Fail When Any Item Is Refused",
@@ -229,6 +260,14 @@
       "label": "Preview Only",
       "description": "Decide every item and report the outcomes without queueing anything.",
       "default": false,
+      "face": false
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when no items are given (the default). Off: the step succeeds with an empty items list, zero counts and nothing changed.",
+      "default": true,
       "face": false
     }
   ],

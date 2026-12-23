@@ -696,12 +696,7 @@
     "CREDIT_ASSET": "{{slot}} : média {{assetId}}{{representation}}"
   },
   "METADATA_FORM": {
-    "TITLE": "Métadonnées du type",
-    "VERSION": "Version des métadonnées : {{major}}",
-    "UPGRADE_HINT": "Le type utilise maintenant la version {{major}} de son schéma. La mise à niveau vérifie les métadonnées de cette collection par rapport à elle.",
-    "UPGRADE": "Passer à la version {{major}}",
-    "UPGRADE_SUCCESS": "Passage à la version {{major}} effectué",
-    "UPGRADE_ERROR": "Mise à niveau impossible : les métadonnées ne respectent pas la version plus récente."
+    "TITLE": "Métadonnées du type"
   },
   "TYPES_ADMIN": {
     "TITLE": "Types de collection",
@@ -727,8 +722,7 @@
       "TYPE_ID_REQUIRED": "Saisissez un identifiant.",
       "TYPE_ID_INVALID": "Utilisez 128 lettres, chiffres, points, tirets ou tirets bas au plus, en commençant par une lettre ou un chiffre.",
       "NAME_REQUIRED": "Saisissez un nom.",
-      "NAME_TOO_LONG": "Le nom peut contenir 255 caractères au plus.",
-      "BLOCK_INCOMPLETE": "Choisissez un bloc et une version, ou aucun des deux."
+      "NAME_TOO_LONG": "Le nom peut contenir 255 caractères au plus."
     },
     "FIELDS": {
       "TYPE_ID": "Identifiant du type",
@@ -743,7 +737,6 @@
       "NO_DUPLICATES": "Interdire le même média en double",
       "BLOCK": "Schéma des métadonnées",
       "BLOCK_NAMESPACE": "Bloc de schéma",
-      "BLOCK_MAJOR": "Version",
       "BLOCK_CLEAR": "Aucun bloc de schéma"
     },
     "ITEM_KIND": {
@@ -788,9 +781,26 @@
         "ROUTE": "Utilisez un chemin interne commençant par une seule barre oblique."
       }
     },
-    "SYSTEM_DEFAULT_NAME": "Par défaut"
+    "SYSTEM_DEFAULT_NAME": "Par défaut",
+    "BLOCK_LINK_LABEL": "Bloc :",
+    "OPEN_BLOCK": "Ouvrir le bloc {{namespace}}",
+    "BLOCK_NOT_FOUND": "aucun bloc n'a cet espace de noms"
   },
   "WIRING": {
     "TYPES_ADMIN_LINK": "Gérer les types de collection"
+  },
+  "LIBRARY": {
+    "TITLE": "Bibliothèque de référence",
+    "HELP": "Un fournisseur détient une ressource construite à partir des éléments de cette collection (voix clonée, référence de personnage ou de style). Préparez-la une fois par fournisseur ; les éléments ajoutés ou retirés ensuite la rendent obsolète jusqu’à la prochaine préparation.",
+    "STATUS_NONE": "non préparée",
+    "STATUS_READY": "prête",
+    "STATUS_STALE": "obsolète — éléments modifiés",
+    "STATUS_PREPARING": "préparation…",
+    "STATUS_FAILED": "échec",
+    "ATTACHED": "attachée manuellement",
+    "PREPARE": "Préparer pour {{provider}}",
+    "REPREPARE": "Préparer de nouveau pour {{provider}}",
+    "PREPARE_STARTED": "Préparation pour {{provider}}…",
+    "PREPARE_FAILED": "Impossible de lancer la préparation"
   }
 }

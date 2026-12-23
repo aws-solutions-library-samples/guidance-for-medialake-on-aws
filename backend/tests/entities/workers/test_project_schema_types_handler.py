@@ -33,6 +33,7 @@ def mock_repository():
     """
     with patch("workers.project_schema_types.handler._repository") as mock:
         mock.get_entity_type.return_value = None
+        mock.get_relationship_type.return_value = None
         mock.upsert_entity_type.return_value = True
         yield mock
 
@@ -1040,6 +1041,47 @@ class TestTheResolvableMajor:
         assert result["batchItemFailures"] == []
         mock_repository.set_entity_type_majors.assert_not_called()
 
+    def test_a_relationship_block_demotes_its_own_row(self, mock_repository, lambda_context):
+        from workers.project_schema_types.handler import handler
+
+        mock_repository.get_relationship_type.return_value = {
+            "relationship_type_id": "memberOf",
+            "major_statuses": {"1": "active", "2": "active"},
+            "majors_revision": 2,
+        }
+        envelope = _envelope(
+            "BlockVersionArchived",
+            {"tenant_id": _TENANT_ID, "block_id": "blk-memberof", "major": 2},
+        )
+        handler(_make_sqs_event([envelope]), lambda_context)
+        mock_repository.set_relationship_type_majors.assert_called_once_with(
+            _TENANT_ID, "blk-memberof", {"1": "active"}, expected_revision=2
+        )
+        mock_repository.set_entity_type_majors.assert_not_called()
+
+    def test_a_second_relationship_major_is_recorded_beside_the_first(
+        self, mock_repository, lambda_context
+    ):
+        from workers.project_schema_types.handler import handler
+
+        mock_repository.get_relationship_type.return_value = {
+            "relationship_type_id": "memberOf",
+            "major_statuses": {"1": "active"},
+            "majors_revision": 1,
+        }
+        detail = {
+            "tenant_id": _TENANT_ID,
+            "block_id": "blk-memberof",
+            "scope": "relationship",
+            "namespace": "relationship.memberOf",
+            "major": 2,
+            "relationship": {"source_types": ["person"], "target_types": ["organization"]},
+        }
+        handler(_make_sqs_event([_envelope("BlockVersionPublished", detail)]), lambda_context)
+        kwargs = mock_repository.upsert_relationship_type.call_args.kwargs
+        assert kwargs["major_statuses"] == {"1": "active", "2": "active"}
+        assert kwargs["majors_revision"] == 1
+
     def test_a_retire_without_a_major_is_a_batch_failure(self, mock_repository, lambda_context):
         from workers.project_schema_types.handler import handler
 
@@ -1162,3 +1204,108 @@ class TestBlockPresentationUpdated:
         )
         kwargs = mock_repository.upsert_entity_type.call_args.kwargs
         assert kwargs["source_updated_at"] == "2026-09-08T02:00:00+00:00"
+
+
+class TestLooseBlobSwitchOnTheTypeRow:
+    """The type row keeps the live version's closure and the block's loose-blob switch."""
+
+    def _publish(self, **extra) -> dict:
+        return {
+            "tenant_id": _TENANT_ID,
+            "block_id": "sch-person",
+            "scope": "entity",
+            "namespace": "entity.person",
+            "display_name": "Person",
+            "major": 1,
+            "publish_seq": 3,
+            "open": True,
+            "loose_blob_index": True,
+            **extra,
+        }
+
+    def test_a_publish_stores_the_closure_and_the_switch(self, mock_repository, lambda_context):
+        from workers.project_schema_types.handler import handler
+
+        handler(
+            _make_sqs_event([_envelope("BlockVersionPublished", self._publish())]), lambda_context
+        )
+
+        kwargs = mock_repository.upsert_entity_type.call_args.kwargs
+        assert kwargs["open_version"] is True and kwargs["loose_blob_index"] is True
+        assert kwargs["settings_seq"] == 3
+
+    def test_a_publish_older_than_a_settings_change_keeps_the_newer_switch(
+        self, mock_repository, lambda_context
+    ):
+        from workers.project_schema_types.handler import handler
+
+        mock_repository.get_entity_type.return_value = {
+            "loose_blob_index": False,
+            "settings_seq": 9,
+            "open": True,
+        }
+        handler(
+            _make_sqs_event([_envelope("BlockVersionPublished", self._publish())]), lambda_context
+        )
+
+        kwargs = mock_repository.upsert_entity_type.call_args.kwargs
+        assert kwargs["loose_blob_index"] is False and kwargs["settings_seq"] == 9
+
+    def test_a_presentation_edit_keeps_the_stored_switch(self, mock_repository, lambda_context):
+        from workers.project_schema_types.handler import handler
+
+        mock_repository.get_entity_type.return_value = {
+            "loose_blob_index": True,
+            "settings_seq": 3,
+            "open": True,
+        }
+        detail = {
+            "tenant_id": _TENANT_ID,
+            "block_id": "sch-person",
+            "scope": "entity",
+            "namespace": "entity.person",
+            "display_name": "Person",
+            "status": "active",
+            "presentation": {},
+            "previous_presentation": {},
+            "updated_at": "2026-12-17T00:00:00Z",
+        }
+        handler(_make_sqs_event([_envelope("BlockPresentationUpdated", detail)]), lambda_context)
+
+        kwargs = mock_repository.upsert_entity_type.call_args.kwargs
+        assert kwargs["open_version"] is True and kwargs["loose_blob_index"] is True
+
+    def test_a_settings_change_moves_the_switch_in_place(self, mock_repository, lambda_context):
+        from workers.project_schema_types.handler import handler
+
+        detail = {
+            "tenant_id": _TENANT_ID,
+            "block_id": "sch-person",
+            "scope": "entity",
+            "namespace": "entity.person",
+            "publish_seq": 7,
+            "changed": ["loose_blob_index"],
+            "loose_blob_index": False,
+        }
+        result = handler(
+            _make_sqs_event([_envelope("BlockSettingsUpdated", detail)]), lambda_context
+        )
+
+        assert result["batchItemFailures"] == []
+        mock_repository.set_entity_type_loose_blob_index.assert_called_once_with(
+            _TENANT_ID, "sch-person", enabled=False, seq=7
+        )
+
+    def test_a_settings_change_of_another_scope_is_ignored(self, mock_repository, lambda_context):
+        from workers.project_schema_types.handler import handler
+
+        detail = {
+            "tenant_id": _TENANT_ID,
+            "block_id": "blk-1",
+            "scope": "asset",
+            "publish_seq": 7,
+            "loose_blob_index": True,
+        }
+        handler(_make_sqs_event([_envelope("BlockSettingsUpdated", detail)]), lambda_context)
+
+        mock_repository.set_entity_type_loose_blob_index.assert_not_called()

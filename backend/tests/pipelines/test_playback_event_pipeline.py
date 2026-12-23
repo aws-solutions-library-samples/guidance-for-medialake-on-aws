@@ -506,6 +506,24 @@ class TestSendCanonicalEvents:
         assert sent == 23
         assert sqs.send_message_batch.call_count == 3
 
+    def test_each_event_is_stamped_with_its_own_tenant(self):
+        from infra.event_queue import send_canonical_events
+
+        sqs = MagicMock()
+        sqs.send_message_batch.return_value = {"Failed": []}
+        events = [
+            {"event_id": "1", "tenant_id": "t-1"},
+            {"event_id": "2", "tenant_id": "t-2"},
+            {"event_id": "3"},
+        ]
+        assert send_canonical_events(events, queue_url="https://q", sqs_client=sqs) == 3
+        stamps = {
+            entry["MessageAttributes"]["tenant_id"]["StringValue"]
+            for call in sqs.send_message_batch.call_args_list
+            for entry in call.kwargs["Entries"]
+        }
+        assert stamps == {"t-1", "t-2", "PLATFORM"}
+
     def test_best_effort_swallows_failures_loudly(self):
         from infra.event_queue import send_canonical_events
 

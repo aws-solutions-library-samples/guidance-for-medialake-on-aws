@@ -60,17 +60,17 @@
         "fail_on_invalid": false,
         "grain": "asset",
         "commit": true,
-        "namespace": "diarization",
+        "namespace": "speech.diarization-output",
         "assetId": "{{nodes.connector_ingest_trigger.output.assetId}}",
         "metadata": {
-          "diarization_transcript_vtt_key": "{{nodes.external_state_machine.output.external_result.data.final_transcript_vtt}}",
-          "diarization_speaker_count": "{{nodes.external_state_machine.output.external_result.data.num_global_speakers}}",
-          "diarization_output_uri": "{{nodes.external_state_machine.output.external_result.output.s3uri}}",
-          "diarization_status": "completed",
-          "diarization_transcript_key": "{{nodes.external_state_machine.output.external_result.data.final_transcript_key}}",
-          "diarization_sentence_count": "{{nodes.external_state_machine.output.external_result.data.num_sentences}}",
-          "diarization_output_bucket": "{{nodes.external_state_machine.output.external_result.data.output_bucket}}",
-          "diarization_speakers_key": "{{nodes.external_state_machine.output.external_result.data.global_speakers.global_speakers_key}}"
+          "diarizationTranscriptVttKey": "{{nodes.external_state_machine.output.external_result.data.final_transcript_vtt}}",
+          "diarizationSpeakerCount": "{{nodes.external_state_machine.output.external_result.data.num_global_speakers}}",
+          "diarizationOutputUri": "{{nodes.external_state_machine.output.external_result.output.s3uri}}",
+          "diarizationStatus": "completed",
+          "diarizationTranscriptKey": "{{nodes.external_state_machine.output.external_result.data.final_transcript_key}}",
+          "diarizationSentenceCount": "{{nodes.external_state_machine.output.external_result.data.num_sentences}}",
+          "diarizationOutputBucket": "{{nodes.external_state_machine.output.external_result.data.output_bucket}}",
+          "diarizationSpeakersKey": "{{nodes.external_state_machine.output.external_result.data.global_speakers.global_speakers_key}}"
         }
       },
       "version": "1.0.0",
@@ -108,7 +108,7 @@
         "textField": "text",
         "speakerField": "speaker_id",
         "mergeGapSeconds": 0,
-        "metadataNamespace": "diarization",
+        "metadataNamespace": "speech.diarization-output",
         "groupPath": "",
         "format": "json"
       },
@@ -158,7 +158,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -167,14 +167,14 @@
           "region": "us-east-1"
         },
         "maxTokens": 16000,
-        "slots": {
+        "async": true,
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true
+        }
       },
       "version": "1.0.0",
       "retryPolicy": null
@@ -492,7 +492,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -501,14 +501,14 @@
           "region": "us-east-1"
         },
         "maxTokens": 16000,
-        "slots": {
+        "async": true,
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true
+        }
       },
       "version": "1.0.0",
       "retryPolicy": null
@@ -638,7 +638,7 @@
       "target": "n_diarization_segments",
       "targetHandle": "upstream_result",
       "dataType": "any",
-      "isPrimary": false
+      "isPrimary": true
     },
     {
       "id": "n_normalize_partition-normalized-n_interview_segments-upstream_result",
@@ -647,7 +647,7 @@
       "target": "n_interview_segments",
       "targetHandle": "upstream_result",
       "dataType": "any",
-      "isPrimary": false
+      "isPrimary": true
     },
     {
       "id": "n_diarization_segments-metadata_updated-n_interview_segments-upstream_result",

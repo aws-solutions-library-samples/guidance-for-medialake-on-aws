@@ -1,4 +1,4 @@
-"""Unit tests for the analyze-video node handler (1.2.0).
+"""Unit tests for the analyze-video node handler (1.0.0).
 
 The failure modes worth pinning are the silent ones:
 
@@ -106,7 +106,7 @@ class FakeAssets:
 def _ctx(models: FakeModels, assets: FakeAssets | None = None, **config: Any) -> NodeContext:
     base: dict[str, Any] = {
         "model": dict(_PEGASUS),
-        "prompt": {"promptId": "news-segment-metadata", "alias": "latest"},
+        "prompt": {"promptId": "news-segment-metadata", "range": "^1"},
         "payloadMapping": dict(_NEWS_MAPPING),
     }
     base.update(config)
@@ -162,7 +162,7 @@ def _finished_body() -> dict[str, Any]:
         "provider": {"id": "twelvelabs", "modelId": "pegasus1.5"},
         "usage": {"inputTokens": 0, "outputTokens": 300},
         "diagnostics": {
-            "promptVersion": 1,
+            "promptVersion": "1.0.0",
             "passCount": 1,
             "mode": "time_based_metadata",
             "providerTaskId": "task-1",
@@ -180,7 +180,7 @@ class TestSubmit:
         models = FakeModels({"jobId": "job-1", "status": "queued"})
         assets = FakeAssets(_subject())
         out = _run(
-            _ctx(models, assets, analysisEndSec=600, minSegmentDurationSec=10),
+            _ctx(models, assets, analysisEndSec=600),
             {"asset_id": "asset-1"},
         )
 
@@ -192,11 +192,13 @@ class TestSubmit:
         # with a queue-surviving TTL.
         assert "videoUrl" not in call["input"]
         assert call["input"]["analysisEndSec"] == 600
-        assert call["input"]["minSegmentDurationSec"] == 10
+        # Segment durations live on the segmentation prompt now.
+        assert "minSegmentDurationSec" not in call["input"]
         assert call["prompt"]["promptRef"] == {
             "promptId": "news-segment-metadata",
-            "alias": "latest",
+            "range": "^1",
         }
+        assert "slots" not in call["prompt"] and call["prompt"]["variables"] == {}
         assert assets.calls == [("asset-1", ["proxy/viewing"])]
 
         assert out.data["event_source"] == EVENT_SOURCE == "media-lake.models"
@@ -204,7 +206,8 @@ class TestSubmit:
         assert out.data["metadata"] == {
             "job_id": "job-1",
             "prompt_id": "news-segment-metadata",
-            "alias": "latest",
+            "prompt_ref": {"promptId": "news-segment-metadata", "range": "^1"},
+            "binding": "^1",
             "asset_id": "asset-1",
             "representation_id": "rep-proxy",
         }
@@ -244,13 +247,13 @@ class TestSubmit:
         assert "mediaDurationSec" not in models.invoke_calls[0]["input"]
         assert assets.duration_calls == []
 
-    def test_defaults_the_prompt_alias_to_latest(self):
+    def test_defaults_the_prompt_binding_to_the_current_major(self):
         models = FakeModels({"jobId": "job-1"})
         _run(
             _ctx(models, FakeAssets(_subject()), prompt={"promptId": "news-segment-metadata"}),
             {"asset_id": "asset-1"},
         )
-        assert models.invoke_calls[0]["prompt"]["promptRef"]["alias"] == "latest"
+        assert models.invoke_calls[0]["prompt"]["promptRef"]["range"] == "^1"
 
     def test_refuses_a_presigned_url_as_media_uri(self):
         with pytest.raises(AnalyzeVideoConfigError, match="s3://"):
@@ -309,6 +312,78 @@ class TestSubmit:
 # ---------------------------------------------------------------------------
 # Collect
 # ---------------------------------------------------------------------------
+
+
+class TestTranscriptMethod:
+    """``timeSource: transcript_cues``: same definitions, a text model, no video."""
+
+    _TEXT_MODEL = {"kind": "providerModel", "providerId": "bedrock", "providerModelId": "claude"}
+
+    def test_submits_the_prompt_to_the_text_model_without_a_video(self):
+        models = FakeModels({"jobId": "job-t", "status": "queued"})
+        assets = FakeAssets(_subject())
+        out = _run(
+            _ctx(
+                models,
+                assets,
+                model=self._TEXT_MODEL,
+                timeSource="transcript_cues",
+                variables={"transcript": "{{nodes.load_transcript.output.transcript}}"},
+                temperature=0,
+                maxTokens=64000,
+            ),
+            {
+                "asset_id": "asset-1",
+                "nodes": {"load_transcript": {"output": {"transcript": "[cues]"}}},
+            },
+        )
+        call = models.invoke_calls[0]
+        assert "mode" not in call
+        assert call["input"] == {"temperature": 0, "maxTokens": 64000}
+        assert call["prompt"]["variables"] == {"transcript": "[cues]"}
+        assert call["model"] == self._TEXT_MODEL
+        # No video is resolved or sent: the transcript is the evidence.
+        assert assets.calls == []
+        assert out.data["job_id"] == "job-t"
+        assert out.data["metadata"]["representation_id"] is None
+        assert out.data["metadata"]["asset_id"] == "asset-1"
+
+    def test_the_collected_answer_has_the_same_shape_as_pegasus(self):
+        body = {
+            "output": {
+                "segments": [
+                    {
+                        "definitionName": "news_story",
+                        "startSeconds": 5.0,
+                        "endSeconds": 90.5,
+                        "fields": {"headline": "Floods", "summary": "s"},
+                    }
+                ]
+            },
+            "usage": {"inputTokens": 10, "outputTokens": 5},
+            "provider": {"id": "bedrock", "modelId": "claude"},
+            "diagnostics": {},
+        }
+        models = FakeModels(job={"status": "COMPLETED", "result": body})
+        out = _run(
+            _ctx(models, model=self._TEXT_MODEL, timeSource="transcript_cues"),
+            {
+                "job_handle": {
+                    "event_source": EVENT_SOURCE,
+                    "job_id": "job-t",
+                    "metadata": {"job_id": "job-t", "prompt_id": "p", "asset_id": "asset-1"},
+                }
+            },
+        )
+        assert models.invoke_calls == []
+        assert out.data["segment_count"] == 1
+        assert out.data["segments"][0]["definition"] == "news_story"
+        assert out.data["segments"][0]["start_ms"] == 5000
+        assert out.data["segment_items"][0]["payload"]["headline"] == "Floods"
+
+    def test_refuses_an_unknown_time_source(self):
+        with pytest.raises(AnalyzeVideoConfigError, match="timeSource"):
+            _run(_ctx(FakeModels(), timeSource="cues"), {"asset_id": "asset-1"})
 
 
 class TestCollect:

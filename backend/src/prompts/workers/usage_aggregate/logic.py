@@ -1,7 +1,7 @@
 """Usage-aggregate logic — derive rollup deltas from a stream execution record.
 
-Reads only raw ``EXEC#`` records, excludes ``source == "test"`` (tests
-never enter production rollups), and emits the per-record delta + the rollup day.
+Reads only raw ``EXEC#`` records, excludes ``source == "test"`` (test and playground
+runs never enter usage) and emits the per-record delta + the rollup day.
 
 """
 
@@ -31,7 +31,7 @@ def execution_to_delta(item: dict[str, Any]) -> tuple[str, str, str, dict[str, A
     usage = item.get("usage") or {}
     status = item.get("status", "success")
     deltas = {
-        "version": item.get("prompt_version", 0),
+        "version": item.get("prompt_version") or item.get("version") or "draft",
         "source": item.get("source", "unknown"),
         "success": 1 if status == "success" else 0,
         "failure": 0 if status == "success" else 1,

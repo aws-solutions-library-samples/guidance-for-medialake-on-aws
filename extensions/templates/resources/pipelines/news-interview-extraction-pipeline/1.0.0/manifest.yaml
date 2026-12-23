@@ -42,3 +42,6 @@ spec:
       target: features-organization-relationship-type
     - type: depends_on
       target: native-diarization-pipeline
+    - type: depends_on
+      target: interview-segment-schema
+      version_range: ^1.0.0

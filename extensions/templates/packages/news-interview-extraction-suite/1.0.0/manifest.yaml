@@ -86,6 +86,11 @@ spec:
     mode: whole-package-only
     activation: require-bindings
   resources:
+    - logical_id: schema.speech.diarization
+      kind: schema
+      resource_ref: speech-diarization-schema
+      version_range: "^1.0.0"
+
     # Level 0 — the entity types. `person` and `location` are seeded and NOT declared.
     - logical_id: schema.interview.entity
       kind: schema

@@ -82,7 +82,7 @@ describe('a worker-engine sync', () => {
 });
 
 describe('confirming a sync', () => {
-  const base = { name: 'Box files', objectCount: 0, config: { destinationPrefix: 'x/' } };
+  const base = { name: 'Box files', objectCount: 0, config: { integrationId: 'int-1' } };
 
   it('describes a walk of the watched folders for a worker-engine type', () => {
     render(

@@ -382,7 +382,7 @@ def test_the_guard_retries_with_the_partition_request() -> None:
     nodes = _nodes(_live())
     guard = nodes[GUARD]["configuration"]
     submit = nodes["analyze_text"]["configuration"]
-    for key in ("prompt", "model", "slots", "maxTokens", "reasoningEffort"):
+    for key in ("prompt", "model", "variables", "maxTokens", "reasoningEffort"):
         assert guard[key] == submit[key], key
     assert guard["cues"] == nodes["normalize_partition"]["configuration"]["cues"]
     assert guard["retryOnDegenerate"] == "${live_partition_retry_enabled}"

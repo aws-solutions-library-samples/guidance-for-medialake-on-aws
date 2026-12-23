@@ -84,6 +84,13 @@ MAX_BATCH_SECONDS = 3000.0
 MAX_SPANS_PER_BATCH = 500
 
 JOURNAL_PLANNED = "WORD_ALIGNMENT_PLANNED"
+JOURNAL_NO_SPEECH = "WORD_ALIGNMENT_NO_SPEECH"
+
+#: What the run's output says when the file has no speech.
+NO_SPEECH_NOTE = (
+    "Transcription heard no speech in this file, so there is nothing to align or diarize: "
+    "no speaker turns and no captions were written."
+)
 
 #: The service schema's cap on the transcript, restated so a caller is not told a
 #: different limit depending on which side rejects first.
@@ -405,13 +412,16 @@ def transcript_digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def resolve_transcript(config: dict[str, Any], data: dict[str, Any]) -> tuple[str, str]:
-    """``(text, path)`` — the transcript to align, and where it was read from."""
+def resolve_transcript(config: dict[str, Any], data: dict[str, Any]) -> tuple[str | None, str]:
+    """``(text, path)`` — the transcript to align, and where it was read from.
+
+    ``text`` is ``None`` when the path holds no string at all (a broken wire), and ``""``
+    when transcription ran and heard nothing (a file with no speech)."""
     path = str(config.get("transcriptPath") or "text")
     value = _resolve(data, path)
     if isinstance(value, str):
         return value, path
-    return "", path
+    return None, path
 
 
 def group_spans(
@@ -489,10 +499,35 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
 
     batch_seconds = _batch_seconds(config)
     transcript, path = resolve_transcript(config, data)
-    if not transcript.strip():
+    if transcript is None:
         raise NodeContractError(
             f"{path} resolved to no transcript — this node plans the alignment of a KNOWN "
             "transcript, so it runs downstream of transcription"
+        )
+    if not transcript.strip():
+        # Transcription ran and heard no words: music, silence, effects. That is normal
+        # input, not a fault, so the plan is empty and says why; the pipeline routes on
+        # `no_speech` and ends the run with nothing written.
+        log.info(
+            JOURNAL_NO_SPEECH,
+            extra={
+                "journal_event": JOURNAL_NO_SPEECH,
+                "transcript_path": path,
+                "correlation_id": ctx.correlation_id,
+            },
+        )
+        return NodeOutput(
+            data={
+                "items": [],
+                "item_count": 0,
+                "span_count": 0,
+                "oversized_cues_skipped": 0,
+                "transcript_sha256": transcript_digest(""),
+                "audio_seconds": None,
+                "batch_seconds": batch_seconds,
+                "no_speech": True,
+                "note": NO_SPEECH_NOTE,
+            }
         )
     if len(transcript) > MAX_TRANSCRIPT_CHARS:
         raise NodeContractError(
@@ -566,5 +601,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "transcript_sha256": digest,
             "audio_seconds": encode_seconds,
             "batch_seconds": batch_seconds,
+            "no_speech": False,
+            "note": None,
         }
     )

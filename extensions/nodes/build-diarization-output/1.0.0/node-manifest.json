@@ -368,7 +368,7 @@
             "example": "SPEAKER_00"
           },
           {
-            "path": "segments[].payload.source_sentence_ids",
+            "path": "segments[].payload.sourceSentenceIds",
             "type": "array",
             "description": "Sentence ids merged into this actual speaker turn."
           },

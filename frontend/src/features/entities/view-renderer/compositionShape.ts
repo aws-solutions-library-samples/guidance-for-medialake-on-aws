@@ -37,6 +37,7 @@ const RELATIONSHIP_ONLY_COMPONENTS: ReadonlySet<string> = new Set([
   'relationship-list',
   'relationship-table',
   'sequence-strip',
+  'segment-bar',
   'hierarchy-cards',
 ]);
 

@@ -165,6 +165,8 @@ export interface FieldControlProps {
   ownNodeType?: string;
   /** Upstream contract, for the reference picker on text-like fields. */
   upstream?: UpstreamNode[];
+  /** Variables the node fills itself. */
+  suppliedVariables?: string[];
   t: (key: string, opts?: Record<string, unknown>) => string;
   /**
    * `false` inside a node settings panel parameter box, whose label row, help line and
@@ -226,6 +228,7 @@ function FieldControlBody({
   ownInstanceId,
   ownNodeType,
   upstream,
+  suppliedVariables,
   t: rawT,
   renderLabel = true,
   describedBy,
@@ -721,6 +724,9 @@ function FieldControlBody({
           onChange={onChange}
           error={error}
           showError={showErrorText}
+          allValues={allValues}
+          onSetField={onSetField}
+          modelFieldName={(field as { modelField?: string }).modelField}
         />
       );
 
@@ -837,6 +843,7 @@ function FieldControlBody({
                   ownInstanceId={ownInstanceId}
                   ownNodeType={ownNodeType}
                   upstream={upstream}
+                  suppliedVariables={suppliedVariables}
                   t={rawT}
                 />
               );
@@ -884,6 +891,7 @@ function FieldControlBody({
           onChange={onChange}
           allValues={allValues}
           promptFieldName={(field as { promptField?: string }).promptField}
+          suppliedVariables={suppliedVariables}
           required={renderLabel && field.required}
           disabled={disabled}
           error={error}
@@ -1060,6 +1068,7 @@ function FieldControlBody({
                   ownInstanceId={ownInstanceId}
                   ownNodeType={ownNodeType}
                   upstream={upstream}
+                  suppliedVariables={suppliedVariables}
                   t={rawT}
                 />
               );

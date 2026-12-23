@@ -3,7 +3,7 @@
 THIS IS THE COMPATIBILITY SEAM. The existing news-persona pipeline consumes
 diarization through `load-output` (preset `diarization-json`), which fetches a JSON
 document from S3 and parses it with a fixed field mapping, and through
-`update-asset-metadata` (namespace `diarization`), which stores the pointers to it.
+`update-asset-metadata` (namespace `speech.diarization-output`), which stores the pointers to it.
 Emitting exactly that document is what lets the native subgraph replace the external
 state machine with **no change to any downstream node**.
 
@@ -184,7 +184,7 @@ def build_pointers(
     """Build the ``data`` block whose fields the pipeline's metadata step reads.
 
     Field names are the external workflow's, exactly. They are the reason a native
-    run is a drop-in: `update-asset-metadata` (namespace ``diarization``) maps
+    run is a drop-in: `update-asset-metadata` (namespace ``speech.diarization-output``) maps
     ``external_result.data.final_transcript_key`` and friends onto asset metadata,
     and `load-output` then fetches
     ``s3://{diarizationOutputBucket}/{diarizationTranscriptKey}``. Rename any of
@@ -398,7 +398,7 @@ def to_speaker_turn_items(
         item = turn_items[0]
         payload = item["payload"]
         assert isinstance(payload, dict)
-        payload["source_sentence_count"] = len(group)
-        payload["source_sentence_ids"] = [sentence.id for sentence in group]
+        payload["sourceSentenceCount"] = len(group)
+        payload["sourceSentenceIds"] = [sentence.id for sentence in group]
         items.append(item)
     return items, clamped, dropped

@@ -1,0 +1,292 @@
+{
+  "node_id": "build-clip-list",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "data_transformation",
+  "title": "Build Clip List",
+  "description": "Turns assets and asset segments (a collection's items, a lane's rows, or a list) into an ordered clip list: each clip's name, source range, reel, file and start timecode, laid end to end.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. List Collection Items' items are read by default; Items Source Path names another list."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "clips",
+        "kinds": [
+          "data"
+        ],
+        "label": "Clips",
+        "description": "clips, asset_ids, count, total_duration_ms, skipped and summary. Wire it to Write Edit Decision List.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "clips",
+            "type": "array",
+            "description": "The clips in cut order. What Write Edit Decision List reads and Map Items iterates by default."
+          },
+          {
+            "path": "clips[].index",
+            "type": "number",
+            "description": "The clip's place in the cut, from 1."
+          },
+          {
+            "path": "clips[].asset_id",
+            "type": "string",
+            "description": "The asset the clip is a part of."
+          },
+          {
+            "path": "clips[].ref_key",
+            "type": "string",
+            "description": "The reference key of the item the clip came from.",
+            "example": "ASSET#ast_01HZX"
+          },
+          {
+            "path": "clips[].kind",
+            "type": "string",
+            "description": "asset for a whole asset, asset_segment for a part of one.",
+            "example": "asset_segment"
+          },
+          {
+            "path": "clips[].name",
+            "type": "string",
+            "description": "What an editor calls the clip: its clip-name identifier, else its file name without the extension, else its title, else its id.",
+            "example": "A001C003"
+          },
+          {
+            "path": "clips[].source_file",
+            "type": "string",
+            "description": "The asset's filename identifier; null when it has none.",
+            "example": "A001C003.MOV"
+          },
+          {
+            "path": "clips[].reel",
+            "type": "string",
+            "description": "The asset's reel identifier when it carries exactly one; null otherwise.",
+            "example": "A001"
+          },
+          {
+            "path": "clips[].source_start_ms",
+            "type": "number",
+            "description": "Where the clip starts on its source, in milliseconds from the source's first frame."
+          },
+          {
+            "path": "clips[].source_end_ms",
+            "type": "number",
+            "description": "Where the clip ends on its source, in milliseconds."
+          },
+          {
+            "path": "clips[].duration_ms",
+            "type": "number",
+            "description": "The clip's length in milliseconds."
+          },
+          {
+            "path": "clips[].record_start_ms",
+            "type": "number",
+            "description": "Where the clip starts on the cut when the clips are laid end to end, in milliseconds."
+          },
+          {
+            "path": "clips[].record_end_ms",
+            "type": "number",
+            "description": "Where the clip ends on the cut, in milliseconds."
+          },
+          {
+            "path": "clips[].source_timecode",
+            "type": "string",
+            "description": "The source's timecode at its first frame; null when neither the asset nor Default Source Timecode gives one.",
+            "example": "14:10:00:00"
+          },
+          {
+            "path": "clips[].source_timecode_from",
+            "type": "string",
+            "description": "asset when the asset's metadata carries it, default when Default Source Timecode supplied it, none otherwise.",
+            "example": "asset"
+          },
+          {
+            "path": "clips[].frame_rate",
+            "type": "number",
+            "description": "The asset's probed frame rate; null when it has none.",
+            "example": "25"
+          },
+          {
+            "path": "asset_ids",
+            "type": "array",
+            "description": "The distinct assets the clips are parts of, in cut order."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "How many clips there are."
+          },
+          {
+            "path": "total_duration_ms",
+            "type": "number",
+            "description": "The length of the cut in milliseconds."
+          },
+          {
+            "path": "skipped",
+            "type": "array",
+            "description": "Items that cannot be clips, each with ref_key and reason (at most 200 are listed)."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "Counts of what happened."
+          },
+          {
+            "path": "summary.clips",
+            "type": "number",
+            "description": "Clips in the list."
+          },
+          {
+            "path": "summary.skipped",
+            "type": "number",
+            "description": "Items that could not be clips."
+          },
+          {
+            "path": "summary.assets",
+            "type": "number",
+            "description": "Distinct assets in the list."
+          },
+          {
+            "path": "summary.without_source_timecode",
+            "type": "number",
+            "description": "Clips whose asset carries no start timecode."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when no item can be a clip, an item is refused with On Unusable Item set to fail, or the Asset Service cannot be read.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "value_schema": {
+        "type": [
+          "array",
+          "object",
+          "string"
+        ]
+      },
+      "label": "Items",
+      "description": "What to make clips of, as a JSON list. Each entry is an asset id, a reference ({kind: asset | asset_segment, ...}), a collection item, or an object with assetId and an extent or start/end in seconds. Empty reads Items Source Path.",
+      "input_mode": "either",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "itemsSourcePath",
+      "type": "text",
+      "label": "Items Source Path",
+      "description": "Dot-path into the upstream output to a list of items, read when Items is empty. A row with a start and end in seconds and no asset id is a part of the run's subject asset.",
+      "default": "items",
+      "face": true
+    },
+    {
+      "name": "order",
+      "type": "select",
+      "label": "Order",
+      "description": "The order of the clips in the cut.",
+      "default": "as_given",
+      "options": [
+        {
+          "value": "as_given",
+          "label": "As given"
+        },
+        {
+          "value": "by_asset",
+          "label": "By asset, then by time"
+        },
+        {
+          "value": "by_name",
+          "label": "By clip name"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "handlesSeconds",
+      "type": "number",
+      "label": "Handles (seconds)",
+      "description": "Extra media kept on each side of a segment, cut to the asset's own start and end. A whole asset has none.",
+      "default": 0,
+      "min": 0,
+      "max": 60,
+      "face": true
+    },
+    {
+      "name": "defaultSourceTimecode",
+      "type": "text",
+      "label": "Default Source Timecode",
+      "description": "The start timecode (HH:MM:SS:FF) of an asset whose metadata carries none. Empty leaves it unset, which Write Edit Decision List writes from 00:00:00:00.",
+      "default": "",
+      "face": false
+    },
+    {
+      "name": "onUnusable",
+      "type": "select",
+      "label": "On Unusable Item",
+      "description": "What to do with an item that cannot be a clip: an entity, a region or page, or a whole asset whose duration is not known.",
+      "default": "skip",
+      "options": [
+        {
+          "value": "skip",
+          "label": "Skip it and list it"
+        },
+        {
+          "value": "fail",
+          "label": "Fail the step"
+        }
+      ],
+      "face": false
+    },
+    {
+      "name": "maxClips",
+      "type": "number",
+      "label": "Max Clips",
+      "description": "The most clips the list may hold (1-5000). More fails the step. A CMX3600 list holds at most 999.",
+      "default": 999,
+      "integer": true,
+      "min": 1,
+      "max": 5000,
+      "face": false
+    }
+  ],
+  "tags": [
+    "edl",
+    "editorial",
+    "clips",
+    "collection",
+    "segments",
+    "selects"
+  ],
+  "write_scope": "read_only",
+  "map_compatible": false
+}

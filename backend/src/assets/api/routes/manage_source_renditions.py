@@ -10,7 +10,7 @@ guard on the core's ``source_renditions`` summary.
 * **Provider-neutral.** A provider is a registered name (``domain.provider_facts``); its
   own facts ride in ``provider_facts`` and are validated by the registry. Nothing here
   knows TAMS.
-* **Complete reads only (F-48 / F-53).** ``complete`` must be true and the list may not
+* **Complete reads only.** ``complete`` must be true and the list may not
   be empty, so a reader that lost its list can never remove every rendition. A
   rendition the snapshot no longer names is marked ``removed`` (facts kept) and purged
   after the asset trash hold, never under a legal hold.
@@ -95,7 +95,7 @@ _FUTURE_SKEW = timedelta(minutes=5)
 
 #: A provider's own id: 1-256 printable characters, no control characters.
 EXTERNAL_ID = r"^[^\x00-\x1f\x7f]{1,256}$"
-_TOKEN = r"^[a-z0-9._~-]{1,128}$"
+_TOKEN = r"^[a-z0-9._~-]{1,128}$"  # lambda-security: not-a-secret (a regex for an id token)
 
 SOURCE_RENDITIONS_NOT_A_SOURCE = "SOURCE_RENDITIONS_NOT_A_SOURCE"
 SOURCE_RENDITIONS_NO_IDENTITY = "SOURCE_RENDITIONS_NO_IDENTITY"
@@ -168,7 +168,7 @@ class PutSourceRenditionsRequest(BaseRequest):
     observed_at: datetime
     #: The writer's refresh interval; the playback gate allows twice it.
     refresh_interval_seconds: int = Field(default=3600, ge=60, le=86400)
-    #: Only a complete read is ever sent (F-48 / F-53).
+    #: Only a complete read is ever sent.
     complete: Literal[True]
     playing_external_id: str | None = Field(default=None, pattern=EXTERNAL_ID)
     renditions: list[RenditionIn] = Field(default_factory=list, max_length=32)

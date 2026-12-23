@@ -54,6 +54,7 @@ from shared_utilities.resource_naming import (
     build_sfn_log_group_name,
     infer_pipeline_resource_slug,
 )
+from shared_utilities.runtime_network import vpc_access_statements, with_runtime_network
 from shared_utilities.runtime_registry import split_event_rule_arn
 from shared_utilities.sdk_retry import with_background_sdk_retry_env, with_sdk_retry_env
 from shared_utilities.trigger_envelope import OriginKind, build_envelope
@@ -941,12 +942,18 @@ class PipelineProvisioner:
                     # Lambda rejects the config update while the code update is
                     # still in progress (ResourceConflictException), so wait.
                     self._wait_for_function_updated(function_name)
+                    # with_runtime_network: a node made before network.private_deployment was
+                    # turned on joins the VPC on its next deploy.
                     self._lambda.update_function_configuration(
-                        FunctionName=function_name,
-                        Environment={"Variables": env_vars},
-                        MemorySize=memory_size,
-                        Timeout=timeout,
-                        EphemeralStorage={"Size": ephemeral_size},
+                        **with_runtime_network(
+                            {
+                                "FunctionName": function_name,
+                                "Environment": {"Variables": env_vars},
+                                "MemorySize": memory_size,
+                                "Timeout": timeout,
+                                "EphemeralStorage": {"Size": ephemeral_size},
+                            }
+                        )
                     )
                 else:
                     self._update_code_when_settled(
@@ -956,14 +963,18 @@ class PipelineProvisioner:
                     # still in progress (ResourceConflictException), so wait.
                     self._wait_for_function_updated(function_name)
                     self._lambda.update_function_configuration(
-                        FunctionName=function_name,
-                        Runtime=runtime,
-                        Handler=resolved_handler,
-                        Environment={"Variables": env_vars},
-                        Layers=layer_arns if layer_arns else [],
-                        MemorySize=memory_size,
-                        Timeout=timeout,
-                        EphemeralStorage={"Size": ephemeral_size},
+                        **with_runtime_network(
+                            {
+                                "FunctionName": function_name,
+                                "Runtime": runtime,
+                                "Handler": resolved_handler,
+                                "Environment": {"Variables": env_vars},
+                                "Layers": layer_arns if layer_arns else [],
+                                "MemorySize": memory_size,
+                                "Timeout": timeout,
+                                "EphemeralStorage": {"Size": ephemeral_size},
+                            }
+                        )
                     )
                 logger.info(
                     "Updated existing node Lambda",
@@ -1081,9 +1092,13 @@ class PipelineProvisioner:
         environment: every hydrated pipeline failed here, and because the
         rollback deletes the role, every redeploy recreated it and hit the same
         window. Any other error, or the same error past the window, is re-raised.
+
+        Every pipeline function (node and trigger) is created here, so this is where
+        ``network.private_deployment`` puts them in the VPC: they call the API, which then
+        answers only through the endpoint there (``shared_utilities.runtime_network``).
         """
         return self._call_when_role_assumable(
-            self._lambda.create_function, create_kwargs, operation="create"
+            self._lambda.create_function, with_runtime_network(create_kwargs), operation="create"
         )
 
     def _update_configuration_when_role_assumable(self, update_kwargs: dict[str, Any]) -> Any:
@@ -1097,8 +1112,13 @@ class PipelineProvisioner:
         rollback then deleted the new role, so every retry of the redeploy recreated it
         and failed identically — the pipeline could not be redeployed at all.
         """
+        # with_runtime_network: a function made before network.private_deployment was turned
+        # on joins the VPC on its next deploy (found 2026-12-17: a node made while the
+        # API was public could no longer resolve the private API's name).
         return self._call_when_role_assumable(
-            self._lambda.update_function_configuration, update_kwargs, operation="update"
+            self._lambda.update_function_configuration,
+            with_runtime_network(update_kwargs),
+            operation="update",
         )
 
     def _call_when_role_assumable(
@@ -2137,7 +2157,7 @@ class PipelineProvisioner:
         """Write the binding tags onto an EXISTING role (CreateRole covers new ones).
 
         The tenant trigger role is one role shared by every pipeline of the tenant, so
-        concurrent deploys (a fleet redeploy starts them all at once) converge the same
+        concurrent deploys (deploying every pipeline of the tenant at once) converge the same
         role: skip the write when the tags are already there, and retry IAM's
         ``ConcurrentModification`` instead of failing the deploy on it.
         """
@@ -2498,6 +2518,8 @@ class PipelineProvisioner:
         # trigger can write under executions/{tenant}/ and read the trigger artifact
         # prefixes, and nothing else.
         statements.extend(self._build_s3_data_statements(tenant_id))
+        # network.private_deployment: the trigger function is created in the VPC too.
+        statements.extend(vpc_access_statements())
         return {"Version": "2012-10-17", "Statement": statements}
 
     # Node-type prefix that marks a face-recognition node is
@@ -3221,6 +3243,10 @@ class PipelineProvisioner:
                 *self._build_state_statements(state),
                 # AgentCore Web Search — attached ONLY for the web search node types.
                 *self._build_web_search_statements(node_types),
+                # network.private_deployment: the pipeline's functions are created in the VPC
+                # (_create_function_when_role_assumable), so the role makes their
+                # network interfaces. Nothing while the API is public.
+                *vpc_access_statements(),
             ],
         }
         self._iam.put_role_policy(

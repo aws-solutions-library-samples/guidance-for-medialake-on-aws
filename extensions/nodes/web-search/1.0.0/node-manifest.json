@@ -214,7 +214,7 @@
       "name": "prompt",
       "type": "prompt_reference",
       "label": "Answer Prompt",
-      "description": "Prompt with query and results slots. The answer is the model's object or text.",
+      "description": "Prompt with query and results variables. The answer is the model's object or text.",
       "face": false,
       "visible_when": {
         "field": "answer",
@@ -227,9 +227,18 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
         },
         "required": [
@@ -317,5 +326,17 @@
         ]
       }
     ]
-  }
+  },
+  "supplied_variables": [
+    {
+      "name": "query",
+      "type": "text",
+      "description": "The search query."
+    },
+    {
+      "name": "results",
+      "type": "text",
+      "description": "The search results as a JSON array."
+    }
+  ]
 }

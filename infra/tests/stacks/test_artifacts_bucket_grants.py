@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 
 from constants import ArtifactsBucket
+from tests._app_synth import is_residue_sweep_policy
 from tests.test_ssm_deploy_order import _synthesize_app
 
 #: S3 actions that act on objects (or may, through a wildcard). A bucket-level action
@@ -103,9 +104,15 @@ def _listify(value: Any) -> list[Any]:
     return value if isinstance(value, list) else [value]
 
 
-def _policy_documents(template: dict[str, Any]):
-    """(owner, document) for every IAM policy and bucket policy in one template."""
+def _policy_documents(template: dict[str, Any], stack: str = ""):
+    """(owner, document) for every IAM policy and bucket policy in one template.
+
+    The residue sweep's role (see ``is_residue_sweep_policy``) is the one sanctioned
+    whole-bucket grant and is skipped.
+    """
     for logical_id, res in template["Resources"].items():
+        if is_residue_sweep_policy(stack, logical_id):
+            continue
         props = res.get("Properties", {})
         if res["Type"] in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy", "AWS::S3::BucketPolicy"):
             yield logical_id, props.get("PolicyDocument", {})
@@ -119,7 +126,7 @@ def _whole_bucket_object_grants(assembly) -> list[str]:
     bucket_name, logical_id = _bucket_logical_id(assembly)
     offenders: list[str] = []
     for stack, template in assembly.items():
-        for owner, document in _policy_documents(template):
+        for owner, document in _policy_documents(template, stack):
             for stmt in _statements(document):
                 if stmt.get("Effect") != "Allow":
                     continue
@@ -192,7 +199,7 @@ def test_every_scoped_grant_names_one_of_the_four_prefixes(assembly):
     bucket_name, logical_id = _bucket_logical_id(assembly)
     seen = 0
     for stack, template in assembly.items():
-        for owner, document in _policy_documents(template):
+        for owner, document in _policy_documents(template, stack):
             for stmt in _statements(document):
                 if stmt.get("Effect") != "Allow" or _AUTO_DELETE_ROLE in _render(
                     stmt.get("Principal", {}), logical_id

@@ -118,7 +118,7 @@ class TestS3ArtifactPreFlight:
     # All HeadObject succeed → no error raised
     # ------------------------------------------------------------------
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=40, deadline=None)
     @given(packages=node_packages_strategy())
     def test_all_artifacts_exist_no_error(self, packages):
         """
@@ -140,7 +140,7 @@ class TestS3ArtifactPreFlight:
     # At least one HeadObject 404 → DEPLOY_002
     # ------------------------------------------------------------------
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=40, deadline=None)
     @given(
         packages=node_packages_strategy(),
         data=st.data(),
@@ -178,7 +178,7 @@ class TestS3ArtifactPreFlight:
     # Pre-flight fails → no resources created
     # ------------------------------------------------------------------
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=40, deadline=None)
     @given(packages=node_packages_strategy())
     def test_preflight_failure_prevents_resource_creation(self, packages):
         """

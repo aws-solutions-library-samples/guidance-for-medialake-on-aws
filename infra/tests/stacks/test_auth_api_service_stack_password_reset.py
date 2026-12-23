@@ -60,6 +60,33 @@ def test_lambda_checks_the_cloudfront_origin_secret(template):
     assert {"X_ORIGIN_VERIFY_SECRET_ARN", "COGNITO_CLIENT_ID", "COGNITO_USER_POOL_ID"} <= set(env)
 
 
+def test_public_api_opens_no_endpoint_door(template):
+    env = _reset_function(template)["Properties"]["Environment"]["Variables"]
+    assert "ORIGIN_VPC_ENDPOINT_ID" not in env
+
+
+def test_private_api_names_its_endpoint_as_the_front_door():
+    """``network.private_deployment``: no CloudFront adds the header; the execute-api endpoint
+    the resource policy admits is the front door the handler accepts."""
+    from constructs.core import private_access as pa
+
+    pa.register_private_deployment(resource_prefix="mlakep", environment="dev", enabled=True)
+    try:
+        stack = AuthApiServiceStack(
+            App(),
+            "AuthApiPrivate-dev",
+            props=AuthApiServiceStackProps(
+                environment="dev", resource_prefix="mlakep", event_bus_name="mlakep-dev-events"
+            ),
+            env=Environment(account="123456789012", region="us-east-1"),
+        )
+        env = _reset_function(Template.from_stack(stack))["Properties"]["Environment"]["Variables"]
+    finally:
+        pa._REGISTERED.pop(("mlakep", "dev"), None)
+    assert "ORIGIN_VPC_ENDPOINT_ID" in env
+    assert "X_ORIGIN_VERIFY_SECRET_ARN" in env
+
+
 def test_role_reads_only_the_password_policy_and_the_origin_secret(template):
     role_ref = _reset_function(template)["Properties"]["Role"]["Fn::GetAtt"][0]
     actions: set[str] = set()

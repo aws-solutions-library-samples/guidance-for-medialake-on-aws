@@ -11,13 +11,7 @@
 import type { AssetStatus } from '@/features/asset-detail/types/asset.types';
 
 export type ChipKind =
-  | 'restricted'
-  | 'processing'
-  | 'receiving'
-  | 'failed'
-  | 'pending'
-  | 'archived'
-  | 'deleted';
+  'restricted' | 'processing' | 'receiving' | 'failed' | 'pending' | 'archived' | 'deleted';
 
 /** The storage rollup of an asset whose upload is still arriving (S3 GetPart first-part
  *  intake): the asset exists and is catalogued, but only its first part has landed. */

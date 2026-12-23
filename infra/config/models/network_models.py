@@ -17,17 +17,38 @@ import ipaddress
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
+from constants import VPC as _VPC
 from constants import VpcEndpoints as _VpcEndpoints
 
 _VPC_ID_RE = re.compile(r"^vpc-[0-9a-f]{8,17}$")
 _SUBNET_ID_RE = re.compile(r"^subnet-[0-9a-f]{8,17}$")
+_DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+_ACM_CERTIFICATE_RE = re.compile(
+    r"^arn:aws[a-z-]*:acm:[a-z0-9-]+:\d{12}:certificate/[0-9a-f-]{36}$"
+)
+
+#: Top-level names reserved or commonly used for private networks. Measured for
+#: ``internal`` (a deploy to a test account failed on it); the rest are listed on the same
+#: reasoning, not tested one by one.
+_PRIVATE_USE_TLDS = frozenset({"internal", "local", "localhost", "lan", "home", "corp", "test"})
 
 #: Subnet counts a deployment accepts. Two is the minimum OpenSearch zone awareness
 #: and a Neptune subnet group need; three matches a Media Lake-created VPC.
 MIN_SUBNETS = 2
 MAX_SUBNETS = 3
+
+#: Smallest private subnet that may also host runtime models.
+SHARED_SUBNET_SMALLEST_MASK = _VPC.SHARED_SUBNET_SMALLEST_MASK
 
 #: Standard VPC endpoints, by config key. Gateway endpoints attach to the private
 #: subnets' route tables; interface endpoints are placed in the private subnets with
@@ -146,6 +167,16 @@ class ExistingVpcConfig(BaseModel):
     model_subnet_mask: int = Field(
         24, ge=24, le=28, description="Size of auto-picked model subnet blocks (/24 to /28)."
     )
+    models_use_private_subnets: bool = Field(
+        False,
+        description=(
+            "Run runtime models in the private subnets instead of isolated model subnets. "
+            "No model subnets or restricted model S3 endpoint are created; models reach S3 "
+            "the way the private subnets do, still limited by the model security group "
+            f"(HTTPS to S3 only). Each private subnet must be /{SHARED_SUBNET_SMALLEST_MASK} "
+            "or larger."
+        ),
+    )
 
     @field_validator("vpc_id")
     @classmethod
@@ -180,6 +211,18 @@ class ExistingVpcConfig(BaseModel):
                 "network.existing_vpc.model_subnet_ids needs one subnet per private subnet "
                 f"AZ ({n}), got {len(self.model_subnet_ids)}"
             )
+        if self.models_use_private_subnets:
+            set_model = sorted(
+                f
+                for f in ("model_subnet_ids", "model_subnet_cidrs", "model_subnet_mask")
+                if f in self.model_fields_set
+            )
+            if set_model:
+                raise ValueError(
+                    "network.existing_vpc: models_use_private_subnets runs models in the "
+                    f"private subnets, so {set_model} cannot be set; remove them or turn "
+                    "models_use_private_subnets off"
+                )
         both = sorted(set(self.private_subnet_ids) & set(self.model_subnet_ids))
         if both:
             raise ValueError(
@@ -224,7 +267,128 @@ class ExistingVpcConfig(BaseModel):
 
     @property
     def creates_model_subnets(self) -> bool:
-        return not self.model_subnet_ids
+        return not self.model_subnet_ids and not self.models_use_private_subnets
+
+
+def _private_cidrs(value: list[str], field_name: str) -> list[str]:
+    """Validate the networks allowed to reach a private front door.
+
+    ``/0`` is refused: these lists name the customer networks that reach the VPC over
+    Direct Connect, a VPN or peering, and "everything" is never one of them.
+    """
+    for cidr in value:
+        try:
+            network = ipaddress.ip_network(cidr, strict=True)
+        except ValueError as exc:
+            raise ValueError(f"{field_name}: '{cidr}' is not a CIDR range ({exc})") from exc
+        if network.prefixlen == 0:
+            raise ValueError(
+                f"{field_name}: '{cidr}' allows every address; name the private networks "
+                "that reach the VPC instead"
+            )
+    if len(set(value)) != len(value):
+        raise ValueError(f"{field_name} must not repeat a range")
+    return value
+
+
+class PrivateDeploymentConfig(BaseModel):
+    """Deploy with no front door on the internet (``network.private_deployment``).
+
+    Off by default: the REST API is then the public regional API and the web UI is
+    served by CloudFront. On, both go private together, because neither works alone
+    (a public UI cannot reach a private API, and a private UI cannot use a public one):
+
+    * the REST API is a ``PRIVATE`` API Gateway endpoint reached only through an
+      ``execute-api`` interface endpoint Media Lake creates in the private subnets, and
+      its resource policy refuses every other caller;
+    * there is no CloudFront distribution. An internal Application Load Balancer
+      terminates TLS for ``domain_name`` and serves the UI from S3 through an S3
+      interface endpoint, ``/v1`` from the private API, and ``/media``;
+    * the real-time WebSocket API is not deployed (it cannot be private); the web app
+      polls instead.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = Field(False, description="Deploy the API and the UI privately.")
+    domain_name: str | None = Field(
+        None, description="The name users open, e.g. medialake.corp.example.com."
+    )
+    certificate_arn: str | None = Field(
+        None, description="ACM certificate for domain_name, in the environment's region."
+    )
+    allowed_cidrs: list[str] = Field(
+        default_factory=list,
+        description="Networks that may reach the load balancer on TCP 443 (and 80, to redirect).",
+    )
+    hosted_zone_id: str | None = Field(
+        None, description="Private Route 53 zone to create the alias record in (optional)."
+    )
+    hosted_zone_name: str | None = Field(None, description="Name of that zone.")
+
+    @field_validator("domain_name")
+    @classmethod
+    def _domain(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip().lower().rstrip(".")
+        if not _DOMAIN_RE.match(v):
+            raise ValueError(f"network.private_deployment.domain_name '{v}' is not a valid domain")
+        if v.rsplit(".", 1)[-1] in _PRIVATE_USE_TLDS:
+            raise ValueError(
+                f"network.private_deployment.domain_name '{v}' ends in a private-use name. The UI "
+                "domain is registered with AgentCore Identity as an OAuth return URL, and "
+                "that service refuses one ('Invalid redirect url'), which fails the deploy "
+                "late. Use a name under a public top-level domain; it does not have to "
+                "resolve publicly"
+            )
+        return v
+
+    @field_validator("certificate_arn")
+    @classmethod
+    def _certificate(cls, v: str | None) -> str | None:
+        if v is not None and not _ACM_CERTIFICATE_RE.match(v):
+            raise ValueError(
+                f"network.private_deployment.certificate_arn '{v}' is not an ACM certificate ARN"
+            )
+        return v
+
+    @field_validator("allowed_cidrs")
+    @classmethod
+    def _cidrs(cls, v: list[str]) -> list[str]:
+        return _private_cidrs(v, "network.private_deployment.allowed_cidrs")
+
+    @model_validator(mode="after")
+    def _complete_when_enabled(self) -> PrivateDeploymentConfig:
+        if bool(self.hosted_zone_id) != bool(self.hosted_zone_name):
+            raise ValueError(
+                "network.private_deployment: set both hosted_zone_id and hosted_zone_name, or neither"
+            )
+        if not self.enabled:
+            return self
+        missing = [
+            name
+            for name in ("domain_name", "certificate_arn", "allowed_cidrs")
+            if not getattr(self, name)
+        ]
+        if missing:
+            raise ValueError(
+                f"network.private_deployment.enabled needs {', '.join(missing)}: an internal load "
+                "balancer has no default domain, certificate or caller network"
+            )
+        if self.hosted_zone_name:
+            zone = self.hosted_zone_name.strip().lower().rstrip(".")
+            if self.domain_name != zone and not str(self.domain_name).endswith("." + zone):
+                raise ValueError(
+                    f"network.private_deployment.domain_name '{self.domain_name}' is not in "
+                    f"hosted zone '{zone}'"
+                )
+        return self
+
+    @property
+    def certificate_region(self) -> str | None:
+        """Region of ``certificate_arn`` (``None`` when unset)."""
+        return self.certificate_arn.split(":")[3] if self.certificate_arn else None
 
 
 class NetworkConfig(BaseModel):
@@ -234,6 +398,13 @@ class NetworkConfig(BaseModel):
 
     existing_vpc: ExistingVpcConfig | None = Field(
         None, description="Deploy into this customer VPC instead of creating one."
+    )
+    private_deployment: PrivateDeploymentConfig = Field(
+        default_factory=PrivateDeploymentConfig,
+        description=(
+            "Deploy the REST API and the web UI privately, together (default off): a "
+            "private API Gateway API and an internal load balancer instead of CloudFront."
+        ),
     )
     endpoints: EndpointsConfig = Field(
         default_factory=EndpointsConfig,
@@ -271,6 +442,22 @@ class NetworkConfig(BaseModel):
                 f"'{ALL_KEY}' and additional endpoints"
             )
         return self
+
+    @model_serializer(mode="wrap")
+    def _dump_what_loads(self, handler: SerializerFunctionWrapHandler) -> Any:
+        # A created VPC always gets the standard endpoints and a flow log, and
+        # ``_existing_only`` refuses a config that names them. Leave them out of the
+        # dump so ``model_dump()`` output loads back.
+        data = handler(self)
+        if self.existing_vpc is None and isinstance(data, dict):
+            if data.get("flow_logs") is None:
+                data.pop("flow_logs", None)
+            endpoints = data.get("endpoints")
+            if isinstance(endpoints, dict):
+                data["endpoints"] = {
+                    k: v for k, v in endpoints.items() if k not in ENDPOINT_SERVICES
+                }
+        return data
 
     @property
     def uses_existing_vpc(self) -> bool:

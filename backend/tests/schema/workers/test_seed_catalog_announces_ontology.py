@@ -45,7 +45,7 @@ class TestTheStoredRecordsCarryTheOntologyHalf:
         assert stored.scope is Scope.ENTITY
         assert stored.display_name == "Person"
         assert stored.presentation.plural_display_name == "People"
-        assert stored.presentation.title_field == "name"
+        assert stored.presentation.derived_pointers()["title_field"] == "name"
         version = repository.get_block_version(SYSTEM_TENANT_ID, catalog.block_id, 1)
         assert list(version.key_policy) == ["slug", "name"]
         assert version.content_hash
@@ -81,8 +81,6 @@ class TestTheAnnouncementCarriesTheOntologyHalf:
         assert event.display_name == "Person"
         assert event.presentation["plural_display_name"] == "People"
         assert event.presentation["title_field"] == "name"
-        assert event.key_policy == ["slug", "name"]
-        assert event.content_hash
         assert event.updated_at, "the type catalog orders projections by this stamp"
         assert event.tenant_id == SYSTEM_TENANT_ID
 
@@ -107,12 +105,57 @@ class TestTheAnnouncementCarriesTheOntologyHalf:
         event = _announcements(repository)["descriptive.base"]
         assert event.scope == "asset"
         assert event.relationship == {}
-        assert event.key_policy == []
 
-    def test_a_re_run_announces_the_same_hash(self, repository):
-        first = _announcements(repository)["entity.location"].content_hash
-        second = _announcements(repository)["entity.location"].content_hash
+    def test_a_re_run_announces_the_same_stamp(self, repository):
+        first = _announcements(repository)["entity.location"].updated_at
+        second = _announcements(repository)["entity.location"].updated_at
         assert first == second
+
+
+class TestTheAnnouncementCarriesTheFieldSummary:
+    """The type catalog stores the announcement's ``fields`` on the ``ENTITYTYPE#`` and
+    ``RELTYPE#`` rows, and ``fieldFormats`` is built from that copy. A seeded type announced
+    without it reaches every screen with no types, units or value names."""
+
+    _KEYS = {
+        "name",
+        "display_name",
+        "type",
+        "unit",
+        "value_names",
+        "allowed_values",
+        "required",
+        "editable",
+        "system_defined",
+    }
+
+    def test_an_entity_announcement_summarises_every_field(self, repository):
+        event = _announcements(repository)["entity.person"]
+        version = repository.get_block_version(
+            SYSTEM_TENANT_ID, block_by_namespace("entity.person").block_id, 1
+        )
+        assert event.fields is not None, "a seeded entity type must carry its field summary"
+        assert [f["name"] for f in event.fields] == [ref.name for ref in version.fields]
+        for summary in event.fields:
+            assert set(summary) == self._KEYS
+        by_name = {f["name"]: f for f in event.fields}
+        assert by_name["name"]["type"] == "string"
+        assert by_name["name"]["required"] is True
+        assert by_name["name"]["unit"] is None
+        kind = by_name["identityKind"]
+        assert kind["type"] == "enum"
+        assert kind["value_names"]["human_person"] == {"en": "Person", "fr": "Personne"}
+        assert "human_person" in kind["allowed_values"]
+
+    def test_every_entity_and_relationship_announcement_carries_a_summary(self, repository):
+        events = _announcements(repository)
+        for catalog in SYSTEM_BLOCKS:
+            if catalog.block_id not in ONTOLOGY_BLOCK_IDS:
+                continue
+            assert events[catalog.namespace].fields, catalog.namespace
+
+    def test_a_media_announcement_carries_no_summary(self, repository):
+        assert _announcements(repository)["descriptive.base"].fields is None
 
 
 class TestAMissingSnapshotFieldIsRefused:
@@ -160,7 +203,7 @@ class TestTheAnnouncementGoesThroughTheOutbox:
         from moto import mock_aws
 
         import shared_utilities.outbox as outbox_mod
-        from tests.schema.infra.test_conditional_profile_writes import TABLE_NAME, _create_table
+        from tests.schema.infra.test_conditional_writes import TABLE_NAME, _create_table
 
         monkeypatch.setenv("OUTBOX_TABLE_NAME", "test-schema-outbox")
         with mock_aws():
@@ -214,7 +257,7 @@ class TestTheAnnouncementGoesThroughTheOutbox:
             for t in transactions
             if any(
                 str(i.get("Put", {}).get("Item", {}).get("SK", "")).startswith("BLOCK#")
-                and "MAJOR#" in str(i.get("Put", {}).get("Item", {}).get("SK", ""))
+                and "#VER#" in str(i.get("Put", {}).get("Item", {}).get("SK", ""))
                 for i in t
             )
         ]

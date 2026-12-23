@@ -34,12 +34,14 @@ dagre (@dagrejs/dagre) under the MIT license
 dnd kit (@dnd-kit/core, @dnd-kit/modifiers, @dnd-kit/sortable) under the MIT license
 Floating UI (@floating-ui/react-dom) under the MIT license
 Framer Motion (framer-motion) under the MIT license
+hls.js (hls.js, vendored for the agent gateway's inline player in backend/src/agents/workers/gateway_interceptor) under the Apache License Version 2.0
 i18next (i18next, react-i18next, i18next-browser-languagedetector) under the MIT license
 Ky (ky) under the MIT license
 Lucide (lucide-react) under the ISC license
 MapLibre GL JS (maplibre-gl) under the BSD-3-Clause license
 Monaco Editor (monaco-editor, @monaco-editor/react) under the MIT license
 Omakase Player (@byomakase/omakase-player) under the Apache License Version 2.0
+OpenFeature (@openfeature/core, @openfeature/web-sdk, @openfeature/react-sdk, @openfeature/ofrep-web-provider) under the Apache License Version 2.0
 OpenSeadragon (openseadragon) under the BSD-3-Clause license
 PDF.js (pdfjs-dist) under the Apache License Version 2.0
 React (react, react-dom) under the MIT license
@@ -103,6 +105,7 @@ Model Context Protocol SDK (mcp) under the MIT license
 NumPy (numpy) under the BSD-3-Clause license
 ONNX Runtime (onnxruntime) under the MIT license
 OpenEXR under the BSD-3-Clause license
+OpenFeature Python SDK (openfeature-sdk) under the Apache License Version 2.0
 OpenSearch Python client (opensearch-py) under the Apache License Version 2.0
 OpenTelemetry for Python (opentelemetry-*) under the Apache License Version 2.0
 packaging under the Apache License Version 2.0 or BSD-2-Clause license

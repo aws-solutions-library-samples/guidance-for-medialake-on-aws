@@ -32,6 +32,7 @@ under `/indexes`. Do not edit it by hand. The permission each route requires is 
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
+| GET | `/indexes/content-indexes/<family>/paths` | The readiness of one namespace's paths in the caller's ``family`` content index. | path: `family` | 200; standard envelope |
 | GET | `/indexes/search-indexes` | List search indexes with optional filters and cursor pagination. | query: `indexType`, `status`, `storageBackend`, `cursor` | defined by return path; delegated/direct |
 | POST | `/indexes/search-indexes` | Create a new search index with status ``pending``. | body: `CreateSearchIndexRequest` | 202; standard envelope |
 | GET | `/indexes/search-indexes/<index_id>` | Get a search index by ID: a registry record, or one of the caller's content indexes. | path: `index_id` | 200; standard envelope |
@@ -54,6 +55,35 @@ under `/indexes`. Do not edit it by hand. The permission each route requires is 
 | DELETE | `/indexes/vector-routes/<route_id>` | Disable a route — never a hard delete. | path: `route_id` | 202; standard envelope |
 | PUT | `/indexes/vector-routes/<route_id>/targets` | Repoint a route — the cutover primitive. | path: `route_id`<br>body: `ReplaceTargetsRequest` | 200; standard envelope |
 | GET | `/indexes/vector-routes/resolve` | Resolve a selector to exactly one route. | query: `dimension`, `modality`, `representation`, `granularity`, `embeddingSpace` | 200; standard envelope |
+
+<details>
+<summary><code>GET /indexes/content-indexes/&lt;family&gt;/paths</code> — request/response example</summary>
+
+Source: `backend/src/indexes/api/routes/get_content_index_paths.py`
+
+**Request**
+
+```http
+GET /indexes/content-indexes/family-123/paths HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of readiness>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `readiness`.
+
+</details>
 
 <details>
 <summary><code>GET /indexes/search-indexes</code> — request/response example</summary>

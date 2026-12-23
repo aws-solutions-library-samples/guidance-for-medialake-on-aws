@@ -28,10 +28,28 @@ from __future__ import annotations
 
 from typing import Any
 
+from medialake_node_core.errors import NodeTransientError
 from medialake_node_core.generation_attribution import to_wire_generated_by
 from medialake_node_core.provenance import normalize_contribution
 
-__all__ = ["MetadataWriteClient", "MetadataWriteRejected"]
+__all__ = [
+    "NAMESPACE_REFUSAL_CODES",
+    "MetadataWriteClient",
+    "MetadataWriteRejected",
+    "MetadataWriteUnavailable",
+]
+
+#: Error codes of the namespace rule's three 422 refusals: no block claims the namespace, the
+#: block has no usable major, or the block is a per-file (``representation``) namespace that an
+#: asset-level write may not name. They say nothing about the VALUE, so ``fail_on_invalid: false``
+#: never absorbs them.
+NAMESPACE_REFUSAL_CODES = frozenset(
+    {
+        "METADATA_NAMESPACE_NOT_GOVERNED",
+        "METADATA_NAMESPACE_NO_USABLE_MAJOR",
+        "METADATA_NAMESPACE_WRONG_SCOPE",
+    }
+)
 
 
 def _clean_contributions(contributions: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
@@ -44,12 +62,63 @@ class MetadataWriteRejected(Exception):  # noqa: N818 — matches PurposeForbidd
 
     Attributes:
         validation_errors: Per-field error dicts from the scope owner's
-            ``error.validationErrors``. No MetaVersion was persisted.
+            ``error.validationErrors`` (or ``error.details`` for a namespace refusal).
+            No MetaVersion was persisted.
+        error_code: The refusal's ``error.code`` (``ASSET_VALIDATION_FAILED``,
+            ``METADATA_NAMESPACE_NOT_GOVERNED``, ...), or ``None`` when the body carried none.
     """
 
-    def __init__(self, message: str, validation_errors: list) -> None:
+    def __init__(
+        self, message: str, validation_errors: list, error_code: str | None = None
+    ) -> None:
         self.validation_errors = validation_errors
+        self.error_code = error_code
         super().__init__(_with_reasons(message, validation_errors))
+
+    @property
+    def is_namespace_refusal(self) -> bool:
+        """True when the namespace has no block, no usable major or the wrong scope (never a value error)."""
+        return self.error_code in NAMESPACE_REFUSAL_CODES
+
+
+class MetadataWriteUnavailable(NodeTransientError):  # noqa: N818 - matches the contract classes
+    """The scope owner answered 503 (the schema service is unavailable); nothing was stored.
+
+    A :class:`NodeTransientError`, so the node middleware retries it with the standard
+    transient policy.
+
+    Attributes:
+        error_code: The response's ``error.code`` (``SCHEMA_UNAVAILABLE``), or ``None``.
+    """
+
+    def __init__(self, message: str, error_code: str | None = None) -> None:
+        self.error_code = error_code
+        super().__init__(message)
+
+
+def _field_errors(error: dict[str, Any]) -> list:
+    """The per-field errors of a 422 body: ``validationErrors``, else a list ``details``."""
+    errors = error.get("validationErrors")
+    if errors:
+        return errors
+    details = error.get("details")
+    return details if isinstance(details, list) else []
+
+
+def _raise_for_refusal(response: Any, default_message: str) -> None:
+    """Raise the typed error for a 422 or 503 response; return for anything else."""
+    status = response.status_code
+    if status not in (422, 503):
+        return
+    try:
+        error = response.json().get("error") or {}
+    except Exception:
+        error = {}
+    code = error.get("code")
+    message = error.get("message") or default_message
+    if status == 503:
+        raise MetadataWriteUnavailable(message, code)
+    raise MetadataWriteRejected(message, _field_errors(error), code)
 
 
 #: Field reasons kept in the message; the full list stays on ``validation_errors``.
@@ -149,8 +218,11 @@ class MetadataWriteClient:
              "effective_write_mode": str | None, "provenance_verified": bool | None}
 
         Raises:
-            MetadataWriteRejected: 422 — validation failed, nothing persisted.
-            RuntimeError: transport/config failure or non-2xx response.
+            MetadataWriteRejected: 422 — validation failed, or the namespace has no block / no
+                usable major (``error_code``); nothing persisted.
+            MetadataWriteUnavailable: 503 — the schema service is unavailable (retryable);
+                nothing persisted.
+            RuntimeError: transport/config failure or any other non-2xx response.
         """
         if not self._asset_url:
             raise RuntimeError(
@@ -236,7 +308,8 @@ class MetadataWriteClient:
              "gate_reason": str, "compliance_status": str}
 
         Raises:
-            MetadataWriteRejected: 422 — validation failed, nothing persisted.
+            MetadataWriteRejected: 422 — validation failed, or no block / no usable major.
+            MetadataWriteUnavailable: 503 — the schema service is unavailable (retryable).
             RuntimeError: transport/config failure, 409 stale version, or any
                 other non-2xx.
         """
@@ -400,13 +473,7 @@ class MetadataWriteClient:
 
     def _segments_response(self, response: Any) -> dict[str, Any]:
         """Shared 422/no-2xx handling for the segment routes."""
-        if response.status_code == 422:
-            payload = response.json()
-            error = payload.get("error") or {}
-            raise MetadataWriteRejected(
-                error.get("message", "Segment validation failed"),
-                error.get("validationErrors", []),
-            )
+        _raise_for_refusal(response, "Segment validation failed")
         if not 200 <= response.status_code < 300:
             try:
                 detail = (response.json().get("error") or {}).get("message", "")
@@ -491,13 +558,7 @@ class MetadataWriteClient:
 
         response = self._http.patch(endpoint, json=body)
 
-        if response.status_code == 422:
-            payload = response.json()
-            error = payload.get("error") or {}
-            raise MetadataWriteRejected(
-                error.get("message", "Metadata validation failed"),
-                error.get("validationErrors", []),
-            )
+        _raise_for_refusal(response, "Metadata validation failed")
         if not 200 <= response.status_code < 300:
             try:
                 detail = (response.json().get("error") or {}).get("message", "")

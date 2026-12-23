@@ -11,9 +11,10 @@ They are served by ``/teams/{proxy+}`` and authorized by the shared custom
 authorizer's IAM strategy (the caller's seeded ceiling must hold the route's
 capability). The shared middleware installs the authorizer's context, and the
 teams guard then requires an agents service identity from the IAM strategy and a
-tenant equal to the declared ``tenantId`` parameter BEFORE any route code runs. Only ``agents-api`` may call all three; under branch B the
-``agents-interceptor`` service may also call keep-existing-teams, and nothing
-else, while ``AGENTS_INTERCEPTOR_ROLE_NAME`` is set.
+tenant equal to the declared ``tenantId`` parameter BEFORE any route code runs. Only
+``agents-api`` may call all three; ``collections-service`` and ``pipelines-api`` may
+call admin-check alone. The ``agents-interceptor`` principal was removed and is
+refused everywhere.
 
 Order: contract-first. These tests fail before ``agents_team_keys.py`` and the
 ``agents_service_guard`` helper exist (ModuleNotFoundError at import), then pass.
@@ -31,11 +32,9 @@ from unittest.mock import MagicMock, patch
 import jsonschema
 import pytest
 
-# Fail-fast env the teams route modules expect, plus the switch that enables the
-# agents-interceptor mapping (branch B).
+# Fail-fast env the teams route modules expect.
 os.environ.setdefault("TEAMS_TABLE_NAME", "test-teams-table")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
-os.environ.setdefault("AGENTS_INTERCEPTOR_ROLE_NAME", "ml2-dev-agents-gateway-interceptor")
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _src = str(_REPO_ROOT / "backend" / "src")
@@ -93,7 +92,6 @@ def _service(principal_id: str, tenant_id: str = TENANT, strategy: str = "iam") 
 
 
 AGENTS_API = _service("agents-api")
-INTERCEPTOR = _service("agents-interceptor")
 STRANGER = _service("connector-worker")
 COLLECTIONS = _service("collections-service")
 
@@ -299,38 +297,54 @@ class TestOnlyAgentsServiceMayCallBR21:
                     )
                 )
 
-    def test_interceptor_only_keep_existing_branch_B(self):
-        """branch B: the interceptor may call keep-existing-teams ONLY."""
+    def test_the_retired_interceptor_principal_is_refused_on_every_route(self):
+        """The agents-interceptor principal is gone: no route admits it, whatever the env."""
         guard = _guard_module()
         from shared_utilities.exceptions import ForbiddenError
 
+        interceptor = _service("agents-interceptor")
+        with patch.dict(os.environ, {"AGENTS_INTERCEPTOR_ROLE_NAME": "x-agents-interceptor"}):
+            for method, path, query, body in (
+                ("POST", "/teams/keep-existing", None, {"tenantId": TENANT, "teamIds": [TEAM]}),
+                ("GET", f"/teams/{TEAM}/admin-check", {"tenantId": TENANT, "userId": "u1"}, None),
+                ("GET", f"/teams/{TEAM}/member-ids", {"tenantId": TENANT}, None),
+            ):
+                with pytest.raises(ForbiddenError):
+                    guard.build_service_context(
+                        _event(method, path, authorizer=interceptor, query=query, body=body)
+                    )
+
+    def test_pipelines_api_may_call_admin_check_only(self):
+        """Pipelines asks who may run a pipeline as a team, with admin-check and nothing else."""
+        guard = _guard_module()
+        from shared_utilities.exceptions import ForbiddenError
+
+        pipelines = _service("pipelines-api")
         ctx = guard.build_service_context(
             _event(
-                "POST",
-                "/teams/keep-existing",
-                authorizer=INTERCEPTOR,
-                body={"tenantId": TENANT, "teamIds": [TEAM]},
+                "GET",
+                f"/teams/{TEAM}/admin-check",
+                authorizer=pipelines,
+                query={"tenantId": TENANT, "userId": "u1"},
             )
         )
-        assert ctx.principal_id == "agents-interceptor"
-
-        # The interceptor may NOT call check-admin or member-ids.
+        assert ctx.principal_id == "pipelines-api"
+        for method, path, query, body in (
+            ("GET", f"/teams/{TEAM}/member-ids", {"tenantId": TENANT}, None),
+            ("POST", "/teams/keep-existing", None, {"tenantId": TENANT, "teamIds": [TEAM]}),
+            ("POST", f"/teams/{TEAM}/admin-check", {"tenantId": TENANT}, None),
+        ):
+            with pytest.raises(ForbiddenError):
+                guard.build_service_context(
+                    _event(method, path, authorizer=pipelines, query=query, body=body)
+                )
         with pytest.raises(ForbiddenError):
             guard.build_service_context(
                 _event(
                     "GET",
                     f"/teams/{TEAM}/admin-check",
-                    authorizer=INTERCEPTOR,
-                    query={"tenantId": TENANT, "userId": "u1"},
-                )
-            )
-        with pytest.raises(ForbiddenError):
-            guard.build_service_context(
-                _event(
-                    "GET",
-                    f"/teams/{TEAM}/member-ids",
-                    authorizer=INTERCEPTOR,
-                    query={"tenantId": TENANT},
+                    authorizer=pipelines,
+                    query={"tenantId": "another-tenant", "userId": "u1"},
                 )
             )
 
@@ -368,20 +382,75 @@ class TestOnlyAgentsServiceMayCallBR21:
                 )
             )
 
-    def test_interceptor_is_never_matched_when_its_switch_is_empty(self):
-        guard = _guard_module()
+
+# ---------------------------------------------------------------------------
+# 2b. teams:read on a service-route caller opens admin-check and nothing else.
+# ---------------------------------------------------------------------------
+#: The teams:read routes in the authorizer's table. A new one must be reviewed
+#: against the scoped service callers before this list grows.
+_TEAMS_READ_ROUTES = {
+    ("GET", "teams/*"),
+    ("GET", "teams/*/admins"),
+    ("GET", "teams/*/admin-check"),
+}
+
+
+class TestScopedServiceCallersReachAdminCheckOnly:
+    """agents-api, collections-service and pipelines-api hold ``teams:read`` for
+    admin-check. The authorizer maps the same capability to GET /teams/{id} and
+    GET /teams/{id}/admins, so the Teams Lambda refuses them there."""
+
+    @pytest.fixture(autouse=True)
+    def _clear_context(self):
+        """The service context these tests install must not reach a later test."""
+        from shared_utilities.request_context import clear_request_context
+
+        yield
+        clear_request_context()
+
+    @pytest.mark.parametrize("principal", ["agents-api", "collections-service", "pipelines-api"])
+    @pytest.mark.parametrize("path", [f"/teams/{TEAM}", f"/teams/{TEAM}/admins"])
+    def test_a_scoped_service_caller_is_refused_on_the_other_teams_read_routes(
+        self, principal, path
+    ):
+        import api.handler  # noqa: F401
+
         from shared_utilities.exceptions import ForbiddenError
 
-        with patch.dict(os.environ, {"AGENTS_INTERCEPTOR_ROLE_NAME": ""}):
-            with pytest.raises(ForbiddenError):
-                guard.build_service_context(
-                    _event(
-                        "POST",
-                        "/teams/keep-existing",
-                        authorizer=INTERCEPTOR,
-                        body={"tenantId": TENANT, "teamIds": [TEAM]},
-                    )
-                )
+        if path.endswith("/admins"):
+            route = importlib.import_module("api.routes.manage_team_admins").list_team_admins
+        else:
+            route = importlib.import_module("api.routes.get_team").get_team
+        _event("GET", path, authorizer=_service(principal))
+        with pytest.raises(ForbiddenError):
+            route(TEAM)
+
+    def test_a_user_and_another_service_are_not_refused_by_this_check(self):
+        guard = _guard_module()
+        for authorizer in (
+            {
+                "principalType": "user",
+                "principalId": "u1",
+                "tenantId": TENANT,
+                "authStrategy": "jwt",
+            },
+            _service("users-service"),
+            _service("nodes-api"),
+        ):
+            _event("GET", f"/teams/{TEAM}", authorizer=authorizer)
+            guard.refuse_scoped_service_callers()
+
+    def test_the_teams_read_routes_are_the_reviewed_set(self):
+        source = (
+            _REPO_ROOT / "backend" / "src" / "auth" / "custom_authorizer" / "route_permissions.py"
+        ).read_text(encoding="utf-8")
+        import re
+
+        found = {
+            (m.group(1), m.group(2))
+            for m in re.finditer(r'\("([A-Z]+)",\s*"([^"]+)"\):\s*"teams:read"', source)
+        }
+        assert found == _TEAMS_READ_ROUTES
 
 
 # ---------------------------------------------------------------------------

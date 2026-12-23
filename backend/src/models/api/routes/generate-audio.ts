@@ -14,7 +14,9 @@
 import type { RouteHandler } from '../router.js';
 import { jsonResponse, errorResponse } from '@medialake/utilities';
 import { enqueueJob } from '../../application/enqueue-job.js';
-import { readCallerAttribution } from './invoke.js';
+import { principalFrom } from '../../application/run-generation-cap.js';
+import { executionSourceFrom, onBehalfOfFrom, readCallerAttribution } from './invoke.js';
+import { compileGenerationPrompt } from '../../application/generation-prompt.js';
 import { deriveIdempotencyKey, readIdempotencyKey } from '../../application/idempotency.js';
 import { AudioGenerateRequestSchema } from '../models.js';
 import { getJob } from '../../infra/invocation-repository.js';
@@ -45,18 +47,44 @@ export const generateAudio: RouteHandler = async (event, ctx, _params) => {
 
     const caller = readCallerAttribution(event.headers, body);
 
+    // A prompt reference is compiled NOW and its text becomes `input.prompt`.
+    // Audio takes no media from the prompt: a voice is a library reference, which
+    // the destination maps, not a media part.
+    let input = request.input as unknown as Record<string, unknown>;
+    let promptAttribution: Record<string, unknown> = {};
+    if (request.prompt) {
+        const compiled = await compileGenerationPrompt({
+            prompt: request.prompt,
+            media: request.media,
+            ctx: {
+                tenantId: ctx.tenantId,
+                onBehalfOf: onBehalfOfFrom(ctx),
+                executionSource: executionSourceFrom(caller, request.metadata),
+            },
+        });
+        input = { ...input, prompt: compiled.text };
+        promptAttribution = {
+            promptAttribution: compiled.attribution,
+            ...(Object.keys(compiled.settings).length ? { promptSettings: compiled.settings } : {}),
+            // The parts the route did not place; the worker maps them per provider.
+            ...(compiled.media.length ? { promptMedia: compiled.media } : {}),
+        };
+    }
 
     const result = await enqueueJob({
         ctx: {
             tenantId: ctx.tenantId,
             userId: ctx.userId,
             correlationId: ctx.correlationId,
+            onBehalfOf: onBehalfOfFrom(ctx),
         },
         userId: ctx.userId,
         invocationType: 'audio_generation',
         ...caller,
+        // The signed caller: a pipeline-node call is held to the per-run generation cap.
+        principal: principalFrom(ctx.rawClaims),
         model: request.model,
-        requestPayload: request.input as unknown as Record<string, unknown>,
+        requestPayload: { ...input, ...promptAttribution },
         idempotencyKey:
             readIdempotencyKey(event.headers) ??
             deriveIdempotencyKey({

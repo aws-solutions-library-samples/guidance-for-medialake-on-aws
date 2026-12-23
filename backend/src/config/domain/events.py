@@ -13,6 +13,13 @@ class TenantCreated:
     created_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="TenantCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "resource_label": "name",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -24,6 +31,12 @@ class TenantUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="TenantUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -34,6 +47,12 @@ class TenantDeactivated:
     deactivated_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="TenantDeactivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deactivated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "deactivated_by",
+    }
 
 
 @dataclass
@@ -44,6 +63,12 @@ class TenantReactivated:
     reactivated_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="TenantReactivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "reactivated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "reactivated_by",
+    }
 
 
 @dataclass
@@ -54,42 +79,13 @@ class TenantDeleted:
     deleted_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="TenantDeleted", init=False)
-
-
-@dataclass
-class TenantMemberAdded:
-    """Published when a member is added to a tenant."""
-
-    tenant_id: str = ""
-    user_id: str = ""
-    role: str = ""
-    added_by: str = ""
-    source: str = field(default="media-lake.config", init=False)
-    detail_type: str = field(default="TenantMemberAdded", init=False)
-
-
-@dataclass
-class TenantMemberRemoved:
-    """Published when a member is removed from a tenant."""
-
-    tenant_id: str = ""
-    user_id: str = ""
-    removed_by: str = ""
-    source: str = field(default="media-lake.config", init=False)
-    detail_type: str = field(default="TenantMemberRemoved", init=False)
-
-
-@dataclass
-class TenantMemberRoleChanged:
-    """Published when a member's role is changed."""
-
-    tenant_id: str = ""
-    user_id: str = ""
-    previous_role: str = ""
-    new_role: str = ""
-    changed_by: str = ""
-    source: str = field(default="media-lake.config", init=False)
-    detail_type: str = field(default="TenantMemberRoleChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+        "actor_id": "deleted_by",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +105,13 @@ class SatelliteRegistered:
     registered_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SatelliteRegistered", init=False)
+    activity: ClassVar[dict] = {
+        "action": "registered",
+        "resource_type": "satellite",
+        "resource_id": "satellite_id",
+        "resource_label": "region",
+        "actor_id": "registered_by",
+    }
 
 
 @dataclass
@@ -124,6 +127,12 @@ class SatelliteRegionProvisioned:
     pipeline_io_bucket: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SatelliteRegionProvisioned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "provisioned",
+        "resource_type": "satellite",
+        "resource_id": "satellite_id",
+        "resource_label": "region",
+    }
 
 
 @dataclass
@@ -138,6 +147,13 @@ class SatelliteProvisioningFailed:
     error: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SatelliteProvisioningFailed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "provisioning_failed",
+        "resource_type": "satellite",
+        "resource_id": "satellite_id",
+        "resource_label": "region",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -150,6 +166,12 @@ class SatelliteRegionDecommissioned:
     account_id: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SatelliteRegionDecommissioned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "decommissioned",
+        "resource_type": "satellite",
+        "resource_id": "satellite_id",
+        "resource_label": "region",
+    }
 
 
 @dataclass
@@ -164,19 +186,13 @@ class SatelliteLayerSyncFailed:
     error: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SatelliteLayerSyncFailed", init=False)
-
-
-@dataclass
-class SatelliteDegraded:
-    """Published when a satellite health check detects a failure."""
-
-    satellite_id: str = ""
-    tenant_id: str = ""
-    region: str = ""
-    account_id: str = ""
-    failed_checks: list[str] = field(default_factory=list)
-    source: str = field(default="media-lake.config", init=False)
-    detail_type: str = field(default="SatelliteDegraded", init=False)
+    activity: ClassVar[dict] = {
+        "action": "layer_sync_failed",
+        "resource_type": "satellite",
+        "resource_id": "satellite_id",
+        "resource_label": "region",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -190,6 +206,13 @@ class SatelliteArtifactSyncFailed:
     error: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SatelliteArtifactSyncFailed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "artifact_sync_failed",
+        "resource_type": "satellite",
+        "resource_id": "satellite_id",
+        "resource_label": "region",
+        "severity": "warning",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -215,6 +238,12 @@ class SearchProfilePublished:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchProfilePublished", init=False)
+    activity: ClassVar[dict] = {
+        "action": "published",
+        "resource_type": "search_profile",
+        "resource_id": "profile_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -234,6 +263,13 @@ class SearchProfileDegraded:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchProfileDegraded", init=False)
+    activity: ClassVar[dict] = {
+        "action": "degraded",
+        "resource_type": "search_profile",
+        "resource_id": "profile_id",
+        "severity": "warning",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -254,6 +290,13 @@ class SearchProfileBlocked:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchProfileBlocked", init=False)
+    activity: ClassVar[dict] = {
+        "action": "blocked",
+        "resource_type": "search_profile",
+        "resource_id": "profile_id",
+        "severity": "warning",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -267,6 +310,12 @@ class SearchProfileArchived:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchProfileArchived", init=False)
+    activity: ClassVar[dict] = {
+        "action": "archived",
+        "resource_type": "search_profile",
+        "resource_id": "profile_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -278,6 +327,12 @@ class SearchProfileDeleted:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchProfileDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "search_profile",
+        "resource_id": "profile_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -289,6 +344,39 @@ class SearchDefaultProfileChanged:
     performed_by: str = ""
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="SearchDefaultProfileChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "changed",
+        "resource_type": "default_search_profile",
+        "resource_id": "profile_id",
+        "actor_id": "performed_by",
+    }
+
+
+@dataclass
+class ReleaseFlagChanged:
+    """A platform admin changed a release flag (set it, or reset it to the catalog default).
+
+    One event per key whose effective value or stored state changed. ``old_source`` and
+    ``new_source`` are ``stored`` (an admin set a value) or ``default`` (the catalog default
+    applies). Release flags are the same for every tenant, so ``tenant_id`` is ``default``.
+    """
+
+    key: str = ""
+    old_value: bool = False
+    new_value: bool = False
+    old_source: str = "default"
+    new_source: str = "default"
+    actor: str = ""
+    tenant_id: str = "default"
+    source: str = field(default="media-lake.config", init=False)
+    detail_type: str = field(default="ReleaseFlagChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "changed",
+        "resource_type": "release_flag",
+        "resource_id": "key",
+        "resource_label": "key",
+        "actor_id": "actor",
+    }
 
 
 @dataclass
@@ -307,3 +395,9 @@ class TenantDataErased:
     event_group_by: ClassVar[str | None] = "tenant_id"
     source: str = field(default="media-lake.config", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

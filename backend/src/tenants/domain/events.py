@@ -1,6 +1,7 @@
 """Tenant domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -24,6 +25,13 @@ class TenantCreated:
     tenant_generation: int = 1
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "resource_label": "name",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -35,6 +43,12 @@ class TenantUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -45,6 +59,13 @@ class TenantDeleted:
     deleted_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -69,6 +90,9 @@ class TenantDeletionRequested:
     tenant_generation: int = 1
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantDeletionRequested", init=False)
+    activity: ClassVar[None] = (
+        None  # cross-domain erasure cascade contract (machine-to-machine fan-out); TenantDeleted is the user-visible record of the same act
+    )
 
 
 @dataclass
@@ -86,6 +110,12 @@ class TenantDataErased:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 @dataclass
@@ -96,6 +126,12 @@ class TenantDeactivated:
     deactivated_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantDeactivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deactivated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "deactivated_by",
+    }
 
 
 @dataclass
@@ -106,6 +142,12 @@ class TenantReactivated:
     reactivated_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantReactivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "reactivated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "reactivated_by",
+    }
 
 
 @dataclass
@@ -122,6 +164,12 @@ class TenantSuspended:
     suspended_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantSuspended", init=False)
+    activity: ClassVar[dict] = {
+        "action": "suspended",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "actor_id": "suspended_by",
+    }
 
 
 @dataclass
@@ -134,6 +182,12 @@ class MemberAdded:
     added_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="MemberAdded", init=False)
+    activity: ClassVar[dict] = {
+        "action": "added",
+        "resource_type": "member",
+        "resource_id": "user_id",
+        "actor_id": "added_by",
+    }
 
 
 @dataclass
@@ -145,6 +199,12 @@ class MemberSuspended:
     suspended_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="MemberSuspended", init=False)
+    activity: ClassVar[dict] = {
+        "action": "suspended",
+        "resource_type": "member",
+        "resource_id": "user_id",
+        "actor_id": "suspended_by",
+    }
 
 
 @dataclass
@@ -156,6 +216,12 @@ class MemberReactivated:
     reactivated_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="MemberReactivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "reactivated",
+        "resource_type": "member",
+        "resource_id": "user_id",
+        "actor_id": "reactivated_by",
+    }
 
 
 @dataclass
@@ -167,6 +233,12 @@ class MemberRemoved:
     removed_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="MemberRemoved", init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "member",
+        "resource_id": "user_id",
+        "actor_id": "removed_by",
+    }
 
 
 @dataclass
@@ -180,6 +252,12 @@ class MemberRoleUpdated:
     changed_by: str = ""
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="MemberRoleUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "member_role",
+        "resource_id": "user_id",
+        "actor_id": "changed_by",
+    }
 
 
 @dataclass
@@ -195,3 +273,8 @@ class TenantActivated:
     provisioning_done: list[str] = field(default_factory=list)
     source: str = field(default="media-lake.tenants", init=False)
     detail_type: str = field(default="TenantActivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "activated",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+    }

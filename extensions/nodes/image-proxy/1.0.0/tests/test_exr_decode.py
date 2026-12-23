@@ -11,7 +11,6 @@ import exr_decode
 import numpy as np
 import OpenEXR
 import pytest
-
 from exr_decode import (
     DeepBudgetExceededError,
     ExrDecodeError,

@@ -33,8 +33,10 @@ import {
   useChatActions,
   useUnreadSessionIds,
 } from '../store';
-import { getChatState } from '../store/chatStore';
+import { getActiveSpaceId } from '@/shared/api/activeSpace';
+import { getChatState, useIsLocalOnly } from '../store/chatStore';
 import { chooseOpeningSession } from '../utils/openingSession';
+import { dateLabelOrNull, usableTime } from '../utils/chatTime';
 import { useApplyUiAction } from '../hooks/useApplyUiAction';
 import type { ChatSession } from '../types';
 // The thread view (assistant-ui thread primitives, markdown rendering, tool
@@ -77,6 +79,16 @@ function formatRelativeDate(timestamp: number): string {
   if (hours < 24) return rtf.format(-hours, 'hour');
   if (days < 7) return rtf.format(-days, 'day');
   return new Date(timestamp).toLocaleDateString(locale);
+}
+
+/** The relative date of a chat time, or null for a time that is not usable (the launcher's rule). */
+const relativeDateOrNull = (timestamp: unknown): string | null =>
+  dateLabelOrNull(timestamp, formatRelativeDate);
+
+/** A chat row's date; none for a chat whose times are not usable. */
+function SessionRowDate({ session }: { session: ChatSession }) {
+  const label = relativeDateOrNull(usableTime(session.updatedAt) ?? session.createdAt);
+  return label === null ? null : <span>{label}</span>;
 }
 
 /**
@@ -130,6 +142,7 @@ export function ChatPanel() {
   const sessions = useChatSessions();
   const messages = useChatMessages();
   const activeSession = useActiveSession();
+  const activeIsLocal = useIsLocalOnly(activeSession?.id ?? null);
   const actions = useChatActions();
   const unreadSessionIds = useUnreadSessionIds();
   const { closeChat, createSession, selectSession, renameSession, deleteSession } = actions;
@@ -189,8 +202,24 @@ export function ChatPanel() {
   // sidebar showing stale 0 counts.
   useEffect(() => {
     if (!isOpen) return;
+    // Opened in a Space a launcher tile just opened: start on a new conversation now, before
+    // the list read, so nothing typed while the list loads can reach an older conversation.
+    // The list read below keeps it (`loadSessions` holds on to a launch's conversation).
+    const opening = getChatState();
+    // Also the page loaded on an untouched local conversation: that one is gone, and an older
+    // conversation must not stand in for it, so a new local one starts the same way.
+    const launched =
+      opening.reloadDraft ||
+      (!!opening.launchSpaceId && opening.launchSpaceId === getActiveSpaceId());
+    // The panel's view starts as `chat` when it mounts, so the new conversation is on screen.
+    if (launched) actions.openLaunchConversation();
     void (async () => {
       await actions.loadSessions();
+      // The launch already chose; the list read changes nothing about it.
+      if (launched) {
+        setView('chat');
+        return;
+      }
       const state = getChatState();
       // Opened by the prompt dock: its new conversation is the one to show, whatever the
       // list says, so the prompt is sent where the user expects it.
@@ -274,8 +303,12 @@ export function ChatPanel() {
   const startRename = (session: ChatSession) => {
     setRenamingSessionId(session.id);
     setRenameValue(session.title);
-    setTimeout(() => renameInputRef.current?.focus(), 50);
   };
+
+  // Focus the rename field once it has mounted for the session being renamed.
+  useEffect(() => {
+    if (renamingSessionId) renameInputRef.current?.focus();
+  }, [renamingSessionId]);
 
   const commitRename = () => {
     const title = renameValue.trim();
@@ -481,9 +514,7 @@ export function ChatPanel() {
                               <MessageSquare className="w-3 h-3" />
                               {session.messageCount}
                             </span>
-                            <span>
-                              {formatRelativeDate(session.updatedAt || session.createdAt)}
-                            </span>
+                            <SessionRowDate session={session} />
                           </div>
                         </div>
                       ))}
@@ -617,11 +648,13 @@ export function ChatPanel() {
             </div>
             <p className="text-xs text-[var(--color-text-tertiary)]">
               {t('chat:SESSION.MESSAGES_COUNT', { count: messages.length })}
-              {activeSession?.createdAt &&
-                ` ${t('chat:SESSION.CREATED', { date: formatRelativeDate(activeSession.createdAt) })}`}
+              {relativeDateOrNull(activeSession?.createdAt) !== null &&
+                ` ${t('chat:SESSION.CREATED', { date: relativeDateOrNull(activeSession?.createdAt) })}`}
             </p>
           </div>
-          {activeSession && (
+          {/* Not for a conversation the server does not have yet: its address would not open
+              after a reload. It shows from the first send on. */}
+          {activeSession && !activeIsLocal && (
             <button
               onClick={() => {
                 closeChat();
@@ -675,11 +708,11 @@ export function ChatPanel() {
               </div>
             }
           >
-            <AssistantChatView onApplyAction={handleApplyUiAction} />
+            <AssistantChatView onApplyAction={handleApplyUiAction} density="compact" />
           </ChatRuntimeBoundary>
         ) : (
           // Not configured / still loading: the view renders its own status.
-          <AssistantChatView onApplyAction={handleApplyUiAction} />
+          <AssistantChatView onApplyAction={handleApplyUiAction} density="compact" />
         )}
       </Suspense>
     </div>

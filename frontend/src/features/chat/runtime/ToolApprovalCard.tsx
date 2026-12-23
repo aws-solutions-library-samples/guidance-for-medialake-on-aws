@@ -23,7 +23,7 @@
  *   refusal only to the runtime's onError, so a click in that window used to do
  *   nothing at all. A decision made then is held and sent when the run settles.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useAuiState,
   type ToolApprovalOption,
@@ -33,6 +33,7 @@ import { clsx } from 'clsx';
 
 import { useI18n } from '@/i18n';
 import { toolLabel } from '../utils/toolLabel';
+import { useFocusComposerAfter } from './composerFocus';
 
 /** Fallback decisions when the server supplies no explicit options. */
 const DEFAULT_OPTIONS: readonly ToolApprovalOption[] = [
@@ -77,7 +78,7 @@ export const ToolApprovalCard: ToolCallMessagePartComponent = ({
   respondToApproval,
 }) => {
   const { t } = useI18n(['chat']);
-  const [submitting, setSubmitting] = useState<string | null>(null);
+  const [decision, setDecision] = useState<ToolApprovalOption | null>(null);
 
   // Server-supplied options are the authoritative list assistant-ui validates an
   // `optionId` against. When the server sends none we render a synthetic allow/deny
@@ -91,40 +92,35 @@ export const ToolApprovalCard: ToolCallMessagePartComponent = ({
   const open = approval != null && approval.approved === undefined && !approval.resolution;
 
   const running = useThreadRunning();
-  // A decision made while the paused run's stream is still closing.
-  const [queued, setQueued] = useState<ToolApprovalOption | null>(null);
 
-  const submit = useCallback(
-    async (option: ToolApprovalOption) => {
-      if (!open || !respondToApproval) return;
-      setSubmitting(option.id);
-      try {
-        const approved = isApproval(String(option.kind));
-        await respondToApproval(serverOptions ? { optionId: option.id, approved } : { approved });
-      } finally {
-        setSubmitting(null);
-      }
-    },
-    [open, respondToApproval, serverOptions]
-  );
+  // The answered card leaves no button to hold the focus: the message box takes it.
+  const answered = useFocusComposerAfter(open);
 
+  // The chosen decision, from the click until it has been sent. It is sent as soon as the
+  // paused run's stream has finished closing, so one made while `running` waits here.
   const respond = useCallback(
-    async (option: ToolApprovalOption) => {
+    (option: ToolApprovalOption) => {
       if (!open || !respondToApproval) return;
-      if (running) {
-        setQueued(option);
-        return;
-      }
-      await submit(option);
+      answered();
+      setDecision(option);
     },
-    [open, respondToApproval, running, submit]
+    [open, respondToApproval, answered]
   );
 
+  const sentDecision = useRef<ToolApprovalOption | null>(null);
   useEffect(() => {
-    if (!queued || running) return;
-    setQueued(null);
-    void submit(queued);
-  }, [queued, running, submit]);
+    if (!decision || running || !open || !respondToApproval) return;
+    if (sentDecision.current === decision) return;
+    sentDecision.current = decision;
+    const approved = isApproval(String(decision.kind));
+    void (async () => {
+      try {
+        await respondToApproval(serverOptions ? { optionId: decision.id, approved } : { approved });
+      } finally {
+        setDecision(null);
+      }
+    })();
+  }, [decision, running, open, respondToApproval, serverOptions]);
 
   // Renders only while the gate is open. Once a decision or a terminal resolution is
   // recorded, ToolFallback shows the normal tool card — which carries the result,
@@ -171,8 +167,8 @@ export const ToolApprovalCard: ToolCallMessagePartComponent = ({
             <button
               key={option.id}
               type="button"
-              disabled={submitting !== null || queued !== null}
-              onClick={() => void respond(option)}
+              disabled={decision !== null}
+              onClick={() => respond(option)}
               title={option.description}
               className={clsx(
                 'rounded px-2.5 py-1 font-medium transition-colors disabled:opacity-50',
@@ -181,7 +177,7 @@ export const ToolApprovalCard: ToolCallMessagePartComponent = ({
                   : 'border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-variant)]'
               )}
             >
-              {submitting === option.id || queued?.id === option.id
+              {decision?.id === option.id
                 ? t('chat:APPROVAL.WORKING', { defaultValue: 'Working…' })
                 : (option.label ?? option.id)}
             </button>

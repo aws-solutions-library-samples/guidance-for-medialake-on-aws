@@ -7,9 +7,10 @@ import time
 import boto3
 
 try:
-    from . import repositories, search_gateway
+    from . import actor_names, repositories, search_gateway
     from .models import IntegrationAuditRecord
 except ImportError:
+    import actor_names  # type: ignore[no-redef]
     import repositories  # type: ignore[no-redef]
     import search_gateway  # type: ignore[no-redef]
 
@@ -36,8 +37,10 @@ def process_event(
     detail: dict,
     timestamp: str,
 ) -> None:
-    """Process a single audit event: persist to DynamoDB, index to OpenSearch."""
-    retention_days = int(os.environ.get("AUDIT_DYNAMO_RETENTION_DAYS", "90"))
+    """Process one audit event: persist to DynamoDB, index to activity-events."""
+    # Name a user actor a worker could only name by id (stored and indexed alike).
+    detail = actor_names.with_actor_label(tenant_id, detail)
+    retention_days = int(os.environ.get("AUDIT_DYNAMO_RETENTION_DAYS", "30"))
     expires_at = int(time.time()) + retention_days * 86400
 
     record = IntegrationAuditRecord(
@@ -52,38 +55,20 @@ def process_event(
         source_account_id=detail.get("sourceAccountId"),
     )
 
-    # DynamoDB write (idempotent)
+    # DynamoDB write (idempotent; expires_at is the table's native TTL)
     if repositories.put_audit_record(record) is False:
         return  # the tenant's erasure has started: nothing else is kept or indexed
 
-    # Audit-logs write (raw compliance record)
-    try:
-        search_gateway.index_audit_event(record)
-    except FgacDenialError:
-        _publish_fgac_denial(tenant_id, "index", "audit-event")
-        return  # Skip activity-logs write
-    except OpenSearchError:
-        # Enqueue for retry — DynamoDB is source of truth
-        _sqs.send_message(
-            QueueUrl=os.environ["AUDIT_INDEX_RETRY_QUEUE_URL"],
-            MessageBody=json.dumps({"event_id": event_id, "tenant_id": tenant_id}),
-        )
-
-    # Activity-logs write (structured activity record)
+    # The ONE index write (semantics flattened from the event's activity block)
     try:
         search_gateway.index_activity_event(record)
     except FgacDenialError:
         _publish_fgac_denial(tenant_id, "index", "activity-event")
     except OpenSearchError:
+        # Enqueue for retry — DynamoDB is source of truth
         _sqs.send_message(
             QueueUrl=os.environ["AUDIT_INDEX_RETRY_QUEUE_URL"],
-            MessageBody=json.dumps(
-                {
-                    "event_id": event_id,
-                    "tenant_id": tenant_id,
-                    "stream": "activity",
-                }
-            ),
+            MessageBody=json.dumps({"event_id": event_id, "tenant_id": tenant_id}),
         )
 
 

@@ -1,22 +1,23 @@
 """Compiled-schema validator adapter — the real MetadataValidator.
 
 Implements the ``MetadataValidator`` protocol (``assets.domain.metadata_service``) by
-resolving each pinned block major's compiled artifact through the shared
+resolving each namespace's compiled artifact, at the major the namespace config named
+(``schema_bindings``, from ``resolvableMajor``), through the shared
 ``shared_utilities.schema_client`` (``GET /v1/schemas/blocks/{blockId}/versions/{major}/artifact``,
 SigV4-signed, 8 s, cached: the body by content hash, the status for 60 s) and delegating the
 decision to the domain-pure validator (``assets.domain.schema_validator``).
 
-The transport, signing, timeout and caches are the shared client's; this module only maps its answers onto the asset write path's
-semantics, which are unchanged: an artifact that cannot be resolved leaves its namespace
-**unvalidated** on the asset-whole path (the route's own policy decides what that means),
-and :meth:`CompiledSchemaValidator.artifact_for_bindings` returns ``None`` so the segment
+The transport, signing, timeout and caches are the shared client's; this module only maps its
+answers onto the write path's semantics. Nothing pins a major to an asset: the binding comes from
+the namespace config the write already resolved. A binding whose artifact cannot be read fails
+closed (:class:`SchemaUnavailableError`, 503) on the asset-whole path, so a write never lands
+unchecked; :meth:`CompiledSchemaValidator.artifact_for_bindings` returns ``None`` so the segment
 plane can strict-fail a bound namespace.
 
-The domain validator applies the SCHEMA-017 status semantics carried on the artifact, so an
-existing assignment to a deprecated major keeps validating. The capability block
-(``x-medialake-capabilities``) rides the same artifact, so the editability check
-needs no extra Schema call — this adapter exposes it via
-:meth:`capabilities_for` but never enforces it.
+The domain validator applies the SCHEMA-017 status semantics carried on the artifact, so a
+deprecated major keeps validating with a warning. The capability block
+(``x-medialake-capabilities``) and ``resolved_version`` ride the artifact the validator returns,
+so the editability check and the version stamp need no extra Schema call.
 
 Tenant scoping: the ``MetadataValidator.validate`` protocol receives no tenant argument, so
 the adapter reads it from the ambient request context at call time.
@@ -40,7 +41,7 @@ SOURCE_SERVICE = "asset-service"
 
 
 def _binding_major(binding: dict) -> int:
-    """Read a pinned binding's MAJOR (default 1 — the resolver/publish default)."""
+    """A binding's MAJOR (default 1 - the resolver's default)."""
     major = binding.get("major")
     return int(major) if major is not None else 1
 
@@ -124,45 +125,62 @@ class CompiledSchemaValidator:
         return self._to_compiled(artifact) if artifact is not None else None
 
     def _artifacts_for(
-        self, tenant_id: str, applied_schemas: list[dict], patch: dict
+        self,
+        tenant_id: str,
+        bindings_by_namespace: dict[str, list[dict]],
+        values: dict,
     ) -> dict[str, CompiledArtifact]:
-        """Resolve compiled artifacts for every patched namespace that is pinned."""
+        """Resolve the compiled artifact of every written namespace that has a binding.
+
+        A namespace with no binding (the config resolved no major) is left out, so it is
+        unvalidated. A binding whose artifact cannot be read is a failure, not a pass.
+
+        Raises:
+            SchemaUnavailableError: a bound artifact is missing or the Schema service is down.
+        """
         by_namespace: dict[str, CompiledArtifact] = {}
-        pinned = {
-            b.get("schema_id"): _binding_major(b)
-            for b in (applied_schemas or [])
-            if isinstance(b, dict) and b.get("schema_id")
-        }
-        for namespace in patch:
-            major = pinned.get(namespace)
-            if major is None:
-                continue  # not a pinned schema → unvalidated (domain handles)
-            artifact = self._resolve_artifact(tenant_id, namespace, major)
-            if artifact is not None:
-                by_namespace[namespace] = artifact
+        for namespace in values:
+            for binding in bindings_by_namespace.get(namespace) or []:
+                if not isinstance(binding, dict):
+                    continue
+                schema_id = binding.get("schemaId") or binding.get("schema_id")
+                if not schema_id:
+                    continue
+                major = _binding_major(binding)
+                artifact = self._schema.block_artifact(tenant_id, schema_id, major)
+                if artifact is None:
+                    raise SchemaUnavailableError(
+                        f"The compiled schema of '{namespace}' ({schema_id}@{major}) was not found"
+                    )
+                by_namespace[namespace] = self._to_compiled(artifact)
+                break
         return by_namespace
 
     # -- MetadataValidator protocol -------------------------------------------
 
-    def validate(self, applied_schemas: list[dict], patch: dict):
-        """Validate a schema-scoped patch.
+    def validate(
+        self,
+        bindings_by_namespace: dict[str, list[dict]],
+        values: dict,
+        *,
+        sent_keys: dict[str, frozenset[str]] | None = None,
+    ) -> tuple[ComplianceStatus, list[dict], dict[str, CompiledArtifact]]:
+        """Validate the values a write will store, one per namespace.
 
-        Returns ``(compliance_status, validation_errors)`` — the protocol shape
-        the Asset write path consumes. A non-compliant result drives the route's
-        422 ``ASSET_VALIDATION_FAILED`` (nothing persists).
+        ``bindings_by_namespace[ns]`` is the namespace config's ``schema_bindings``.
+        ``values`` holds the value after the write is merged into the stored one, so a required
+        field the write does not name does not fail it; ``sent_keys`` names, for a namespace that
+        already holds a value, the keys the write sent (see
+        :func:`domain.schema_validator.validate_patch`).
+
+        Returns ``(compliance_status, validation_errors, artifacts)``. A non-compliant result
+        drives the route's 422 ``ASSET_VALIDATION_FAILED`` (nothing persists); ``artifacts`` are
+        the compiled artifacts checked, for the capability block and ``resolved_version``.
         """
         tenant_id = get_request_context().tenant_id
-        artifacts = self._artifacts_for(tenant_id, applied_schemas, patch)
-        # Namespaces already pinned on the asset are EXISTING assignments — a
-        # user patch never assigns a schema for the first time (that pins the
-        # binding); so the deprecated-schema rule warns rather than rejects.
-        existing = {
-            b.get("schema_id")
-            for b in (applied_schemas or [])
-            if isinstance(b, dict) and b.get("schema_id")
-        }
-        status, errors, _warnings = validate_patch(artifacts, patch, existing_namespaces=existing)
-        return status, errors
+        artifacts = self._artifacts_for(tenant_id, bindings_by_namespace, values)
+        status, errors, _warnings = validate_patch(artifacts, values, sent_keys=sent_keys)
+        return status, errors, artifacts
 
     # -- Binding-based validation ----------------------------------------------
     #
@@ -309,41 +327,13 @@ class CompiledSchemaValidator:
 
         Returns the error list (empty when compliant) so the batch path can
         name every failing item. The namespace is treated as an
-        EXISTING assignment (the namespace record is the assignment), so a
-        deprecated bound schema warns rather than rejects — same rule as the
+        namespace's bound major, so a deprecated schema warns rather than rejects, as on the
         asset-whole path.
         """
-        status, errors, _warnings = validate_patch(
-            {namespace: artifact},
-            {namespace: payload},
-            existing_namespaces={namespace},
-        )
+        status, errors, _warnings = validate_patch({namespace: artifact}, {namespace: payload})
         if status == ComplianceStatus.NON_COMPLIANT:
             return errors
         return []
-
-    # -- Capability accessor --------------------------------------
-
-    def capabilities_for(self, applied_schemas: list[dict], namespace: str) -> dict[str, dict]:
-        """Per-field capability metadata for a pinned namespace (editability hook).
-
-        Exposes the ``x-medialake-capabilities`` block off the resolved artifact
-        so the editability check needs no extra Schema call. Returns ``{}``
-        when the namespace is not pinned or unresolvable. This adapter provides
-        the accessor only — it does NOT enforce editability/grants (the editability check owns
-        that).
-        """
-        tenant_id = get_request_context().tenant_id
-        pinned = {
-            b.get("schema_id"): _binding_major(b)
-            for b in (applied_schemas or [])
-            if isinstance(b, dict) and b.get("schema_id")
-        }
-        major = pinned.get(namespace)
-        if major is None:
-            return {}
-        artifact = self._resolve_artifact(tenant_id, namespace, major)
-        return artifact.capabilities() if artifact is not None else {}
 
 
 def build_default_validator() -> CompiledSchemaValidator:

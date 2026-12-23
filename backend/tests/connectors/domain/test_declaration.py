@@ -144,6 +144,7 @@ class TestReadingADeclaration:
             "source_preview",
             "cleanup",
             "stats",
+            "setup",
         } == CAPABILITIES
 
     def test_creating_derived_asset_sources_is_a_declarable_capability(self) -> None:
@@ -384,7 +385,9 @@ class TestTheCatalogShape:
         assert wire["configSchema"]["required"] == ["integration"]
         assert wire["sourceConfigSchema"]["properties"]["windowSeconds"]["minimum"] == 10
 
-    def test_a_copying_type_names_its_target_settings(self) -> None:
+    def test_the_wire_never_carries_a_copy_target(self) -> None:
+        """``copy_target`` is removed from the platform: a template that still names one is
+        read without it, and neither the wire nor the declaration has the block."""
         template = {
             **_TEMPLATE,
             "parameters": [
@@ -395,14 +398,9 @@ class TestTheCatalogShape:
             "immutable_parameters": ["toConnector", "toPath"],
             "copy_target": {"connector": "toConnector", "prefix": "toPath"},
         }
-        wire = declaration_of(template, strict=True).as_wire()
-        assert wire["copyTarget"] == {
-            "connector": "toConnector",
-            "prefix": "toPath",
-            "targetTypes": ["s3"],
-        }
-
-    def test_a_type_that_copies_nothing_has_no_copy_target(self) -> None:
+        declaration = declaration_of(template, strict=True)
+        assert "copyTarget" not in declaration.as_wire()
+        assert not hasattr(declaration, "copy_target")
         assert "copyTarget" not in declaration_of(_TEMPLATE, strict=True).as_wire()
 
     def test_an_undeclared_type_sends_no_schema(self) -> None:

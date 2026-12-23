@@ -7,7 +7,7 @@
  */
 
 import { useMemo } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ImageIcon, Upload } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
@@ -72,7 +72,10 @@ function CoverSlots({ collection }: { collection: Collection }) {
 
 export function CollectionHeader({ collection, ancestors, isShared }: CollectionHeaderProps) {
   const { t } = useI18n(['collections', 'common']);
-  const type = useCollectionType(collection.typeId);
+  const type = useCollectionType(collection.typeId, {
+    // Without the types right the badge shows the type id.
+    expectedStatuses: [403],
+  });
   const { myPermission, counts } = collection;
   const source = myPermission.inherited
     ? ancestors.find((ancestor) => ancestor.id === myPermission.sourceId)

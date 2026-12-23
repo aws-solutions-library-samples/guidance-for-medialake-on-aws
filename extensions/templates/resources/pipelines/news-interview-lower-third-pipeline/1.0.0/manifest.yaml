@@ -96,3 +96,6 @@ spec:
     - type: references
       target: interview-summary-live-prompt
       ref: prompt.interview.summary_live
+    - type: depends_on
+      target: interview-segment-schema
+      version_range: ^1.0.0

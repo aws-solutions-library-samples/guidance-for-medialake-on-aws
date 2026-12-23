@@ -3,8 +3,7 @@
 Implements the ``WriteModeResolver`` protocol
 (:mod:`assets.domain.metadata_service`) by calling the Schema Service's
 ``GET /v1/schemas/blocks/by-namespace/{ns}/config`` ("policy is a short-TTL sync
-read" — the one deliberate paradigm exception), replacing the local
-``SchemaBindingWriteModeResolver`` default that never contacted Schema.
+read" — the one deliberate paradigm exception).
 
 **Was ``GET /v1/schemas/namespaces/{ns}/config``.** A namespace IS a block in V2, so
 namespace governance moved onto the block record and the V1 namespace resource was retired.
@@ -18,15 +17,18 @@ memoized with a **short TTL (≤ 60s)** per ``(tenant, namespace)`` — a config
 PATCH takes effect on the write path within the TTL. Immutable
 compiled artifacts are the validator's concern, not this resolver's.
 
-Fail-closed taxonomy (each shape pinned by tests)
--------------------------------------------------
-* **Authoritative 404** from a *successful, authenticated* call → ``direct``:
-  no NAMESPACE record means the namespace is ungoverned, and absence of
-  governance is not a failure.
-* **Everything else fails closed to ``candidate``** — timeouts, 5xx, auth
-  failures (401/403), network errors, and any unexpected client exception. A
-  ``None`` ``write_mode`` is the gate's fail-closed sentinel
-  (:func:`shared_utilities.metadata_gate.resolve_gate_outcome` → candidate).
+The namespace rule (each shape pinned by tests)
+-----------------------------------------------
+``resolve`` returns a gate config or raises one of three errors; it never answers "direct"
+for a namespace it could not read:
+
+* **Authoritative 404** -> :class:`~shared_utilities.namespace_governance.NamespaceNotGoverned`
+  (422): no block claims the namespace.
+* **A block with no usable major** (draft only, or archived) ->
+  :class:`~shared_utilities.namespace_governance.NamespaceNoUsableMajor` (422).
+* **Everything else** -> :class:`~shared_utilities.schema_client.SchemaUnavailableError`
+  (503): timeouts, 5xx, auth failures (401/403), network errors, no base URL, an unreadable
+  body and any unexpected client exception.
 
 Config fields consumed: ``writeMode``, ``confidenceThreshold``,
 ``requireCompliant``, ``versioningEnabled``, ``requireDistinctPromoter`` — all
@@ -45,6 +47,10 @@ import logging
 import time
 from typing import Any
 
+from shared_utilities.namespace_governance import (
+    NamespaceNotGoverned,
+    require_usable_block,
+)
 from shared_utilities.request_context import get_request_context
 from shared_utilities.schema_client import SchemaClient, SchemaUnavailableError
 from shared_utilities.service_urls import base_url_configured
@@ -56,15 +62,6 @@ SOURCE_SERVICE = "asset-service"
 
 #: Short-TTL cache horizon for the mutable policy class (≤ 60s).
 CONFIG_CACHE_TTL_SECONDS: float = 60.0
-
-#: The fail-closed gate config: a ``None`` write_mode routes every write to
-#: candidate via the shared gate. Returned for timeouts / 5xx / auth / client
-#: exceptions.
-_FAIL_CLOSED: dict[str, Any] = {"write_mode": None}
-
-#: The ungoverned gate config: an authoritative 404 means no NAMESPACE record,
-#: so the namespace keeps today's direct behavior.
-_UNGOVERNED: dict[str, Any] = {"write_mode": "direct"}
 
 _VALID_WRITE_MODES = frozenset({"direct", "gated", "review"})
 
@@ -98,8 +95,8 @@ class NamespaceConfigWriteModeResolver:
         clock: Any = time.monotonic,
     ) -> None:
         self._injected = http_client is not None
-        # The shared client holds each authoritative answer (a config or a 404) for the TTL,
-        # per (tenant, namespace). A failure is not held: the next write asks again.
+        # The shared client holds a real config for the TTL, per (tenant, namespace). A 404 and
+        # a failure are not held: the next write asks again.
         self._schema = SchemaClient(
             source_service=SOURCE_SERVICE,
             http_client=http_client,
@@ -110,55 +107,35 @@ class NamespaceConfigWriteModeResolver:
     # -- Config fetch + fail-closed taxonomy ----------------------------------
 
     def _fetch_config(self, namespace: str) -> dict[str, Any]:
-        """Read the namespace config through ``SchemaClient``, mapping every failure.
+        """Read the namespace config through ``SchemaClient`` and apply the namespace rule.
 
-        Returns a gate-config dict. ``direct`` only for an authoritative 404; every other
-        outcome (no base URL, timeout, 5xx, auth, network, an unreadable 2xx) fails closed
-        to candidate.
+        Raises:
+            NamespaceNotGoverned: the Schema service answered a clean 404.
+            NamespaceNoUsableMajor: the block has no major a writer may validate against.
+            SchemaUnavailableError: anything else, including a body that cannot be projected.
         """
         if not self._injected and not base_url_configured():
-            logger.warning(
-                "No platform API base URL configured; namespace config unresolvable "
-                "(failing closed to candidate)",
-                extra={"namespace": namespace},
+            raise SchemaUnavailableError(
+                "PLATFORM_API_BASE_URL is not configured; the namespace config cannot be read"
             )
-            return dict(_FAIL_CLOSED)
 
-        try:
-            data = self._schema.namespace_config(get_request_context().tenant_id, namespace)
-        except SchemaUnavailableError:
-            logger.warning(
-                "Namespace config resolve failed; failing closed to candidate",
-                extra={"namespace": namespace},
-                exc_info=True,
-            )
-            return dict(_FAIL_CLOSED)
+        data = self._schema.namespace_config(get_request_context().tenant_id, namespace)
         if data is None:
-            # Authoritative not-found from a successful authenticated call:
-            # ungoverned namespace → direct.
-            return dict(_UNGOVERNED)
-
+            raise NamespaceNotGoverned(namespace)
         try:
+            require_usable_block(namespace, data)
             return _gate_cfg_from_config(data)
-        except (TypeError, ValueError):
-            # A 2xx body the projection cannot coerce is unresolvable policy, not an
-            # authoritative absence — so it gets the same fail-closed answer as a 5xx.
-            #
-            # This must be caught HERE. `_gate_cfg_from_config` runs outside the
-            # request try/except above, and `_granularity_from_config` coerces wire values
-            # with int()/float() and iterates textFields — so a value the Schema Service
-            # could legitimately return (`"targetDurationMs": "20s"`, a non-iterable
-            # textFields) escaped `resolve()` entirely and surfaced as a 500. The effect
-            # was worse than the malformed policy: a single bad field blocked EVERY
-            # write to that namespace, because every write resolves its gate config
-            # first. Before the chunk policy existed this function only used .get() and
-            # bool(), so it could not raise, and the taxonomy had no arm for it.
+        except (TypeError, ValueError) as exc:
+            # A 2xx body the projection cannot coerce is unreadable policy, not an
+            # authoritative answer: the write is refused 503 rather than guessed at.
             logger.warning(
-                "Namespace config projection failed; failing closed to candidate",
+                "Namespace config body could not be projected",
                 extra={"namespace": namespace},
                 exc_info=True,
             )
-            return dict(_FAIL_CLOSED)
+            raise SchemaUnavailableError(
+                f"The namespace config of '{namespace}' could not be read: {type(exc).__name__}"
+            ) from exc
 
     # -- WriteModeResolver protocol -------------------------------------------
 
@@ -166,8 +143,12 @@ class NamespaceConfigWriteModeResolver:
         """Resolve one namespace's gate config (short-TTL cached by the shared client).
 
         ``applied_schemas`` is unused — the authoritative policy is the Schema
-        Service NAMESPACE record, not the asset's pinned bindings (that was the
-        stub's heuristic). Kept in the signature for protocol compatibility.
+        Service block config, not the asset's pinned bindings. Kept in the signature for
+        protocol compatibility.
+
+        Raises:
+            NamespaceNotGoverned, NamespaceNoUsableMajor, SchemaUnavailableError: see the
+                module docstring.
         """
         return dict(self._fetch_config(namespace))
 
@@ -183,8 +164,7 @@ def _gate_cfg_from_config(config: dict[str, Any]) -> dict[str, Any]:
     config, where V1's namespace config returned them flat. Read through a checked
     sub-mapping rather than with a chained ``.get(...).get(...)``: a non-mapping
     ``promotionPolicy`` would otherwise raise ``AttributeError``, which is not in the
-    fail-closed arm's caught set and would surface as a 500 on the write path instead of a
-    candidate.
+    resolver's caught set and would surface as a 500 on the write path instead of a 503.
     """
     promotion = config.get("promotionPolicy")
     if promotion is None:
@@ -197,10 +177,9 @@ def _gate_cfg_from_config(config: dict[str, Any]) -> dict[str, Any]:
         "require_compliant": bool(promotion.get("requireCompliant", True)),
         "versioning_enabled": bool(config.get("versioningEnabled", True)),
         "require_distinct_promoter": bool(promotion.get("requireDistinctPromoter", False)),
-        # V2 has no `scope` on a block config: it was vestigial in V1 too (always "asset")
-        # and nothing reads it as a gate field. Carried as None so the key's presence still
-        # distinguishes an authoritative resolve from the degraded shapes.
-        "scope": None,
+        # The block's scope (``asset``, ``representation``, ``entity``...). The write paths
+        # refuse a scope they do not serve; ``None`` when the service predates the field.
+        "scope": config.get("scope") or None,
         "grain": config.get("grain"),
         # The block LINEAGE's governance status (lifecycle.json ``block``): ``archived``
         # is terminal, reached only once every major is archived, and an archived major
@@ -209,9 +188,7 @@ def _gate_cfg_from_config(config: dict[str, Any]) -> dict[str, Any]:
         "block_status": config.get("status"),
         # Conformance data for the segment plane: the namespace's own bindings are what an unpinned target
         # validates against, resolved once per request. Only present on an
-        # authoritative resolve — the _FAIL_CLOSED and _UNGOVERNED shapes carry
-        # neither this nor scope/grain, so a degraded resolve can never be
-        # mistaken for a conformant one.
+        # authoritative resolve — there is no degraded shape left to confuse it with.
         "schema_bindings": _schema_bindings_from_config(config),
         # Granularity policy. Only present on an authoritative resolve, so
         # a degraded resolve can never coalesce — correct, because a degraded resolve

@@ -368,6 +368,18 @@
       "face": false
     },
     {
+      "name": "embedOnly",
+      "type": "boolean",
+      "label": "Embed Only",
+      "description": "When true, the payload is stored only as the embedded standards block named by 'Embed As Standard' and the representation's own technical metadata is left as it is. Use it for raw tags such as EXIF.",
+      "default": false,
+      "visible_when": {
+        "field": "grain",
+        "equals": "representation"
+      },
+      "face": false
+    },
+    {
       "name": "fail_on_invalid",
       "type": "boolean",
       "label": "Fail on Invalid",

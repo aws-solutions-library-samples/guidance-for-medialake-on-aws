@@ -31,11 +31,14 @@
  */
 
 import {
+  columnCount,
+  effectiveZone,
   groupOf,
   isRailPlacement,
   type ViewDefinitionBody,
+  type ViewZone,
 } from '@/features/entities/view-renderer';
-import { groupsOf, sectionsOf } from './composition';
+import { groupsOf, laneColumnsOf, sectionsOf } from './composition';
 
 /** The groupless flow, spelled for a slot id. Never a legal group id (those are non-empty). */
 const NO_GROUP = '';
@@ -46,6 +49,11 @@ export type DropSlot =
   | { kind: 'before'; sectionId: string }
   /** Append to the end of a lane: a group's band, or the groupless flow. */
   | { kind: 'lane-end'; groupId: string | null }
+  /**
+   * Append to the end of ONE COLUMN of a lane. Offered only where the lane's preset has more
+   * than one column, so a drop can name the column the author pointed at.
+   */
+  | { kind: 'zone-end'; groupId: string | null; zone: ViewZone }
   /** Append to the end of the definition — the add zone. */
   | { kind: 'end' };
 
@@ -53,6 +61,8 @@ export type DropSlot =
 export function dropSlotId(slot: DropSlot): string {
   if (slot.kind === 'before') return `gap:before:${slot.sectionId}`;
   if (slot.kind === 'lane-end') return `gap:lane-end:${slot.groupId ?? NO_GROUP}`;
+  // The zone is one character and comes first, so a group id containing a colon still parses.
+  if (slot.kind === 'zone-end') return `gap:zone-end:${slot.zone}:${slot.groupId ?? NO_GROUP}`;
   return 'gap:end';
 }
 
@@ -67,6 +77,13 @@ export function parseDropSlot(id: string): DropSlot | null {
   if (id.startsWith('gap:before:')) {
     const sectionId = id.slice('gap:before:'.length);
     return sectionId === '' ? null : { kind: 'before', sectionId };
+  }
+  if (id.startsWith('gap:zone-end:')) {
+    const rest = id.slice('gap:zone-end:'.length);
+    const zone = rest.charAt(0);
+    if ((zone !== 'a' && zone !== 'b' && zone !== 'c') || rest.charAt(1) !== ':') return null;
+    const groupId = rest.slice(2);
+    return { kind: 'zone-end', zone, groupId: groupId === NO_GROUP ? null : groupId };
   }
   if (id.startsWith('gap:lane-end:')) {
     const groupId = id.slice('gap:lane-end:'.length);
@@ -86,6 +103,14 @@ export interface ResolvedDrop {
    * band boundary joins the band the author pointed into.
    */
   groupId: string | null;
+  /**
+   * The column the dropped section must end up in, or `null` to leave its zone alone.
+   *
+   * Set by a drop that points at a column: before a neighbour (its column, so the section
+   * joins the column it was dropped into) or at the end of a column. `null` for a drop into
+   * a single-column lane, where there is no column to choose.
+   */
+  zone: ViewZone | null;
 }
 
 /**
@@ -99,8 +124,41 @@ export function resolveDropSlot(body: ViewDefinitionBody, slot: DropSlot): Resol
 
   if (slot.kind === 'before') {
     const index = sections.findIndex((section) => section.id === slot.sectionId);
-    if (index < 0) return { index: sections.length, groupId: fallbackGroup(body) };
-    return { index, groupId: groupOf(sections[index]) };
+    if (index < 0) return { index: sections.length, groupId: fallbackGroup(body), zone: null };
+    const neighbour = sections[index];
+    const lane = groupOf(neighbour);
+    const preset = laneColumnsOf(body, lane);
+    return {
+      index,
+      groupId: lane,
+      zone:
+        isRailPlacement(neighbour.placement) || columnCount(preset) < 2
+          ? null
+          : effectiveZone(neighbour, preset),
+    };
+  }
+
+  if (slot.kind === 'zone-end') {
+    const lane =
+      slot.groupId !== null && groupsOf(body).some((group) => group.id === slot.groupId)
+        ? slot.groupId
+        : null;
+    const preset = laneColumnsOf(body, lane);
+    // One past the last member of THAT COLUMN; an empty column goes after the lane's last
+    // member, so the section lands inside the band rather than at the end of the page.
+    let lastInColumn = -1;
+    let lastInLane = -1;
+    sections.forEach((section, index) => {
+      if (isRailPlacement(section.placement) || groupOf(section) !== lane) return;
+      lastInLane = index;
+      if (effectiveZone(section, preset) === slot.zone) lastInColumn = index;
+    });
+    const last = lastInColumn >= 0 ? lastInColumn : lastInLane;
+    return {
+      index: last < 0 ? sections.length : last + 1,
+      groupId: lane ?? fallbackGroup(body),
+      zone: slot.zone,
+    };
   }
 
   if (slot.kind === 'lane-end') {
@@ -123,10 +181,11 @@ export function resolveDropSlot(body: ViewDefinitionBody, slot: DropSlot): Resol
       // names the band the model would coerce to instead of reporting a lane that cannot
       // exist and letting the coercion happen invisibly.
       groupId: lane ?? fallbackGroup(body),
+      zone: null,
     };
   }
 
-  return { index: sections.length, groupId: fallbackGroup(body) };
+  return { index: sections.length, groupId: fallbackGroup(body), zone: null };
 }
 
 /** A grouped view has no groupless lane, so the fallback is its first band. */

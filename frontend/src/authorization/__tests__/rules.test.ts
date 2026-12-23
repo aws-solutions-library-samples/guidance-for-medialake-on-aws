@@ -397,16 +397,16 @@ describe('System Rules', () => {
     });
   });
 
-  describe('Audit logs', () => {
-    it('admins can read audit logs', () => {
+  describe('Activity', () => {
+    it('admins can list activity', () => {
       const ability = createAbilityFor(users.admin);
-      expect(ability.can(Actions.READ, Subjects.AUDIT_LOG)).toBe(true);
-      expect(ability.can(Actions.VIEW_AUDIT, Subjects.AUDIT_LOG)).toBe(true);
+      expect(ability.can(Actions.READ, Subjects.ACTIVITY)).toBe(true);
+      expect(ability.can(Actions.LIST, Subjects.ACTIVITY)).toBe(true);
     });
 
-    it('tenant admins can export audit logs', () => {
+    it('tenant admins can export activity', () => {
       const ability = createAbilityFor(users.tenantAdmin);
-      expect(ability.can(Actions.EXPORT, Subjects.AUDIT_LOG)).toBe(true);
+      expect(ability.can(Actions.EXPORT, Subjects.ACTIVITY)).toBe(true);
     });
   });
 

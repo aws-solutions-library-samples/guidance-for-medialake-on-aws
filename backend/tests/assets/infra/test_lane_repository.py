@@ -22,8 +22,8 @@ MIN = 60_000
 ORIGIN_MS = 1_761_200_040_000
 
 
-@pytest.fixture
-def repo():
+def lane_table():
+    """A moto lane table with one asset: the body of every lane test's ``repo`` fixture."""
     with mock_aws():
         ddb = boto3.resource("dynamodb", region_name="us-east-1")
         ddb.create_table(
@@ -44,6 +44,11 @@ def repo():
         from infra.lane_repository import LaneRepository
 
         yield LaneRepository(TABLE, dynamodb=ddb)
+
+
+@pytest.fixture
+def repo():
+    yield from lane_table()
 
 
 def _rows(start_ms: int, count: int = 15, *, step: int = 4000, text: str = "w") -> list[dict]:
@@ -327,12 +332,14 @@ class TestReplace:
         rows = repo.read_range(T, A, NS, ORIGIN_MS, ORIGIN_MS + 4000).rows
         assert rows[0]["payload"]["text"] == "other 0"
 
-    def test_an_oversized_chunk_is_refused(self, repo):
+    def test_a_single_row_over_the_item_limit_is_refused(self, repo):
+        """A row cannot be split across items, so one that alone passes the limit is the
+        only write a chunk still refuses."""
         from infra.lane_repository import LaneTooLarge
 
         _lane(repo)
-        big = [{**r, "payload": {"text": "x" * 4000}} for r in _rows(ORIGIN_MS, 120, step=400)]
-        with pytest.raises(LaneTooLarge):
+        big = [{**r, "payload": {"text": "x" * 400_000}} for r in _rows(ORIGIN_MS, 1)]
+        with pytest.raises(LaneTooLarge, match="make the segment smaller") as refused:
             repo.write_range(
                 T,
                 A,
@@ -344,6 +351,8 @@ class TestReplace:
                 provenance=None,
                 now="t",
             )
+        assert "chunking" not in str(refused.value)
+        assert repo.read_range(T, A, NS, ORIGIN_MS, ORIGIN_MS + MIN).rows == []
 
 
 class TestReads:
@@ -758,6 +767,121 @@ class TestSplitCommits:
         assert repo.finish_split_commit(T, A, NS, n, now="t4") == "production"  # idempotent
         assert repo.finish_split_commit(T, A, NS, n + 7, now="t4") == "missing"
 
+    def _crash_after_first_transaction(self, repo, monkeypatch) -> int:
+        real = repo._ll_client.transact_write_items
+        calls = {"n": 0}
+
+        def one_then_crash(**kw):
+            calls["n"] += 1
+            if calls["n"] > 1:
+                raise RuntimeError("lambda timed out")
+            return real(**kw)
+
+        monkeypatch.setattr(repo._ll_client, "transact_write_items", one_then_crash)
+        with pytest.raises(RuntimeError):
+            self._rerun(repo)
+        monkeypatch.setattr(repo._ll_client, "transact_write_items", real)
+        return repo.get_state(T, A, NS).latest
+
+    def _setup_six(self, repo):
+        _lane(repo)
+        for k in range(6):
+            _window(repo, k)
+
+    def test_an_applying_version_has_a_start_time_and_is_fresh_at_first(self, repo, monkeypatch):
+        import infra.lane_repository as lr
+
+        self._setup_six(repo)
+        n = self._crash_after_first_transaction(repo, monkeypatch)
+        record = repo.get_version(T, A, NS, n)
+        assert isinstance(record["applying_at"], int)
+        assert lr.present_version(record, repo.applying_stale_seconds)["outcome"] == "applying"
+
+    def test_a_write_stuck_applying_reads_as_failed_with_a_reason(self, repo, monkeypatch):
+        import time
+
+        import infra.lane_repository as lr
+
+        self._setup_six(repo)
+        n = self._crash_after_first_transaction(repo, monkeypatch)
+        record = repo.get_version(T, A, NS, n)
+        later = time.time() + repo.applying_stale_seconds + 5
+        shown = lr.present_version(record, repo.applying_stale_seconds, now_s=later)
+        assert shown["outcome"] == "failed" and shown["stale"] is True
+        assert shown["failed_reason"] == lr.STALE_APPLYING_REASON
+
+    def test_the_stale_limit_is_configurable(self, repo, monkeypatch):
+        import infra.lane_repository as lr
+
+        monkeypatch.setenv("LANE_APPLYING_STALE_SECONDS", "321")
+        assert lr.LaneRepository(repo._table_name).applying_stale_seconds == 321
+        assert (
+            lr.LaneRepository(repo._table_name, applying_stale_seconds=9).applying_stale_seconds
+            == 9
+        )
+
+    def test_the_finisher_rolls_back_a_stale_write_and_ends_it_failed(self, repo, monkeypatch):
+        import time
+
+        self._setup_six(repo)
+        n = self._crash_after_first_transaction(repo, monkeypatch)
+        # the finisher could not finish it for longer than the limit
+        real_time = time.time
+        monkeypatch.setattr(time, "time", lambda: real_time() + 10_000)
+        assert repo.finish_split_commit(T, A, NS, n, now="t9") == "failed"
+        record = repo.get_version(T, A, NS, n)
+        assert record["outcome"] == "failed" and record["failed_reason"]
+        rows = repo.read_range(T, A, NS, ORIGIN_MS, ORIGIN_MS + 6 * MIN).rows
+        assert len(rows) == 90 and all(r["payload"]["text"].startswith("w") for r in rows)
+        assert repo.get_state(T, A, NS).production_count == 90
+        # settled: asking again changes nothing
+        assert repo.finish_split_commit(T, A, NS, n, now="t10") == "failed"
+
+    def test_a_new_write_is_not_blocked_by_a_stale_applying_version(self, repo, monkeypatch):
+        self._setup_six(repo)
+        n = self._crash_after_first_transaction(repo, monkeypatch)
+        out = self._rerun(repo, text="v3")
+        assert out.version > n and out.changed
+        rows = repo.read_range(T, A, NS, ORIGIN_MS, ORIGIN_MS + 6 * MIN).rows
+        assert all(r["payload"]["text"].startswith("v3") for r in rows)
+        assert repo.get_version(T, A, NS, out.version)["outcome"] == "production"
+
+    def test_a_write_that_died_while_staging_is_not_applied_half_done(self, repo, monkeypatch):
+        import time
+
+        self._setup_six(repo)
+        real = repo._write_staging
+        calls = {"n": 0}
+
+        def staging_dies(images):
+            calls["n"] += 1
+            if calls["n"] > 2:
+                raise RuntimeError("lambda timed out")
+            return real(images)
+
+        monkeypatch.setattr(repo, "_write_staging", staging_dies)
+        with pytest.raises(RuntimeError):
+            self._rerun(repo)
+        monkeypatch.setattr(repo, "_write_staging", real)
+        n = repo.get_state(T, A, NS).latest
+        assert repo.get_version(T, A, NS, n)["outcome"] == "applying"
+        # not complete: it must not be applied as if it were
+        assert repo.finish_split_commit(T, A, NS, n, now="t3") == "staging"
+        assert repo.get_version(T, A, NS, n)["outcome"] == "applying"
+        rows = repo.read_range(T, A, NS, ORIGIN_MS, ORIGIN_MS + 6 * MIN).rows
+        assert all(r["payload"]["text"].startswith("w") for r in rows)
+        # and once it is stale it ends failed
+        real_time = time.time
+        monkeypatch.setattr(time, "time", lambda: real_time() + 10_000)
+        assert repo.finish_split_commit(T, A, NS, n, now="t4") == "failed"
+
+    def test_the_finisher_is_told_before_the_version_record_exists(self, repo):
+        seen: list = []
+        repo._finisher = lambda ref: seen.append(repo.get_version(T, A, NS, ref.version))
+        self._setup_six(repo)
+        self._rerun(repo)
+        assert seen == [None]
+
     def test_a_conflict_while_applying_rolls_the_applied_chunks_back(self, repo, monkeypatch):
         import infra.lane_repository as lr
 
@@ -802,3 +926,61 @@ class TestSplitCommits:
         # the rolled-back chunks moved their rev, so a reader's stale CAS still fails
         first = repo.read_chunks(T, A, NS, [record["applied"][0]], consistent=True)
         assert next(iter(first.values())).rev == 3
+
+
+class TestBlockVersionStamp:
+    """Each version row records the full block version the rows were checked against."""
+
+    def test_an_append_a_replace_and_a_promoted_pending_version_carry_it(self, repo):
+        _lane(repo)
+        start = ORIGIN_MS
+        appended = repo.write_range(
+            T,
+            A,
+            NS,
+            _rows(start),
+            start_ms=start,
+            end_ms=start + MIN,
+            author=AUTHOR,
+            provenance=None,
+            now="t0",
+            block_version="1.0.0",
+        )
+        assert repo.get_version(T, A, NS, appended.version)["block_version"] == "1.0.0"
+
+        replaced = repo.write_range(
+            T,
+            A,
+            NS,
+            _rows(start, text="better"),
+            start_ms=start,
+            end_ms=start + MIN,
+            author=AUTHOR,
+            provenance=None,
+            now="t1",
+            block_version="1.1.0",
+        )
+        assert repo.get_version(T, A, NS, replaced.version)["block_version"] == "1.1.0"
+
+        pending = repo.stage_pending(
+            T,
+            A,
+            NS,
+            _rows(start, 1, text="fix"),
+            start_ms=start,
+            end_ms=start + 4000,
+            author=AUTHOR,
+            provenance=None,
+            now="t2",
+            block_version="1.2.0",
+        )
+        assert repo.get_version(T, A, NS, pending)["block_version"] == "1.2.0"
+        promoted = repo.promote(T, A, NS, pending, author=AUTHOR, now="t3")
+        assert repo.get_version(T, A, NS, promoted.version)["block_version"] == "1.2.0"
+
+    def test_a_write_with_no_stamp_has_no_attribute(self, repo):
+        _lane(repo)
+        _window(repo, 0)
+        assert "block_version" not in repo.get_version(T, A, NS, 1)
+        versions, _ = repo.list_versions(T, A, NS)
+        assert all("block_version" not in v for v in versions)

@@ -43,6 +43,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import time
 from typing import Any
@@ -79,7 +80,7 @@ logger = logging.getLogger(__name__)
 
 SUMMARIZED = "summarized"
 SKIPPED = "skipped"
-DEFAULT_ALIAS = "latest"
+DEFAULT_ALIAS = "^1"
 DEFAULT_MAX_TOKENS = 16000
 DEFAULT_MAX_RETRIES = 1
 MAX_RETRIES = 2
@@ -141,6 +142,16 @@ def _unresolved(value: Any, name: str) -> None:
         raise NodePermanentError(f"{name} still holds an unresolved reference {value[:80]!r}")
 
 
+
+def _prompt_ref_body(prompt_id: str, binding: str) -> dict[str, str]:
+    """The ``promptRef`` the Models service compiles: id plus exactly one of version, range, label."""
+    if re.fullmatch(r"\d+\.\d+\.\d+", binding):
+        return {"promptId": prompt_id, "version": binding}
+    if re.fullmatch(r"\^\d+(\.\d+){0,2}", binding):
+        return {"promptId": prompt_id, "range": binding}
+    return {"promptId": prompt_id, "label": binding}
+
+
 def _prompt_ref(config: dict[str, Any]) -> tuple[str, str]:
     prompt = config.get("prompt")
     if isinstance(prompt, str):
@@ -151,8 +162,15 @@ def _prompt_ref(config: dict[str, Any]) -> tuple[str, str]:
     prompt_id = prompt.get("promptId") if isinstance(prompt, dict) else None
     if not prompt_id or "{{" in str(prompt_id):
         raise NodePermanentError("prompt must reference a prompt by promptId")
-    alias = (prompt.get("alias") if isinstance(prompt, dict) else None) or DEFAULT_ALIAS
-    return str(prompt_id), str(alias)
+    alias = DEFAULT_ALIAS
+    if isinstance(prompt, dict):
+        # The binding: an exact version, a label, or a major range; never a moving alias.
+        for key in ("version", "label", "range"):
+            value = prompt.get(key)
+            if isinstance(value, str) and value.strip():
+                alias = value.strip()
+                break
+    return str(prompt_id), alias
 
 
 def _request_input(max_tokens: int, effort: str) -> dict[str, Any]:
@@ -330,8 +348,8 @@ class _Run:
                 mode="chat",
                 prompt={
                     "type": "prompt_service",
-                    "promptRef": {"promptId": self.prompt_id, "alias": self.alias},
-                    "slots": job.slots,
+                    "promptRef": _prompt_ref_body(self.prompt_id, self.alias),
+                    "variables": job.slots,
                 },
                 metadata={
                     "nodeId": self.ctx.node_id,

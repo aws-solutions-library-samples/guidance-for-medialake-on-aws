@@ -19,6 +19,7 @@ import { ApiError } from '@/shared/api';
 const mockAssignMutate = vi.fn();
 const mockUnassignMutate = vi.fn();
 let mockAssignedIds: string[] = [];
+let mockUsersFailed = false;
 
 vi.mock('../../hooks/useUserHooks', () => ({
   usePermissionSetUsers: () => ({ data: mockAssignedIds, isLoading: false }),
@@ -38,7 +39,7 @@ const mockUsersResult = {
 };
 
 vi.mock('@/features/users/api/usersHooks', () => ({
-  useUsers: () => mockUsersResult,
+  useUsers: () => ({ ...mockUsersResult, isError: mockUsersFailed }),
   useAllTenantUsers: () => mockUsersResult,
 }));
 
@@ -92,6 +93,7 @@ describe('UserAssignmentPanel (guard mirror)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAssignedIds = [];
+    mockUsersFailed = false;
   });
 
   it('offers a validated picker for a non-platform set and assigns the chosen user', async () => {
@@ -109,6 +111,53 @@ describe('UserAssignmentPanel (guard mirror)', () => {
       { permissionSetId: 'ps-1', userId: 'u1' },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
     );
+  });
+
+  it('reports the user chosen in the picker before they are assigned', async () => {
+    const user = userEvent.setup();
+    const onCandidateChange = vi.fn();
+    render(<UserAssignmentPanel permissionSetId="ps-1" onCandidateChange={onCandidateChange} />);
+    expect(onCandidateChange).toHaveBeenLastCalledWith(null);
+
+    await user.selectOptions(screen.getByLabelText('Search users by name or email...'), 'u2');
+    expect(onCandidateChange).toHaveBeenLastCalledWith('u2');
+    expect(mockAssignMutate).not.toHaveBeenCalled();
+  });
+
+  it('assigns to the set that beforeAssign resolves, not to the one it was given', async () => {
+    const user = userEvent.setup();
+    const beforeAssign = vi.fn().mockResolvedValue('ps-made');
+    render(<UserAssignmentPanel permissionSetId="" beforeAssign={beforeAssign} />);
+    await user.selectOptions(screen.getByLabelText('Search users by name or email...'), 'u1');
+    await user.click(screen.getByRole('button', { name: 'Assign user' }));
+    await vi.waitFor(() =>
+      expect(mockAssignMutate).toHaveBeenCalledWith(
+        { permissionSetId: 'ps-made', userId: 'u1' },
+        expect.anything()
+      )
+    );
+    expect(beforeAssign).toHaveBeenCalledTimes(1);
+  });
+
+  it('assigns nothing when beforeAssign is rejected', async () => {
+    const user = userEvent.setup();
+    const beforeAssign = vi.fn().mockRejectedValue(new Error('no set'));
+    render(<UserAssignmentPanel permissionSetId="" beforeAssign={beforeAssign} />);
+    await user.selectOptions(screen.getByLabelText('Search users by name or email...'), 'u1');
+    await user.click(screen.getByRole('button', { name: 'Assign user' }));
+    await vi.waitFor(() => expect(beforeAssign).toHaveBeenCalled());
+    expect(mockAssignMutate).not.toHaveBeenCalled();
+  });
+
+  it('says so in place of the picker when the user list could not be read', () => {
+    mockUsersFailed = true;
+    render(<UserAssignmentPanel permissionSetId="ps-1" pickerError="Could not load users." />);
+    expect(screen.getByRole('alert').textContent).toBe('Could not load users.');
+  });
+
+  it('shows no picker error when the list loaded', () => {
+    render(<UserAssignmentPanel permissionSetId="ps-1" pickerError="Could not load users." />);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('hides the assign affordance and explains why for a platform-granting set', () => {

@@ -41,9 +41,7 @@
       },
       "configuration": {
         "items": "{{nodes.batch_trigger.output.params.batch.produced}}",
-        "purposes": [
-          "proxy/reframe"
-        ],
+        "scope": "representations",
         "archive_name": "social-renditions-{batch_id}",
         "quality": "viewing",
         "include_metadata": false,

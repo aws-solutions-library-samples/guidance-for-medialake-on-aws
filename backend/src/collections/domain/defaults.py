@@ -21,6 +21,49 @@ DEFAULT_TYPE_ID = "default"
 DEFAULT_MAX_COLLECTIONS = 100_000
 
 
+#: The reference-library system types: a collection of one of these is a voice, a character or a
+#: visual style a prompt can reference. ``allowed_media_types`` is what the type's items may be.
+#: Each is seeded beside ``default`` and shown only while its tenant flag is on.
+LIBRARY_TYPE_SPECS: tuple[dict[str, object], ...] = (
+    {
+        "type_id": "voice",
+        "name": "Voice",
+        "description": (
+            "A voice: audio samples of one speaker, used by speech models to clone or "
+            "select the voice a prompt asks for."
+        ),
+        "icon": "mic",
+        "allowed_media_types": ["audio", "video"],
+    },
+    {
+        "type_id": "character",
+        "name": "Character",
+        "description": (
+            "A character: reference images of one subject, so image and video models "
+            "keep the same person or thing across generations."
+        ),
+        "icon": "user",
+        "allowed_media_types": ["image", "video"],
+    },
+    {
+        "type_id": "style",
+        "name": "Style",
+        "description": "A visual style: reference images whose look a generation should follow.",
+        "icon": "palette",
+        "allowed_media_types": ["image"],
+    },
+)
+LIBRARY_TYPE_IDS: frozenset[str] = frozenset(str(spec["type_id"]) for spec in LIBRARY_TYPE_SPECS)
+
+
+def system_library_type(tenant_id: str, type_id: str) -> CollectionType:
+    """The system type for one reference library."""
+    spec = next(s for s in LIBRARY_TYPE_SPECS if s["type_id"] == type_id)
+    return CollectionType(
+        tenant_id=tenant_id, is_system=True, created_by="system", updated_by="system", **spec
+    )
+
+
 def system_default_type(tenant_id: str) -> CollectionType:
     """The system ``default`` type every tenant has. It has no block, so its collections carry no metadata."""
     return CollectionType(

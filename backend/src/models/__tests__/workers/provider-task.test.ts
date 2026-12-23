@@ -2,7 +2,7 @@
  * The shared provider-task lifecycle: fan-out, persistence before waiting, throttle
  * and transient handling, failure collection, resuming completed units, and the cap.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 const mint = vi.fn();
 vi.mock('../../infra/webhook-callbacks.js', () => ({
@@ -48,7 +48,12 @@ const handle = (unit: number, status = 'InProgress') =>
         status,
     }) as never;
 
-function adapter(over: Partial<Adapter> = {}): Adapter & Record<string, ReturnType<typeof vi.fn>> {
+type MockedMethods = 'start' | 'check' | 'completed' | 'cancel';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyMock = Mock<(...args: any[]) => any>;
+type MockAdapter = Omit<Adapter, MockedMethods> & Record<MockedMethods, AnyMock>;
+
+function adapter(over: Partial<Adapter> = {}): MockAdapter {
     return {
         name: 'test',
         units: 3,
@@ -83,7 +88,7 @@ const ctx = (over: Record<string, unknown> = {}) => ({
     providerInvocations: [],
     pollAttempts: 0,
     remainingMs: 15 * 60_000,
-    persistHandles: vi.fn(async () => undefined),
+    persistHandles: vi.fn(async (_handles: unknown[]) => undefined),
     ...over,
 });
 

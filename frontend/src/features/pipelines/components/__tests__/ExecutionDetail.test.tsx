@@ -299,7 +299,7 @@ describe('ExecutionDetail on a run the walkthrough found hard to read', () => {
       errorType: 'ExternalJobFailed',
       errorMessage: '1030: Video codec [dirac] is not a supported input video codec',
     }),
-    entry('Handle_n_wait_Error', 'failed', { endTime: '2026-07-05T00:00:41Z' }),
+    entry('wait_for_job__failed', 'failed', { endTime: '2026-07-05T00:00:41Z' }),
   ];
   const SNAPSHOT = {
     configuration: {
@@ -349,7 +349,7 @@ describe('ExecutionDetail on a run the walkthrough found hard to read', () => {
       'Needs a Mezzanine?',
       'needs_mezzanine__choice',
       'Wait for Job',
-      'Handle_n_wait_Error',
+      'wait_for_job__failed',
     ]);
   });
 

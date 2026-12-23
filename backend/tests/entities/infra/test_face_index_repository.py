@@ -41,7 +41,7 @@ from infra.identity_repository import (  # noqa: E402
 )
 from moto import mock_aws  # noqa: E402
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import seed_core
 
 TABLE = "test-entities-table"
@@ -111,7 +111,7 @@ def _attach(repo, entity_id, collection_id, face_id):
         crop_key="k",
         attached_by=BY,
         authorized_by=AUTH,
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -251,7 +251,7 @@ class TestStickyHome:
         _activate_default(repo)
         _attach(repo, "e-1", DEFAULT_ID, "f-1")
         _attach(repo, "e-1", DEFAULT_ID, "f-2")
-        repo.deactivate_face(TENANT, "e-1", "f-1", ctx=test_ctx())
+        repo.deactivate_face(TENANT, "e-1", "f-1", ctx=make_test_ctx())
         assert repo.get_collection(TENANT, DEFAULT_ID)["face_count"] == 1
         deleted = repo.delete_face_rows(TENANT, "e-1")
         assert deleted == 2  # both rows, including the deactivated one

@@ -17,8 +17,13 @@ import { resolveEntityMarkerColor } from '@/config/marker-colors';
 import type { MarkerBarRegistry } from '@/shared/player/MarkerBarRegistry';
 import { projectSegmentsToMarkers } from '@/shared/player/markerBarProjection';
 import { useMarkerPalette } from '@/shared/player/useMarkerPalette';
+import { useNamespaceFieldDisplay } from '../api/namespace-catalog';
 import { segmentsFromPages, useNamespaceSegments, type MarkerBar } from '../api/segments';
-import { itemEntityKey, rowAdBreak } from '../components/panels/segment-metadata/segment-model';
+import {
+  itemEntityKey,
+  itemTitle,
+  rowAdBreak,
+} from '../components/panels/segment-metadata/segment-model';
 import { STORY_LANE_NAMESPACE, storyBandColor, storyBandLink } from './storyBand';
 
 /** One bar's rows, pushed at the registry. Renders nothing. */
@@ -32,16 +37,18 @@ export function MarkerBarMarkers({ assetId, bar, registry }: MarkerBarMarkersPro
   const { data } = useNamespaceSegments(assetId, bar.namespace, bar.alias);
   const { t } = useI18n(['assets']);
   const adBreak = t('DETAIL.SHELL.SEGMENTS.ROW_AD_BREAK');
-  // An ad break's row carries the writer's English label; the marker
-  // names it in the reader's language.
+  // The lane block's `row_kind` job names the field that marks an ad break.
+  const display = useNamespaceFieldDisplay(bar.namespace);
   // Memoised on the pages, because the effect below re-pushes markers whenever `items`
   // changes identity.
-  const items = useMemo(
-    () =>
-      segmentsFromPages(data).map((item) =>
-        rowAdBreak(item) ? { ...item, payload: { ...item.payload, label: adBreak } } : item
-      ),
-    [data, adBreak]
+  const items = useMemo(() => segmentsFromPages(data), [data]);
+  // A marker is named by the lane's `title` field; an ad break's row carries the writer's
+  // English title, so its marker names it in the reader's language. Both come from the
+  // lane block's jobs, so no payload field is named here.
+  const resolveLabel = useMemo(
+    () => (item: Parameters<typeof itemEntityKey>[0]) =>
+      rowAdBreak(item, display) ? adBreak : itemTitle(item, display),
+    [adBreak, display]
   );
   const palette = useMarkerPalette();
 
@@ -84,14 +91,13 @@ export function MarkerBarMarkers({ assetId, bar, registry }: MarkerBarMarkersPro
 
   useEffect(() => {
     if (!registry) return;
-    // The server resolves a marker's label; the projection falls back to the
-    // payload's own `label` and deliberately does NOT guess at another field, which
-    // is what the old `itemPrimaryText` did.
+    // The label is the lane's `title` field, never a guess at another field, which is what
+    // the old `itemPrimaryText` did.
     registry.setMarkers(
       bar.id,
-      projectSegmentsToMarkers(items, { barId: bar.id, resolveColor, resolveLink })
+      projectSegmentsToMarkers(items, { barId: bar.id, resolveLabel, resolveColor, resolveLink })
     );
-  }, [registry, bar.id, items, resolveColor, resolveLink]);
+  }, [registry, bar.id, items, resolveLabel, resolveColor, resolveLink]);
 
   return null;
 }

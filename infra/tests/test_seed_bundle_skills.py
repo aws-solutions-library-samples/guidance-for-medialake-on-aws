@@ -84,10 +84,10 @@ def test_the_bundle_carries_the_skill_md_fields(bundle):
     assert refs == [
         {"skillId": "asset-discovery", "version": "2.4.1"},
         {"skillId": "graph-search", "version": "1.2.1"},
-        {"skillId": "pipeline-authoring", "version": "4.3.4"},
-        {"skillId": "pipeline-troubleshooting", "version": "1.1.2"},
+        {"skillId": "pipeline-authoring", "version": "5.0.0"},
+        {"skillId": "pipeline-troubleshooting", "version": "1.2.0"},
     ]
-    assert bundle["interfaceAgent"]["version"]["version"] == "3.13.1"
+    assert bundle["interfaceAgent"]["version"]["version"] == "3.14.0"
 
 
 def test_an_allowed_tool_outside_the_gateway_spec_is_refused(tmp_path):
@@ -108,7 +108,7 @@ def test_the_troubleshooting_skill_reads_the_runs_records(bundle):
     """The assistant used to guess at a failure; the skill makes it read the step first."""
     skills = {s["skillId"]: s for s in bundle["skills"]}
     version = skills["pipeline-troubleshooting"]["version"]
-    assert version["version"] == "1.1.2"
+    assert version["version"] == "1.2.0"
     for tool in (
         "get_run_group",
         "list_execution_steps",

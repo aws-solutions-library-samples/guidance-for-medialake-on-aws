@@ -9,7 +9,7 @@
  * candidate-held chip states are honest.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, cleanup, renderHook, act, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, renderHook, act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MarkerEditorSession } from '../useMarkerEditorSession';
 
@@ -168,7 +168,38 @@ vi.mock('../../../../api/writer-label', () => ({
   useWorkflowWriter: () => ({}),
 }));
 
+// The lane block's display settings (order, states, the field holding each job, each field's
+// format and label) are a catalog read; each case states its own. Empty order is "the block is
+// not read": a row then draws every detail. By default the block gives `label` the title job
+// and `confidence` the confidence job.
+interface LaneDisplay {
+  order: string[];
+  showOf: (name: string) => 'card' | 'more' | 'hidden';
+  unnamedKeys: 'more' | 'hidden';
+  jobs: ReadonlyMap<string, string>;
+  formats: ReadonlyMap<string, { type: string; unit: string | null }>;
+  labels: ReadonlyMap<string, { displayName: string }>;
+}
+const jobMap = (jobs: Record<string, string>) => new Map(Object.entries(jobs));
+const defaultLaneDisplay = (over: Partial<LaneDisplay> = {}): LaneDisplay => ({
+  order: [],
+  showOf: () => 'card',
+  unnamedKeys: 'more',
+  jobs: jobMap({ title: 'label', confidence: 'confidence' }),
+  formats: new Map(),
+  labels: new Map(),
+  ...over,
+});
+const laneDisplay = vi.hoisted(() => ({ value: null as unknown as LaneDisplay }));
+laneDisplay.value = defaultLaneDisplay();
+vi.mock('../../../../api/namespace-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../api/namespace-catalog')>()),
+  useNamespaceFieldDisplay: () => laneDisplay.value,
+}));
+
 import { SegmentMetadataTab } from '../SegmentMetadataTab';
+import { AssetWallClockProvider } from '../../../../hooks/useAssetTimeFormat';
+import { setPreferredTimeZone } from '@/shared/utils/timeZone';
 import type { MarkerBar } from '../../../../api/segments';
 import {
   useAssetDetailActions,
@@ -362,6 +393,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  laneDisplay.value = defaultLaneDisplay();
   barsMock.mockReset();
   pagesMock.mockReset();
   fetchNextPage.mockReset();
@@ -759,6 +791,130 @@ describe('SegmentMetadataTab', () => {
     expect(score?.querySelector('dt')).toHaveTextContent('Score');
     expect(score?.querySelector('dd')).toHaveTextContent('3');
     expect(screen.getByText(/ACTOR_API_KEY/)).toBeInTheDocument();
+  });
+
+  it('titles the row from the block’s title field and draws its confidence field as the chip', async () => {
+    laneDisplay.value = defaultLaneDisplay({
+      order: ['reason', 'score'],
+      jobs: jobMap({ title: 'reason', confidence: 'score' }),
+    });
+    render(<SegmentMetadataTab assetId="ast-1" />);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Highlights/ }));
+    const row = screen.getByTestId('segment-row-hl-1');
+    expect(within(row).getByText('Goal')).toBeInTheDocument();
+    // `score` is the confidence chip now, so it is not also a detail field.
+    expect(document.querySelector('[data-field="score"]')).toBeNull();
+    expect(within(row).getByText('DETAIL.SHELL.SEGMENTS.FIELD_CONFIDENCE')).toBeInTheDocument();
+    expect(document.querySelector('[data-field="reason"]')).toBeNull();
+  });
+
+  it('keeps a hidden detail off the row, before and after its ＋ N more control is opened', async () => {
+    laneDisplay.value = defaultLaneDisplay({
+      order: ['reason', 'score', 'extra'],
+      showOf: (name) => (name === 'score' ? 'hidden' : name === 'extra' ? 'more' : 'card'),
+    });
+    pagesMock.mockImplementation((_assetId: string, namespace: string) => {
+      const page = pageResult(namespace);
+      if (namespace === 'editorial.highlights') {
+        page.data.pages[0].items = [
+          {
+            id: 'hl-3',
+            timeRange: null,
+            startMs: 1000,
+            endMs: 2000,
+            payload: { reason: 'Goal', score: 3, extra: 'e', stray: 's' },
+            createdBy: 'ak-1',
+            createdByType: 'api_key',
+          },
+        ];
+      }
+      return page;
+    });
+    render(<SegmentMetadataTab assetId="ast-1" />);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Highlights/ }));
+    expect(document.querySelector('[data-field="score"]')).toBeNull();
+    const more = screen.getByTestId('row-more-hl-3');
+    // The control counts what is behind it: `extra` and the unnamed `stray`, not `score`.
+    expect(more).toHaveTextContent('ROW_MORE 2');
+    await userEvent.click(more);
+    expect(document.querySelector('[data-field="extra"]')).not.toBeNull();
+    expect(document.querySelector('[data-field="stray"]')).not.toBeNull();
+    expect(document.querySelector('[data-field="score"]')).toBeNull();
+  });
+
+  it('offers no control for unnamed keys the block hides', async () => {
+    laneDisplay.value = defaultLaneDisplay({ order: ['reason', 'score'], unnamedKeys: 'hidden' });
+    pagesMock.mockImplementation((_assetId: string, namespace: string) => {
+      const page = pageResult(namespace);
+      if (namespace === 'editorial.highlights') {
+        page.data.pages[0].items = [
+          {
+            id: 'hl-4',
+            timeRange: null,
+            startMs: 1000,
+            endMs: 2000,
+            payload: { reason: 'Goal', score: 3, stray: 's' },
+            createdBy: 'ak-1',
+            createdByType: 'api_key',
+          },
+        ];
+      }
+      return page;
+    });
+    render(<SegmentMetadataTab assetId="ast-1" />);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Highlights/ }));
+    expect(screen.queryByTestId('row-more-hl-4')).toBeNull();
+    expect(document.querySelector('[data-field="stray"]')).toBeNull();
+  });
+
+  it('folds a row’s folded details under its own ＋ N more control', async () => {
+    laneDisplay.value = defaultLaneDisplay({
+      order: ['reason', 'score'],
+      showOf: (name) => (name === 'score' ? 'more' : 'card'),
+    });
+    render(<SegmentMetadataTab assetId="ast-1" />);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Highlights/ }));
+    expect(document.querySelector('[data-field="score"]')).toBeNull();
+    const more = screen.getByTestId('row-more-hl-1');
+    expect(more).toHaveTextContent('ROW_MORE 1');
+    expect(more).toHaveAccessibleName(/ROW_MORE_LABEL 1/);
+
+    await userEvent.click(more);
+    expect(document.querySelector('[data-field="score"] dd')).toHaveTextContent('3');
+    expect(screen.queryByTestId('row-more-hl-1')).toBeNull();
+  });
+
+  it('draws a row’s details in the block’s order, and offers no control when none is folded', async () => {
+    laneDisplay.value = defaultLaneDisplay({ order: ['score', 'reason'] });
+    pagesMock.mockImplementation((_assetId: string, namespace: string) => {
+      const page = pageResult(namespace);
+      if (namespace === 'editorial.highlights') {
+        page.data.pages[0].items = [
+          {
+            id: 'hl-2',
+            timeRange: null,
+            startMs: 1000,
+            endMs: 2000,
+            payload: { label: 'Two', keywords: ['a', 'b'], score: 4 },
+            createdBy: 'ak-1',
+            createdByType: 'api_key',
+          },
+        ];
+      }
+      return page;
+    });
+    render(<SegmentMetadataTab assetId="ast-1" />);
+
+    await userEvent.click(screen.getByRole('button', { name: /^Highlights/ }));
+    const row = screen.getByTestId('row-fields-hl-2');
+    // `keywords` is a loose key (the block does not name it), so it is folded, not drawn.
+    expect(row.querySelectorAll('[data-field]')).toHaveLength(1);
+    expect(row.querySelector('[data-field="score"]')).not.toBeNull();
+    expect(screen.getByTestId('row-more-hl-2')).toHaveTextContent('ROW_MORE 1');
   });
 
   it('colours rows per ENTITY when the lane declares colorBy', async () => {
@@ -1377,6 +1533,36 @@ describe('transcript speaker headers', () => {
     );
     // A window-scoped label is never shown.
     expect(screen.queryByText(/w0\d_spk/)).toBeNull();
+  });
+
+  it('reads cue times as time of day for a live source on a real clock', async () => {
+    // Time 0 is 2026-12-14T22:09:07Z, 17:09:07 in New York.
+    assetMock.mockImplementation(() => ({
+      data: {
+        id: 'ast-1',
+        mediaTimeline: {
+          liveness: 'live',
+          start: (BigInt(Date.UTC(2026, 11, 14, 22, 9, 7)) * 1_000_000n).toString(),
+          clock: { kind: 'epoch_utc' },
+        },
+      },
+    }));
+    barsMock.mockReturnValue({ data: [transcriptBar], isLoading: false, isError: false });
+    pagesMock.mockImplementation((_a: string, namespace: string) =>
+      page(namespace, [cue('c1', 2000, 4000, { label: 'One.' })])
+    );
+    setPreferredTimeZone('America/New_York');
+    try {
+      render(
+        <AssetWallClockProvider assetId="ast-1">
+          <SegmentMetadataTab assetId="ast-1" />
+        </AssetWallClockProvider>
+      );
+      await userEvent.click(screen.getByRole('button', { name: /^Transcript/ }));
+      expect(await screen.findByText('17:09:09')).toBeInTheDocument();
+    } finally {
+      setPreferredTimeZone(null);
+    }
   });
 
   it('marks a spoken name as unverified', async () => {

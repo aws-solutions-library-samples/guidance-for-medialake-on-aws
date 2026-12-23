@@ -21,7 +21,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type ApiResponse } from '@/shared/api';
-import { useRealtimeChannel, type LiveStatus } from '@/shared/realtime';
+import { DEGRADED_POLL_MS, useRealtimeChannel, type LiveStatus } from '@/shared/realtime';
 import { executionKeys } from './executions';
 import type { CauseResolution, CorrelationQuality } from '../types';
 
@@ -272,6 +272,8 @@ export function useCorrelationLive(
     messageTypes: ['execution.status', 'execution.step'],
     onMessage,
     onResubscribe: invalidate,
+    // No socket (a private deployment): the run chain still moves on its own.
+    pollWhileDegradedMs: DEGRADED_POLL_MS,
   });
 
   return useMemo(

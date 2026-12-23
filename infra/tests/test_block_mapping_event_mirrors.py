@@ -91,6 +91,15 @@ def test_the_presentation_update_mirror_matches(layer_event_types) -> None:
     )
 
 
+def test_the_settings_update_mirror_matches(layer_event_types) -> None:
+    """The settings signal the content-index reconcile and the entity read plane subscribe to."""
+    from constants import SchemaService
+
+    assert (
+        SchemaService.EventTypes.BLOCK_SETTINGS_UPDATED == layer_event_types.BLOCK_SETTINGS_UPDATED
+    )
+
+
 def test_the_mapping_rollout_event_is_gone(layer_event_types) -> None:
     """The indexes service maps content indexes; nothing reports a search fan-out now."""
     assert not hasattr(layer_event_types, "BLOCK_MAPPING_ROLLOUT")

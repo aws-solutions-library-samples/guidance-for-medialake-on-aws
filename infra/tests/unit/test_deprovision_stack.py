@@ -596,3 +596,133 @@ class TestSweeperReachesEverySatelliteRegion:
         assert self._resources(template, "DeleteRuntimeStateMachines") == [
             "arn:aws:states:REGION:ACCOUNT:stateMachine:mlake-dev-*"
         ]
+
+
+def _residue_role_statements(template) -> list[dict]:
+    """Statements of the residue Lambda's own role (inline policy plus overflow)."""
+    roles = template.find_resources("AWS::IAM::Role")
+    [role_id] = [lid for lid in roles if "ResidueLambdaServiceRole" in lid]
+    out = []
+    for pol in _iam_policy_resources(template).values():
+        attached = [
+            r.get("Ref") if isinstance(r, dict) else r for r in pol["Properties"].get("Roles", [])
+        ]
+        if role_id in attached:
+            out.extend(pol["Properties"]["PolicyDocument"]["Statement"])
+    return out
+
+
+class TestAsyncResidueProvider:
+    """The teardown_start residue sweep is polled by an async provider."""
+
+    def test_provider_polls_the_residue_lambda(self, template):
+        [fn] = [
+            f["Properties"]
+            for lid, f in template.find_resources("AWS::Lambda::Function").items()
+            if "ResidueLambda" in lid
+        ]
+        assert fn["FunctionName"] == "mlake-dev-deprovision-residue"
+        assert fn["Timeout"] == 14 * 60
+        env = fn["Environment"]["Variables"]
+        assert env["RESOURCE_PREFIX"] == "mlake" and env["ENVIRONMENT"] == "dev"
+        assert "SERVICE_TABLE_NAMES" not in env
+
+        assert any(
+            "isComplete" in lid for lid in template.find_resources("AWS::Lambda::Function")
+        ), "an async provider has an isComplete framework Lambda"
+
+    def test_provider_polls_every_minute_and_gives_up_before_the_cfn_limit(self, template):
+        from constants import Deprovision
+
+        [machine] = template.find_resources("AWS::StepFunctions::StateMachine").values()
+        definition = json.dumps(machine["Properties"]["DefinitionString"])
+        interval = Deprovision.RESIDUE_QUERY_INTERVAL_SECONDS
+        attempts = Deprovision.RESIDUE_TOTAL_TIMEOUT_MINUTES * 60 // interval
+        assert f'\\"IntervalSeconds\\":{interval}' in definition
+        assert f'\\"MaxAttempts\\":{attempts}' in definition
+        # CloudFormation fails a custom resource that has not answered within an hour.
+        assert Deprovision.RESIDUE_TOTAL_TIMEOUT_MINUTES < 60
+
+    def test_residue_budget_fits_inside_the_lambda_timeout(self, template):
+        from constants import Deprovision
+
+        assert Deprovision.RESIDUE_BUDGET_SECONDS < Deprovision.SWEEP_TIMEOUT_MINUTES * 60
+
+    def test_residue_role_has_no_wildcard_resource_beyond_listed_actions(self, template):
+        allowed_star_actions = {
+            "cloudformation:ListStacks",
+            "s3tables:ListTableBuckets",
+            "s3vectors:ListVectorBuckets",
+            "s3:ListAllMyBuckets",
+        }
+        statements = _residue_role_statements(template)
+        assert statements
+        for stmt in statements:
+            actions = stmt["Action"] if isinstance(stmt["Action"], list) else [stmt["Action"]]
+            resources = (
+                stmt["Resource"] if isinstance(stmt["Resource"], list) else [stmt["Resource"]]
+            )
+            if "*" in resources:
+                assert set(actions) <= allowed_star_actions, stmt
+                continue
+            # Only an ARN's trailing object/table/stack-instance wildcard, never the account.
+            for res in map(json.dumps, resources):
+                assert "mlake-dev" in res or "table/*" in res or "index/*" in res, res
+
+    def test_residue_role_never_deletes_a_bucket_and_reaches_no_other_service(self, template):
+        actions = {
+            a
+            for stmt in _residue_role_statements(template)
+            for a in (stmt["Action"] if isinstance(stmt["Action"], list) else [stmt["Action"]])
+        }
+        assert not actions & {"s3:DeleteBucket", "s3tables:DeleteTableBucket"}
+        assert not {a for a in actions if a.startswith(("iam:", "kms:", "wafv2:", "acm:"))}
+        assert {
+            "s3:DeleteObjectVersion",
+            "s3tables:DeleteTable",
+            "s3vectors:DeleteIndex",
+        } <= actions
+
+    def test_residue_s3_grants_name_this_environments_buckets(self, template):
+        [stmt] = [
+            s
+            for s in _residue_role_statements(template)
+            if s.get("Sid") == "ResidueS3PlatformBuckets"
+        ]
+        text = json.dumps(stmt["Resource"])
+        assert "mlake-dev-" in text
+        assert '"arn:aws:s3:::*"' not in text and "s3:::*/" not in text
+
+    def test_residue_role_is_not_the_sweepers_role(self, template):
+        roles = template.find_resources("AWS::IAM::Role")
+        assert len([lid for lid in roles if "ResidueLambdaServiceRole" in lid]) == 1
+        assert not any(
+            s.get("Sid", "").startswith("Residue")
+            for pol in _iam_policy_resources(template).values()
+            for s in pol["Properties"]["PolicyDocument"]["Statement"]
+            if "SweeperLambdaServiceRole" in json.dumps(pol["Properties"].get("Roles", []))
+        )
+
+    @pytest.mark.parametrize("request_type", ["Create", "Update"])
+    def test_residue_handler_is_a_noop_on_create_and_update(self, request_type):
+        import importlib.util
+        from pathlib import Path
+
+        path = (
+            Path(__file__).resolve().parents[3]
+            / "backend"
+            / "src"
+            / "deprovision"
+            / "residue"
+            / "handler.py"
+        )
+        sys.path.insert(
+            0, str(path.parents[2] / "deployment_residue" / "python")
+        )  # the layer's python/ dir
+        try:
+            spec = importlib.util.spec_from_file_location("infra_deprovision_residue", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            assert module.handler({"RequestType": request_type}, None) == {"IsComplete": True}
+        finally:
+            sys.path.pop(0)

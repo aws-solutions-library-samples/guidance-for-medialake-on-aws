@@ -62,7 +62,7 @@ import {
 import { formatDuration } from '@/shared/utils/format';
 import { useAssetPoster } from '@/shared/media/useAssetPoster';
 import { serializeExtentParam } from '@/shared/types/ref';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useCollections, useAddItems } from '@/features/collections/api';
 import { addFailureReasonKeys } from '@/features/collections/api/itemFailures';
 import { PipelinePicker } from './PipelinePicker';
@@ -979,6 +979,15 @@ function AssetBinPanelContent() {
                   role="note"
                 >
                   {t('BIN.EXCLUDED_NOTE', { count: excludedCount })}
+                </p>
+              )}
+              {/* Said BEFORE the launch button: this run acts as the person starting it. */}
+              {selectedPipeline.changesCollections && (
+                <p
+                  className="rounded-lg border border-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-text"
+                  role="note"
+                >
+                  {t('BIN.ACTS_AS_YOU_NOTE')}
                 </p>
               )}
               <TriggerForm

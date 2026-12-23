@@ -17,16 +17,31 @@ Pure (no AWS imports).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from shared_utilities.webhooks.verifiers import AuthMode, AuthPolicy, VerifierSpec
+from shared_utilities.webhooks.verifiers import (
+    AuthMode,
+    AuthPolicy,
+    InboundRequest,
+    VerifierSpec,
+)
 
-from . import box_notification, connector_notification
+from . import azure_notification, box_notification, connector_notification, gcs_notification
 from .models import LEGACY_CONNECTOR_PROFILE, EndpointMapping
 
-__all__ = ["DEFAULT_PROFILE", "PROFILES", "ConnectorProfile", "ProfileSecret", "profile_for"]
+__all__ = [
+    "AZURE_EVENT_GRID",
+    "BOX",
+    "DEFAULT_PROFILE",
+    "GCS_PUBSUB",
+    "PROFILES",
+    "TAMS",
+    "ConnectorProfile",
+    "ProfileSecret",
+    "profile_for",
+]
 
 
 @dataclass(frozen=True)
@@ -55,13 +70,28 @@ class ConnectorProfile:
     #: Regex of the secret's name below ``{prefix}-{env}/{tenant}/``, for one connector.
     secret_name: Callable[[str], str]
     description: str
-    policy: Callable[[list[str] | None], AuthPolicy]
+    #: ``policy(ip_allowlist, context)``: ``context`` is the endpoint's stored
+    #: :class:`~.models.ProfileContext` fields that are set (name -> value).
+    policy: Callable[[list[str] | None, Mapping[str, str]], AuthPolicy]
     build_hint: Callable[[bytes, str], Any]
     build_message: Callable[..., dict[str, Any]]
     deduplication_id: Callable[..., str]
+    #: The context fields the policy is built from. Every one must be set on the endpoint
+    #: for a delivery to be accepted (a missing one refuses every delivery); a request
+    #: that sets a field outside this list is refused.
+    context_fields: tuple[str, ...] = ()
+    #: Optional. ``handshake(request) -> (status, body) | None``: the sender's one-off
+    #: subscription check. Called only after the policy and the profile's proof passed; a
+    #: non-``None`` answer is returned as is and nothing is queued. May raise
+    #: :class:`~.connector_notification.NotificationInvalid` for a malformed handshake.
+    handshake: Callable[[InboundRequest], tuple[int, dict[str, Any]] | None] | None = None
+    #: Optional. ``group_key(hint) -> str``: the message group is ``{connectorId}:{key}``;
+    #: without it, ``{connectorId}`` (one group, one batch at a time).
+    group_key: Callable[[Any], str] | None = None
 
 
-def _tams_policy(ip_allowlist: list[str] | None) -> AuthPolicy:
+def _tams_policy(ip_allowlist: list[str] | None, context: Mapping[str, str]) -> AuthPolicy:
+    del context  # TAMS reads none
     verifiers = [
         VerifierSpec(
             type="bearer",
@@ -77,7 +107,8 @@ def _tams_policy(ip_allowlist: list[str] | None) -> AuthPolicy:
     return AuthPolicy(verifiers=verifiers)
 
 
-def _box_policy(ip_allowlist: list[str] | None) -> AuthPolicy:
+def _box_policy(ip_allowlist: list[str] | None, context: Mapping[str, str]) -> AuthPolicy:
+    del context  # Box reads none
     del ip_allowlist  # refused before the recipe runs: Box's source addresses are not fixed
     return AuthPolicy(
         mode=AuthMode.ANY,
@@ -126,9 +157,47 @@ BOX = ConnectorProfile(
     deduplication_id=box_notification.deduplication_id,
 )
 
+GCS_PUBSUB = ConnectorProfile(
+    name="gcs_pubsub",
+    kind=gcs_notification.GCS_KIND,
+    mapping=gcs_notification.GCS_HINT_MAPPING,
+    # Google signs each push; there is no shared secret to store.
+    secrets=(),
+    proof_verifier="jwt",
+    ip_allowlist=False,
+    secret_name=lambda _connector_id: r"(?!)",  # matches nothing: the profile has no secret
+    description="Google Cloud Storage Pub/Sub push",
+    policy=gcs_notification.policy,
+    build_hint=gcs_notification.build_hint,
+    build_message=gcs_notification.build_message,
+    deduplication_id=gcs_notification.deduplication_id,
+    context_fields=(gcs_notification.GCS_AUDIENCE_FIELD, gcs_notification.GCS_SENDER_FIELD),
+    group_key=gcs_notification.group_key,
+)
+
+AZURE_EVENT_GRID = ConnectorProfile(
+    name="azure_event_grid",
+    kind=azure_notification.AZURE_KIND,
+    mapping=azure_notification.AZURE_HINT_MAPPING,
+    # The connector's own key secret, as for TAMS, with a grace period on rotation.
+    secrets=(ProfileSecret(ref=azure_notification.AZURE_SECRET_REF, grace_in_secret=True),),
+    proof_verifier="bearer",
+    ip_allowlist=False,
+    secret_name=lambda connector_id: re.escape(f"connector/{connector_id}/webhook-key"),
+    description="Azure Event Grid webhook",
+    policy=azure_notification.policy,
+    build_hint=azure_notification.build_hint,
+    build_message=azure_notification.build_message,
+    deduplication_id=azure_notification.deduplication_id,
+    handshake=azure_notification.handshake,
+    group_key=azure_notification.group_key,
+)
+
 #: What a record or request without a profile means (:data:`models.LEGACY_CONNECTOR_PROFILE`).
 DEFAULT_PROFILE = LEGACY_CONNECTOR_PROFILE
-PROFILES: dict[str, ConnectorProfile] = {p.name: p for p in (TAMS, BOX)}
+PROFILES: dict[str, ConnectorProfile] = {
+    p.name: p for p in (TAMS, BOX, GCS_PUBSUB, AZURE_EVENT_GRID)
+}
 
 
 def profile_for(name: str) -> ConnectorProfile | None:

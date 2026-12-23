@@ -159,6 +159,7 @@ class TestANewTurnAfterAnUnansweredCall:
     def test_the_new_message_reaches_the_model(self, tmp_path):
         import types as _types
 
+        import server
         from ag_ui.core import (
             AssistantMessage,
             FunctionCall,
@@ -171,8 +172,6 @@ class TestANewTurnAfterAnUnansweredCall:
         from strands import Agent
         from strands.models.model import Model
         from strands.session.file_session_manager import FileSessionManager
-
-        import server
 
         seen = []
 

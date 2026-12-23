@@ -24,7 +24,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
-
 from pillow_decode import to_8bit_rgb
 
 __all__ = [

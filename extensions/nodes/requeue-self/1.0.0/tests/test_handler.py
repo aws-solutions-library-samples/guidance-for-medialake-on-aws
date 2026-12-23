@@ -89,6 +89,8 @@ def test_starts_this_pipeline_once_per_item_as_spawned(sqs):
     assert detail["pipeline_id"] == "pipe-live"  # always ctx.pipeline_id
     assert detail["parent_awaits"] is False
     assert detail["parent_execution_id"] == "exec-sweep-1"
+    # The trigger worker reads the root from the parent's own row; a sender names none.
+    assert "root_execution_id" not in detail
     assert detail["envelope"]["origin"]["kind"] == "spawned"
     assert [s["assetId"] for s in detail["envelope"]["subjects"]] == ["hour-00"]
     assert detail["input"] == {"assetId": "hour-00", "reason": "stale"}
@@ -150,3 +152,21 @@ def test_missing_queue_or_env_is_permanent(monkeypatch):
     monkeypatch.delenv(h.QUEUE_ENV)
     with pytest.raises(NodePermanentError):
         h.handler.__wrapped__(_ctx(items=_hours(1)), NodeInput(data={}))
+
+
+def test_a_requeued_run_carries_the_run_starter(sqs):
+    ctx = _ctx(items=_hours(1))
+    ctx.triggered_by = "user-ann"
+    _run(ctx)
+    detail = sqs.batches[0][0]["detail"]
+    assert detail["parent_run_starter"] == "user-ann"
+
+
+def test_a_child_run_does_not_pass_a_root_on(sqs):
+    # Even a run that has a root sends none: the trigger worker derives it.
+    ctx = _ctx(items=_hours(1))
+    ctx.root_execution_id = "root-1"
+    _run(ctx)
+    detail = [m for batch in sqs.batches for m in batch][0]["detail"]
+    assert "root_execution_id" not in detail
+    assert detail["parent_execution_id"] == "exec-sweep-1"

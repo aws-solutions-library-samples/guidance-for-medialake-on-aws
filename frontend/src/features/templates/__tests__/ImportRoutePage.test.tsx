@@ -49,12 +49,14 @@ const TRANSLATIONS: Record<string, string> = {
   'templates:ELIGIBILITY.ELIGIBLE_BODY': 'Nothing blocks an import.',
   'templates:ELIGIBILITY.BLOCKED_TITLE': 'Cannot be imported here — {{gate}}',
   'templates:ELIGIBILITY.GATE.REGION': 'Region',
-  'templates:IMPORT_PAGE.MODELS_TITLE': 'Self-hosted models this package needs',
-  'templates:IMPORT_PAGE.MODELS_NOTE': 'Importing does not install models.',
+  'templates:IMPORT_PAGE.MODELS_TITLE': 'Self-hosted models this import needs',
+  'templates:IMPORT_PAGE.MODELS_NOTE': 'Missing models are installed with the import.',
+  'templates:IMPORT_PAGE.MODEL_REQUIRED_BY': 'needed by {{resources}}',
   'templates:IMPORT_PAGE.MODEL_MET': 'installed at {{version}}',
-  'templates:IMPORT_PAGE.MODEL_NOT_INSTALLED': 'not installed',
-  'templates:IMPORT_PAGE.MODEL_OUT_OF_RANGE':
-    'installed at {{version}}, outside the required range',
+  'templates:IMPORT_PAGE.MODEL_INSTALL': 'not installed, so {{version}} is installed',
+  'templates:IMPORT_PAGE.MODEL_UPGRADE': 'upgraded to {{version}}',
+  'templates:IMPORT_PAGE.MODEL_ADMIN_REQUIRED': 'only a platform administrator can install it',
+  'templates:IMPORT_PAGE.MODELS_BLOCKED': 'This import cannot run',
   'templates:IMPORT_PAGE.MODEL_UNKNOWN': 'could not check',
 };
 
@@ -569,15 +571,16 @@ describe('model requirements (runtime-models 3.3)', () => {
             {
               modelId: 'moss-transcribe-diarize-0-9b',
               versionRange: '>=1.0.0 <2.0.0',
-              status: 'not_installed',
-              installedVersion: null,
+              status: 'install',
+              installedVersion: '1.0.0',
+              requiredBy: ['pipeline.diarization.moss'],
               message: '',
             },
             {
               modelId: 'other-model',
               versionRange: '^2.0.0',
-              status: 'out_of_range',
-              installedVersion: '1.4.0',
+              status: 'upgrade',
+              installedVersion: '2.0.0',
               message: '',
             },
           ],
@@ -586,10 +589,66 @@ describe('model requirements (runtime-models 3.3)', () => {
       }),
     });
     const section = screen.getByTestId('import-plan-models');
-    expect(section).toHaveTextContent('Self-hosted models this package needs');
-    expect(section).toHaveTextContent('moss-transcribe-diarize-0-9b >=1.0.0 <2.0.0: not installed');
-    expect(section).toHaveTextContent('installed at 1.4.0, outside the required range');
+    expect(section).toHaveTextContent('Self-hosted models this import needs');
+    expect(section).toHaveTextContent('needed by pipeline.diarization.moss');
+    expect(section).toHaveTextContent(
+      'moss-transcribe-diarize-0-9b >=1.0.0 <2.0.0: not installed, so 1.0.0 is installed'
+    );
+    expect(section).toHaveTextContent('upgraded to 2.0.0');
+    expect(screen.queryByTestId('import-plan-models-blocked')).toBeNull();
     expect(screen.queryByText('Submitting now will pause at awaiting_bindings.')).toBeNull();
+  });
+
+  it('says the import cannot run when a model cannot be installed', () => {
+    const base = previewEnvelope();
+    mount({
+      envelope: previewEnvelope({
+        plan: {
+          ...base.plan,
+          missingVariables: [],
+          wouldPark: false,
+          modelRequirements: [
+            {
+              modelId: 'allin1-structure',
+              versionRange: '>=1.0.0 <2.0.0',
+              status: 'admin_required',
+              installedVersion: '1.0.0',
+              requiredBy: ['pipeline.lyrics'],
+              message: '',
+            },
+          ],
+          modelBlockers: [
+            { modelId: 'allin1-structure', reason: 'admin_required', message: 'needs an admin' },
+          ],
+        },
+      }),
+    });
+    expect(screen.getByTestId('import-plan-models-blocked')).toHaveTextContent(
+      'This import cannot run'
+    );
+    expect(screen.getByTestId('import-plan-models')).toHaveTextContent(
+      'only a platform administrator can install it'
+    );
+    // The banner must not say "nothing blocks" above a panel that says it cannot run.
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveAttribute('data-eligibility', 'held');
+    expect(banner).not.toHaveTextContent('Nothing blocks');
+  });
+
+  it('says the import cannot run yet when the install is blocked', () => {
+    mount({
+      envelope: previewEnvelope({
+        installation: {
+          installation: 'resource:prompt.review',
+          intent: 'install',
+          executable: false,
+          resolution: { resources: [] },
+          blockers: [],
+          installedVersion: null,
+        },
+      }),
+    });
+    expect(screen.getByRole('status')).toHaveAttribute('data-eligibility', 'held');
   });
 
   it('renders nothing when the package declares no models', () => {

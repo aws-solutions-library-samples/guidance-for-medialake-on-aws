@@ -67,23 +67,30 @@ Parameters:
     Default: ''
 
   InitialUserEmail:
-    Description: Initial Media Lake administrator user email.
+    Description: >-
+      Initial Media Lake administrator user email. Required unless
+      ExternalConfigS3Uri is set; an email in that file wins over this one.
     Type: String
-    AllowedPattern: '[^@]+@[^@]+\.[^@]+'
+    Default: ''
+    AllowedPattern: '^$|^[^@]+@[^@]+\.[^@]+$'
 
   InitialUserFirstName:
-    Description: Initial Media Lake administrator first name.
+    Description: >-
+      Initial Media Lake administrator first name. Required unless
+      ExternalConfigS3Uri is set; a first name in that file wins over this one.
     Type: String
-    MinLength: 1
+    Default: ''
     MaxLength: 50
-    AllowedPattern: '^[a-zA-Z\s\-\.]+$'
+    AllowedPattern: '^[a-zA-Z\s\-\.]*$'
 
   InitialUserLastName:
-    Description: Initial Media Lake administrator last name.
+    Description: >-
+      Initial Media Lake administrator last name. Required unless
+      ExternalConfigS3Uri is set; a last name in that file wins over this one.
     Type: String
-    MinLength: 1
+    Default: ''
     MaxLength: 50
-    AllowedPattern: '^[a-zA-Z\s\-\.]+$'
+    AllowedPattern: '^[a-zA-Z\s\-\.]*$'
 
   MediaLakeEnvironmentName:
     Description: >-
@@ -159,17 +166,59 @@ Parameters:
 
   ConfigOverrides:
     Description: >-
-      Optional JSON object deep-merged last over the whole CDK configuration
-      (code defaults, base-config.json, the environment's config file and the
+      Optional JSON object deep-merged over the whole CDK configuration (code
+      defaults, base-config.json, the environment's config file and the
       deploy-config.yaml blocks this template writes), so its keys win over all
-      of them. Keys use the merged-configuration shape, e.g.
-      {"infrastructure":{"lambda":{"reserved_concurrency":{"functions":{"dlq-escalator":5}}}}}
-      or {"connector_sync":{"intake_reserved_concurrency":1}}. Lists replace.
-      Keys are validated by the CDK config model, so an unknown key fails the
-      synth instead of being ignored. Leave as {} for the defaults.
+      of them. It is the last layer except an External Deploy Config, which wins
+      over it. Keys use the merged-configuration shape and reach every deploy-config
+      block: network, cognito, neptune, connector_sync, cloudfront, tags and the
+      rest, e.g. {"network":{"existing_vpc":{"vpc_id":"vpc-0abc...","private_subnet_ids":["subnet-0a...","subnet-0b..."]},"endpoints":false}}
+      or {"connector_sync":{"intake_reserved_concurrency":1}}. Only the Region and
+      account the stack deploys to cannot be set here. Lists replace. Keys are
+      validated by the CDK config model, so an unknown key fails the synth instead
+      of being ignored. JSON only. Leave as {} for the defaults.
     Type: String
     Default: '{}'
     MinLength: 2
+
+  ExternalConfigS3Uri:
+    Description: >-
+      Optional s3://bucket/key of a deploy-config.yaml document applied over
+      everything this template sets, ConfigOverrides and the initial user
+      included: its values win on every setting (resource prefix, Region,
+      account and the rest). The initial user's email, first name and last name
+      come from the file when it sets them, else from the parameters above. Any
+      read or validation error stops the deploy. Leave empty for none.
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^s3://[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]/.+$'
+
+  ExternalConfigVersionId:
+    Description: >-
+      Optional S3 object version of ExternalConfigS3Uri to apply. Empty reads the
+      current version and records its id in the build log and in SSM.
+    Type: String
+    Default: ''
+
+  ExternalConfigBucketOwner:
+    Description: >-
+      Optional 12-digit account that must own the ExternalConfigS3Uri bucket.
+      Empty means this account. A cross-account bucket also needs a bucket
+      policy that lets this stack's deploy role read the object.
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[0-9]{12}$'
+
+  ExternalConfigAllowPrefixChange:
+    Description: >-
+      The deploy stops when the external file moves the resource prefix away
+      from a prefix that is already deployed, because a new prefix deploys a
+      second Media Lake and leaves the first one running. true allows it.
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
 
   WaitForDeployment:
     Description: >-
@@ -241,10 +290,22 @@ Parameters:
   ModelSubnetCidrs:
     Description: >-
       Optional CIDRs for the model subnets Media Lake creates, one per private
-      subnet (ignored when ModelSubnetIds is set). Empty = free /24 blocks are
-      picked from the VPC's CIDRs. Comma-separated.
+      subnet, /16 to /28 (ignored when ModelSubnetIds is set). Empty = free /24
+      blocks are picked from the VPC's CIDRs. Comma-separated.
     Type: CommaDelimitedList
     Default: ''
+
+  ModelsUsePrivateSubnets:
+    Description: >-
+      true = runtime models run in the private subnets instead of isolated model
+      subnets, for a VPC with no room for them. No model subnets or restricted
+      model S3 endpoint are created; each private subnet must be /26 or larger.
+      Leave ModelSubnetIds and ModelSubnetCidrs empty when true.
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'false'
+      - 'true'
 
   VpcEndpoints:
     Description: >-
@@ -338,6 +399,15 @@ Rules:
     Assertions:
       - Assert: !Not [!Equals [!Ref S3PresignedURL, '']]
         AssertDescription: S3PresignedURL is required when SourceType is S3PresignedURL.
+  InitialUserNeededWithoutExternalConfig:
+    RuleCondition: !Equals [!Ref ExternalConfigS3Uri, '']
+    Assertions:
+      - Assert: !Not [!Equals [!Ref InitialUserEmail, '']]
+        AssertDescription: InitialUserEmail is required when ExternalConfigS3Uri is empty.
+      - Assert: !Not [!Equals [!Ref InitialUserFirstName, '']]
+        AssertDescription: InitialUserFirstName is required when ExternalConfigS3Uri is empty.
+      - Assert: !Not [!Equals [!Ref InitialUserLastName, '']]
+        AssertDescription: InitialUserLastName is required when ExternalConfigS3Uri is empty.
 
 Metadata:
   AWS::CloudFormation::Interface:
@@ -361,6 +431,13 @@ Metadata:
           - Reframe
           - ConfigOverrides
       - Label:
+          default: External Deploy Config (S3)
+        Parameters:
+          - ExternalConfigS3Uri
+          - ExternalConfigVersionId
+          - ExternalConfigBucketOwner
+          - ExternalConfigAllowPrefixChange
+      - Label:
           default: Lambda Concurrency
         Parameters:
           - LambdaReservedConcurrency
@@ -374,6 +451,7 @@ Metadata:
           - PrivateSubnetIds
           - ModelSubnetIds
           - ModelSubnetCidrs
+          - ModelsUsePrivateSubnets
           - VpcEndpoints
           - S3Endpoint
           - DynamoDbEndpoint
@@ -423,6 +501,14 @@ Metadata:
         default: Social Reframing
       ConfigOverrides:
         default: Configuration Overrides (JSON)
+      ExternalConfigS3Uri:
+        default: External Deploy Config S3 URI
+      ExternalConfigVersionId:
+        default: External Deploy Config Version ID
+      ExternalConfigBucketOwner:
+        default: External Deploy Config Bucket Owner
+      ExternalConfigAllowPrefixChange:
+        default: Allow the External Config to Change the Prefix
       LambdaReservedConcurrency:
         default: Reserved Concurrency
       ApiProvisionedConcurrency:
@@ -442,6 +528,8 @@ Metadata:
         default: Model Subnet IDs (empty = Media Lake creates them)
       ModelSubnetCidrs:
         default: Model Subnet CIDRs (optional)
+      ModelsUsePrivateSubnets:
+        default: Run Models In The Private Subnets
       VpcEndpoints:
         default: VPC Endpoints
       AdditionalVpcEndpoints:
@@ -1147,6 +1235,8 @@ Resources:
             Value: !Join [',', !Ref ModelSubnetIds]
           - Name: MODEL_SUBNET_CIDRS
             Value: !Join [',', !Ref ModelSubnetCidrs]
+          - Name: MODELS_USE_PRIVATE_SUBNETS
+            Value: !Ref ModelsUsePrivateSubnets
           - Name: VPC_ENDPOINTS
             Value: !Ref VpcEndpoints
           - Name: ENDPOINT_S3
@@ -1205,6 +1295,15 @@ Resources:
             Value: !If [ReframeEnabled, 'true', 'false']
           - Name: CONFIG_OVERRIDES
             Value: !Ref ConfigOverrides
+          # Read by scripts/resolve-deploy-config.py (it names these variables).
+          - Name: MEDIALAKE_EXTERNAL_CONFIG_URI
+            Value: !Ref ExternalConfigS3Uri
+          - Name: MEDIALAKE_EXTERNAL_CONFIG_VERSION_ID
+            Value: !Ref ExternalConfigVersionId
+          - Name: MEDIALAKE_EXTERNAL_CONFIG_BUCKET_OWNER
+            Value: !Ref ExternalConfigBucketOwner
+          - Name: EXTERNAL_CONFIG_ALLOW_PREFIX_CHANGE
+            Value: !Ref ExternalConfigAllowPrefixChange
           - !If
             - WaitForDeploymentEnabled
             - Name: CFN_SIGNAL_URL
@@ -1282,6 +1381,16 @@ Resources:
                   CONFIG_OVERRIDES_JSON=$(printf '%s' "$CONFIG_OVERRIDES" |
                     jq -ce 'if type == "object" then . else error("ConfigOverrides must be a JSON object") end') ||
                     { echo "ConfigOverrides is not a JSON object: $CONFIG_OVERRIDES"; exit 1; }
+                  # The initial user as a JSON flow mapping with the empty fields left
+                  # out: with ExternalConfigS3Uri set they may be empty, and the
+                  # external file (or, failing that, the resolver) supplies them.
+                  # jq also quotes the values, so no input can break the YAML.
+                  INITIAL_USER_JSON=$(jq -cn \
+                    --arg first_name "$INITIAL_USER_FIRST_NAME" \
+                    --arg last_name "$INITIAL_USER_LAST_NAME" \
+                    --arg email "$INITIAL_USER_EMAIL" \
+                    '{first_name: $first_name, last_name: $last_name, email: $email}
+                     | with_entries(select(.value != ""))')
                   cat > deploy-config.yaml << CONFIGEOF
                   resource_prefix: ${DEPLOYMENT_NAME}
                   deployment_options:
@@ -1294,10 +1403,7 @@ Resources:
                       reframe:
                         enabled: ${REFRAME_ENABLED}
                       cognito:
-                        initial_user:
-                          first_name: "${INITIAL_USER_FIRST_NAME}"
-                          last_name: "${INITIAL_USER_LAST_NAME}"
-                          email: "${INITIAL_USER_EMAIL}"
+                        initial_user: ${INITIAL_USER_JSON}
                       config_overrides: ${CONFIG_OVERRIDES_JSON}
                   CONFIGEOF
                 # >>> advanced
@@ -1334,6 +1440,11 @@ Resources:
                       elif [ -n "${MODEL_SUBNET_CIDRS:-}" ]; then
                         echo "        model_subnet_cidrs: $(yaml_list "$MODEL_SUBNET_CIDRS")"
                       fi
+                      # Written beside any model subnet setting, so the config check
+                      # rejects the mix with a clear message instead of one winning.
+                      if [ "${MODELS_USE_PRIVATE_SUBNETS:-false}" = "true" ]; then
+                        echo "        models_use_private_subnets: true"
+                      fi
                       case "$VPC_ENDPOINTS:$extras" in
                         All:None) echo "      endpoints: true" ;;
                         None:None) echo "      endpoints: false" ;;
@@ -1364,8 +1475,42 @@ Resources:
                     } >> deploy-config.yaml
                   fi
                 # <<< advanced
-                - echo "deploy-config.yaml:"
-                - cat deploy-config.yaml
+
+                # ---- External deploy config (ExternalConfigS3Uri) ----
+                # Overlaid on the file written above; its values win on every setting,
+                # the initial user included (each of email, first and last name falls
+                # back to the parameters). Runs once here, so synth, deploy and every
+                # script that reads deploy-config.yaml see the same object. Any read or
+                # validation error stops the build. build.env carries the effective
+                # prefix and Region to the later phases, each of which is a fresh shell.
+                - |
+                  cd $CODEBUILD_SRC_DIR
+                  printf 'EFFECTIVE_PREFIX=%s\nEFFECTIVE_REGION=%s\n' "$DEPLOYMENT_NAME" "$AWS_REGION" > build.env
+                  if [ -n "${MEDIALAKE_EXTERNAL_CONFIG_URI:-}" ]; then
+                    # The prefix the last successful deploy applied (written in
+                    # post_build), so a change between two external prefixes is caught.
+                    STATE_PARAM="/medialake-pipeline/${DEPLOYMENT_NAME}/${ENVIRONMENT_NAME}/effective-prefix"
+                    PREVIOUS_PREFIX=$(aws ssm get-parameter --name "$STATE_PARAM" \
+                      --query Parameter.Value --output text --no-cli-pager 2>/dev/null || true)
+                    ALLOW=""
+                    if [ "${EXTERNAL_CONFIG_ALLOW_PREFIX_CHANGE:-false}" = "true" ]; then
+                      ALLOW="--allow-prefix-change"
+                    fi
+                    infra/.venv/bin/python scripts/resolve-deploy-config.py \
+                      --config infra/deploy-config.yaml --out infra/deploy-config.yaml \
+                      --environment "$ENVIRONMENT_NAME" --env-file build.env \
+                      ${PREVIOUS_PREFIX:+--previous-prefix "$PREVIOUS_PREFIX"} $ALLOW
+                  fi
+                  cat build.env
+                  cd $CODEBUILD_SRC_DIR/infra
+                # The generated file has only parameter values; an external file may
+                # hold values its owners keep out of build logs, so it is not printed
+                # (the resolver printed the key paths it changed).
+                - |
+                  if [ -z "${MEDIALAKE_EXTERNAL_CONFIG_URI:-}" ]; then
+                    echo "deploy-config.yaml:"
+                    cat deploy-config.yaml
+                  fi
 
                 # ---- Patch base-config.json with OpenSearch sizing ----
                 # (resource_prefix now flows through deploy-config.yaml above)
@@ -1403,8 +1548,11 @@ Resources:
 
                 # ---- CDK Bootstrap ----
                 - |
+                  # EFFECTIVE_REGION is the environment's Region after the external
+                  # deploy config (it may move the deploy out of the pipeline's Region).
+                  . "$CODEBUILD_SRC_DIR/build.env"
                   export CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text --no-cli-pager)
-                  export CDK_DEFAULT_REGION=$AWS_REGION
+                  export CDK_DEFAULT_REGION=$EFFECTIVE_REGION
                   echo "Account: $CDK_DEFAULT_ACCOUNT, Region: $CDK_DEFAULT_REGION"
 
                   bootstrap_region() {
@@ -1450,7 +1598,8 @@ Resources:
                 - cd $CODEBUILD_SRC_DIR
                 - python3 -c 'import aws_cdk'
                 - export CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text --no-cli-pager)
-                - export CDK_DEFAULT_REGION=$AWS_REGION
+                - . "$CODEBUILD_SRC_DIR/build.env"
+                - export CDK_DEFAULT_REGION=$EFFECTIVE_REGION
                 - echo "Running cdk synth..."
                 - cdk synth
                 - echo "Running cdk deploy --all (gated)..."
@@ -1476,8 +1625,21 @@ Resources:
                       "$CFN_SIGNAL_URL" || true
                   }
 
+                  # The prefix and Region this build deployed (see the external deploy
+                  # config step). Falls back to the parameters if the build failed
+                  # before build.env was written.
+                  EFFECTIVE_PREFIX="$DEPLOYMENT_NAME"
+                  EFFECTIVE_REGION="$AWS_REGION"
+                  if [ -f "$CODEBUILD_SRC_DIR/build.env" ]; then . "$CODEBUILD_SRC_DIR/build.env"; fi
+
                   if [ "$CODEBUILD_BUILD_SUCCEEDING" = "1" ]; then
-                    echo "All CDK stacks deployed. Frontend built and deployed by UserInterfaceStack."
+                    # Remember the applied prefix, so the next resolve can stop a
+                    # prefix change that would orphan this deployment.
+                    aws ssm put-parameter --overwrite --type String --no-cli-pager \
+                      --name "/medialake-pipeline/${DEPLOYMENT_NAME}/${ENVIRONMENT_NAME}/effective-prefix" \
+                      --value "$EFFECTIVE_PREFIX" > /dev/null ||
+                      echo "WARNING: could not record the effective prefix in SSM"
+                    echo "All CDK stacks deployed under ${EFFECTIVE_PREFIX}-${ENVIRONMENT_NAME} in ${EFFECTIVE_REGION}. Frontend built and deployed by UserInterfaceStack."
                     signal_stack SUCCESS "Media Lake deployed"
                     exit 0
                   fi
@@ -1494,8 +1656,8 @@ Resources:
                   # the outcome, and diagnostics that failed the build would mask which
                   # step actually broke.
                   bash "$CODEBUILD_SRC_DIR/scripts/dump-deploy-diagnostics.sh" \
-                    --prefix "${DEPLOYMENT_NAME}-${ENVIRONMENT_NAME}" \
-                    --region "$AWS_REGION" || true
+                    --prefix "${EFFECTIVE_PREFIX}-${ENVIRONMENT_NAME}" \
+                    --region "$EFFECTIVE_REGION" || true
 
                   signal_stack FAILURE "Media Lake deploy failed, see the CodeBuild log"
 
@@ -1593,7 +1755,11 @@ Outputs:
     Value: !Ref ArtifactBucket
 
   DeploymentPrefix:
-    Description: The resource prefix used for this MediaLake instance
+    Description: >-
+      The DeploymentName used for this pipeline's own resources and, unless
+      ExternalConfigS3Uri sets another resource_prefix, for Media Lake's. The
+      prefix actually deployed is in the build log and in SSM at
+      /medialake-pipeline/{DeploymentName}/{environment}/effective-prefix.
     Value: !Ref DeploymentName
 
   EnvironmentNameOutput:

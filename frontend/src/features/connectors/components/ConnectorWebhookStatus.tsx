@@ -85,7 +85,7 @@ export function ConnectorWebhookStatus({ connector }: ConnectorWebhookStatusProp
   const graceMinutes = rotationGraceMinutes(reconcileIntervalMinutes(connector.config));
   const lastDelivery = formatAge(webhook.lastDeliveryAt);
   const lastRepair = formatAge(webhook.repairedAt);
-  const words = webhookWords(connector.connectorType);
+  const words = webhookWords(connector.connectorType, connector.declaration);
   // A paused connector's webhook is switched off on purpose: it must not read "Active".
   const paused =
     webhook.state === 'active' && (webhook.paused === true || connector.status === 'inactive');

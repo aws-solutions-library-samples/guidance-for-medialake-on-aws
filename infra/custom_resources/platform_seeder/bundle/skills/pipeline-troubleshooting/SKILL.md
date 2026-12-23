@@ -44,7 +44,7 @@ Settings, wiring, paths and prompts are yours to fix. Follow the pipeline-author
 3. Save with `canvas_save` and deploy with `canvas_deploy`; the user approves each on a card. A run only uses the deployed pipeline.
 4. Run it again on the same assets: `bin_add_assets` with the failed runs' asset ids (`clearFirst: true`), then `bin_run_pipeline`. The user approves on a card.
 
-A fix to a prompt (wording, its JSON answer, a missing published version) is made with the prompt tools; a pipeline that uses alias `latest` picks up a newly published version without a redeploy.
+A fix to a prompt (wording, its JSON answer, a missing published version) is made with the prompt tools; a pipeline bound to a major range (`^1`) or a label picks up a newly published patch or minor version without a redeploy.
 
 Do not change things the evidence does not point to. If the evidence shows the cause is outside the pipeline (storage or model access, a service error, a quota), do not edit the pipeline: say what failed, quote it, and say who can fix it (usually a Media Lake administrator).
 

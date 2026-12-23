@@ -150,6 +150,12 @@ export interface WorkflowMetadata {
    * create/update payloads on save/deploy.
    */
   teamId?: string | null;
+  /**
+   * Run-as: the user or team the pipeline's collection steps act as when
+   * nobody started the run. `null` = the pipeline itself; `undefined` = not
+   * loaded yet (nothing is sent). Persisted with the next save.
+   */
+  runAs?: { kind: 'user' | 'team'; id: string } | null;
   currentVersion: WorkflowVersion;
   versionHistory: WorkflowVersion[];
 }

@@ -839,7 +839,7 @@
       "type": "object"
     },
     "NodeCategory": {
-      "description": "The 9 intent-based node categories.\n\nCategories describe *user intent* (what the node does), not execution mechanism. Step Functions\nstate-type selection is keyed off ``execution_pattern`` + ``node_type``, not\ncategory (see pipelines ``sfn_generator``).",
+      "description": "The 11 intent-based node categories.\n\nCategories describe *user intent* (what the node does), not execution mechanism. Step Functions\nstate-type selection is keyed off ``execution_pattern`` + ``node_type``, not\ncategory (see pipelines ``sfn_generator``).",
       "enum": [
         "trigger",
         "media_processing",
@@ -849,6 +849,7 @@
         "review",
         "entities",
         "asset_operations",
+        "collections",
         "third_party_integration",
         "flow"
       ],
@@ -2058,6 +2059,45 @@
       "title": "SubjectRequirement",
       "type": "string"
     },
+    "SuppliedVariable": {
+      "additionalProperties": false,
+      "description": "One prompt variable a node supplies itself (``suppliedVariables``).",
+      "properties": {
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "default": "text",
+          "title": "Type",
+          "type": "string"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purpose"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SuppliedVariable",
+      "type": "object"
+    },
     "VisibleWhen": {
       "additionalProperties": false,
       "description": "Show this parameter only when sibling ``field``'s value matches.\n\n``equals``: one value, strictly equal. ``in``: any of several values (a field that\napplies to two modes). Exactly one of the two.",
@@ -2387,6 +2427,13 @@
         }
       ],
       "default": null
+    },
+    "supplied_variables": {
+      "items": {
+        "$ref": "#/$defs/SuppliedVariable"
+      },
+      "title": "Supplied Variables",
+      "type": "array"
     },
     "state": {
       "anyOf": [

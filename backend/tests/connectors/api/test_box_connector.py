@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from botocore.exceptions import ClientError
 
 from connectors.domain.declaration import declaration_of
 from connectors.domain.sync_engine import WORKER, platform_schedules_sync, sync_engine
@@ -17,18 +16,7 @@ from tests._support.connector_templates import template, version_entry
 from tests.connectors.api.test_create_connector_generic_path import route  # noqa: F401
 from tests.connectors.api.test_manage_sources import api  # noqa: F401
 
-TARGET = {
-    "connector_id": "s3-1",
-    "tenant_id": "tenant-test",
-    "connector_type": "s3",
-    "status": "active",
-    "config": {"bucketName": "media", "bucketRegion": "us-east-1", "prefix": "shared/"},
-}
-BOX_CONFIG = {
-    "integrationId": "int-1",
-    "destinationConnectorId": "s3-1",
-    "destinationPrefix": "shared/tenant-test/box/",
-}
+BOX_CONFIG = {"integrationId": "int-1"}
 
 
 def error(response) -> dict:
@@ -36,7 +24,7 @@ def error(response) -> dict:
 
 
 def test_the_shipped_template_is_a_strict_declaration():
-    declaration = declaration_of(template("box", "1.0.0"), strict=True)
+    declaration = declaration_of(template("box", "2.0.0"), strict=True)
     assert declaration.declared and declaration.supports("poll") and declaration.supports("sync")
     assert sync_engine(declaration) == WORKER
     assert not platform_schedules_sync(declaration)  # the worker keeps its own schedule
@@ -45,9 +33,32 @@ def test_the_shipped_template_is_a_strict_declaration():
     assert copy.memory_mb >= 1536 and copy.max_concurrency({"maxCopyRuns": 8}) == 8
     assert report.name == "report" and report.queue_url_variable == "REPORT_QUEUE_URL"
     assert report.max_concurrency({"maxCopyRuns": 8}) == 2  # a fixed cap, not a setting
-    assert declaration.copy_target.prefix_parameter == "destinationPrefix"
+    # E21: a landing bucket of its own, run by the published S3 package; no copy target.
+    assert declaration.landing_bucket.ingest_connector == "s3"
+    assert declaration.landing_bucket.ingest_version == "1.1.0"
+    assert declaration.source_storage.provider == "box" and declaration.setup is None
     config = declaration.validate_config(BOX_CONFIG)
     assert config["ingestMode"] == "poll" and config["fullSyncSchedule"] == "off"
+
+
+def test_the_removed_settings_are_refused_as_unknown():
+    from connectors.domain.declaration import ConfigInvalid
+
+    declaration = declaration_of(template("box", "2.0.0"), strict=True)
+    for removed in ("destinationConnectorId", "destinationPrefix"):
+        with pytest.raises(ConfigInvalid):
+            declaration.validate_config({**BOX_CONFIG, removed: "x"})
+    assert "copy_target" not in declaration.as_wire()
+    assert "copyTarget" not in declaration.as_wire()
+
+
+def test_the_box_type_has_its_endpoint_by_ingest_mode_not_at_create():
+    """E20: a landing type without ``setup`` follows the store-webhook lifecycle."""
+    from connectors.domain.declaration import endpoint_made_at_create, uses_store_webhook
+
+    declaration = declaration_of(template("box", "2.0.0"), strict=True)
+    assert endpoint_made_at_create(declaration) is False
+    assert uses_store_webhook(declaration) is True
 
 
 def _create(route, monkeypatch=None, **config):  # noqa: F811
@@ -59,64 +70,30 @@ def _create(route, monkeypatch=None, **config):  # noqa: F811
         integration_type="storage_connector",
     )
     route.repository.get_latest_version.return_value = version_entry("box")
-    route.repository.storage_root.return_value = ("media", "shared/")
-    route.repository.get_connector.side_effect = lambda cid, tenant=None: (
-        dict(TARGET) if cid == "s3-1" else None
-    )
     route.handler.app.current_event = MagicMock(
         json_body={"name": "Box", "connectorType": "box", "config": {**BOX_CONFIG, **config}}
     )
     return route.module.create_connector()
 
 
-def _versioning(route, monkeypatch, status="Enabled", fail=None):  # noqa: F811
-    client = MagicMock()
-    if fail:
-        client.get_bucket_versioning.side_effect = ClientError(
-            {"Error": {"Code": fail, "Message": "x"}}, "GetBucketVersioning"
-        )
-    else:
-        client.get_bucket_versioning.return_value = {"Status": status} if status else {}
-    monkeypatch.setattr(route.module.boto3, "client", lambda *a, **k: client)
-    return client
-
-
-def test_a_box_connector_is_created_over_a_versioned_bucket(route, monkeypatch):  # noqa: F811
-    client = _versioning(route, monkeypatch)
+def test_a_box_connector_is_created_with_no_target_to_check(route):  # noqa: F811
     response = _create(route)
     assert response.status_code == 202, response.body
-    client.get_bucket_versioning.assert_called_once_with(Bucket="media")
     extra = route.repository.create_connector.call_args.kwargs["extra_fields"]
-    assert extra["copy_target_connector_id"] == "s3-1"
+    assert not [name for name in extra if "copy_target" in name]
+    assert extra["source_storage"] == {"provider": "box"}
+    stored = route.repository.create_connector.call_args.args[1]["config"]
+    assert stored["integrationId"] == "int-1"
+    assert not [name for name in stored if name.startswith("destination")]
 
 
-@pytest.mark.parametrize("status", [None, "Suspended"])
-def test_an_unversioned_target_bucket_is_refused(route, monkeypatch, status):  # noqa: F811
-    _versioning(route, monkeypatch, status=status)
-    response = _create(route)
+def test_the_removed_settings_are_refused_on_create(route):  # noqa: F811
+    response = _create(route, destinationConnectorId="s3-1", destinationPrefix="p/")
     assert response.status_code == 400
-    assert error(response)["code"] == "TARGET_BUCKET_NOT_VERSIONED"
     route.repository.create_connector.assert_not_called()
-
-
-def test_a_bucket_whose_versioning_cannot_be_read_is_refused_not_guessed(route, monkeypatch):  # noqa: F811
-    _versioning(route, monkeypatch, fail="AccessDenied")
-    response = _create(route)
-    assert response.status_code == 503
-    assert error(response)["code"] == "TARGET_BUCKET_UNREADABLE"
-    route.repository.create_connector.assert_not_called()
-
-
-def test_a_missing_target_is_left_to_the_copy_target_check(route, monkeypatch):  # noqa: F811
-    client = _versioning(route, monkeypatch)
-    response = _create(route, destinationConnectorId="gone")
-    assert response.status_code == 404
-    assert error(response)["code"] == "COPY_TARGET_NOT_FOUND"
-    client.get_bucket_versioning.assert_not_called()
 
 
 def _webhook_ready(route, monkeypatch, available=True):  # noqa: F811
-    _versioning(route, monkeypatch)
     monkeypatch.setattr(route.module.webhook_flow, "hooks_available", lambda: available)
 
 
@@ -175,7 +152,7 @@ def test_webhook_mode_is_refused_when_the_deployment_has_no_hooks_api(route, mon
 def test_switching_a_box_connector_to_webhook_mode_checks_the_key_then(route):  # noqa: F811
     from connectors.domain.integration_checks import due_checks
 
-    declaration = declaration_of(template("box", "1.0.0"), strict=True)
+    declaration = declaration_of(template("box", "2.0.0"), strict=True)
     before = declaration.validate_config(BOX_CONFIG)
     after = {**before, "ingestMode": "webhook"}
     assert [d.check.purpose for d in due_checks(declaration, before, before)] == []
@@ -188,14 +165,14 @@ def test_switching_a_box_connector_to_webhook_mode_checks_the_key_then(route):  
 
 
 def test_the_box_declaration_names_its_endpoint_profile_and_where_its_keys_are():
-    declaration = declaration_of(template("box", "1.0.0"), strict=True)
+    declaration = declaration_of(template("box", "2.0.0"), strict=True)
     assert declaration.supports("notify")
     assert declaration.webhook.profile == "box"
     assert declaration.webhook.keys_on_integration
     assert declaration.webhook.signing_keys_from == "integrationId"
 
 
-def test_the_workers_environment_names_the_target_bucket_and_path():
+def test_the_workers_environment_has_no_copy_target_variables():
     from connectors.infra import connector_plans
 
     spec = SimpleNamespace(
@@ -204,19 +181,15 @@ def test_the_workers_environment_names_the_target_bucket_and_path():
         state_pk="pk",
         connectors_table="tbl",
         platform_api_base_url="https://api",
-        deployed_version="box#1.0.0",
+        deployed_version="box#2.0.0",
         connector_config=BOX_CONFIG,
         event_bus_name="",
         published_detail_types=(),
-        copy_bucket="media",
-        copy_prefix="shared/t/box/",
     )
     prov = SimpleNamespace(deployment_name="dep")
     variables = connector_plans.poll_worker_environment(spec, prov)
-    assert variables["COPY_TARGET_BUCKET"] == "media"
-    assert variables["COPY_TARGET_PREFIX"] == "shared/t/box/"
-    spec.copy_bucket = ""
-    assert "COPY_TARGET_BUCKET" not in connector_plans.poll_worker_environment(spec, prov)
+    assert "COPY_TARGET_BUCKET" not in variables and "COPY_TARGET_PREFIX" not in variables
+    assert not hasattr(connector_plans.PollWorkerSpec, "copy_bucket")
 
 
 # ------------------------------------------------------------------- the folder rules
@@ -236,7 +209,7 @@ BOX = {
     "tenant_id": "t1",
     "connector_type": "box",
     "status": "active",
-    "deployed_version": "box#1.0.0",
+    "deployed_version": "box#2.0.0",
     "lambda_function_name": "ml-dev-connector-c1-poll",
     "config": {"integrationId": "int-1"},
 }

@@ -28,6 +28,10 @@
  *   window start and `tamsMetadata.mediaStartTime` are unchanged. The handler's seek
  *   to `liveSyncPosition` stays (it lands inside the fragment just buffered).
  *
+ * - `<omakase-preview-thumbnail>` creates its `<img>` only when a thumbnail URL arrives,
+ *   instead of writing `<img src="">` on connect. Pinned in
+ *   `omakasePreviewThumbnail.guard.test.ts`.
+ *
  * Reproduction: rapid search resubmits over a grid of video cards produced
  * 14 uncaught `ObjectUnsubscribedError`s per burst; 0 with the patch. Present
  * in 1.1.0, 1.2.1 and 1.3.1 (the latest release), so the patch must be re-ported (or

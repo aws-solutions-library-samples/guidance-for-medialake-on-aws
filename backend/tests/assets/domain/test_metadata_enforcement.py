@@ -21,6 +21,7 @@ from domain.metadata_service import (
 from domain.models import ComplianceStatus
 
 from shared_utilities.metadata_grants import MetadataGrant
+from tests.assets.domain.metadata_fakes import AcceptingValidator
 
 
 class _FakeRepo:
@@ -70,8 +71,8 @@ class _NoopValidator:
     def __init__(self, status=ComplianceStatus.UNVALIDATED):
         self._status = status
 
-    def validate(self, applied_schemas, patch):  # noqa: ARG002
-        return self._status, []
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+        return self._status, [], {}
 
 
 def _write_grant(namespaces=("*",)):
@@ -126,24 +127,59 @@ def test_assert_write_grant_allows_with_matching_grant():
 # ---------------------------------------------------------------------------
 
 
+class _ArtifactValidator:
+    """Validator that returns a compiled artifact with a block-keyed capability block."""
+
+    def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+        from domain.schema_validator import CAPABILITIES_KEY, CompiledArtifact
+
+        artifact = CompiledArtifact(
+            schema_id="dc",
+            major=1,
+            resolved_version="1.0.0",
+            content_hash="h",
+            compiled_schema={
+                "type": "object",
+                CAPABILITIES_KEY: {
+                    "blk-1:fld-1": {"name": "locked", "editable": False},
+                    "blk-1:fld-2": {"name": "open", "editable": True},
+                },
+            },
+        )
+        return ComplianceStatus.COMPLIANT, [], {"dc": artifact}
+
+
 def test_editable_false_returns_422_nothing_persists():
-    repo = _FakeRepo(
-        {"asset_id": "a1", "schemas": [{"schema_id": "dc", "major": 1}], "metadata": {}}
-    )
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
     result = apply_metadata_patch(
         repo,
         tenant_id="t1",
         asset_id="a1",
         patch={"dc": {"locked": "v"}},
         user_id="u1",
-        validator=_NoopValidator(ComplianceStatus.COMPLIANT),
+        validator=_ArtifactValidator(),
         write_mode_resolver=_DirectResolver(),
         grants=_write_grant(),
-        capabilities_by_namespace={"dc": {"locked": {"editable": False}}},
     )
     assert not result.ok
     assert result.validation_errors[0]["rule"] == "editable"
+    assert result.validation_errors[0]["field"] == "dc.locked"
     assert repo.updated is None  # nothing persisted
+
+
+def test_an_editable_field_passes_the_floor():
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    result = apply_metadata_patch(
+        repo,
+        tenant_id="t1",
+        asset_id="a1",
+        patch={"dc": {"open": "v"}},
+        user_id="u1",
+        validator=_ArtifactValidator(),
+        write_mode_resolver=_DirectResolver(),
+        grants=_write_grant(),
+    )
+    assert result.ok
 
 
 def test_missing_write_grant_raises_403():
@@ -162,15 +198,44 @@ def test_missing_write_grant_raises_403():
     assert repo.updated is None
 
 
-def test_validation_precedes_editability_and_grants():
-    """A non-compliant patch returns 422 before grant/editability are consulted."""
+def test_grants_precede_validation():
+    """A caller without the grant is refused before the value is checked."""
+    repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
+    calls = []
+
+    class _FailValidator:
+        def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+            calls.append(values)
+            return (
+                ComplianceStatus.NON_COMPLIANT,
+                [{"field": "dc.title", "rule": "type", "message": "bad"}],
+                {},
+            )
+
+    with pytest.raises(MetadataGrantDenied):
+        apply_metadata_patch(
+            repo,
+            tenant_id="t1",
+            asset_id="a1",
+            patch={"dc": {"title": 1}},
+            user_id="u1",
+            validator=_FailValidator(),
+            write_mode_resolver=_DirectResolver(),
+            grants=[],
+        )
+    assert calls == []
+
+
+def test_validation_precedes_editability():
     repo = _FakeRepo({"asset_id": "a1", "schemas": [], "metadata": {}})
 
     class _FailValidator:
-        def validate(self, applied_schemas, patch):  # noqa: ARG002
-            return ComplianceStatus.NON_COMPLIANT, [
-                {"field": "dc.title", "rule": "type", "message": "bad"}
-            ]
+        def validate(self, bindings, values, *, sent_keys=None):  # noqa: ARG002
+            return (
+                ComplianceStatus.NON_COMPLIANT,
+                [{"field": "dc.title", "rule": "type", "message": "bad"}],
+                {},
+            )
 
     result = apply_metadata_patch(
         repo,
@@ -180,8 +245,7 @@ def test_validation_precedes_editability_and_grants():
         user_id="u1",
         validator=_FailValidator(),
         write_mode_resolver=_DirectResolver(),
-        grants=[],  # would 403, but validation fails first → 422
-        capabilities_by_namespace={"dc": {"title": {"editable": False}}},
+        grants=_write_grant(),
     )
     assert not result.ok
     assert result.validation_errors[0]["rule"] == "type"
@@ -229,6 +293,7 @@ def test_versioning_disabled_system_dry_run_rejected():
             value={"title": "x"},
             principal="run-1",
             write_mode_resolver=_DirectResolver(versioning_enabled=False),
+            validator=AcceptingValidator(),
             force_candidate=True,
         )
     assert repo.versions == {}
@@ -246,6 +311,7 @@ def test_versioning_disabled_system_write_simple():
         value={"title": "x"},
         principal="run-1",
         write_mode_resolver=_DirectResolver(versioning_enabled=False),
+        validator=AcceptingValidator(),
         force_candidate=False,
     )
     assert outcome["versioned"] is False

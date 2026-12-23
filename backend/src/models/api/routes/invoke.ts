@@ -21,6 +21,7 @@
 import { Logger } from '@aws-lambda-powertools/logger';
 import { errorResponse, jsonResponse, newId } from '@medialake/utilities';
 import type { CallerAttribution, CallerContext, InvocationType } from '../../domain/events.js';
+import type { ExecutionSource, RequestContext as DomainRequestContext } from '../../domain/models.js';
 import { toErrorOutcome } from '../../application/error-outcome.js';
 import { enqueueJob } from '../../application/enqueue-job.js';
 import {
@@ -34,6 +35,7 @@ import {
 import { publishInvocationFailed } from '../../application/invocation-events.js';
 import { CheckedInvokeRequestSchema } from '../models.js';
 import type { RouteHandler } from '../router.js';
+import type { RequestContext } from '@medialake/utilities';
 
 const logger = new Logger({ serviceName: 'models-invoke' });
 
@@ -46,6 +48,7 @@ const CALLER_CONTEXT_KEYS = [
     'pipelineId',
     'nodeId',
     'executionId',
+    'rootExecutionId',
     'nodeRunId',
     'runtimeArn',
 ] as const satisfies readonly (keyof CallerContext)[];
@@ -187,6 +190,40 @@ export function invocationTypeForMode(mode: string): InvocationType {
     }
 }
 
+/**
+ * The person behind an HTTP call, for the signed models→prompts compile.
+ *
+ * The authorizer emits a `userId` for a user principal and for a service acting
+ * on a user's behalf, and an empty one for a service acting as itself (a pipeline
+ * run), so an empty id means there is no person to forward.
+ */
+export function onBehalfOfFrom(
+    ctx: Pick<RequestContext, 'userId' | 'permissions'>,
+): DomainRequestContext['onBehalfOf'] {
+    if (!ctx.userId) return undefined;
+    return { userId: ctx.userId, permissions: ctx.permissions ?? [] };
+}
+
+/**
+ * Why the model is being run, for the prompt execution record.
+ *
+ * The pipeline node middleware names itself in `X-Source-Service`; the agents
+ * runtime does too, and says `metadata.source: 'interface-agent'` for a chat
+ * turn. A call from a person with no service header is the Models service's own
+ * surface (the playground, a direct API call). A draft compile is recorded as
+ * `test` downstream regardless.
+ */
+export function executionSourceFrom(
+    caller: CallerAttribution,
+    metadata: { source?: string } | undefined,
+): ExecutionSource {
+    const service = caller.sourceService || '';
+    if (service === 'pipeline-node' || service === 'pipelines') return 'pipeline';
+    if (metadata?.source === 'interface-agent' || metadata?.source === 'chat') return 'chat';
+    if (service.startsWith('agents') || service === 'interface-agent') return 'agent';
+    return 'models_service';
+}
+
 export const invoke: RouteHandler = async (event, ctx, _params) => {
     const startTime = Date.now();
     const invocationId = newId();
@@ -218,6 +255,16 @@ export const invoke: RouteHandler = async (event, ctx, _params) => {
     // threaded to every recording path, for the same reason prompt attribution
     // is: attaching it per-path is how it gets forgotten on one of them.
     const caller = readCallerAttribution(event.headers, body);
+    const storedContext = {
+        onBehalfOf: onBehalfOfFrom(ctx),
+        executionSource: executionSourceFrom(caller, request.metadata),
+    };
+    const domainCtx: DomainRequestContext = {
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        correlationId: ctx.correlationId,
+        ...storedContext,
+    };
 
     try {
         // ── Asynchronous path ─────────────────────────────────────────
@@ -245,11 +292,7 @@ export const invoke: RouteHandler = async (event, ctx, _params) => {
                 });
 
             const result = await enqueueJob({
-                ctx: {
-                    tenantId: ctx.tenantId,
-                    userId: ctx.userId,
-                    correlationId: ctx.correlationId,
-                },
+                ctx: domainCtx,
                 userId: ctx.userId,
                 // For most modes the concrete type is decided by the worker from
                 // the request's own mode, exactly as the sync path does; `chat` is
@@ -263,7 +306,10 @@ export const invoke: RouteHandler = async (event, ctx, _params) => {
                 // while the endpoint was still running — and still billing.
                 invocationType: invocationTypeForMode(request.mode),
                 model: request.model,
-                requestPayload: { request, caller },
+                // `context` is what the worker cannot re-derive once the HTTP
+                // request is gone: the person to forward on the compile and why
+                // the model runs.
+                requestPayload: { request, caller, context: storedContext },
                 prompt: (request.prompt as never) ?? null,
                 idempotencyKey: key,
                 // Deliberately not seconds: these are the invocations that
@@ -294,11 +340,7 @@ export const invoke: RouteHandler = async (event, ctx, _params) => {
         // ── Synchronous path ──────────────────────────────────────────
         const outcome = await executeInvocation({
             request,
-            ctx: {
-                tenantId: ctx.tenantId,
-                userId: ctx.userId,
-                correlationId: ctx.correlationId,
-            },
+            ctx: domainCtx,
             caller,
             invocationId,
             mode: 'sync',

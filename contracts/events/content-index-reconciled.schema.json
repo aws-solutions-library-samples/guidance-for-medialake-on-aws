@@ -20,6 +20,10 @@
         "family": { "enum": ["assets", "entities", "vectors"] },
         "state": { "enum": ["active", "pending-schemas", "refused-capacity"] },
         "revision": { "type": "integer", "minimum": 0 },
+        "trigger": {
+          "enum": ["publish", "platform-publish", "lifecycle", "sweep", "deploy"],
+          "description": "Why the run happened. `platform-publish` is the fan-out of a block published under the reserved platform tenant: the only run after which a consumer must refresh state the platform publish itself could not reach. `publish` is a tenant's own block publish, `lifecycle` a tenant lifecycle or erasure event, `sweep` the periodic tick that is emitted for every tenant and family even when nothing changed, and `deploy` the deploy fan-out. Optional: a consumer reads a missing value as none of these."
+        },
         "mapped_fields": {
           "type": "integer",
           "minimum": 0,

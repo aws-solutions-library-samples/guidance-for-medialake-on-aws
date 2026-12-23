@@ -41,6 +41,7 @@ from domain.launch_subjects import (
     trigger_subject_kinds,
 )
 from domain.models import DeploymentStatus, Pipeline
+from domain.run_as import changes_collections
 from infra.authorization import (
     AGENT_TRIGGER_NODE_TYPE,
     can_launch_via_agent,
@@ -289,6 +290,13 @@ def register_runnable_pipelines_route(app: APIGatewayRestResolver) -> None:
                     # How the run is launched: "manual" (bin run) or "agent"
                     # (interface-agent). Phase C/D pick the start path from this.
                     "trigger_kind": trigger_kind,
+                    # A run a person starts acts as that person on collections routes
+                    # (design: pipeline-run-as). True when this pipeline holds a step
+                    # that changes collections, so the launch step can say that the run
+                    # may change any collection the runner can, before they start it.
+                    "changes_collections": changes_collections(
+                        node.node_type for node in pipeline.configuration.nodes
+                    ),
                     # From the DEPLOYED definition — never latest, never a draft.
                     "trigger_form": trigger_form_declaration(trigger_node),
                 }

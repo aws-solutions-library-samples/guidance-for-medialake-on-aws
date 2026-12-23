@@ -45,11 +45,28 @@ def _version(block, major, refs, *, status=VersionStatus.ACTIVE, at="2026-12-01T
     )
 
 
+def test_minors_join_the_union_and_the_revision_is_publish_seq() -> None:
+    """A minor adds paths and a superseded row's paths stay: a mapping only grows. The
+    revision is the block's publish counter, so the reconcile sees a minor."""
+    block = _block("custom.rights").model_copy(update={"publish_seq": 5})
+    licensor = _field(filterable=True)
+    region = _field()
+    old = _version(block, 1, [("licensor", licensor)], status=VersionStatus.SUPERSEDED)
+    minor = _version(block, 1, [("licensor", licensor), ("region", region)]).model_copy(
+        update={"minor": 1}
+    )
+    item = mapping_item(block, "asset", [minor, old])
+    assert item["revision"] == 5
+    assert {"licensor", "region"} <= set(item["mapping"]["properties"])
+
+
 def test_scope_and_plane_decide_the_document_kind() -> None:
     assert document_kind(_block("custom.rights")) == "asset"
     assert document_kind(_block("custom.shots", plane=Plane.SEGMENT)) == "segment"
     assert document_kind(_block("entity.person", scope=Scope.ENTITY)) == "entity"
-    assert document_kind(_block("embedded.exif", scope=Scope.REPRESENTATION)) is None
+    # A per-file block's named values ride on the asset document (the source file's).
+    assert document_kind(_block("embedded.exif", scope=Scope.REPRESENTATION)) == "asset"
+    assert document_kind(_block("technical.video", scope=Scope.REPRESENTATION)) == "asset"
     assert document_kind(_block("relationship.part-of", scope=Scope.RELATIONSHIP)) is None
 
 
@@ -63,11 +80,13 @@ def test_majors_merge_earliest_first_and_drafts_are_ignored() -> None:
     )
     draft = _version(block, 3, [("draftOnly", _field())], status=VersionStatus.DRAFT)
 
-    item = mapping_item(block, "asset", [second, draft, first])
+    item = mapping_item(
+        block.model_copy(update={"publish_seq": 2}), "asset", [second, draft, first]
+    )
 
     assert item is not None
     assert item["revision"] == 2
-    assert set(item["mapping"]["properties"]) == {"licensor", "region", "ext"}
+    assert set(item["mapping"]["properties"]) == {"licensor", "region"}
     assert item["introducedAt"] == {
         "licensor": "2026-12-01T00:00:00Z",
         "region": "2026-12-02T00:00:00Z",
@@ -87,10 +106,8 @@ def test_a_block_with_only_drafts_has_no_mapping() -> None:
 def test_the_mapping_is_the_one_publish_generates() -> None:
     from domain.mapping_generator import mapping_for_block_major
 
-    block = _block("custom.rights").model_copy(update={"extension_slot": None})
+    block = _block("custom.rights")
     field = _field("text", searchable=True)
     version = _version(block, 1, [("summary", field)])
-    expected, _, _ = mapping_for_block_major(
-        namespace_extension_slot=None, references=version.fields, resolved_fields=[field]
-    )
+    expected, _, _ = mapping_for_block_major(references=version.fields, resolved_fields=[field])
     assert mapping_item(block, "asset", [version])["mapping"] == expected

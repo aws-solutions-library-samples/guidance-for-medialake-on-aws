@@ -22,12 +22,11 @@ def _load(version: str) -> dict:
 
 
 def _schema(version: str = "1.0.0") -> dict:
-    return _load(version)["draft"]["outputContract"]["jsonSchema"]
+    return _load(version)["draft"]["output"]["schema"]
 
 
 def _system(version: str = "1.0.0") -> str:
-    segments = _load(version)["draft"]["segments"]
-    return next(s for s in segments if s["segmentId"] == "system")["templateBody"]
+    return _load(version)["draft"]["body"].partition('{{role "user"}}')[0]
 
 
 def _segment(**overrides: object) -> dict:

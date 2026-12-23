@@ -209,6 +209,7 @@ def register_routes(
             "url": endpoint_view(endpoint, base_url_factory())["url"],
             "status": endpoint.status.value,
             "connectorId": endpoint.target.connector_id,
+            "profileContext": endpoint.profile_context.present(),
         }
 
     @app.post("/webhooks/connector-endpoints")

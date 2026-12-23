@@ -43,7 +43,7 @@ sources:
   resource: ../../../extensions/connectors/s3
 provenance:
   extracted:
-  - '56 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '59 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '9 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: injected_publisher, private_publish_helper, custom_event_publisher, publish_event(variable).'
   - 'CDK detail_type patterns in the service stack: ConnectorSyncCancelled, ConnectorSyncCompleted, ConnectorSyncFailed, ConnectorSyncStarted, CredentialRotated, IntegrationAuthorizationLost, ObjectIngested, TenantDeletionRequested.'
@@ -168,7 +168,7 @@ See the [overview](overview.md#data-model) for keys and relationships.
 | `extensions/connectors/s3/{version}` | The S3 Worker package. |
 
 Modules with no caller in deployed code: `domain/dlq_bulk.py`,
-`infra/cross_account_presigned.py`, the `CrossAccountConnectorProvisioner` class of
+the `CrossAccountConnectorProvisioner` class of
 `infra/cross_account_connector.py`, and `restore_status_from_head` in `domain/explorer.py`.
 
 ## Related
@@ -183,10 +183,10 @@ Modules with no caller in deployed code: `domain/dlq_bulk.py`,
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (56 routes, verified from decorators)
+## HTTP API (59 routes, verified from decorators)
 
-- **GET** (27): `/connectors`, `/connectors/<connector_id>`, `/connectors/<connector_id>/copy-targets`, `/connectors/<connector_id>/debug/invocations`, `/connectors/<connector_id>/debug/trace`, `/connectors/<connector_id>/dlq/summary`, `/connectors/<connector_id>/explorer/objects`, `/connectors/<connector_id>/explorer/registration`, `/connectors/<connector_id>/health`, `/connectors/<connector_id>/metrics`, `/connectors/<connector_id>/sources`, `/connectors/<connector_id>/sources/available`, `/connectors/<connector_id>/stats`, `/connectors/<connector_id>/storage-root`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>`, `/connectors/<connector_id>/sync/<job_id>/batch`, `/connectors/<connector_id>/sync/<job_id>/failures`, `/connectors/<connector_id>/sync/<job_id>/failures/summary`, `/connectors/<connector_id>/sync/<job_id>/logs`, `/connectors/<connector_id>/sync/<job_id>/pipeline`, `/connectors/<connector_id>/version-status`, `/connectors/available-buckets`, `/connectors/catalog`, `/connectors/metrics/summary`, `/connectors/storage-roots`, `/connectors/sync-consumer`
-- **POST** (22): `/connectors`, `/connectors/<connector_id>/asset-updates/retry`, `/connectors/<connector_id>/disable`, `/connectors/<connector_id>/enable`, `/connectors/<connector_id>/explorer/folders`, `/connectors/<connector_id>/provision`, `/connectors/<connector_id>/restore-object`, `/connectors/<connector_id>/rollback`, `/connectors/<connector_id>/rotate-external-id`, `/connectors/<connector_id>/sources/<source_ref>/read`, `/connectors/<connector_id>/sources/<source_ref>/republish`, `/connectors/<connector_id>/sources/<source_ref>/sync`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>/cancel`, `/connectors/<connector_id>/sync/<job_id>/failures/retry`, `/connectors/<connector_id>/sync/<job_id>/report`, `/connectors/<connector_id>/test`, `/connectors/<connector_id>/tier-object`, `/connectors/<connector_id>/upgrade`, `/connectors/<connector_id>/webhook/activate`, `/connectors/<connector_id>/webhook/rotate`, `/connectors/versions`
+- **GET** (28): `/connectors`, `/connectors/<connector_id>`, `/connectors/<connector_id>/debug/invocations`, `/connectors/<connector_id>/debug/trace`, `/connectors/<connector_id>/dlq/summary`, `/connectors/<connector_id>/explorer/objects`, `/connectors/<connector_id>/explorer/registration`, `/connectors/<connector_id>/health`, `/connectors/<connector_id>/metrics`, `/connectors/<connector_id>/setup`, `/connectors/<connector_id>/setup/template`, `/connectors/<connector_id>/sources`, `/connectors/<connector_id>/sources/available`, `/connectors/<connector_id>/stats`, `/connectors/<connector_id>/storage-root`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>`, `/connectors/<connector_id>/sync/<job_id>/batch`, `/connectors/<connector_id>/sync/<job_id>/failures`, `/connectors/<connector_id>/sync/<job_id>/failures/summary`, `/connectors/<connector_id>/sync/<job_id>/logs`, `/connectors/<connector_id>/sync/<job_id>/pipeline`, `/connectors/<connector_id>/version-status`, `/connectors/available-buckets`, `/connectors/catalog`, `/connectors/metrics/summary`, `/connectors/storage-roots`, `/connectors/sync-consumer`
+- **POST** (24): `/connectors`, `/connectors/<connector_id>/asset-updates/retry`, `/connectors/<connector_id>/disable`, `/connectors/<connector_id>/enable`, `/connectors/<connector_id>/explorer/folders`, `/connectors/<connector_id>/provision`, `/connectors/<connector_id>/restore-object`, `/connectors/<connector_id>/rollback`, `/connectors/<connector_id>/rotate-external-id`, `/connectors/<connector_id>/setup/check`, `/connectors/<connector_id>/setup/secret`, `/connectors/<connector_id>/sources/<source_ref>/read`, `/connectors/<connector_id>/sources/<source_ref>/republish`, `/connectors/<connector_id>/sources/<source_ref>/sync`, `/connectors/<connector_id>/sync`, `/connectors/<connector_id>/sync/<job_id>/cancel`, `/connectors/<connector_id>/sync/<job_id>/failures/retry`, `/connectors/<connector_id>/sync/<job_id>/report`, `/connectors/<connector_id>/test`, `/connectors/<connector_id>/tier-object`, `/connectors/<connector_id>/upgrade`, `/connectors/<connector_id>/webhook/activate`, `/connectors/<connector_id>/webhook/rotate`, `/connectors/versions`
 - **PUT** (3): `/connectors/<connector_id>/sources/<source_ref>`, `/connectors/<connector_id>/sources/<source_ref>/scope`, `/connectors/sync-consumer`
 - **PATCH** (2): `/connectors/<connector_id>`, `/connectors/<connector_id>/explorer/prefixes`
 - **DELETE** (2): `/connectors/<connector_id>`, `/connectors/<connector_id>/sources/<source_ref>`
@@ -215,11 +215,11 @@ Literal/symbolic patterns from the service stack; symbolic constants are not rew
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (45)
+## Python domain modules (48)
 
-`box_watch`, `breaker_state`, `connectivity`, `copy_target`, `crc64nvme`, `declaration`, `deletion_disposition`, `dlq_bulk`, `events`, `explorer`, `external_id_rotation`, `force_delete`, `hash_outcomes`, `human_review`, `ingest_mode`, `integration_authorization`, `integration_checks`, `integration_fit`, `invocations`, `keys`, `lifecycle_events`, `liveness`, `naming`, `poll_interval`, `prefix_scope`, `provisioning`, `published_events`, `queue_stats`, `replay_override`, `role_policies`, `route_refilter`, `s3_grants`, `satellite_mapping`, `settings_migration`, `sources`, `storage_identity`, `sync_engine`, `sync_keys`, `sync_monitor`, `sync_pipeline`, `tiering`, `trace`, `version_retention`, `webhook_lifecycle`, `worker_settings`
+`box_watch`, `breaker_state`, `connectivity`, `crc64nvme`, `declaration`, `deletion_disposition`, `dlq_bulk`, `events`, `explorer`, `external_id_rotation`, `force_delete`, `hash_outcomes`, `human_review`, `ingest_mode`, `integration_authorization`, `integration_checks`, `integration_fit`, `invocations`, `keys`, `lifecycle_events`, `liveness`, `naming`, `poll_interval`, `prefix_scope`, `profile_context`, `provisioning`, `published_events`, `queue_stats`, `role_policies`, `route_refilter`, `s3_grants`, `satellite_mapping`, `setup_check`, `setup_secret`, `setup_template`, `setup_view`, `sources`, `storage_blocks`, `storage_identity`, `sync_engine`, `sync_keys`, `sync_monitor`, `sync_pipeline`, `tiering`, `trace`, `version_retention`, `webhook_lifecycle`, `worker_settings`
 
 ## shared_utilities imports (AST)
 
-`(root)`, `custom_tags`, `dynamo_utils`, `error_taxonomy`, `event_constants`, `events`, `exceptions`, `health`, `health_gauge`, `health_route`, `http_client`, `http_exceptions`, `live_sources`, `live_sources.metrics`, `models`, `outbox`, `pagination`, `parameters`, `replay_override`, `runtime_registry`, `sdk_retry`, `service_signing`, `service_urls`, `tams`
+`(root)`, `custom_tags`, `dynamo_utils`, `error_taxonomy`, `event_constants`, `events`, `exceptions`, `health`, `health_gauge`, `health_route`, `http_client`, `http_exceptions`, `live_sources`, `live_sources.clock`, `live_sources.metrics`, `models`, `outbox`, `pagination`, `parameters`, `runtime_network`, `runtime_registry`, `sdk_retry`, `service_signing`, `service_urls`, `sqs_send`, `tams`, `trace_capture`
 <!-- generated:facts:end -->

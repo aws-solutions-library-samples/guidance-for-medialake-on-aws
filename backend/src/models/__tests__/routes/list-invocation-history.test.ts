@@ -45,7 +45,12 @@ vi.mock('../../infra/invocation-repository.js', () => ({
     listInvocationsPage: (...args: unknown[]) => listInvocationsPage(...args),
 }));
 
-const { listInvocationHistory } = await import('../../api/routes/list-invocation-history.js');
+const { listInvocationHistory: handler } = await import(
+    '../../api/routes/list-invocation-history.js'
+);
+// The route takes path params as a third argument; this route has none.
+const listInvocationHistory = (...args: [Parameters<typeof handler>[0], Parameters<typeof handler>[1]]) =>
+    handler(args[0], args[1], {});
 
 const ctx = { tenantId: 't-1' } as never;
 

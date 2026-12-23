@@ -81,6 +81,8 @@ class TestTheEntityServiceCeiling:
             # The read plane's snapshot of the asset at the source end of an
             # asset-sourced relationship (``GET /assets/{id}/link-snapshot``).
             "assets:read",
+            # Naming the person who made a link on a relationship row (``GET /users``).
+            "users:list",
         }
 
     def test_it_cannot_write_or_author_anything(self) -> None:
@@ -100,7 +102,9 @@ class TestTheEntityServiceCeiling:
         """
         # ``agents:verify_run`` is a read in all but name: it answers whether a run is
         # live and who launched it, and changes nothing.
-        non_read_allowlist = {"models:invoke", "agents:verify_run"}
+        # ``users:list`` is the directory read that names who made a link; it lists and
+        # changes nothing.
+        non_read_allowlist = {"models:invoke", "agents:verify_run", "users:list"}
         for capability in _registry()["entity-service"]:
             if capability in non_read_allowlist:
                 continue
@@ -113,8 +117,17 @@ class TestTheRegistryShape:
     def test_every_ceiling_is_a_non_empty_list_of_scoped_capabilities(self) -> None:
         """``[]`` is what an UNREGISTERED service resolves to — a registered service
         with no capabilities is a row that exists only to be denied, which is a
-        mistake rather than a policy."""
-        for service_id, capabilities in _registry().items():
+        mistake rather than a policy.
+
+        One exception, on purpose: ``release-flags-reader``. Nearly every role of the
+        deployment is bound to it, and the one route it calls (the release flag read)
+        asks for no capability, so its ceiling is empty and must stay so. Its row exists
+        so the authorizer finds a record instead of warning on every read."""
+        registry = _registry()
+        assert registry["release-flags-reader"] == []
+        for service_id, capabilities in registry.items():
+            if service_id == "release-flags-reader":
+                continue
             assert capabilities, service_id
             for capability in capabilities:
                 assert ":" in capability, f"{service_id}: {capability}"
@@ -377,14 +390,20 @@ class TestTheAgentsServiceCeilings:
     caller exactly its ceiling, so these lists are now the gate.
     """
 
-    def test_agents_api_can_call_the_two_teams_lookups_but_not_admin_check(self) -> None:
+    def test_agents_api_can_call_the_three_teams_service_routes(self) -> None:
         assert _registry()["agents-api"] == [
             "models:read",
+            # ``use_prompt``: Run invokes a model, Apply compiles the
+            # prompt and records the execution on the chat user's behalf.
+            "models:invoke",
             "prompts:read",
+            "prompts:execute",
+            # keep-existing, admin-check (team-admin authority) and member-ids.
+            # The Teams guard refuses this identity on the other teams:read routes.
             "teams:list",
+            "teams:read",
             "teams.members:list",
         ]
-        assert "teams:read" not in _registry()["agents-api"]
 
     def test_the_run_contract_identity_holds_only_run_writes(self) -> None:
         assert _registry()["agents-run-contract"] == ["agents.runs:write"]
@@ -492,3 +511,111 @@ class TestCollectionsServiceCeiling:
         from constants import ServiceIdentity
 
         assert "collections-service" in ServiceIdentity.ON_BEHALF_OF_SERVICES
+
+
+class TestPipelineNodeStateAndMessageCeiling:
+    """set-asset-state, add-asset-comment and send-notification act as the service, and the two
+    limits they obey are read from the tenant settings. Each capability is held by the pipeline
+    node, and by no one else unless named here."""
+
+    _ADDED = (
+        "assets:delete",
+        "assets.representations:remove",
+        "assets.comments:write",
+        "notifications:send",
+        "tenants.settings:read",
+    )
+
+    def test_the_pipeline_node_holds_all_five(self) -> None:
+        held = set(_registry()["pipeline-node"])
+        for capability in self._ADDED:
+            assert capability in held, capability
+
+    def test_the_holders_are_exactly_the_expected_services(self) -> None:
+        holders = {
+            capability: {service for service, held in _registry().items() if capability in held}
+            for capability in self._ADDED
+        }
+        assert holders == {
+            "assets:delete": {"pipeline-node"},
+            "assets.representations:remove": {"pipeline-node"},
+            "assets.comments:write": {"pipeline-node"},
+            "notifications:send": {"pipeline-node"},
+            "tenants.settings:read": {"collections-service", "models-api", "pipeline-node"},
+        }
+
+    def test_the_routes_the_nodes_call_require_a_capability_it_holds(self) -> None:
+        import importlib.util
+
+        route_file = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/auth/custom_authorizer/route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("_rp_pipeline_node_state", route_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for route in (
+            ("POST", "assets/bulk/trash"),
+            ("POST", "assets/*/restore"),
+            ("POST", "assets/*/archive"),
+            ("POST", "assets/*/unarchive"),
+            ("POST", "assets/*/comments"),
+            ("POST", "notifications/send"),
+            ("GET", "tenants/*/settings"),
+        ):
+            assert module.ROUTE_PERMISSIONS[route] in _registry()["pipeline-node"], route
+
+
+class TestPipelineNodePhase3Ceiling:
+    """Phase 3 service nodes: hold, entity state, connector sync and team members.
+    Least privilege: the five lines below and nothing from the not-added list."""
+
+    _ADDED = (
+        "assets:hold",
+        "entities:delete",
+        "entities:restore",
+        "connectors:sync",
+        "teams.members:list",
+    )
+    _NOT_ADDED = (
+        "reviews:decide",
+        "reviews:assign",
+        "entities:purge",
+        "assets:purge",
+        "collections:admin",
+        "collections.rules:write",
+    )
+
+    def test_the_pipeline_node_holds_the_five_lines(self) -> None:
+        held = set(_registry()["pipeline-node"])
+        for capability in self._ADDED:
+            assert capability in held, capability
+
+    def test_the_pipeline_node_holds_nothing_from_the_not_added_list(self) -> None:
+        held = set(_registry()["pipeline-node"])
+        for capability in self._NOT_ADDED:
+            assert capability not in held, capability
+
+    def test_the_routes_the_nodes_call_require_a_capability_it_holds(self) -> None:
+        import importlib.util
+
+        route_file = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/auth/custom_authorizer/route_permissions.py"
+        )
+        spec = importlib.util.spec_from_file_location("_rp_pipeline_node_p3", route_file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for route in (
+            ("POST", "assets/*/holds"),
+            ("POST", "entities/bulk/delete"),
+            ("DELETE", "entities/*"),
+            ("POST", "entities/*/restore"),
+            ("POST", "connectors/*/sync"),
+            ("POST", "connectors/*/sources/*/sync"),
+            ("GET", "teams/*/members"),
+        ):
+            assert module.ROUTE_PERMISSIONS[route] in _registry()["pipeline-node"], route
+
+    def test_the_models_api_reads_the_tenant_settings(self) -> None:
+        assert "tenants.settings:read" in _registry()["models-api"]

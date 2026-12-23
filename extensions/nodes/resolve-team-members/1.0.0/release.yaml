@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Lists the members of up to 50 teams as user ids, de-duplicated, with
+  emails only when asked. More than 500 members fails the step.

@@ -1,12 +1,19 @@
-/** Step list and its delegation rows. The axe scan of the thread runs in `pnpm test:a11y`. */
+/**
+ * The step list (the body of a turn's fold) and its delegation rows. The summary line and
+ * its toggle belong to TurnShell (`thread/__tests__/turnShell.test.tsx`). The axe scan of
+ * the thread runs in `pnpm test:a11y`.
+ */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 
 let state: { message: { parts: unknown[]; status: { type: string } } };
+let fold = { open: true };
 
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: typeof state) => unknown) => select(state),
+}));
+vi.mock('../../thread/TurnShell', () => ({
+  useTurnFold: () => fold,
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, params }: { children: React.ReactNode; params: { runId: string } }) => (
@@ -36,6 +43,7 @@ const tool = (status: string, isError = false) => ({
 
 beforeEach(() => {
   state = { message: { parts: [], status: { type: 'complete' } } };
+  fold = { open: true };
 });
 
 describe('summarizeSteps', () => {
@@ -47,22 +55,27 @@ describe('summarizeSteps', () => {
 });
 
 describe('StepList', () => {
-  it('is collapsed when done and opens on demand', async () => {
+  it('shows its steps while the turn is open and hides them, mounted, when folded', () => {
     state.message.parts = [tool('complete'), tool('complete')];
-    render(
+    const { rerender } = render(
       <StepList startIndex={0} endIndex={1}>
         <p>step body</p>
       </StepList>
     );
-    const toggle = screen.getByRole('button', { name: /chat:STEPS.SUMMARY:2/ });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText('step body')).toBeNull();
-    await userEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('step body')).toBeTruthy();
+    expect(screen.getByText('step body')).toBeVisible();
+
+    fold = { open: false };
+    rerender(
+      <StepList startIndex={0} endIndex={1}>
+        <p>step body</p>
+      </StepList>
+    );
+    // Hidden, not removed: an approval or delegation row keeps its state.
+    expect(screen.getByText('step body')).toBeInTheDocument();
+    expect(screen.getByText('step body')).not.toBeVisible();
   });
 
-  it('keeps a graph search result in view when the steps collapse', async () => {
+  it('keeps a graph search result in view when the turn folds', () => {
     const graph = {
       status: 'ok',
       entities: [],
@@ -77,29 +90,21 @@ describe('StepList', () => {
       tool('complete'),
       { ...tool('complete'), toolName: 'medialake-api___search_graph', result: { data: graph } },
     ];
-    render(
+    fold = { open: false };
+    const { rerender } = render(
       <StepList startIndex={0} endIndex={1}>
         <p>step body</p>
       </StepList>
     );
     expect(screen.getByTestId('graph-result')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: /chat:STEPS.SUMMARY:2/ }));
-    // Open: the step rows carry it instead, so it is not shown twice.
-    expect(screen.queryByTestId('graph-result')).toBeNull();
-  });
-
-  it('starts open while a step runs, and announces a failure', () => {
-    state.message = {
-      parts: [tool('running'), tool('complete', true)],
-      status: { type: 'running' },
-    };
-    render(
+    fold = { open: true };
+    rerender(
       <StepList startIndex={0} endIndex={1}>
         <p>step body</p>
       </StepList>
     );
-    expect(screen.getByText('step body')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('chat:STEPS.FAILED:1');
+    // Open: the step rows carry it instead, so it is not shown twice.
+    expect(screen.queryByTestId('graph-result')).toBeNull();
   });
 });
 

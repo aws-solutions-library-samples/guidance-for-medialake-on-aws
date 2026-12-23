@@ -1,7 +1,17 @@
 {
   "namespace": "audio.music.lyrics",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "text", "show": "card" },
+      { "name": "lineNumber", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["audio"],
   "displayName": "Lyric Line",
   "description": "Time-aligned lyric lines under the audio.music section.",
   "fields": [

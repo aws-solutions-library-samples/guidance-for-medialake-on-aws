@@ -23,6 +23,7 @@ from domain.vector_route import (
     RouteNotFoundError,
     RouteStatus,
     VectorRoute,
+    resolve_route,
 )
 from infra.vector_keys import (
     route_alias_sk,
@@ -514,18 +515,8 @@ class VectorRouteRepository:
             RouteNotFoundError: Nothing matched (→ 404).
             RouteAmbiguousError: Several matched with no single default (→ 409).
         """
-        supplied = {
-            key: value
-            for key, value in (
-                ("modality", modality),
-                ("representation", representation),
-                ("granularity", granularity),
-                ("dimension", dimension),
-                ("embedding_space", embedding_space),
-            )
-            if value is not None
-        }
-
+        # One copy of the rules: the GSI query only fetches candidates; picking exactly
+        # one (not-found, default, ambiguity) is the domain function's job.
         candidates = self.find_by_selector(
             tenant_id,
             modality=modality,
@@ -534,29 +525,13 @@ class VectorRouteRepository:
             dimension=dimension,
             embedding_space=embedding_space,
         )
-
-        if not candidates:
-            raise RouteNotFoundError(
-                f"no active vector route matches {supplied} for tenant {tenant_id!r}. "
-                "Nothing is substituted for a near miss: a different index would return "
-                "plausible, wrong neighbours."
-            )
-        if len(candidates) == 1:
-            return candidates[0]
-
-        defaults = [route for route in candidates if route.is_default]
-        if len(defaults) == 1:
-            return defaults[0]
-
-        detail = ", ".join(
-            f"{r.alias} (dim={r.dimension}, space={r.embedding_space}, default={r.is_default})"
-            for r in candidates
-        )
-        raise RouteAmbiguousError(
-            f"selector {supplied} matches {len(candidates)} active routes with "
-            f"{len(defaults)} defaults: {detail}. Supply `dimension` to disambiguate, or "
-            "fix the registry — picking one by write order would put vectors in the "
-            "wrong graph."
+        return resolve_route(
+            candidates,
+            modality=modality,
+            representation=representation,
+            granularity=granularity,
+            dimension=dimension,
+            embedding_space=embedding_space,
         )
 
     # ------------------------------------------------------------------

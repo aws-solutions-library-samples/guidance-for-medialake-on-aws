@@ -26,8 +26,8 @@ import { ChatAgentContext } from './ChatAgentContext';
 import { useCanUseAssistant } from '../hooks/useCanUseAssistant';
 
 export function ChatRuntimeMount({ children }: { children: ReactNode }) {
-  const [agentLoaded, setAgentLoaded] = useState(false);
-  const [agentId, setAgentId] = useState<string | undefined>(undefined);
+  const [fetchedAgentLoaded, setAgentLoaded] = useState(false);
+  const [fetchedAgentId, setAgentId] = useState<string | undefined>(undefined);
   const { getAccessToken } = useAuth();
   const buildContextPayload = useContextPayload();
   const threadId = useActiveSessionId();
@@ -84,11 +84,7 @@ export function ChatRuntimeMount({ children }: { children: ReactNode }) {
   // Not asked at all for a user who may not use the assistant: the call is a 403 for them,
   // and it ran on every page load.
   useEffect(() => {
-    if (!canUseAssistant) {
-      setAgentId(undefined);
-      setAgentLoaded(true);
-      return;
-    }
+    if (!canUseAssistant) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -105,6 +101,10 @@ export function ChatRuntimeMount({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [canUseAssistant]);
+
+  // A user who may not use the assistant has no agent, and nothing left to load.
+  const agentId = canUseAssistant ? fetchedAgentId : undefined;
+  const agentLoaded = canUseAssistant ? fetchedAgentLoaded : true;
 
   const agentContext = useMemo(
     () => ({

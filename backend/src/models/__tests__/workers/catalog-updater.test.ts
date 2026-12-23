@@ -740,9 +740,10 @@ describe('Error Isolation (Req 11.4)', () => {
 
         // Fireworks sync succeeds
         vi.mocked(listCompleteProviderModels).mockResolvedValue([]);
-        vi.mocked(syncFireworksModels).mockResolvedValue([
-            makeProviderModel({ providerId: 'fireworks', providerModelId: 'llama' }),
-        ]);
+        vi.mocked(syncFireworksModels).mockResolvedValue({
+            models: [makeProviderModel({ providerId: 'fireworks', providerModelId: 'llama' })],
+            rawEntries: [],
+        });
         vi.mocked(publishEvents).mockResolvedValue(undefined);
         vi.mocked(putProviderModel).mockResolvedValue(undefined);
         vi.mocked(updateProviderSyncStatus).mockResolvedValue(undefined);

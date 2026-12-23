@@ -156,17 +156,48 @@ class TestAvailability:
     @pytest.mark.parametrize(
         ("record", "available", "needle"),
         [
-            ({"config": {"uploadPermission": "read_write"}}, True, None),
-            ({"config": {"uploadPermission": "read_only"}}, False, "read_only"),
+            ({"config": {"bucketName": "b", "uploadPermission": "read_write"}}, True, None),
+            ({"config": {"bucketName": "b", "uploadPermission": "read_only"}}, False, "read_only"),
             (
-                {"config": {"uploadPermission": "read_write"}, "ownership": "managed"},
+                {
+                    "config": {"bucketName": "b", "uploadPermission": "read_write"},
+                    "ownership": "managed",
+                },
                 False,
                 "managed",
             ),
             # Cross-account: the trust role carries the lifecycle grants now; an older
             # satellite is found out by the write, not refused up front.
-            ({"config": {"uploadPermission": "read_write"}, "satellite_mode": True}, True, None),
+            (
+                {
+                    "config": {"bucketName": "b", "uploadPermission": "read_write"},
+                    "satellite_mode": True,
+                },
+                True,
+                None,
+            ),
             ({"connector_type": "tams"}, False, "S3"),
+            # No bucket of any kind: nothing to tier, whatever the type is called.
+            ({"config": {"uploadPermission": "read_write"}}, False, "S3 storage"),
+            # A landing bucket is Media Lake's own, and refused by its ownership.
+            (
+                {
+                    "landing_bucket_name": "ml2-dev-connector-11111111-xabcdef0",
+                    "landing_bucket_region": "us-east-1",
+                    "config": {"uploadPermission": "read_write"},
+                },
+                False,
+                "landing bucket",
+            ),
+            (
+                {
+                    "landing_bucket_name": "ml2-dev-connector-11111111-xabcdef0",
+                    "landing_bucket_region": "us-east-1",
+                    "config": {"uploadPermission": "read_only"},
+                },
+                False,
+                "landing bucket",
+            ),
         ],
     )
     def test_reasons(self, record, available, needle):

@@ -1,8 +1,9 @@
-"""Namespace-config resolver fail-closed taxonomy + TTL cache.
+"""Namespace-config resolver: the namespace rule + TTL cache.
 
-Each error shape is pinned: authoritative 404 → direct (ungoverned); timeouts,
-5xx, auth failures, network errors, and unexpected client exceptions all fail
-closed to candidate (write_mode=None → gate routes to candidate).
+Each shape is pinned: an authoritative 404 raises ``NamespaceNotGoverned`` (422); a block with
+no usable major raises ``NamespaceNoUsableMajor`` (422); timeouts, 5xx, auth failures, network
+errors, unexpected client exceptions and unreadable bodies raise ``SchemaUnavailableError``
+(503). Nothing is ever answered ``direct`` for a namespace the resolver could not read.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from shared_utilities.http_exceptions import (
     HttpTimeoutError,
     HttpUnauthorizedError,
 )
+from shared_utilities.namespace_governance import NamespaceNotGoverned, NamespaceNoUsableMajor
+from shared_utilities.schema_client import SchemaUnavailableError
 
 
 @pytest.fixture(autouse=True)
@@ -36,18 +39,59 @@ def _resolver(client):
 
 
 def _client_returning(config):
+    """A schema client answering a block that has a usable major unless ``config`` says not."""
     client = MagicMock()
     resp = MagicMock()
-    resp.json.return_value = {"data": config}
+    resp.json.return_value = {"data": {"blockId": "blk-1", "resolvableMajor": 1, **config}}
     client.get.return_value = resp
     return client
 
 
-def test_authoritative_404_resolves_direct():
+def test_authoritative_404_is_not_governed_and_never_direct():
     client = MagicMock()
     client.get.side_effect = HttpNotFoundError(message="not found")
-    cfg = _resolver(client).resolve([], "ungoverned-ns")
-    assert cfg["write_mode"] == "direct"
+    with pytest.raises(NamespaceNotGoverned) as raised:
+        _resolver(client).resolve([], "no-block-ns")
+    assert (raised.value.status_code, raised.value.error_code) == (
+        422,
+        "METADATA_NAMESPACE_NOT_GOVERNED",
+    )
+    assert raised.value.field == "no-block-ns"
+
+
+def test_a_404_is_not_cached_so_a_block_published_next_is_seen():
+    client = MagicMock()
+    client.get.side_effect = HttpNotFoundError(message="not found")
+    resolver = NamespaceConfigWriteModeResolver(http_client=client, ttl_seconds=60)
+    with pytest.raises(NamespaceNotGoverned):
+        resolver.resolve([], "ns")
+    client.get.side_effect = None
+    resp = MagicMock()
+    resp.json.return_value = {"data": {"blockId": "b", "resolvableMajor": 1}}
+    client.get.return_value = resp
+    assert resolver.resolve([], "ns")["write_mode"] == "direct"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"blockId": "b", "activeMajor": None, "resolvableMajor": None},  # draft only
+        {"blockId": "b"},
+        {"blockId": "b", "status": "archived", "resolvableMajor": 2, "activeMajor": None},
+    ],
+    ids=["draft-only", "no-major-keys", "archived"],
+)
+def test_a_block_with_no_usable_major_is_refused(config):
+    client = MagicMock()
+    resp = MagicMock()
+    resp.json.return_value = {"data": config}
+    client.get.return_value = resp
+    with pytest.raises(NamespaceNoUsableMajor) as raised:
+        _resolver(client).resolve([], "ns")
+    assert (raised.value.status_code, raised.value.error_code) == (
+        422,
+        "METADATA_NAMESPACE_NO_USABLE_MAJOR",
+    )
 
 
 @pytest.mark.parametrize(
@@ -60,30 +104,32 @@ def test_authoritative_404_resolves_direct():
         RuntimeError("unexpected client bug"),
     ],
 )
-def test_error_shapes_fail_closed_to_candidate(exc):
+def test_error_shapes_are_unavailable_503(exc):
     client = MagicMock()
     client.get.side_effect = exc
-    cfg = _resolver(client).resolve([], "ns")
-    # write_mode None is the gate's fail-closed sentinel (→ candidate).
-    assert cfg["write_mode"] is None
+    with pytest.raises(SchemaUnavailableError) as raised:
+        _resolver(client).resolve([], "ns")
+    assert (raised.value.status_code, raised.value.error_code) == (503, "SCHEMA_UNAVAILABLE")
 
 
-def test_no_client_configured_fails_closed():
+def test_no_client_configured_is_unavailable():
     resolver = NamespaceConfigWriteModeResolver(http_client=None, ttl_seconds=0)
     # The base URL now comes from shared_utilities.service_urls, so "not
     # configured" is expressed by that guard rather than a bare os.environ read.
-    with patch("infra.namespace_config_resolver.base_url_configured", return_value=False):
-        cfg = resolver.resolve([], "ns")
-    assert cfg["write_mode"] is None
+    with (
+        patch("infra.namespace_config_resolver.base_url_configured", return_value=False),
+        pytest.raises(SchemaUnavailableError),
+    ):
+        resolver.resolve([], "ns")
 
 
-def test_2xx_without_data_body_fails_closed():
+def test_2xx_without_data_body_is_unavailable():
     client = MagicMock()
     resp = MagicMock()
     resp.json.return_value = {}
     client.get.return_value = resp
-    cfg = _resolver(client).resolve([], "ns")
-    assert cfg["write_mode"] is None
+    with pytest.raises(SchemaUnavailableError):
+        _resolver(client).resolve([], "ns")
 
 
 def test_config_projected_fields_surface():
@@ -121,11 +167,11 @@ def test_write_mode_is_normalized_to_the_closed_vocabulary(wire_value, expected)
 
 
 @pytest.mark.parametrize("wire_value", [None, "", "publish", 7, ["direct"]])
-def test_malformed_write_mode_fails_closed(wire_value):
-    cfg = _resolver(_client_returning({"promotionPolicy": {"writeMode": wire_value}})).resolve(
-        [], "ns"
-    )
-    assert cfg == {"write_mode": None}
+def test_malformed_write_mode_is_unavailable(wire_value):
+    with pytest.raises(SchemaUnavailableError):
+        _resolver(_client_returning({"promotionPolicy": {"writeMode": wire_value}})).resolve(
+            [], "ns"
+        )
 
 
 def test_grain_segment_namespace_resolves_through_same_client():
@@ -143,10 +189,12 @@ def test_grain_segment_namespace_resolves_through_same_client():
     assert cfg["write_mode"] == "review"
     assert cfg["grain"] == "segment"
     assert cfg["require_distinct_promoter"] is True
-    # `scope` was vestigial in V1 (always "asset") and has no V2 equivalent, but the KEY must
-    # still be present: its presence is one of the things that distinguishes an authoritative
-    # resolve from the two degraded shapes, which carry `write_mode` and nothing else.
     assert "scope" in cfg
+
+
+def test_the_block_scope_is_projected():
+    cfg = _resolver(_client_returning({"scope": "representation"})).resolve([], "embedded.exif")
+    assert cfg["scope"] == "representation"
 
 
 def test_short_ttl_cache_hits_within_horizon():
@@ -172,24 +220,19 @@ def test_cache_expires_after_ttl():
 
 
 # ---------------------------------------------------------------------------
-# timeline-metadata-model R4.15/R6 — the three resolve-outcome shapes
+# The resolved shape
 # ---------------------------------------------------------------------------
-# The segment write path branches on which of the three outcomes it got:
-#   resolved       → grain enforced, schema_bindings drive validation
-#   authoritative 404 → the route turns this into ITS OWN 404 (record required)
-#   degraded       → fail-closed candidate, grain NEVER enforced
-# A degraded resolve must be distinguishable from a resolved one, or a Schema
-# Service blip would turn writes into hard 422s (fail-closed becoming
-# fail-broken). The distinguisher is the ABSENCE of the conformance keys.
+# There is no degraded shape: a resolve either returns the projected config or raises one of
+# the three refusals, so a Schema service blip is a 503 and never a candidate write.
 
 
-def test_resolved_shape_derives_the_binding_from_the_block_and_active_major():
+def test_resolved_shape_derives_the_binding_from_the_block_and_usable_major():
     """V2 has no `schemaBindings`, and that absence is the design.
 
     A namespace IS a block, so "which schema governs this namespace" is no longer a
-    stored list that can disagree with reality — it is this block, at its newest ACTIVE major.
-    The resolver projects those two facts into the one-element list the write path already
-    consumes, so the caller's contract is unchanged while the V1 concept does not survive.
+    stored list that can disagree with reality — it is this block, at its newest major that
+    still resolves. The resolver projects those two facts into the one-element list the write
+    path already consumes.
     """
     client = _client_returning(
         {
@@ -197,40 +240,18 @@ def test_resolved_shape_derives_the_binding_from_the_block_and_active_major():
             "grain": "segment",
             "blockId": "blk-audio-transcript",
             "activeMajor": 1,
+            "resolvableMajor": 1,
         }
     )
     cfg = _resolver(client).resolve([], "audio.transcript")
     assert cfg["schema_bindings"] == [{"schemaId": "blk-audio-transcript", "major": 1}]
 
 
-def test_resolved_shape_with_no_active_major_is_an_empty_list():
-    """A block whose only major is a draft declares no contract yet.
-
-    Read as unvalidated, never as compliant, and never as a resolve failure.
-    """
-    cfg = _resolver(_client_returning({"promotionPolicy": {"writeMode": "direct"}})).resolve(
-        [], "ns"
-    )
-    assert cfg["schema_bindings"] == []
-
-
-def test_degraded_shape_has_no_conformance_keys():
-    """A fail-closed resolve carries write_mode=None and NOTHING else — no
-    grain, no scope, no bindings — so grain enforcement cannot fire on it."""
-    client = MagicMock()
-    client.get.side_effect = HttpTimeoutError(message="timeout")
-    cfg = _resolver(client).resolve([], "ns")
-    assert cfg == {"write_mode": None}
-
-
-def test_ungoverned_404_shape_has_no_conformance_keys():
-    """The authoritative-404 shape is bare direct — the asset-whole plane keeps
-    its ungoverned behaviour, and the segment route recognises the absence of
-    'grain' as record-missing (→ its own 404), never as a grain match."""
-    client = MagicMock()
-    client.get.side_effect = HttpNotFoundError(message="not found")
-    cfg = _resolver(client).resolve([], "ns")
-    assert cfg == {"write_mode": "direct"}
+def test_a_deprecated_only_block_binds_to_its_resolvable_major():
+    cfg = _resolver(
+        _client_returning({"activeMajor": None, "resolvableMajor": 3, "blockId": "blk-1"})
+    ).resolve([], "ns")
+    assert cfg["schema_bindings"] == [{"schemaId": "blk-1", "major": 3}]
 
 
 class TestGranularityPolicyProjection:

@@ -4,7 +4,7 @@
 Prints the effective resource naming prefix, following the same precedence
 the CDK ConfigManager uses (infra/config/config_manager.py):
 
-  1. infra/deploy-config.yaml -> environments.{env}.resource_prefix
+  1. infra/deploy-config.yaml (or $MEDIALAKE_DEPLOY_CONFIG) -> environments.{env}.resource_prefix
   2. infra/deploy-config.yaml -> resource_prefix (global)
   3. infra/base-config.json   -> deployment.resource_prefix
 
@@ -23,12 +23,17 @@ generated file layout.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEPLOY_CONFIG = REPO_ROOT / "infra" / "deploy-config.yaml"
+# MEDIALAKE_DEPLOY_CONFIG (an absolute path) points the CDK app at another file,
+# such as the effective file scripts/resolve-deploy-config.py writes; follow it.
+DEPLOY_CONFIG = Path(
+    os.environ.get("MEDIALAKE_DEPLOY_CONFIG") or REPO_ROOT / "infra" / "deploy-config.yaml"
+)
 BASE_CONFIG = REPO_ROOT / "infra" / "base-config.json"
 
 
@@ -57,9 +62,7 @@ def parse_deploy_config_yaml(text: str) -> dict:
             current_env = match.group(1)
             data["environments"][current_env] = {}
         elif current_env and (
-            match := re.fullmatch(
-                r"    resource_prefix:\s*[\"']?([\w-]+)[\"']?", stripped
-            )
+            match := re.fullmatch(r"    resource_prefix:\s*[\"']?([\w-]+)[\"']?", stripped)
         ):
             data["environments"][current_env]["resource_prefix"] = match.group(1)
     return data
@@ -70,9 +73,7 @@ def resolve(environment: str) -> str:
         try:
             deploy = parse_deploy_config_yaml(DEPLOY_CONFIG.read_text())
             env_prefix = (
-                (deploy.get("environments") or {})
-                .get(environment, {})
-                .get("resource_prefix")
+                (deploy.get("environments") or {}).get(environment, {}).get("resource_prefix")
             )
             prefix = env_prefix or deploy.get("resource_prefix")
             if prefix:

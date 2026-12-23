@@ -103,10 +103,39 @@ def _stub_catalog_resolution(request, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# Run root stub (trigger worker)
+# ---------------------------------------------------------------------------
+#
+# The trigger worker writes each run's root onto its executions row before the start,
+# and refuses a child whose parent row has none (the per-run spend cap). Most trigger
+# tests have no executions table, so by default the write is a no-op and a child's root
+# is its parent. ``test_node_context_start_paths.py`` drives the real write and read and
+# opts out with ``@pytest.mark.real_run_root``.
+
+
+@pytest.fixture(autouse=True)
+def _stub_run_root(request, monkeypatch):
+    if request.node.get_closest_marker("real_run_root"):
+        yield
+        return
+    import importlib
+
+    # Both module names the tests import the worker by (package and Lambda layout).
+    for mod_path in ("pipelines.workers.trigger.handler", "workers.trigger.handler"):
+        try:
+            trigger = importlib.import_module(mod_path)
+        except ImportError:
+            continue
+        monkeypatch.setattr(trigger, "_record_run_root", lambda *_args: None)
+        monkeypatch.setattr(trigger, "_root_execution_id", lambda _tenant, parent: parent)
+    yield
+
+
+# ---------------------------------------------------------------------------
 # Prompt-binding validation stub
 # ---------------------------------------------------------------------------
 #
-# Save/validate routes ask the Prompt Service whether each node's ``slots`` map
+# Save/validate routes ask the Prompt Service whether each node's ``variables`` map
 # fits the prompt it binds (``routes._prompt_bindings.validate_bindings`` →
 # ``infra.prompts_gateway``), failing closed when the service is unreachable.
 # Unit tests have no Prompt Service, so by default every binding is accepted.
@@ -120,13 +149,17 @@ def _stub_prompt_bindings(request, monkeypatch):
         yield
         return
 
-    def _accept(tenant_id, binding):
+    def _accept(tenant_id, binding, *, actor=None, context=None):
         from domain.prompt_bindings import BindingVerdict
 
-        return BindingVerdict(found=True, declared_slots=binding.slot_names)
+        return BindingVerdict(found=True, declared_variables=binding.variable_names)
 
     class _Gateway:
         validate_binding = staticmethod(_accept)
+
+        @staticmethod
+        def remove_bindings(*_args):
+            return 0
 
     import importlib
 

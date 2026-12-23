@@ -44,7 +44,7 @@
           {
             "id": "routing",
             "kind": "metadata",
-            "namespace": "{{ref:schema.content.routing}}",
+            "namespace": "analysis.content-routing",
             "where": [
               {
                 "field": "editorialDomain",
@@ -142,7 +142,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -151,15 +151,15 @@
           "region": "us-east-1"
         },
         "maxTokens": 40000,
-        "slots": {
+        "async": true,
+        "reasoningEffort": "${lower_third_partition_reasoning_effort}",
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true,
-        "reasoningEffort": "${lower_third_partition_reasoning_effort}"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -824,7 +824,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -833,15 +833,15 @@
           "region": "us-east-1"
         },
         "maxTokens": 40000,
-        "slots": {
+        "async": true,
+        "reasoningEffort": "${lower_third_partition_reasoning_effort}",
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true,
-        "reasoningEffort": "${lower_third_partition_reasoning_effort}"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -907,14 +907,13 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.lower_third.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "assetId": "{{nodes.asset_ready.output.assetId}}",
         "imageUri": "{{items.0.frameUri}}",
-        "slots": {},
-        "imageSlot": "image_url",
         "maxTokens": 2048,
-        "reasoningEffort": "none"
+        "reasoningEffort": "none",
+        "variables": {}
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -982,11 +981,10 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.lower_third.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "framesPath": "frames",
         "frameUriField": "frameUri",
-        "imageSlot": "image_url",
         "maxTokens": 2048,
         "failOnError": false,
         "mapManifestUri": "{{nodes.map_read.output.manifest_uri ?? null}}"
@@ -1069,7 +1067,7 @@
             },
             "labelPath": "subject",
             "payloadPaths": {
-              "storyType": "segment_label",
+              "storyType": "kind",
               "notes": "boundary_reason"
             },
             "payloadNames": {
@@ -1153,7 +1151,7 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.entity.web_classification}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "maxTokens": 8000,
         "reasoningEffort": "low",
@@ -1265,7 +1263,7 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.interview.summary_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -1364,7 +1362,7 @@
         "cues": "{{nodes.load_output.output.transcript}}",
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -1372,16 +1370,16 @@
           "providerModelId": "${lower_third_model_id}",
           "region": "us-east-1"
         },
-        "slots": {
+        "maxTokens": 40000,
+        "reasoningEffort": "low",
+        "retryReasoningEffort": "high",
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "maxTokens": 40000,
-        "reasoningEffort": "low",
-        "retryReasoningEffort": "high"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -1526,15 +1524,6 @@
       "sourceHandle": "frames",
       "target": "n_merge_onscreen",
       "targetHandle": "frames",
-      "dataType": "any",
-      "isPrimary": false
-    },
-    {
-      "id": "n_merge_onscreen-analysis-n_interview_segments-upstream_result",
-      "source": "n_merge_onscreen",
-      "sourceHandle": "analysis",
-      "target": "n_interview_segments",
-      "targetHandle": "upstream_result",
       "dataType": "any",
       "isPrimary": false
     },

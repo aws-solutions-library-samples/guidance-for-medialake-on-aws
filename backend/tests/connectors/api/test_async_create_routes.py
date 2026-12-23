@@ -47,7 +47,7 @@ class TestCreate:
 
     def test_the_same_idempotency_key_returns_the_first_answer(self, route) -> None:  # noqa: F811
         """A client that timed out and sent the create again gets the record it already
-        made (the first 202 body), not ``COPY_TARGET_OVERLAP``."""
+        made (the first 202 body), not a second record or an overlap refusal."""
         answers: dict = {}
 
         class Store:

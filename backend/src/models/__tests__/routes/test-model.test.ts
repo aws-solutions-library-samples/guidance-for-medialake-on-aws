@@ -340,6 +340,16 @@ describe('bedrockImagePayload', () => {
 // ── POST /models/test route ───────────────────────────────────────────
 
 describe('POST /models/test', () => {
+    it('403s a signed pipeline-node caller before reading the body', async () => {
+        const nodeCtx = {
+            ...ctx,
+            rawClaims: { principalType: 'service', principalId: 'pipeline-node' },
+        } as unknown as RequestContext;
+        const result = await testModel(makeEvent({ providerId: 'bogus' }), nodeCtx, {});
+        expect(result.statusCode).toBe(403);
+        expect(JSON.parse(result.body).error?.code ?? JSON.parse(result.body).code).toBe('NOT_FOR_PIPELINES');
+    });
+
     it('422s on an invalid body', async () => {
         const result = await testModel(makeEvent({ providerId: 'bogus' }), ctx, {});
         expect(result.statusCode).toBe(422);
@@ -880,7 +890,8 @@ describe('POST /models/test — native Bedrock families', () => {
         );
         // The id actually invoked is what the test reports, and only the measured
         // output tokens are recorded (the video seconds are unknown to a test).
-        expect(body.data.provider.modelId).toBe('us.twelvelabs.pegasus-1-2-v1:0');
+        const data = body.data as typeof body.data & { provider: { modelId: string } };
+        expect(data.provider.modelId).toBe('us.twelvelabs.pegasus-1-2-v1:0');
         expect(body.data.usage).toEqual({ outputTokens: 9 });
         // The SaaS Pegasus adapter must NOT be used for a Bedrock-hosted model.
         expect(mockInvokePegasus).not.toHaveBeenCalled();

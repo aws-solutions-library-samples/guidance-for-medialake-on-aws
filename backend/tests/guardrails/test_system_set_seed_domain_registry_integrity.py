@@ -155,8 +155,11 @@ def test_admin_set_is_tenant_wide_only(is_default: bool) -> None:
 
 
 def test_platform_operators_exists_only_in_default() -> None:
+    # The platform plane plus Console's entry permission: ``platform.*:*`` matches no
+    # ``spaces.<id>:open``, so the Platform operator set names Console's.
     assert build_system_permission_sets(is_default=True)[_PLATFORM_ID]["permissions"] == {
-        "platform.*:*": True
+        "platform.*:*": True,
+        "spaces.console:open": True,
     }
     assert _PLATFORM_ID not in build_system_permission_sets(is_default=False)
 

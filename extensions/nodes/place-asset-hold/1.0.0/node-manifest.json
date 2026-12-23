@@ -1,0 +1,202 @@
+{
+  "node_id": "place-asset-hold",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Place Asset Hold",
+  "summary": "Places a retention or investigation hold on assets.",
+  "description": "Places a retention or investigation hold. Only a person can release it. A re-run adds no second hold. Tenant cap, dry run.",
+  "icon": "lock",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 600
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "Assets to hold, from an upstream list or the run's own asset.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Result",
+        "description": "What changed, what was already so and what was refused.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "changed",
+            "type": "array",
+            "description": "Assets that got a hold (would get one on a dry run). Each entry has asset_id, code and reason, plus hold_id and kind."
+          },
+          {
+            "path": "unchanged",
+            "type": "array",
+            "description": "Assets that already carry this hold. Each entry has asset_id, code and reason, plus hold_id and kind."
+          },
+          {
+            "path": "refused",
+            "type": "array",
+            "description": "Assets the service refused, or the node refused as HOLD_SLOTS_RESERVED. Each entry has asset_id, code and reason."
+          },
+          {
+            "path": "changed_count",
+            "type": "number",
+            "description": "How many assets got a hold."
+          },
+          {
+            "path": "unchanged_count",
+            "type": "number",
+            "description": "How many assets already had it."
+          },
+          {
+            "path": "refused_count",
+            "type": "number",
+            "description": "How many assets were refused."
+          },
+          {
+            "path": "holds",
+            "type": "array",
+            "description": "The holds in place after the step, as {asset_id, hold_id, kind}. Includes holds a dry run would place."
+          },
+          {
+            "path": "kind",
+            "type": "string",
+            "description": "The hold kind.",
+            "example": "retention"
+          },
+          {
+            "path": "reference",
+            "type": "string",
+            "description": "The run link stored on each new hold."
+          },
+          {
+            "path": "dry_run",
+            "type": "boolean",
+            "description": "True when nothing was written."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "Assets held or already held, as {asset_id} entries, to pass on to the next step."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a setup error, a limit breach, or a refusal when fail_on_refused is on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "Assets or representations to act on. Empty reads the previous step's output.",
+      "help": "Assets or representations to act on. Empty reads the previous step's output.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, asset id strings, or an object holding one under produced/representations."
+      }
+    },
+    {
+      "name": "kind",
+      "type": "select",
+      "label": "Hold Kind",
+      "required": true,
+      "face": true,
+      "description": "Why the asset is held. Legal and compliance holds stay a person's call.",
+      "help": "Retention or investigation. Only a person can release a hold.",
+      "options": [
+        {
+          "value": "retention",
+          "label": "Retention"
+        },
+        {
+          "value": "investigation",
+          "label": "Investigation"
+        }
+      ]
+    },
+    {
+      "name": "reason",
+      "type": "text",
+      "label": "Reason",
+      "required": true,
+      "face": true,
+      "description": "Why the hold is placed. 1 to 1024 characters.",
+      "max_length": 1024,
+      "help": "Shown to the person who releases the hold."
+    },
+    {
+      "name": "max_items",
+      "type": "number",
+      "integer": true,
+      "label": "Max Items",
+      "description": "Lowers the tenant limit for this step. It cannot raise it.",
+      "required": false,
+      "face": true,
+      "min": 1,
+      "max": 500,
+      "help": "Fail when more items arrive. Can only go below the tenant limit."
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Preview Only",
+      "description": "Read only. Report what would change without writing.",
+      "default": false,
+      "face": true,
+      "help": "Read only. Report what would change and write nothing."
+    },
+    {
+      "name": "fail_on_refused",
+      "type": "boolean",
+      "label": "Fail When Any Item Is Refused",
+      "description": "Fail the step after every item was tried if any was refused.",
+      "default": false,
+      "face": false,
+      "help": "Fail the step after all items were tried if any was refused."
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when no items are given (the default). Off: the step succeeds with an empty items list, zero counts and nothing changed.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "hold",
+    "retention",
+    "investigation",
+    "lifecycle"
+  ]
+}

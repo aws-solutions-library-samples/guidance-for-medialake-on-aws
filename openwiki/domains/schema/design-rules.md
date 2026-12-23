@@ -45,11 +45,11 @@ representation facts unversioned.
 
 | Retired concept | Replacement |
 |---|---|
-| Identity by `(scope, grain, name)`, the mount location as the key | A stable, name-independent `blockId`. `Block.namespace` is the immutable wire identifier (`backend/src/schema/domain/records.py`). |
-| One polymorphic schema record | Six records: `Field`, `Block`, `BlockVersion`, `Mount`, `SchemaProfile` and `Axis`. |
-| `composes[]`, which flattened field sets into one list | Blocks mounted at paths and compiled as `$defs` and `$ref` (`backend/src/schema/domain/block_compiler.py`). |
-| `grain`, including `grain=observation` | A block `plane` (asset or segment) and a block `scope`. Scope `representation` holds the facts of one rendition, and a mount narrows it with `purposes`. `is_output_contract` replaced `observation`. |
-| The lifecycle `draft`, `published`, `superseded` | `blockVersion`: `draft`, `active`, `deprecated`, `archived`. `block`: `active`, `deprecated`, `archived`. `superseded` is withdrawn, because a mount pins a major and may legitimately pin an older one (`backend/src/schema/domain/lifecycle.json`). |
+| Identity by `(scope, grain, name)`, a placement as the key | A stable, name-independent `blockId`. `Block.namespace` is the immutable wire identifier (`backend/src/schema/domain/records.py`). |
+| One polymorphic schema record | Three records: `Field`, `Block` and `BlockVersion`. Profiles, mounts and axes were removed: nothing outside the service read them. |
+| `composes[]`, which flattened field sets into one list | One block compiled to one object, the value of its own namespace (`backend/src/schema/domain/block_compiler.py`). |
+| `grain`, including `grain=observation` | A block `plane` (asset or segment) and a block `scope`. Scope `representation` holds the facts of one rendition, and the block's `applies_to` narrows it by media type and purpose. `is_output_contract` replaced `observation`. |
+| The lifecycle `draft`, `published`, `superseded` | `blockVersion`: `draft`, `active`, `deprecated`, `archived`. `block`: `active`, `deprecated`, `archived`. `superseded` is withdrawn, because a writer may legitimately stay on an older major (`backend/src/schema/domain/lifecycle.json`). |
 
 ### Still authoritative
 
@@ -75,7 +75,7 @@ representation facts unversioned.
 
 ### Probed representation facts are deliberately unversioned
 
-Everything else versions: a block has majors, a mount pins one, and an instance value has a
+Everything else versions: a block has majors, and an instance value has a
 `MetaVersion`. The values that a representation-scope block reads out of a file do not. They are the
 probe-derived technical facts of Tier 2, such as `width`, `codec`, `bitrate` and the container. They
 are regenerable: running MediaInfo over the same bytes gives the same answer, so a history would

@@ -179,10 +179,9 @@ spec:
     # Same dependency set, and for the same reasons: the prompt is substituted into the
     # body, the three ontology types and the lane schema must exist before a run can
     # link or write anything. It needs no resource this package does not already
-    # install; the one thing it needs from OUTSIDE is the Content Routing schema's block
-    # id, which is an import variable and deliberately not a `{{ref:}}` — see the
-    # pipeline's own manifest for why a reference cannot reach another package's
-    # resource without importing it a second time.
+    # install. Its trigger names the Content Routing namespace (`analysis.content-routing`)
+    # literally, so nothing is asked at import; the Content Routing Suite has to be
+    # installed for anything to be written there.
     - logical_id: pipeline.scene.extraction.routed
       kind: pipeline
       resource_ref: scene-extraction-router-pipeline

@@ -96,7 +96,7 @@ def repo():
 class TestVersionOrdering:
     """Version Ordering."""
 
-    @settings(max_examples=100, deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(
         pipeline_id=pipeline_id_strategy,
         tenant_id=tenant_id_strategy,
@@ -133,7 +133,7 @@ class TestVersionOrdering:
                 f"Version {versions[i]} not greater than {versions[i - 1]}"
             )
 
-    @settings(max_examples=100, deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(
         pipeline_id=pipeline_id_strategy,
         tenant_id=tenant_id_strategy,

@@ -1,10 +1,9 @@
 - **connectors:** S3 connector 4.3.0 combines the 4.x line with the object-version reads of
   3.7.0, and it is the S3 version to upgrade to (where the `asset-versions` and
-  `service-caller-proof` actions say 3.7.0, read 4.3.0). Deploy the whole application: the
-  `<prefix>-<env>-ConnectorSettingsMigrationStack` and
-  `<prefix>-<env>-ServiceIdentityMigrationStack` deploys move every S3 connector below 4.3.0
-  onto it. Before you require caller proofs from `connector-worker`, check that the connector
-  list shows no S3 connector below 4.3.0, and upgrade any that remain.
+  `service-caller-proof` actions say 3.7.0, read 4.3.0). Environments are deployed fresh,
+  so no migration stack moves older connectors. Before you require caller proofs from
+  `connector-worker`, check that the connector list shows no S3 connector below 4.3.0, and
+  upgrade any that remain.
 - **agents:** The interface agent moves to 2.0.3, which adds the signed service identity to
   every run-contract call. The image builds when `<prefix>-<env>-AgentsServiceStack` deploys;
   deploy that stack before you tighten `api.caller_proof_required`.

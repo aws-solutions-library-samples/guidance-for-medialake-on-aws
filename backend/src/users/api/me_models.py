@@ -107,7 +107,7 @@ class ChangePasswordRequest(BaseRequest):
     """
 
     currentPassword: SecretStr = Field(..., min_length=1)
-    newPassword: SecretStr = Field(..., min_length=8)
+    newPassword: SecretStr = Field(..., min_length=14)
 
     @model_validator(mode="after")
     def passwords_different(self) -> ChangePasswordRequest:

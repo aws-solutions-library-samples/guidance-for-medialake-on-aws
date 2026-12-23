@@ -1,0 +1,11 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: dependency-bump
+breaking: false
+supersedes: 1.0.1
+notes: |
+  The body is unchanged. The pipeline's dependency on Participants (`has-participant`) moves
+  to ^2.0.0, the version whose edge declares `role` instead of `participantRole`. The
+  pipeline's person edges write no role. It still declares the self-hosted model it calls
+  (`dinov2-vits14-reg-cls`), as 1.0.1 does.

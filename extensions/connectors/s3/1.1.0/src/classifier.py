@@ -317,6 +317,12 @@ EXTENSION_MAP: dict[str, tuple[str, str]] = {
     ".usdz": ("model", "model/vnd.usdz+zip"),
     ".usd": ("model", "model/vnd.usd"),
     ".ply": ("model", "model/ply"),
+    # COLLADA, 3MF (a zip container) and OFF meshes. Classified as "model" so they
+    # are not mistaken for documents/archives; model-proxy fails them explicitly
+    # (.dae/.3mf) or renders them (.off).
+    ".dae": ("model", "model/dae"),
+    ".3mf": ("model", "model/3mf"),
+    ".off": ("model", "model/off"),
     # OBJ material library — a 3D-asset companion, not a text document. It is
     # NOT mediaType "model": it carries materials only (no geometry), so the
     # model pipelines (which feed the mesh to the proxy renderer) must not
@@ -845,6 +851,10 @@ def classify_object(
                     result["major_type"] = "document"
                 elif mime_type.startswith("application/") and ext in EXTENSION_MAP:
                     result["major_type"] = EXTENSION_MAP[ext][0]
+                    if result["major_type"] == "model":
+                        # .3mf sniffs as application/zip and .dae as application/xml;
+                        # keep the model format ("3mf"/"dae"), not the container's.
+                        result["subtype"] = EXTENSION_MAP[ext][1]
                 if result.get("subtype") in (None, "binary/unknown"):
                     result["subtype"] = mime_type
         except ImportError:

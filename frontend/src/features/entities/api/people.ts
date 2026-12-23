@@ -10,9 +10,12 @@ import { useMemo } from 'react';
 import { usePermission } from '@/authorization';
 import { useAllTenantUsers } from '@/features/users/api/usersHooks';
 
-export function usePersonName(): (id: string) => string | undefined {
+export function usePersonName(options?: {
+  /** `false` skips the directory read; every id then resolves to `undefined`. */
+  enabled?: boolean;
+}): (id: string) => string | undefined {
   const { can } = usePermission();
-  const users = useAllTenantUsers({ enabled: can('list', 'User') });
+  const users = useAllTenantUsers({ enabled: (options?.enabled ?? true) && can('list', 'User') });
   const items = users.data?.data.items;
   return useMemo(() => {
     const byId = new Map<string, string>();

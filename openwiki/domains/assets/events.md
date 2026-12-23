@@ -138,10 +138,9 @@ published.
 | `AssetVersionRestoreFailed` | Connectors | `handle_version_restore_failed` | Records a failed restore by copy. |
 | `StorageTierRequestFailed` | Connectors | `handle_version_restore_failed` | Marks the placement or retrieval request failed and republishes the failure. For a download's retrieval, fails the download job instead. |
 | `StorageTierRetrievalDowngraded` | Connectors | `handle_version_restore_failed` | Records that S3 refused `Expedited` and the retrieval continues as `Standard`. |
-| `SourceMediaInfoExtracted` | Pipeline nodes | `apply_technical_metadata` | Writes technical metadata. |
 | `EmbeddedMetadataExtracted` | Pipeline nodes | `apply_embedded_metadata` | Writes embedded metadata blocks. |
 | `CollectionItemAdded`, `CollectionItemRemoved` | Collections | `collection_ids` | Records the item's version and presence on the asset core, ignoring an older `itemVersion`, then asks `index_assets` to rebuild the document. A segment item counts for its owning asset (`asset_id`). Entity items are not routed here. |
-| `BlockVersionPublished` | Schema | `project_namespace_eligibility` | Records, for a segment-plane block, whether the lane is searchable and which of its fields are text. |
+| `BlockVersionPublished` | Schema | `project_namespace_eligibility` | Records, for a segment-plane block, whether the lane is searchable and which of its fields are text. For an asset or per-file (`representation`) block it records the named fields, openness and loose-blob switch the asset indexer shapes values with. |
 | `ReviewDecisionSubmitted` | Reviews | `review_decision` | Promotes lanes held for an approved review. |
 | Every `media-lake.assets` event | Assets | `index_assets` | Rebuilds the asset's search document. |
 | `AssetRelationshipCreated`, `RelationshipCreated`, `RelationshipDeleted`, `EntityCreated`, `EntityUpdated`, `EntityMerged`, `EntityDeleted`, `EntityTrashed`, `EntityRestored`, `EntityPurging` | Entities | `index_assets`, `index_segments` | Refreshes the entity fields of search documents. |

@@ -159,6 +159,33 @@ class TestRootDirectory:
         assert directory.get("t1", "c-1") is None
         assert fake.calls == 2
 
+    def test_a_missing_source_root_is_repaired_from_its_connectors_snapshot(self, repo):
+        from infra.root_directory import RootDirectory
+
+        fake = FakeConnectors([_detail(source_storage={"provider": "gcs", "bucket": "raw"})])
+        root = RootDirectory(repo, snapshots=fake).get("t1", "source:c-1")
+        assert root is not None and root.root_id == "source:c-1"
+        assert root.locator.provider == "gcs" and not root.accepts_intake
+        # Both roots the snapshot describes are stored.
+        assert repo.get("t1", "c-1") is not None
+        assert repo.get("t1", "source:c-1") is not None
+
+    def test_a_connector_without_source_storage_has_no_source_root(self, repo):
+        from infra.root_directory import RootDirectory
+
+        fake = FakeConnectors([_detail()])
+        directory = RootDirectory(repo, snapshots=fake)
+        assert directory.get("t1", "source:c-1") is None
+        assert directory.get("t1", "source:c-1") is None
+        assert fake.calls == 1
+
+    def test_another_tenants_source_root_is_not_repaired(self, repo):
+        from infra.root_directory import RootDirectory
+
+        fake = FakeConnectors([_detail(tenant_id="t2", source_storage={"provider": "gcs"})])
+        assert RootDirectory(repo, snapshots=fake).get("t1", "source:c-1") is None
+        assert repo.get("t1", "source:c-1") is None
+
     def test_managed_roots_never_ask_the_connectors_api(self, repo, monkeypatch):
         from infra.root_directory import RootDirectory
 
@@ -203,6 +230,17 @@ class TestReconciler:
         assert repo.get("t1", "c-old").ingest_state.value == "paused"
         assert repo.get("t1", "c-new").config_rev == 9
         assert repo.get("t1", "c-new").ingest_state.value == "enabled"
+
+    def test_a_snapshot_with_source_storage_repairs_both_roots(self, repo, worker):
+        from infra.root_projection import apply_lifecycle
+
+        source = {"provider": "gcs", "bucket": "raw"}
+        apply_lifecycle(repo, "ConnectorCreated", _detail("c-1", rev=3))
+        fake = FakeConnectors([_detail("c-1", rev=3, source_storage=source)])
+        counts = worker.reconcile_tenant("t1", snapshots=fake)
+        assert counts == {"repaired": 1, "current": 0, "rejected": 0}
+        assert repo.get("t1", "source:c-1").locator.bucket == "raw"
+        assert worker.reconcile_tenant("t1", snapshots=fake)["current"] == 1
 
     def test_a_snapshot_for_another_tenant_or_without_a_revision_is_rejected(self, repo, worker):
         fake = FakeConnectors([_detail("c-bad", rev=0)])

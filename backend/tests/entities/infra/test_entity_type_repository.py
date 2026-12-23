@@ -514,3 +514,44 @@ class TestTheDisplaySweepWatermarkSurvivesACatalogWrite:
         }
         rows = EntityRepository().list_entity_types(_TENANT)
         assert [r["entity_type_id"] for r in rows] == ["episode"]
+
+
+class TestLooseBlobSwitch:
+    def test_the_switch_moves_on_a_live_row_ordered_on_the_block_seq(self, mock_table):
+        from infra.repositories import EntityRepository
+
+        assert EntityRepository().set_entity_type_loose_blob_index(
+            _TENANT, "sch-person", enabled=True, seq=5
+        )
+        call = mock_table.update_item.call_args.kwargs
+        assert call["Key"] == {"PK": f"TENANT#{_TENANT}", "SK": "ENTITYTYPE#sch-person"}
+        assert call["ExpressionAttributeValues"] == {":on": True, ":seq": 5}
+        assert "settings_seq <= :seq" in call["ConditionExpression"]
+        assert "attribute_not_exists(removed)" in call["ConditionExpression"]
+
+    def test_a_stale_or_absent_row_is_a_reported_no_op(self, mock_table):
+        from botocore.exceptions import ClientError
+        from infra.repositories import EntityRepository
+
+        mock_table.update_item.side_effect = ClientError(
+            {"Error": {"Code": "ConditionalCheckFailedException", "Message": "x"}}, "UpdateItem"
+        )
+        assert not EntityRepository().set_entity_type_loose_blob_index(
+            _TENANT, "sch-person", enabled=True, seq=5
+        )
+
+    def test_the_upsert_stores_the_closure_the_switch_and_the_seq(self, mock_table):
+        from infra.repositories import EntityRepository
+
+        EntityRepository().upsert_entity_type(
+            _TENANT,
+            "sch-person",
+            slug="person",
+            display_name="Person",
+            open_version=True,
+            loose_blob_index=True,
+            settings_seq=4,
+        )
+        item = mock_table.put_item.call_args.kwargs["Item"]
+        assert item["open"] is True and item["loose_blob_index"] is True
+        assert item["settings_seq"] == 4

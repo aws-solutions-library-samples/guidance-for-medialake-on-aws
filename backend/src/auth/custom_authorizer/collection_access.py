@@ -53,6 +53,10 @@ Row shape (the ``CollectionAccessChanged`` facts, one per collection)::
      "tenant_id": str?, "path_rewrite_blocked": bool?}
 
 Caller shape: ``{"user_id", "tenant_id", "is_tenant_admin", "team_roles": {team_id: role}}``.
+``is_service`` (optional, default false) marks a service acting as itself, with no person and
+no team behind the call (a pipeline run nobody started and with no run-as). It needs no
+``user_id``. It holds ``SERVICE_PUBLIC_LEVEL`` on a collection shared with everyone and nothing
+on any other.
 """
 
 from __future__ import annotations
@@ -63,6 +67,8 @@ from enum import IntEnum
 from typing import Any
 
 __all__ = [
+    "SERVICE_PUBLIC_CAN_DELETE",
+    "SERVICE_PUBLIC_LEVEL",
     "Access",
     "Level",
     "can_delete",
@@ -108,6 +114,19 @@ _TEAM_DELETE_ROLES = frozenset({"owner", "admin"})
 
 #: The tenant-wide grant never confers more than this.
 TENANT_WIDE_MAX = Level.EDITOR
+
+#: What a pipeline acting as ITSELF (a service caller with no actor) holds on a collection
+#: that is shared with everyone in the tenant, whatever level that share carries. This is
+#: one policy in one place so it can change without touching the decision below: raise the
+#: level, or set the delete right to ``False``, and every caller of this module follows.
+#: A collection that is not shared with everyone stays not-found for such a caller.
+SERVICE_PUBLIC_LEVEL = Level.EDITOR
+SERVICE_PUBLIC_CAN_DELETE = True
+
+#: Stands in for a user id when the caller is a service acting as itself, so the
+#: empty-user-id rule below does not hide a public collection from it. It can match no
+#: owner and no per-user grant, because ids are never this string.
+_SERVICE_ACTOR = "\x00service"
 
 
 @dataclass(frozen=True)
@@ -217,7 +236,10 @@ def effective_access(
     """
     if not isinstance(rows_on_path, list) or not rows_on_path or not isinstance(caller, dict):
         return _NOT_FOUND
-    user_id = _text(caller.get("user_id"))
+    # A service acting as itself: no person and no team stands behind the call. Whoever
+    # builds the caller sets ``is_service`` only then, never beside a real actor.
+    service = caller.get("is_service") is True
+    user_id = _text(caller.get("user_id")) or (_SERVICE_ACTOR if service else "")
     tenant_id = _text(caller.get("tenant_id"))
     first = rows_on_path[0]
     if not user_id or not tenant_id or not isinstance(first, dict):
@@ -296,6 +318,16 @@ def effective_access(
         if tenant_wide_allowed is True and isinstance(tenant_grant, dict):
             held.append(min(_grant_level(tenant_grant, now), TENANT_WIDE_MAX))
         best = max(held, default=Level.NONE)
+        # Shared with everyone, at any level: a pipeline acting as itself may use it as the
+        # service policy says (see ``SERVICE_PUBLIC_LEVEL``).
+        if (
+            service
+            and tenant_wide_allowed is True
+            and isinstance(tenant_grant, dict)
+            and _grant_level(tenant_grant, now) > Level.NONE
+        ):
+            best = max(best, SERVICE_PUBLIC_LEVEL)
+            can_delete = can_delete or SERVICE_PUBLIC_CAN_DELETE
         if best > level:
             level, source_id = best, _text(node.get("id")) or None
 

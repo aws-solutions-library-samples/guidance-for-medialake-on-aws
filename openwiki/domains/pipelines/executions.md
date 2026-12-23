@@ -28,12 +28,6 @@ sources:
 - id: pipelines-search-indexer
   title: backend/src/pipelines/workers/pipelines_search_indexer/handler.py
   resource: ../../../backend/src/pipelines/workers/pipelines_search_indexer/handler.py
-- id: execution-reconciler
-  title: backend/src/pipelines/workers/execution_reconciler/handler.py
-  resource: ../../../backend/src/pipelines/workers/execution_reconciler/handler.py
-- id: executions-erasure
-  title: backend/src/pipelines/workers/executions_erasure/handler.py
-  resource: ../../../backend/src/pipelines/workers/executions_erasure/handler.py
 - id: redrive-domain
   title: backend/src/pipelines/domain/redrive.py
   resource: ../../../backend/src/pipelines/domain/redrive.py
@@ -131,13 +125,15 @@ cold tier (S3 Tables, Iceberg) on the natural key, confirms the archive, writes 
 a cold row. The cold tier keeps records for `COLD_RETENTION_DAYS` (default 395).
 
 **Reconciliation.** Lost deliveries can leave a terminal execution with an incomplete step set.
-`execution_reconciler` fills the gaps from the authoritative history through the same guarded write. It has
-no event source or schedule in the stack, so a deployment runs it only by direct invocation.
+`execution_event_processor` reads the execution's `GetExecutionHistory` at terminal time and fills the
+step rows through the same guarded write.
+A separate `execution_reconciler` sweep was never deployed and was deleted.
 
-**Erasure.** `executions_erasure` consumes a governance erasure event, finds the executions that involved
-the erased asset through `involved_assets`, and redacts the identifying fields embedded in their step
-manifests. It does not delete records, because executions hold references and not content. The stack does
-not wire this worker.
+**Erasure.** No worker erases or redacts execution records when an asset or a data subject is erased.
+Records leave the hot table by TTL and the cold tier by `COLD_RETENTION_DAYS`. Tenant erasure
+(`pipeline_state_erasure`) erases trigger and state rows only, not the executions table.
+An earlier `executions_erasure` worker was deleted: it was never wired, imported a module
+that did not exist, and listened for events nothing emits.
 
 **Reads.** `GET /pipelines/executions` lists through OpenSearch with filters and pagination. `GET
 /pipelines/executions/facets` counts the distinct values of each filter axis (`pipeline`, `status`,
@@ -186,7 +182,34 @@ signing.
 
 **Resume.** `POST /pipelines/executions/{executionId}/resume` calls `RedriveExecution` on the same
 execution. It applies to `failed`, `timed_out` and `aborted` executions that are within 14 days of the
-start. It creates no new execution. An execution without an ARN answers `400`.
+start. It creates no new execution. A redrive restarts at the state that failed last. The compiler ends a
+plain node's failure at the node's own task, so Resume re-runs the failed node and the nodes after it, and
+the nodes that passed keep their results. The route reads the run's newest history events first and
+refuses a resume that would fail again at once. The answers are:
+
+| Status | Reason |
+|---|---|
+| `202` | The redrive was accepted. |
+| `400` | The status is not resumable, the run is older than 14 days, or it has no execution ARN. |
+| `404` | No such execution, or Step Functions does not hold it because its state machine was deleted or its history expired. |
+| `409` | The run ended in a `Fail` state (a wired failure output ran, or `fail-execution` stopped it), or Step Functions answered `ExecutionNotRedrivable`. |
+
+Every refusal names the reason and points to Re-run. Any other Step Functions error is not converted.
+
+When Step Functions accepts the redrive, the route reads the attempt number from `DescribeExecution`
+(`RedriveExecution` answers only a date) and moves the row to `running` in one conditional write. The write
+clears the error type and message, the end time, the duration and the `ttl`, and stores `redrive_count`. It
+applies only while the row belongs to an earlier attempt, so a slow response cannot reopen a run whose
+redriven attempt already ended. The write is best effort: the redrive is already accepted, and the terminal
+event of the redriven attempt sets the final state either way.
+
+Every status-change event carries its redrive count, which is 0 for the first attempt. The event processor
+applies a terminal event only when the row's `redrive_count` is not above the event's, and stores the
+event's count. A late or replayed `FAILED` event of the first attempt therefore cannot turn a resumed,
+running row back to `failed`; the processor logs it and drops it. The terminal event of the redriven
+attempt sets the status, the end time and the duration, and removes any error field it does not carry. The
+duration runs from the original start to the final stop, so it includes the time the run sat failed before
+the Resume.
 
 **Re-run.** `POST /pipelines/executions/{executionId}/retry` accepts any terminal status. The body may set
 `definition_choice` to `as_ran` or `current`. The default is `as_ran`, and an unknown value falls back to

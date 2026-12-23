@@ -36,7 +36,7 @@
  * (`{data:{items}}`, `{items}`, bare array).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/api';
 import { logger } from '@/utils/logger';
 import { buildResolverPath, getTypeEntry } from './contract';
@@ -223,6 +223,8 @@ export async function resolveMention(
   return null;
 }
 
+const EMPTY_SUGGESTIONS: ResolverSuggestion[] = [];
+
 /**
  * Debounced resolver hook. Returns live suggestions for the current
  * `type:key:value` fragment; degrades to an empty list on any failure.
@@ -234,40 +236,39 @@ export function useMentionResolver({
   value,
   enabled,
 }: UseMentionResolverArgs): UseMentionResolverResult {
-  const [suggestions, setSuggestions] = useState<ResolverSuggestion[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    if (!enabled || !value.trim()) {
-      setSuggestions([]);
-      setIsLoading(false);
-      return;
-    }
-
+  // The request in flight is derived from the inputs; the answer is stored with the
+  // request it belongs to, so "loading" is simply "no answer for the current request yet".
+  const request = useMemo(() => {
+    if (!enabled || !value.trim()) return null;
     const entry = getTypeEntry(document, type);
     const path = buildResolverPath(entry?.resolver, { type, key, value });
-    if (!path) {
-      setSuggestions([]);
-      setIsLoading(false);
-      return;
-    }
+    return path ? { entry, path } : null;
+  }, [document, type, key, value, enabled]);
+  const [answer, setAnswer] = useState<{
+    request: object;
+    suggestions: ResolverSuggestion[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!request) return;
+    const { entry, path } = request;
 
     let cancelled = false;
-    setIsLoading(true);
 
     const timer = setTimeout(async () => {
       try {
         const payload = await api.get<unknown>(path);
         if (cancelled) return;
-        setSuggestions(toSuggestions(payload, entry?.displayField, key, value));
+        setAnswer({
+          request,
+          suggestions: toSuggestions(payload, entry?.displayField, key, value),
+        });
       } catch (error) {
         // Graceful degradation — never throw into the composer.
         if (!cancelled) {
           logger.warn('[Chat] Mention resolver request failed', { type, key, error });
-          setSuggestions([]);
+          setAnswer({ request, suggestions: [] });
         }
-      } finally {
-        if (!cancelled) setIsLoading(false);
       }
     }, RESOLVER_DEBOUNCE_MS);
 
@@ -275,7 +276,9 @@ export function useMentionResolver({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [document, type, key, value, enabled]);
+  }, [request, type, key, value]);
 
+  const suggestions = request && answer ? answer.suggestions : EMPTY_SUGGESTIONS;
+  const isLoading = request !== null && answer?.request !== request;
   return { suggestions, isLoading };
 }

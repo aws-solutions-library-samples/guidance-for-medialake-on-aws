@@ -127,6 +127,8 @@ def _bound_ids() -> set[str]:
     # Single roles bound narrower than their stack (e.g. the media Lambda's
     # ``media-service``), tagged on the role itself.
     ids |= {sid for ids in ServiceIdentity.BY_ROLE.values() for sid in ids}
+    # Carried by every role of a stack that deploys after the API (the flag read).
+    ids.add(ServiceIdentity.RELEASE_FLAGS_READER)
     return ids | PROVISIONED_BINDINGS
 
 

@@ -1,10 +1,12 @@
 # Files
 
+- [Azure Blob Storage connector](azure-blob.md) - How an Azure Blob Storage connector copies the blobs of one container into a landing bucket of its own, keeps the copy in step with Azure from Event Grid notices that are only hints, signs in with an AWS web identity token and no stored secret, skips the blobs it cannot copy with a named reason, and what the platform checks while the customer sets up their side.
 - [Box connector](box.md) - How a Box connector copies the files of chosen Box folders into an S3 connector's bucket, keeps the copy in step with Box, reports what only Box knows to the asset, and what the platform checks when one is created or a folder is watched.
 - [Connectors API](api.md) - Every HTTP route of the Connectors service, with its inputs, response and a request example, generated from the route handlers.
 - [Connectors architecture](architecture.md) - The components of the Connectors service, what triggers each function, the stores and queues it uses, and code-derived structural facts.
 - [Connectors events](events.md) - The events the Connectors service and its Workers publish, the events and triggers it consumes, and how each is delivered.
 - [Connector Explorer and Debug Console](explorer.md) - How operators browse a connected bucket, see whether an object registered, edit a connector's prefix lists, and trace one object's ingestion or the Worker's recent invocations.
+- [Google Cloud Storage connector](gcs.md) - How a Google Cloud Storage connector copies the objects of one bucket into a landing bucket of its own, keeps the copy in step with Google from signed notices that are only hints, reports what only Google knows to the asset, and what the platform checks while the customer sets up their side.
 - [Connector health and monitoring](health.md) - How the Connectors service scores connector health, samples queue depths, verifies delivery configuration on a schedule, and turns alarms into connector status.
 - [Connector ingest](ingest.md) - How the S3 connector Worker turns a storage event into an asset registration, how it handles refusals and failures, and how first-part intake registers an upload before it completes.
 - [Connector lifecycle](lifecycle.md) - How a connector record is created, changed, paused, resumed and deleted, how its storage identity is protected, and how each change reaches other services as an event.

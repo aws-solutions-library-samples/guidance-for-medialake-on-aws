@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Descriptive text a model wrote for an asset, kept apart from the descriptive.base fields a person edits.

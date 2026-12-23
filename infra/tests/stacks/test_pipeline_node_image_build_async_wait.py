@@ -181,3 +181,43 @@ class TestBuildTimeoutsStayUnderTheWaiter:
             timeout = project["Properties"].get("TimeoutInMinutes")
             if timeout is not None:
                 assert timeout < ASYNC_WAIT_MAX_MINUTES
+
+
+class TestImageTriggersReadTheirOutputsBack:
+    """Each image trigger reads back only the image-uri parameters its build writes.
+
+    Pass 1 of the buildspec builds ``image_registry.py --emit --for-nodes``: the images a
+    pipeline node builds FROM, for the project's platform. This tree has images and no
+    node, so the build writes none and the triggers check none. Checking every manifest
+    image failed every deploy on a real tree: model serving images are built later by a
+    runtime install, so their parameters stay on the placeholder.
+    """
+
+    @staticmethod
+    def _by_logical_id(template: Template) -> dict[str, dict]:
+        return {
+            lid: r["Properties"]
+            for lid, r in template.find_resources("AWS::CloudFormation::CustomResource").items()
+            if "ProjectName" in r["Properties"]
+        }
+
+    def test_images_no_node_builds_from_are_not_checked(self, both_platforms):
+        triggers = self._by_logical_id(both_platforms)
+        (arm,) = [
+            p for lid, p in triggers.items() if lid.startswith("PipelineNodeImageBuildTrigger")
+        ]
+        (x86,) = [
+            p for lid, p in triggers.items() if lid.startswith("PipelineNodeImageBuildX86Trigger")
+        ]
+        # No node builds from these images, so the build writes neither parameter.
+        assert arm.get("PostconditionParameters", []) == []
+        assert x86.get("PostconditionParameters", []) == []
+
+    def test_every_checked_parameter_is_seeded(self, both_platforms):
+        seeded = {
+            r["Properties"]["Name"]
+            for r in both_platforms.find_resources("AWS::SSM::Parameter").values()
+        }
+        for props in self._by_logical_id(both_platforms).values():
+            for name in props.get("PostconditionParameters", []):
+                assert name in seeded

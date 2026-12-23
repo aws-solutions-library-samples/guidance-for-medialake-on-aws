@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from aws_cdk import Duration, RemovalPolicy, Stack
+from aws_cdk import Duration, RemovalPolicy, Stack, Tags
 from aws_cdk import aws_cloudwatch as cloudwatch
 from aws_cdk import aws_cloudwatch_actions as cloudwatch_actions
 from aws_cdk import aws_ec2 as ec2
@@ -45,6 +45,7 @@ from constants import (
     NeptuneGraph,
     NeptuneServerlessProfiles,
     ResourceNames,
+    ServiceIdentity,
 )
 from constructs._cdk import Construct
 from constructs.compute.lambda_factory import LambdaFactory, LambdaFactoryProps
@@ -370,6 +371,15 @@ class NeptuneGraphPlatform(Construct):
                 resources=[self._data_resource_arn],
             )
         )
+        # Both roles also run functions of stacks that deploy after the API (the lineage
+        # projector), which read release flags as the role they run as. The per-stack
+        # tag loop in app.py gives this stack no identity, so the reader is tagged here.
+        # They still act as no service.
+        for shared_role in (self._read_role, self._write_role):
+            Tags.of(shared_role).add(
+                ServiceIdentity.SERVICE_IDS_TAG,
+                ServiceIdentity.tag_value(ServiceIdentity.ids_for_shared_role()),
+            )
 
     def grant_read(self, grantee: iam.IGrantable) -> None:
         """Grant read-only graph access (for roles created outside this construct)."""

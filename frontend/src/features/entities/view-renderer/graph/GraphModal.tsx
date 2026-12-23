@@ -49,7 +49,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { Network, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import {

@@ -65,7 +65,7 @@ from aws_cdk import aws_logs as logs
 from aws_cdk import aws_s3_assets as s3_assets
 from aws_cdk import aws_ssm as ssm
 
-from constants import CodeBuild, SSMPaths
+from constants import BuildPlaceholders, CodeBuild, SSMPaths
 
 from .._cdk import Construct
 from ..compute.shared_codebuild_role import shared_codebuild_role
@@ -109,7 +109,7 @@ def load_image_registry() -> ModuleType:
 #: deploy a function against the wrong image and look like a success, whereas this fails
 #: ``CreateFunction`` with the missing artifact named in the value. A loud failure that
 #: says what is missing beats a silent success against something unintended.
-IMAGE_URI_PLACEHOLDER_PREFIX = "IMAGE-NOT-YET-PUBLISHED-BY-BUILD:"
+IMAGE_URI_PLACEHOLDER_PREFIX = BuildPlaceholders.IMAGE_URI_PREFIX
 
 
 def image_uri_placeholder(image_id: str, version: str) -> str:
@@ -483,3 +483,25 @@ class PipelineNodeImageBuild(Construct):
         ``…:layer:pending:1``. See ``LayerBuildStack._order_after_placeholders``.
         """
         return list(self._placeholder_params)
+
+    @property
+    def published_parameter_names(self) -> list[str]:
+        """The ``image-uri`` parameters THIS project's build writes.
+
+        Exactly the set pass 1 of the buildspec builds: ``image_registry.py --emit
+        --for-nodes``, the images a pipeline node builds FROM, for this project's
+        ``target_platform``. Every manifest image has a seeded parameter, but model
+        serving images (allin1, demucs, SAM, vLLM ...) are no node's base: a runtime
+        install builds those, so their parameters stay on the placeholder after a deploy
+        and checking them failed every deploy. The build trigger reads these back after
+        the build and fails the deploy when one still holds its placeholder.
+        """
+        root = Path(self._props.repo_root_path or _default_repo_root())
+        registry = load_image_registry()
+        return [
+            SSMPaths.pipeline_image_uri(
+                self._props.resource_prefix, self._props.environment, e.image_id, e.version
+            )
+            for e in registry.node_base_entries(root)
+            if e.platform == self._props.target_platform
+        ]

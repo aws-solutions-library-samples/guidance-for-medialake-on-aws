@@ -68,18 +68,21 @@ def reconcile_tenant(tenant_id: str, snapshots=connector_roots) -> dict[str, int
             )
             counts["rejected"] += 1
             continue
-        if applied.written:
-            counts["repaired"] += 1
-            logger.info(
-                "Storage root repaired",
-                extra={
-                    "tenant_id": tenant_id,
-                    "root_id": applied.root.root_id if applied.root else None,
-                    "outcome": applied.outcome,
-                },
-            )
-        else:
+        # A connector without storage describes no root and counts as current.
+        if not any(one.written for one in applied):
             counts["current"] += 1
+            continue
+        counts["repaired"] += 1
+        for one in applied:
+            if one.written:
+                logger.info(
+                    "Storage root repaired",
+                    extra={
+                        "tenant_id": tenant_id,
+                        "root_id": one.root.root_id if one.root else None,
+                        "outcome": one.outcome,
+                    },
+                )
     return counts
 
 

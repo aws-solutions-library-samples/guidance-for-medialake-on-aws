@@ -228,17 +228,11 @@ class TestConditionTaskState:
         assert "Retry" in task, "Retry block must be present"
         assert len(task["Retry"]) > 0
 
-    def test_task_has_catch_block(self) -> None:
-        """Condition Task must have a Catch block routing to error handler."""
+    def test_task_has_no_catch_block(self) -> None:
+        """A failed condition Task fails the run at the Task, so Resume restarts it."""
         nodes, edges, arns = _three_branch_pipeline()
         asl = _compile(nodes, edges, arns)
-        task = asl["States"]["router"]
-        assert "Catch" in task
-        catches = task["Catch"]
-        assert len(catches) > 0
-        # Should route to Handle_{instance_id}_Error
-        next_states = [c["Next"] for c in catches]
-        assert "Handle_n_router_Error" in next_states
+        assert "Catch" not in asl["States"]["router"]
 
     def test_task_lambda_arn_from_lambda_arns(self) -> None:
         """Task must use the lambda ARN from the provided lambda_arns dict."""
@@ -391,12 +385,11 @@ class TestConditionTopology:
         assert "router" in asl["States"]
         assert "router__choice" in asl["States"]
 
-    def test_error_handler_generated_for_condition_task(self) -> None:
-        """Handle_{instance_id}_Error Fail state must be present for the condition node."""
+    def test_no_error_handler_state_for_condition_task(self) -> None:
+        """No Handle_{instance_id}_Error Fail state: a redrive would restart there."""
         nodes, edges, arns = _three_branch_pipeline()
         asl = _compile(nodes, edges, arns)
-        assert "Handle_n_router_Error" in asl["States"]
-        assert asl["States"]["Handle_n_router_Error"]["Type"] == "Fail"
+        assert "Handle_n_router_Error" not in asl["States"]
 
     def test_all_branch_target_states_present(self) -> None:
         """All branch target state names must appear in the States dict."""

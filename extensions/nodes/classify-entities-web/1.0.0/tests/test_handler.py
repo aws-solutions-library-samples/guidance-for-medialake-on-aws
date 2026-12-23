@@ -128,7 +128,7 @@ class FakeModels:
             raise self.raises
         if self.responses:
             return self.responses.pop(0)
-        candidates = json.loads(prompt["slots"]["candidates"])
+        candidates = json.loads(prompt["variables"]["candidates"])
         verdicts = [v for c in candidates if (v := self.answer(c)) is not None]
         return {
             "output": {"messages": [], "object": {"verdicts": verdicts}},
@@ -136,7 +136,7 @@ class FakeModels:
         }
 
     def candidates(self, call: int = 0) -> list[dict[str, Any]]:
-        return json.loads(self.calls[call]["prompt"]["slots"]["candidates"])
+        return json.loads(self.calls[call]["prompt"]["variables"]["candidates"])
 
 
 def base_config(**overrides) -> dict[str, Any]:
@@ -147,7 +147,7 @@ def base_config(**overrides) -> dict[str, Any]:
             "providerModelId": "anthropic.claude-haiku-5-5",
             "region": "us-east-1",
         },
-        "prompt": {"promptId": "prompt-web-classification", "alias": "latest"},
+        "prompt": {"promptId": "prompt-web-classification", "range": "^1"},
         "searchConcurrency": 1,
     }
     config.update(overrides)
@@ -842,7 +842,7 @@ class TestApplication:
         assert call["prompt"]["type"] == "prompt_service"
         assert call["prompt"]["promptRef"] == {
             "promptId": "prompt-web-classification",
-            "alias": "latest",
+            "range": "^1",
         }
         candidates = ctx.models.candidates()
         assert [c["id"] for c in candidates] == ["c1", "c2", "c3", "c4"]
@@ -850,7 +850,7 @@ class TestApplication:
         assert candidates[0]["affiliation"] == "Exampel Bank"
         assert candidates[0]["results"][0]["published_at"] == "2026-10-02T00:00:00Z"
         assert ctx.recorded == [
-            {"prompt_id": "prompt-web-classification", "prompt_alias": "latest"}
+            {"prompt_id": "prompt-web-classification", "prompt_alias": "^1"}
         ]
 
     def test_effort_none_sends_no_reasoning_and_batches_split(self, agentcore):
@@ -1378,7 +1378,7 @@ class TestNoStoredExtracts:
         models = FakeModels()
         out = run(FakeCtx(web_search=client, models=models), interview())
         # It did reach the classifier — that is the one place it may go.
-        assert "EXTRACT-TEXT" in models.calls[0]["prompt"]["slots"]["candidates"]
+        assert "EXTRACT-TEXT" in models.calls[0]["prompt"]["variables"]["candidates"]
         assert "EXTRACT-TEXT" not in json.dumps(out, default=str)
         for record in caplog.records:
             assert "EXTRACT-TEXT" not in record.getMessage()
@@ -1400,7 +1400,7 @@ class TestNoStoredExtracts:
                 return self._data
 
         def request_fn(_method, _url, *, data, **_):
-            candidates = json.loads(json.loads(data)["prompt"]["slots"]["candidates"])
+            candidates = json.loads(json.loads(data)["prompt"]["variables"]["candidates"])
             verdicts = [answer(c) for c in candidates]
             return Response({"data": {"output": {"object": {"verdicts": verdicts}}}})
 
@@ -1435,7 +1435,7 @@ class TestNoStoredExtracts:
         assert first["url"] == "https://news.example.com/dara-hartfeld-exampel-bank/1"
         assert first["text"] == f"<web result text omitted, {len(text_of(QUERIES[0])) + 3} chars>"
         (classifier,) = [c for c in document["calls"] if c["kind"] == "models"]
-        sent = json.loads(classifier["request"]["body"]["prompt"]["slots"]["candidates"])
+        sent = json.loads(classifier["request"]["body"]["prompt"]["variables"]["candidates"])
         assert sent[0]["results"][0]["url"] == first["url"]
         assert sent[0]["results"][0]["text"].startswith("<web result text omitted")
 
@@ -1621,16 +1621,9 @@ class TestCollectEntitiesProjection:
         assert screen["aliases"] == ["ROBYN HALLEY"]
         assert screen["metadata"]["webClassification"] == "person"
 
-    def test_the_specs_match_the_shipped_web_verified_body(self):
-        body_path = _REPO / (
-            "extensions/templates/resources/pipelines/"
-            "news-interview-lower-third-agentcore-pipeline/1.0.0/body.json"
-        )
-        if not body_path.is_file():
-            pytest.skip("the web-verified body ships in a later commit")
-        body = json.loads(body_path.read_text(encoding="utf-8"))
-        (collect,) = [n for n in body["nodes"] if n["instanceId"] == "n_collect_entities"]
-        assert collect["configuration"]["collect"] == web_verified_specs()
+    # The test that held `web_verified_specs()` equal to a shipped web-verified pipeline body
+    # was removed: no such body is shipped (the routed pipeline's collect specs do not carry
+    # the web additions), so it skipped on every run. Add it back with that pipeline.
 
 
 # ---------------------------------------------------------------------------
@@ -2273,7 +2266,7 @@ class TestNeutralizer:
             data=mention_only(),
             client=Traversal(),
         )
-        slot = models.calls[0]["prompt"]["slots"]["candidates"]
+        slot = models.calls[0]["prompt"]["variables"]["candidates"]
         assert "../" not in slot and "etc/passwd" not in slot
         assert "Dara Hartfeld bio" in slot
         assert out["web_classification"]["snippets_neutralized"] == 1
@@ -2290,7 +2283,7 @@ class Waf(FakeModels):
     def invoke(self, model, input, *, mode="chat", prompt=None, **kw):
         if self.on_call:
             self.on_call()
-        if self.marker in prompt["slots"]["candidates"]:
+        if self.marker in prompt["variables"]["candidates"]:
             self.calls.append({"model": model, "input": input, "mode": mode, "prompt": prompt})
             raise ModelInvocationError("Models Service returned status 403", status_code=403)
         return super().invoke(model, input, mode=mode, prompt=prompt, **kw)
@@ -2928,7 +2921,7 @@ class _Replay:
         self.calls: list[list[dict[str, Any]]] = []
 
     def invoke(self, model, input, *, mode="chat", prompt=None, **_):
-        self.calls.append(json.loads(prompt["slots"]["candidates"]))
+        self.calls.append(json.loads(prompt["variables"]["candidates"]))
         return copy.deepcopy(self.answers.pop(0))
 
 

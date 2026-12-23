@@ -68,6 +68,7 @@ function servedByPool() {
   sagemakerMock.on(DescribeEndpointCommand).resolves({
     ProductionVariants: [
       {
+        VariantName: 'AllTraffic',
         InstancePools: [
           { InstanceType: "ml.p5.4xlarge", CurrentInstanceCount: 0 },
           { InstanceType: "ml.p4de.24xlarge", CurrentInstanceCount: 1 },
@@ -236,7 +237,7 @@ describe("a vllm-async text-generation job", () => {
     expect(submitAsyncRequest).toHaveBeenCalledTimes(1);
     expect(pollAsyncInference).not.toHaveBeenCalled();
 
-    const handles = (first as { providerInvocations: never[] })
+    const handles = (first as unknown as { providerInvocations: never[] })
       .providerInvocations;
     objects.set(
       OUT,
@@ -286,7 +287,7 @@ describe("a vllm-async text-generation job", () => {
     servedByPool();
     current = view();
     const first = await processRuntimeTextStep(payload(chat), step());
-    const handles = (first as { providerInvocations: never[] })
+    const handles = (first as unknown as { providerInvocations: never[] })
       .providerInvocations;
     objects.set(
       OUT,
@@ -316,7 +317,7 @@ describe("a vllm-async text-generation job", () => {
 
   it("fails the job when the answer breaks the contract", async () => {
     const first = await processRuntimeTextStep(payload(chat), step());
-    const handles = (first as { providerInvocations: never[] })
+    const handles = (first as unknown as { providerInvocations: never[] })
       .providerInvocations;
     objects.set(OUT, JSON.stringify({ choices: [] }));
     pollAsyncInference.mockResolvedValue({
@@ -347,12 +348,12 @@ describe("a vllm-async text-generation job", () => {
 describe("a prompt-referenced vllm-async job (2026-11-19)", () => {
   const promptRef = {
     type: "prompt_service",
-    promptRef: { promptId: "p_tags", version: 3 },
+    promptRef: { promptId: "p_tags", version: "3.0.0" },
   };
   const compiled = (contract?: Record<string, unknown>) =>
     normalizeCompileResult({
       promptId: "p_tags",
-      version: 3,
+      version: "3.0.0",
       ir: {
         messages: [
           { role: "system", parts: [{ type: "text", text: "You tag media." }] },
@@ -361,20 +362,13 @@ describe("a prompt-referenced vllm-async job (2026-11-19)", () => {
             parts: [{ type: "text", text: "Tag: a puppy on grass." }],
           },
         ],
-        entityAnchors: [],
-        estimatedTokens: 12,
       },
+      estimatedTokens: 12,
       ...(contract
         ? {
-            outputContract: {
-              schemaRef: null,
-              jsonSchema: contract,
-              enforcementMode: "post_hoc_validate",
-              onUnsupported: "reject_destination",
-              passCount: 1,
-              segmentDefinitions: [],
-            },
-            resolvedOutputSchema: contract,
+            produces: "json",
+            needs: { inputModalities: ["text"], jsonOutput: true },
+            output: { resolvedSchema: contract, strict: false },
           }
         : {}),
     } as never);
@@ -445,7 +439,7 @@ describe("a prompt-referenced vllm-async job (2026-11-19)", () => {
     });
     const done = await processRuntimeTextStep(
       payload(req),
-      step((first as { providerInvocations: never[] }).providerInvocations, 1),
+      step((first as unknown as { providerInvocations: never[] }).providerInvocations, 1),
     );
     const answer = (
       done as { answer: Parameters<typeof textGenerationResponse>[1] }
@@ -466,7 +460,7 @@ describe("a prompt-referenced vllm-async job (2026-11-19)", () => {
       max_tokens: 64,
     });
     expect(response).toMatchObject({
-      diagnostics: { promptId: "p_tags", promptVersion: 3 },
+      diagnostics: { promptId: "p_tags", promptVersion: "3.0.0" },
     });
   });
 

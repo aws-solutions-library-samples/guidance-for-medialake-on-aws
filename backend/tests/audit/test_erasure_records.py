@@ -57,3 +57,38 @@ def test_after_erasure_started_only_erasure_events_are_admitted():
         "requested_by": "",
         "tenant_id": "t",
     }
+
+
+def test_the_tenant_deletion_itself_is_kept():
+    """Who deleted the tenant must outlive the tenant: found live, the wipe erased the
+    critical ``TenantDeleted`` row and left only an unlabelled deletion request."""
+    assert is_kept("TenantDeleted")
+
+
+def test_a_kept_row_keeps_its_activity_without_names():
+    """The Activity log lists a kept row by its block, so the block survives the scrub:
+    action, resource and severity as they were; the actor by id only (a pseudonymous
+    platform-operator id, no name or email); no labels."""
+    out = scrub_detail(
+        {
+            "tenant_id": "t",
+            "deleted_by": "u-9",
+            "activity": {
+                "actor": {"id": "user:u-9", "type": "user", "label": "Ann Smith"},
+                "action": "deleted",
+                "resource": {"type": "tenant", "id": "t", "label": "Example News"},
+                "severity": "critical",
+            },
+        }
+    )
+    assert out["activity"] == {
+        "actor": {"id": "user:u-9", "type": "user", "label": ""},
+        "action": "deleted",
+        "resource": {"type": "tenant", "id": "t", "label": ""},
+        "severity": "critical",
+    }
+    assert "deleted_by" not in out
+
+
+def test_a_malformed_activity_block_is_dropped():
+    assert "activity" not in scrub_detail({"tenant_id": "t", "activity": "x"})

@@ -39,14 +39,7 @@ vi.mock('@/features/search/url-state', () => ({
 vi.mock('@/features/search/hooks/useCommittedSearchKey', () => ({
   useCommittedSearchKey: () => '',
 }));
-vi.mock('@/features/notifications/components/NotificationBell', () => ({
-  NotificationBell: () => <button type="button">Notifications</button>,
-}));
 vi.mock('@/features/chat/store', () => ({ useUnreadCount: () => 0 }));
-vi.mock('@/features/config/components/TenantSwitcher', () => ({ TenantSwitcher: () => null }));
-vi.mock('@/features/config/hooks/useTenantBranding', () => ({
-  useTenantBranding: () => undefined,
-}));
 let agentGrants = new Set(['read', 'invoke']);
 vi.mock('@/authorization', () => ({
   PermissionGate: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -57,6 +50,17 @@ vi.mock('@/authorization', () => ({
 vi.mock('@/i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }));
 
 import { TopBar } from '../TopBar';
+import { TopBarSlotOutlet, TopBarSlotProvider } from '@/shared/components/ui/primitives';
+
+// Console has no bar of its own: `TopBar` fills the shell bar's centre slot.
+function renderBar() {
+  return render(
+    <TopBarSlotProvider>
+      <TopBarSlotOutlet />
+      <TopBar {...props} />
+    </TopBarSlotProvider>
+  );
+}
 
 const props = { onUploadClick: vi.fn(), onChatClick: vi.fn(), onBinClick: vi.fn() };
 
@@ -64,7 +68,7 @@ describe('TopBar on narrow screens', () => {
   // Found on a test deployment: at 390 px the action icons were pushed off-screen by the search bar,
   // so the Bin (Activity) and the bell could not be reached on a phone.
   it('collapses search behind a button below sm, keeping the actions on the row', () => {
-    render(<TopBar {...props} />);
+    renderBar();
     expect(screen.getByTestId('topbar-search').className).toMatch(/(^|\s)hidden(\s|$)/);
     expect(screen.getByTestId('topbar-search').className).toMatch(/sm:flex/);
     expect(screen.getByTestId('topbar-search-open').className).toMatch(/sm:hidden/);
@@ -73,7 +77,7 @@ describe('TopBar on narrow screens', () => {
   });
 
   it('opens search across the row, hiding the actions until it closes', () => {
-    render(<TopBar {...props} />);
+    renderBar();
     fireEvent.click(screen.getByTestId('topbar-search-open'));
     expect(screen.getByTestId('topbar-search').className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(screen.getByTestId('topbar-actions').className).toMatch(/(^|\s)hidden(\s|$)/);
@@ -82,7 +86,7 @@ describe('TopBar on narrow screens', () => {
   });
 
   it('closes on Escape and after a search runs', () => {
-    render(<TopBar {...props} />);
+    renderBar();
     fireEvent.click(screen.getByTestId('topbar-search-open'));
     expect(document.activeElement).toBe(screen.getByLabelText('Search'));
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -95,11 +99,22 @@ describe('TopBar on narrow screens', () => {
   });
 });
 
+describe('TopBar in the shell bar', () => {
+  it('renders into the shell centre slot and holds neither the bell nor the tenant switcher', () => {
+    const { container } = renderBar();
+    const slot = container.querySelector('[data-slot="top-bar-centre"]');
+    expect(slot).not.toBeNull();
+    expect(slot).toContainElement(screen.getByTestId('topbar'));
+    expect(screen.getByTestId('topbar').className).not.toMatch(/fixed/);
+    expect(screen.queryByText('Notifications')).toBeNull();
+  });
+});
+
 describe('TopBar assistant button', () => {
   // A viewer with no agents:* grant was offered the assistant, whose every call is a 403.
   it('shows the assistant to a user who may read and invoke agents', () => {
     agentGrants = new Set(['read', 'invoke']);
-    render(<TopBar {...props} />);
+    renderBar();
     expect(screen.getByLabelText('TOOLTIPS.AI_ASSISTANT')).toBeInTheDocument();
   });
 
@@ -107,7 +122,7 @@ describe('TopBar assistant button', () => {
     'hides it from a user holding only %j on agents',
     (grants: string[]) => {
       agentGrants = new Set(grants);
-      render(<TopBar {...props} />);
+      renderBar();
       expect(screen.queryByLabelText('TOOLTIPS.AI_ASSISTANT')).toBeNull();
       agentGrants = new Set(['read', 'invoke']);
     }

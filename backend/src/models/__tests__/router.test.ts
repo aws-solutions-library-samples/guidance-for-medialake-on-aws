@@ -43,15 +43,24 @@ const mockHandler = vi.fn().mockResolvedValue({
     body: JSON.stringify({ ok: true }),
 });
 
+vi.mock('../../application/alias-fit-check.js', () => ({
+    // The follower check calls the Prompt Service; the route tests assert the write.
+    checkAliasFollowers: vi.fn(async () => ({
+        checkedAt: '2026-01-01T00:00:00Z',
+        followers: 0,
+        checked: 0,
+        unchecked: 0,
+        cannotRun: 0,
+        verdicts: [],
+    })),
+}));
+
 vi.mock('../api/routes/invoke.js', () => ({
     invoke: (...args: unknown[]) => mockHandler(...args),
 }));
 vi.mock('../api/routes/embed.js', () => ({ embed: (...args: unknown[]) => mockHandler(...args) }));
 vi.mock('../api/routes/search.js', () => ({
     searchModelsRoute: (...args: unknown[]) => mockHandler(...args),
-}));
-vi.mock('../api/routes/list-models.js', () => ({
-    listModels: (...args: unknown[]) => mockHandler(...args),
 }));
 vi.mock('../api/routes/create-model.js', () => ({
     createModel: (...args: unknown[]) => mockHandler(...args),

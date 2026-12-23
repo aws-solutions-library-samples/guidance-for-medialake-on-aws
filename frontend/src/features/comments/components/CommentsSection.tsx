@@ -128,7 +128,8 @@ export function CommentsSection({
   // Participant filter: ids explicitly turned OFF (empty = everyone shown), so
   // the default stays correct as comments load and new participants appear.
   const [deselected, setDeselected] = useState<Set<string>>(new Set());
-  const nameFor = (c: Comment) => c.authorDisplayName?.trim() || resolveUser(c.author.id);
+  const nameFor = (c: Comment) =>
+    c.authorLabel?.trim() || c.authorDisplayName?.trim() || resolveUser(c.author.id);
   const participants = useMemo(
     () => participantsOf(comments, nameFor),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nameFor is stable per render set

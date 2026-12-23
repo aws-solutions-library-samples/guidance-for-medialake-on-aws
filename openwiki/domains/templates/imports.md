@@ -21,6 +21,9 @@ sources:
 - id: substitution
   title: backend/src/templates/domain/substitution.py
   resource: ../../../backend/src/templates/domain/substitution.py
+- id: model-requirements
+  title: backend/src/templates/domain/model_requirements.py
+  resource: ../../../backend/src/templates/domain/model_requirements.py
 - id: bindings
   title: backend/src/templates/domain/bindings.py
   resource: ../../../backend/src/templates/domain/bindings.py
@@ -115,6 +118,17 @@ the order that runs.
   resources that share a display-name variable, or more than 100 resources is `TEMPLATE-004`. The
   node requirements of every pulled-in release join the plan's. A dependency of another type
   (`composes`, `compatible_with`, `triggers`) on a target outside the plan is a plan warning.
+- **Models.** A package and a standalone resource can declare `model_requirements`: the self-hosted models their
+  content calls, each a `model_id` and a `version_range`. The plan gathers the package's list, each member's list
+  and the list of every pulled-in dependency, and merges them to one row per model with `required_by`. The ranges
+  for one model are joined as an AND; when no version satisfies all of them, the row is `conflict`, the plan has a
+  `model_blockers` entry naming the ranges and the resources, and a submit is refused with `TEMPLATE-036` before a
+  job exists. Each planned resource carries `models`: its own, its package's when it is a pipeline the package
+  names, and those of every resource it depends on through an ordering edge. A preview asks the Models Service,
+  as the importing user and as a dry run, what the import would do about each model: `met`, `install`, `upgrade`,
+  `pending`, `admin_required`, `unavailable`, `waiting` or `refused`, or `unknown` when it could not be asked.
+  `admin_required`, `unavailable`, `waiting` and `refused` are plan blockers too, and refuse the submit with
+  `TEMPLATE-036`. What a running job does with the models is under [Models](#models) below.
 - **References.** A body refers to another plan resource as `{{ref:<logical id>}}`. The import
   replaces it with the runtime id of the resource with that logical id, whether the job created the
   resource or adopted the tenant's copy.
@@ -179,14 +193,19 @@ The import machine runs one task function with these actions:
 | `plan` | Checks that the frozen plan is still executable and returns its levels and whether the job parks. |
 | `park` | Stores the callback token on the job and does not finish. The token is never returned or logged. |
 | `create` | Creates, adopts or upgrades one resource. |
-| `activate` | Activates each created resource, level by level. |
+| `ensure_models` | Asks the Models Service for every model the frozen plan needs, in one call as the importing user, and records each as `ready`, `waiting` or `failed`. |
+| `ensure_models_failed` | Records every model `failed` (`unreachable`) when `ensure_models` ran out of retries. |
+| `activate` | Activates each created resource, level by level, holding back one whose models are not ready. |
+| `check_models` | Asks again, as a dry run, about the models still `waiting`. |
 | `park_expired` | Ends a park that timed out. |
-| `finalize` | Derives and writes the terminal state, releases leases and writes the installation. |
+| `finalize` | Derives and writes the terminal state, releases leases and writes the installation, with the model states. |
 
-The machine plans, then either parks or proceeds, runs the levels one at a time with up to 10
-resources concurrently within a level, activates every created resource, and finalizes. A job
-submitted with `mode: reactivate` skips creation and activates only. Retries sit on the inner tasks,
-not on the Map: a retrier on a Map reruns every iteration, which would repeat creations that succeeded.
+The machine plans, asks for the models, then either parks or proceeds, runs the levels one at a
+time with up to 10 resources concurrently within a level, activates every created resource, and
+finalizes. A job submitted with `mode: reactivate` skips creation and activates only. A job whose
+plan needs a model takes the model loop between activation and finalize.
+
+Retries sit on the inner tasks, not on the Map: a retrier on a Map reruns every iteration, which would repeat creations that succeeded.
 The execution times out after 30 days. A parked execution waits for a callback for at most 7 days. A
 timeout or failure of the wait ends in `park_expired`.
 
@@ -201,6 +220,35 @@ kept. The job moves to `in_progress` and then the waiting execution receives its
 same execution continues. A park that has ended, because the callback is dead or the deadline passed,
 settles the job from what it created (`TEMPLATE-026`). An update park resumes through
 `POST /templates/imports/{jobId}/conflicts`; see [installations](installations.md).
+
+### Models
+
+A job asks for the models before it creates anything, so a model installs while the levels run.
+An uninstall asks for none. The Models Service answers for the importing user: an importer may
+install a missing model on its per-call driver; an upgrade of an installed model, or an install of
+a model whose package has no per-call driver, needs `platform.models:manage` on the user and is
+`admin_required` otherwise.
+
+| Answer | Model state |
+|---|---|
+| `met` | `ready` |
+| `install`, `upgrade`, `pending` | `waiting` |
+| `admin_required`, `unavailable`, `waiting` (an installation that needs repair), `refused` | `failed` |
+
+A resource whose models are all ready is activated as before. One whose model is `waiting` is created
+and held off: its row is `created_inactive` with `waiting_for_models`. One whose model has `failed`
+stays `created_inactive` with `TEMPLATE-037`. On an upgrade, a resource the tenant already runs is not
+updated while its new release's model is waiting; its row stays `pending` with `waiting_for_models`,
+and the running version stays.
+
+After activation the machine calls `check_models`, and while a model is `waiting` waits 30 seconds and
+checks again. A check that cannot reach the Models Service keeps the model waiting. A model still
+`waiting` 60 minutes after the first check, or one whose installation went away, has `failed`. When
+nothing waits, a second pass in `models` mode runs only the rows with `waiting_for_models`: the deferred
+upgrades, then the held-back activations. A failed model makes the job `partial_failed` (or `failed`
+when nothing landed); its resources stay off, and Retry asks for the model again and turns them on.
+Cancel stops the wait; the model keeps installing and the held-back rows can be retried or reactivated.
+Nothing in an import removes a model.
 
 ### Destination calls
 
@@ -252,8 +300,11 @@ The presentation `status` is the rollback value when set, then the update value,
 | `rollback_status` | `none`, `deleted`, `retained_modified_since_import`, `refused`, `not_deleted_never_created`, `not_deleted_never_attempted`, `superseded`, `retained_shared` |
 | `update_status` | `pending`, `updated`, `added`, `unchanged`, `skipped_kept_mine`, `orphaned`, `removed`, `adopted`, `conflict`, `refused`, `failed` |
 
-The terminal state of an import comes from the creation axis alone. A failed row with a satisfied row
-gives `partial_failed`; a failed row with none gives `failed`; otherwise `completed`.
+A row held back for a model also carries `waiting_for_models`, the models it waits for.
+
+The terminal state of an import comes from the creation axis and the model states. A failed row, or a
+failed model, with a satisfied row gives `partial_failed`; with none it gives `failed`; otherwise
+`completed`.
 `created_inactive` is a resource status and never a job outcome, and `reused` counts as satisfied. An
 update job derives its outcome from the update axis, where `unchanged`, `skipped_kept_mine` and
 `orphaned` also count as satisfied and `pending` does not.
@@ -326,6 +377,8 @@ made from, read from the job's rows.
 | `TEMPLATE-030` | Row | A body does not match its release checksum. Recorded on the resource row. |
 | `TEMPLATE-033` | 409 | The installation has blockers. |
 | `TEMPLATE-034` | 409 | Another job holds the lease of a shared resource. |
+| `TEMPLATE-036` | 409 | The import needs a self-hosted model it cannot install: a platform administrator is needed, no release is in range, an installation needs repair, or two resources need it at ranges no version satisfies. |
+| `TEMPLATE-037` | Row | A self-hosted model the resource needs did not become ready, so the resource stays inactive (or, on an upgrade, on its old version). Recorded on the resource row with the model and the reason. |
 
 A status of `Row` means the code is never an HTTP response status. The service records it on a resource row of the job.
 
@@ -337,6 +390,9 @@ A status of `Row` means the code is never an HTTP response status. The service r
 | Resources per import with its dependencies | 100 |
 | Resources run concurrently within one level | 10 |
 | Park, waiting for an answer | 7 days |
+| Check of a model being installed | every 30 seconds |
+| Wait for a model, from the first check | 60 minutes |
+| Models in one Models Service call | 50 |
 | Import execution | 30 days |
 | Rollback execution | 1 day |
 | Retention of a terminal job | 90 days |

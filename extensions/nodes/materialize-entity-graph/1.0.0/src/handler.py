@@ -878,12 +878,7 @@ class _Client:
 #: Edge metadata keys that make two links between one pair different links — the
 #: same anchors the Entity Service derives a link's identity from
 #: (`domain/relationship_identity.py`): media position and calendar range.
-_ANCHOR_KEYS = (
-    ("startTime", "start_time"),
-    ("endTime", "end_time"),
-    ("startDate", "start_date"),
-    ("endDate", "end_date"),
-)
+_ANCHOR_KEYS = ("startTime", "endTime", "startDate", "endDate")
 
 
 def _link_key(rel: str, source_id: str, target_id: str, metadata: Any) -> tuple[str, ...]:
@@ -896,9 +891,9 @@ def _link_key(rel: str, source_id: str, target_id: str, metadata: Any) -> tuple[
     """
     meta = metadata if isinstance(metadata, dict) else {}
     anchors: list[str] = []
-    for keys in _ANCHOR_KEYS:
-        value = next((meta[k] for k in keys if meta.get(k) not in (None, "")), None)
-        anchors.append("" if value is None or isinstance(value, bool) else str(value).strip())
+    for key in _ANCHOR_KEYS:
+        value = meta.get(key)
+        anchors.append("" if value in (None, "") or isinstance(value, bool) else str(value).strip())
     return (rel, source_id, target_id, *anchors)
 
 
@@ -1045,8 +1040,8 @@ def _find_overlapping_root(
 def _window(metadata: Any) -> tuple[float, float] | None:
     """A link's ``(start, end)`` in seconds from its metadata, or ``None``."""
     meta = metadata if isinstance(metadata, dict) else {}
-    start = _seconds(meta.get("startTime", meta.get("start_time")))
-    end = _seconds(meta.get("endTime", meta.get("end_time")))
+    start = _seconds(meta.get("startTime"))
+    end = _seconds(meta.get("endTime"))
     if start is None or end is None or end <= start:
         return None
     return start, end

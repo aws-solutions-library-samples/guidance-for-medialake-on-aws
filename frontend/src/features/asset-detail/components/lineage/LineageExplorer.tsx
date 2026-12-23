@@ -42,6 +42,7 @@ import { Dialog, Button, Badge, Spinner } from '@/shared/components/ui/primitive
 import { surfaceClasses } from '@/config/surface';
 import { useColorMode } from '@/stores/themeStore';
 import { formatDateTime } from '../../utils/metadata-formatters';
+import { InAppLink } from '@/shared/components/navigation';
 import { useLineageTraversal } from '../../api/lineage';
 import type { LineageDirection, LineageVertex, LineageTraversal } from '../../api/lineage';
 
@@ -283,12 +284,12 @@ function VertexDetailPanel({
                 <div>
                   <dt className="text-xs text-text-secondary">{t('LINEAGE.FIELD_ASSET')}</dt>
                   <dd>
-                    <a
+                    <InAppLink
                       href={`/assets/${encodeURIComponent(props.assetId)}`}
                       className="text-primary underline-offset-2 hover:underline"
                     >
                       {props.assetId}
-                    </a>
+                    </InAppLink>
                   </dd>
                 </div>
               )}

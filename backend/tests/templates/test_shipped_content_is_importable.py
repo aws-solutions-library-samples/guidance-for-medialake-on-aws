@@ -179,11 +179,16 @@ class TestShippedBodiesSatisfyTheirDestination:
     # Episodic Package entity types once satisfied the create model completely and were still
     # refused on every import, for a key policy naming a field they did not declare.
 
-    @pytest.mark.parametrize(
-        ("entry_id", "version"), sorted(_KNOWN_UNIMPORTABLE), ids=lambda v: str(v)
-    )
-    def test_the_known_failures_still_fail(self, entry_id: str, version: str) -> None:
-        """A stale exclusion is worse than none: it claims a gap that closed."""
+    def test_the_known_failures_still_fail(self) -> None:
+        """A stale exclusion is worse than none: it claims a gap that closed.
+
+        Looped, not parametrized: the exclusion set is legitimately empty at times, and an
+        empty parameter set made pytest skip the test.
+        """
+        for entry_id, version in sorted(_KNOWN_UNIMPORTABLE):
+            self._assert_known_failure_still_fails(entry_id, version)
+
+    def _assert_known_failure_still_fails(self, entry_id: str, version: str) -> None:
         match = [(m, b) for eid, ver, m, b in _shipped() if (eid, ver) == (entry_id, version)]
         assert match, f"{entry_id}@{version} is no longer shipped — delete its exclusion"
         manifest, body = match[0]
@@ -417,7 +422,7 @@ class TestShippedEntityViewSeedsValidate:
 
 
 class TestThePromptResourceIsNowImportable:
-    """The shipped prompt's body IS the Prompts v2 create payload."""
+    """The shipped prompt's body IS the Prompts v3 create payload."""
 
     def _prompt(self, version: str) -> tuple[dict, Any]:
         match = [
@@ -435,103 +440,64 @@ class TestThePromptResourceIsNowImportable:
         destination, sent = _engine_body(manifest, body)
         assert destination == "prompts"
         parsed = CreatePromptRequest.model_validate(sent)
-        # The display name is the engine's injection, under the contract's own field
-        # — `name` in v2.
+        # The display name is the engine's injection, under the contract's own field.
         assert parsed.name == "Review System Prompt"
         assert parsed.draft is not None
-        # The two fields v2 requires with no default: omitting either is a 422. The
-        # category is `vision` because the analyze-image node renders this prompt
-        # with an image slot.
-        assert parsed.draft.category == "vision"
-        assert parsed.draft.modality_io.output == ["json"]
-        # Role-tagged segments are v2's shape for what v1 called `components`: the
-        # system instruction, then the image and the text instruction as user turns.
-        assert [s.role for s in parsed.draft.segments] == ["system", "user", "user"]
+        # v3: one body with typed variables, a declared output, no segments or slots.
+        assert parsed.prompt_type == "standard"
+        assert parsed.draft.produces == "json"
+        assert '{{role "system"}}' in parsed.draft.body
+        assert "{{media image}}" in parsed.draft.body
+        assert [v.name for v in parsed.draft.variables] == ["image", "max_words"]
+        assert parsed.draft.variables[0].type == "image"
 
     def test_the_render_time_variable_is_left_for_the_destination(self) -> None:
         """`{{max_words}}` must survive import unsubstituted (it is per-execution),
-        and the prompt declares it as its OWN slot, next to the `image_url` slot the
-        analyze-image node fills — the two variable systems stay apart."""
+        and the prompt declares it as its OWN variable — the two variable systems
+        stay apart."""
         _, body = self._prompt("1.0.0")
-        assert "{{max_words}}" in json.dumps(body)
-        assert [v["name"] for v in body["draft"]["slots"]] == ["image_url", "max_words"]
+        assert "{{max_words}}" in body["draft"]["body"]
+        assert "max_words" in [v["name"] for v in body["draft"]["variables"]]
 
     def test_the_import_time_variable_channel_is_the_display_name(self) -> None:
         manifest, _ = self._prompt("1.0.0")
         declared = {v["name"]: v for v in manifest["spec"]["variables"]}
         assert declared["prompt_display_name"]["substitute_into"] == "display_name"
-        # `max_words` is deliberately NOT declared. It used to be, on the belief that the
-        # lint required every reference to be declared in either syntax — it never did;
-        # the undeclared check only covers `${...}`, the syntax Templates substitutes.
-        # The declaration therefore put `max_words` on the import form and discarded
-        # whatever was supplied, because the value is the Prompts Service slot's and is
-        # rendered per execution. Publish now refuses that shape
-        # (`validate_body_variable_references`), so the display name is the ONLY
+        # `max_words` is deliberately NOT declared: the value is the Prompts Service
+        # variable's and is rendered per execution, so the display name is the ONLY
         # import-time channel this prompt has.
         assert "max_words" not in declared
         assert list(declared) == ["prompt_display_name"]
 
-    def test_the_output_contract_pins_the_sibling_schema_now_that_it_is_major_one(
-        self,
-    ) -> None:
+    def test_the_output_pins_the_sibling_schema_block(self) -> None:
         """The prompt pins the package's sibling schema for real.
 
-        This is the payoff of two changes. `SchemaRefRequest.major` is `ge=1`, and a
-        schema created by an import used to publish at 0.1.0 — major 0 — so a
-        schemaRef to a freshly imported schema could not validate at all and the
-        prompt had to ship an inline `jsonSchema` instead. Schemas now start at
-        1.0.0 (the 0.x line is gone; `draft`/`published`/`superseded` already carry
-        "not yet a contract"), so major 1 is the imported schema's real line.
-
-        The `schemaId` is a cross-resource reference: the target's id does not exist
-        until the import creates it, so the manifest names the sibling by plan
-        logical id and the engine rebinds.
+        `SchemaRefRequest.major` is `ge=1` and imported schemas start at 1.0.0, so major
+        1 is the imported schema's real line. The `blockId` is a cross-resource
+        reference: the target's id does not exist until the import creates it, so the
+        manifest names the sibling by plan logical id and the engine rebinds.
         """
         from prompts.api.models import SchemaRefRequest
         from templates.domain.resource_refs import resource_ref_names
 
         _, body = self._prompt("1.0.0")
-        contract = body["draft"]["outputContract"]
-        assert "jsonSchema" not in contract
-        ref = contract["schemaRef"]
+        output = body["draft"]["output"]
+        assert "schema" not in output
+        ref = output["block"]
 
         assert ref["major"] == 1
-        # Major 0 remains unpinnable — that constraint did not move, the schema did.
         with pytest.raises(ValidationError):
             SchemaRefRequest.model_validate({**ref, "blockId": "blk-x", "major": 0})
 
-        # The blockId is a rebound reference, not a literal id.
         assert resource_ref_names(ref["blockId"]) == {"schema.review.output"}
 
-        # And with the minted id substituted, the ref satisfies the contract.
         parsed = SchemaRefRequest.model_validate({**ref, "blockId": "blk-abc123"})
         assert parsed.block_id == "blk-abc123"
         assert parsed.major == 1
-
-    def test_the_schema_ref_carries_no_sub_collection(self) -> None:
-        """The mismatch this used to guard against cannot happen any more.
-
-        V1 resolved a pinned contract via ``GET /v1/schemas/{typedSchema}/{schemaId}/resolve``,
-        so a ``typedSchema`` that disagreed with the referenced schema's declared variant was a
-        404 at prompt publish — after the schema imported fine and the prompt created fine. The
-        two declarations lived in different manifests, which is why nothing else would catch it
-        and why this row existed.
-
-        V2 resolves ``GET /v1/schemas/blocks/{blockId}/versions/{major}/artifact``. A block id
-        is globally unique and carries its own plane, so there is no second coordinate to
-        disagree with — and ``SchemaRefRequest`` forbids extra keys, so a body still carrying
-        one is refused at the API boundary rather than 404ing later.
-        """
-        from prompts.api.models import SchemaRefRequest
-
-        _, body = self._prompt("1.0.0")
-        ref = body["draft"]["outputContract"]["schemaRef"]
-        assert set(ref) == {"blockId", "major"}
-
+        # `SchemaRefRequest` forbids extra keys, so a stray coordinate is refused at
+        # the API boundary rather than 404ing later.
         with pytest.raises(ValidationError):
-            SchemaRefRequest.model_validate(
-                {"blockId": "blk-abc123", "major": 1, "typedSchema": "asset-schemas"}
-            )
+            SchemaRefRequest.model_validate({**ref, "blockId": "blk-x", "typedSchema": "x"})
 
 
 # ---------------------------------------------------------------------------
@@ -747,11 +713,12 @@ class TestShippedPipelineBodiesFitThePipelinesContract:
                 f"POST /pipelines rejects with PIPE_004: {errors}"
             )
 
-    @pytest.mark.parametrize(
-        "entry_id", sorted(KNOWN_BAD_DISPLAY_NAME_DEFAULT), ids=lambda v: str(v)
-    )
-    def test_the_known_bad_display_name_defaults_are_still_bad(self, entry_id: str) -> None:
-        """A stale exclusion claims a gap that closed."""
+    def test_the_known_bad_display_name_defaults_are_still_bad(self) -> None:
+        """A stale exclusion claims a gap that closed. Looped: the set may be empty."""
+        for entry_id in sorted(self.KNOWN_BAD_DISPLAY_NAME_DEFAULT):
+            self._assert_display_name_default_still_bad(entry_id)
+
+    def _assert_display_name_default_still_bad(self, entry_id: str) -> None:
         name_errors = self._name_rule()
         shipped = [(ver, m) for eid, ver, m, _ in _shipped() if eid == entry_id]
         assert shipped, f"{entry_id} is no longer shipped — delete its exclusion"
@@ -767,15 +734,12 @@ class TestShippedPipelineBodiesFitThePipelinesContract:
             "accepts — remove it from KNOWN_BAD_DISPLAY_NAME_DEFAULT"
         )
 
-    @pytest.mark.parametrize(
-        ("entry_id", "version"),
-        sorted(KNOWN_BAD_DISPLAY_NAME_DEFAULT_VERSIONS),
-        ids=lambda v: str(v),
-    )
-    def test_the_known_bad_display_name_default_versions_are_still_bad(
-        self, entry_id: str, version: str
-    ) -> None:
-        """A stale exclusion claims a gap that closed."""
+    def test_the_known_bad_display_name_default_versions_are_still_bad(self) -> None:
+        """A stale exclusion claims a gap that closed. Looped: the set may be empty."""
+        for entry_id, version in sorted(self.KNOWN_BAD_DISPLAY_NAME_DEFAULT_VERSIONS):
+            self._assert_display_name_default_version_still_bad(entry_id, version)
+
+    def _assert_display_name_default_version_still_bad(self, entry_id: str, version: str) -> None:
         name_errors = self._name_rule()
         match = [m for eid, ver, m, _ in _shipped() if (eid, ver) == (entry_id, version)]
         assert match, f"{entry_id}@{version} is no longer shipped — delete its exclusion"
@@ -862,9 +826,12 @@ class TestShippedPipelineBodiesFitThePipelinesContract:
                     "with PIPE_004"
                 )
 
-    @pytest.mark.parametrize(("entry_id", "version"), sorted(KNOWN_BAD), ids=lambda v: str(v))
-    def test_the_known_bad_pipelines_are_still_bad(self, entry_id: str, version: str) -> None:
-        """A stale exclusion claims a gap that closed."""
+    def test_the_known_bad_pipelines_are_still_bad(self) -> None:
+        """A stale exclusion claims a gap that closed. Looped: the set may be empty."""
+        for entry_id, version in sorted(self.KNOWN_BAD):
+            self._assert_known_bad_pipeline_still_bad(entry_id, version)
+
+    def _assert_known_bad_pipeline_still_bad(self, entry_id: str, version: str) -> None:
         match = [(m, b) for eid, ver, m, b in _shipped() if (eid, ver) == (entry_id, version)]
         assert match, f"{entry_id}@{version} is no longer shipped — delete its exclusion"
         _manifest, body = match[0]

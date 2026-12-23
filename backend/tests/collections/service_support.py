@@ -57,34 +57,43 @@ OTHER = caller("u-other")
 
 
 class FakeBlockSource:
-    """Schema's compiled artifacts, by ``(namespace, major)``. Counts the calls it answers."""
+    """Schema's compiled artifacts by namespace, newest live major first. Counts the calls."""
 
     def __init__(self) -> None:
         self.schemas: dict[tuple[str, int], dict] = {}
-        self.calls: list[tuple[str, int]] = []
+        self.calls: list[str] = []
         self.down = False
+        #: ``(namespace, major)`` -> the full version of that major's artifact.
+        self.versions: dict[tuple[str, int], str] = {}
 
     def add(self, namespace: str, major: int, schema: dict) -> None:
         self.schemas[(namespace, major)] = schema
 
-    def block_schema(self, tenant_id, namespace, major):
+    def block_schema(self, tenant_id, namespace):
         from domain.errors import CollectionValidationError
         from domain.ports import BlockSchema
 
         from shared_utilities.schema_client import SchemaUnavailableError
 
-        self.calls.append((namespace, major))
+        self.calls.append(namespace)
         if self.down:
             raise SchemaUnavailableError("down")
-        schema = self.schemas.get((namespace, major))
-        if schema is None:
+        majors = [m for ns, m in self.schemas if ns == namespace]
+        if not majors:
             raise CollectionValidationError(
                 "no such block", error_code="TYPE_BLOCK_INVALID", field="block"
             )
-        return BlockSchema(namespace, major, f"hash-{namespace}-{major}", schema)
+        major = max(majors)
+        return BlockSchema(
+            namespace,
+            major,
+            f"hash-{namespace}-{major}",
+            self.schemas[(namespace, major)],
+            self.versions.get((namespace, major), f"{major}.0.0"),
+        )
 
 
-#: ``open@1`` accepts any object; ``demo`` has two majors, the second stricter than the first.
+#: ``open`` accepts any object; ``demo`` has two majors, the newest (2) stricter than the first.
 OPEN_SCHEMA = {"type": "object"}
 DEMO_V1 = {
     "type": "object",
@@ -103,16 +112,16 @@ def block_source() -> FakeBlockSource:
 
 
 def seed_types(types_repo) -> None:
-    """The types the service tests use besides ``default``: ``open`` and ``demo`` (block major 2)."""
+    """The types the service tests use besides ``default``: ``open`` and ``demo``."""
     from domain.models import CollectionType, TypeBlockRef
 
-    for type_id, namespace, major in (("open", "open_ns", 1), ("demo", "demo_ns", 2)):
+    for type_id, namespace in (("open", "open_ns"), ("demo", "demo_ns")):
         types_repo.seed(
             CollectionType(
                 tenant_id=TENANT,
                 type_id=type_id,
                 name=type_id.title(),
-                block=TypeBlockRef(namespace=namespace, major=major),
+                block=TypeBlockRef(namespace=namespace),
                 created_by="u",
                 updated_by="u",
             )

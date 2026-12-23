@@ -2,7 +2,7 @@
  * Collection CRUD, hierarchy and recovery hooks.
  *
  * `GET/POST/PATCH/DELETE collections[/{id}]` ride `createResourceHooks`; the rest of the
- * group (move, recover, upgrade-type, children, ancestors, paged list) are typed hooks on the
+ * group (move, recover, children, ancestors, paged list) are typed hooks on the
  * same key factory.
  */
 
@@ -45,8 +45,9 @@ const collectionHooks = createResourceHooks<
 /** First page of the list, as an array. */
 export const useCollections = collectionHooks.useList;
 /** One collection. A refusal of one this client just created is retried (it is setting up). */
-export function useCollection(id: string | null | undefined) {
+export function useCollection(id: string | null | undefined, expectedStatuses?: readonly number[]) {
   return collectionHooks.useDetail(id, {
+    expectedStatuses,
     retry: retryWhileSettingUp(id, shouldRetryQuery),
     retryDelay: settingUpDelay,
   });
@@ -98,11 +99,16 @@ export function useInfiniteCollections(
 /** One page of a parent's direct children, for the lazy tree. */
 export function fetchCollectionChildren(
   parentId: string,
-  options: { cursor?: string; limit?: number } = {}
+  // `includeDeleted` also lists the deleted children the caller may recover, and the
+  // children of a deleted parent. Left out of the request unless asked for.
+  options: { cursor?: string; limit?: number; includeDeleted?: boolean } = {}
 ) {
   return fetchPage<Collection>(
     `collections/${parentId}/children`,
-    { limit: options.limit ?? COLLECTIONS_PAGE_SIZE },
+    {
+      limit: options.limit ?? COLLECTIONS_PAGE_SIZE,
+      includeDeleted: options.includeDeleted ? true : undefined,
+    },
     options.cursor
   );
 }
@@ -124,11 +130,20 @@ export function useCollectionChildren(
 }
 
 /** Readable ancestors, root first. */
-export function useCollectionAncestors(collectionId: string | null | undefined) {
+export function useCollectionAncestors(
+  collectionId: string | null | undefined,
+  expectedStatuses?: readonly number[]
+) {
   return useQuery<Collection[], ApiError>({
     queryKey: collectionKeys.ancestors(collectionId ?? ''),
     queryFn: async ({ signal }) =>
-      (await getData<AncestorsResponse>(`collections/${collectionId}/ancestors`, signal)).items,
+      (
+        await getData<AncestorsResponse>(
+          `collections/${collectionId}/ancestors`,
+          signal,
+          expectedStatuses
+        )
+      ).items,
     enabled: Boolean(collectionId),
     staleTime: 60 * 1000,
     retry: retryWhileSettingUp(collectionId, shouldRetryQuery),
@@ -159,16 +174,4 @@ export function useRecoverCollection() {
       await invalidateCollectionListViews(queryClient);
     },
   });
-}
-
-/** Validate against the type's newer block major and adopt it. */
-export function useUpgradeCollectionType() {
-  const queryClient = useQueryClient();
-  return useMutation<Collection, ApiError, { id: string; major: number; expectedVersion?: number }>(
-    {
-      mutationFn: ({ id, major, expectedVersion }) =>
-        sendData<Collection>('post', `collections/${id}/upgrade-type`, { major, expectedVersion }),
-      onSuccess: (collection) => setCollectionData(queryClient, collection.id, collection),
-    }
-  );
 }

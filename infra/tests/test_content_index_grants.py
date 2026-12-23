@@ -163,7 +163,14 @@ class TestIndexesStack:
     ) -> None:
         rules = template.find_resources(
             "AWS::Events::Rule",
-            {"Properties": {"EventPattern": {"detail-type": ["BlockVersionPublished"]}}},
+            {
+                "Properties": {
+                    "EventPattern": {
+                        # A publish, and an index setting changed in place.
+                        "detail-type": ["BlockVersionPublished", "BlockSettingsUpdated"]
+                    }
+                }
+            },
         )
         assert len(rules) == len(ContentIndex.SCHEMA_DERIVED_FAMILIES)
 

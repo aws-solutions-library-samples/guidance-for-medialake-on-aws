@@ -3,7 +3,7 @@
  *
  * The single-asset review workspace (asset viewer, annotation drawing,
  * conversation panel, per-segment decision panel) comes later and is not built in
- * wave 1. This file is intentionally kept but unwired; the wave-1 detail route
+ * yet. This file is intentionally kept but unwired; the current detail route
  * renders a minimal shell via `ReviewDetailRoute`. The previous mock-backed
  * scaffold is recoverable from git history.
  */

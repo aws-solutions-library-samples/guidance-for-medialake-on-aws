@@ -13,11 +13,7 @@ import { api } from '@/shared/api';
 import { Skeleton, Tab, TabList, TabPanel, Tabs } from '@/shared/components/ui/primitives';
 
 export type StepDocumentKind =
-  | 'arguments'
-  | 'result'
-  | 'model-request'
-  | 'model-response'
-  | 'error';
+  'arguments' | 'result' | 'model-request' | 'model-response' | 'error';
 
 export interface StepDocument {
   kind: StepDocumentKind;

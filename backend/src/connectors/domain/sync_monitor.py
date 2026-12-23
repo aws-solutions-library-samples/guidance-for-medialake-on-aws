@@ -16,6 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from .sync_engine import scanned_totals
 from .sync_keys import report_prefix
 
 # S3 Batch Operations job status -> normalized job-card vocabulary.
@@ -214,4 +215,6 @@ def history_stats(stored: dict[str, Any], job_row: dict[str, Any] | None) -> dic
         "objects_updated": int(s.get("objects_updated") or 0),
         "objects_skipped": int(s.get("objects_skipped") or 0),
         "errors": int(s.get("errors") or 0),
+        # A count's totals, when the worker reported them.
+        **scanned_totals(s),
     }

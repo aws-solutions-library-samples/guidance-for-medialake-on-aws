@@ -66,6 +66,18 @@ export const Route = createFileRoute('/login')({
  */
 type LoginMode = 'credentials' | 'mfa' | 'new-password' | 'forgot-password' | 'reset-code';
 
+let prefilledPasswordRead: string | undefined;
+
+/** Read the fragment password once; repeat calls return that first answer until released. */
+function takePrefilledPassword(): string {
+  prefilledPasswordRead ??= takePasswordFromFragment();
+  return prefilledPasswordRead;
+}
+
+function releasePrefilledPassword(): void {
+  prefilledPasswordRead = undefined;
+}
+
 /**
  * LoginPage Component
  *
@@ -101,12 +113,14 @@ function LoginPage() {
     initialMode === 'reset' ? 'reset-code' : 'credentials'
   );
   const [email, setEmail] = useState(initialEmail ?? '');
-  const [password, setPassword] = useState('');
+  const [prefilledPassword] = useState(takePrefilledPassword);
+  const [password, setPassword] = useState(prefilledPassword);
   const [mfaCode, setMfaCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  // True from the first render when a prefilled link signs in on arrival (see below).
+  const [isSubmitting, setIsSubmitting] = useState(() => !!(prefilledPassword && initialEmail));
   const [localError, setLocalError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(message || null);
 
@@ -117,12 +131,14 @@ function LoginPage() {
   const hasNavigatedRef = useRef(false);
 
   // Watch for auth status changes
+  const [seenStatus, setSeenStatus] = useState<typeof session.status | null>(null);
+  if (seenStatus !== session.status) {
+    setSeenStatus(session.status);
+    if (session.status === 'MFA_REQUIRED') setFormMode('mfa');
+    else if (session.status === 'NEW_PASSWORD_REQUIRED') setFormMode('new-password');
+  }
   useEffect(() => {
-    if (session.status === 'MFA_REQUIRED') {
-      setFormMode('mfa');
-    } else if (session.status === 'NEW_PASSWORD_REQUIRED') {
-      setFormMode('new-password');
-    } else if (session.status === 'AUTHENTICATED' && !hasNavigatedRef.current) {
+    if (session.status === 'AUTHENTICATED' && !hasNavigatedRef.current) {
       // Redirect after successful auth
       hasNavigatedRef.current = true;
       const redirectTo = getRedirectUrl({ redirect: redirectParam });
@@ -166,17 +182,29 @@ function LoginPage() {
   // in. A failed attempt leaves both fields filled and the error shown, so the
   // person can still press Sign in themselves.
   //
-  // In an effect rather than a useState initializer: StrictMode runs initializers
-  // twice, and the second run would find the fragment already stripped. The
-  // effect's StrictMode re-run likewise finds nothing, so it signs in only once.
+  // The password is read in a useState initializer (state set from an effect would cost a
+  // second render). StrictMode runs initializers twice and the second run would find the
+  // fragment already stripped, so `takePrefilledPassword` holds the first answer until the
+  // mount effect below releases it. That effect's StrictMode re-run is guarded by a ref, so
+  // it signs in only once.
   const prefillTakenRef = useRef(false);
   useEffect(() => {
     if (prefillTakenRef.current) return;
     prefillTakenRef.current = true;
-    const prefilled = takePasswordFromFragment();
-    if (!prefilled) return;
-    setPassword(prefilled);
-    if (initialEmail) void submitCredentials(initialEmail, prefilled);
+    releasePrefilledPassword();
+    if (prefilledPassword && initialEmail) {
+      // The same sign-in as `submitCredentials`; `isSubmitting` already starts true for it.
+      clearError();
+      void (async () => {
+        try {
+          await signIn(initialEmail, prefilledPassword);
+        } catch {
+          // Error is handled by auth context and displayed via session.error
+        } finally {
+          setIsSubmitting(false);
+        }
+      })();
+    }
     // Mount-only: the fragment exists once, at arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

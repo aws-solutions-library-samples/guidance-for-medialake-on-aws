@@ -10,9 +10,16 @@ Decodes the audio essence of any ffmpeg-decodable source (audio file, or the aud
 
 Runs on ECS Fargate, so a whole original of any length can be decoded: the state's
 `timeout_seconds` (default 4 hours) is the only wall clock, and `heartbeat_seconds` bounds a task
-that never starts. The Analysis Audio Pipeline uses it. It shares its handler with
+that never starts. The Analysis Audio Pipeline uses it. It runs the handler of
 [Audio Normalize (canonical WAV)](../audio-normalize/README.md), the Lambda node, so both produce
 the same analysis WAV; use that one for steps that usually reuse an existing WAV.
+
+### Source
+
+This node holds no handler of its own. Its image copies `audio-normalize/1.0.0/src/` (the handler
+and its `requirements.txt`), so a fix to that handler ships in both nodes. The image build hashes
+that folder too, so a change there rebuilds this image. Lint gate G28 refuses a second copy of the
+handler in this folder.
 
 ## Inputs
 

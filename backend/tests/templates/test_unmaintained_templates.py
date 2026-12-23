@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 import yaml
 
 from tests.shipped_templates import (
@@ -97,19 +96,23 @@ def test_every_registry_entry_is_documented() -> None:
         assert entry.get("use_instead"), f"{package_id} must say what to import instead"
 
 
-@pytest.mark.parametrize("package_id", sorted(PACKAGES))
-def test_every_unmaintained_package_is_still_shipped(package_id: str) -> None:
-    """Held back from publication, not deleted; editing this file is how one is withdrawn."""
-    assert _versions(packages_root() / package_id), (
-        f"{package_id} is gone; drop it from the registry"
-    )
+def test_every_unmaintained_package_is_still_shipped() -> None:
+    """Held back from publication, not deleted; editing this file is how one is withdrawn.
+
+    The registry may be empty, so these four tests loop instead of parametrizing: an empty
+    parameter set made pytest skip them.
+    """
+    for package_id in sorted(PACKAGES):
+        assert _versions(packages_root() / package_id), (
+            f"{package_id} is gone; drop it from the registry"
+        )
 
 
-@pytest.mark.parametrize("resource_id", sorted(RESOURCES))
-def test_every_unmaintained_resource_is_still_shipped_under_its_kind(resource_id: str) -> None:
-    directory = _resource_dir(resource_id)
-    assert directory.parent.name == f"{RESOURCES[resource_id]}s", (resource_id, directory)
-    assert _versions(directory)
+def test_every_unmaintained_resource_is_still_shipped_under_its_kind() -> None:
+    for resource_id in sorted(RESOURCES):
+        directory = _resource_dir(resource_id)
+        assert directory.parent.name == f"{RESOURCES[resource_id]}s", (resource_id, directory)
+        assert _versions(directory)
 
 
 def test_resources_are_exactly_those_only_unmaintained_packages_carry() -> None:
@@ -161,16 +164,16 @@ def test_nothing_unmaintained_hydrates() -> None:
     assert not hydrated, f"unmaintained templates declare hydration: {hydrated}"
 
 
-@pytest.mark.parametrize("entry", sorted([*PACKAGES, *RESOURCES]))
-def test_the_readme_says_so(entry: str) -> None:
-    root = packages_root() / entry if entry in PACKAGES else _resource_dir(entry)
-    readme = root / "README.md"
-    assert readme.is_file(), f"{entry} has no README to carry the notice"
-    assert NOTICE in readme.read_text(encoding="utf-8"), f"{readme} lost its notice"
+def test_the_readme_says_so() -> None:
+    for entry in sorted([*PACKAGES, *RESOURCES]):
+        root = packages_root() / entry if entry in PACKAGES else _resource_dir(entry)
+        readme = root / "README.md"
+        assert readme.is_file(), f"{entry} has no README to carry the notice"
+        assert NOTICE in readme.read_text(encoding="utf-8"), f"{readme} lost its notice"
 
 
-@pytest.mark.parametrize("package_id", sorted(PACKAGES))
-def test_the_replacements_are_shipped_and_maintained(package_id: str) -> None:
-    for replacement in PACKAGES[package_id]["use_instead"]:
-        assert replacement not in PACKAGES, f"{replacement} is itself unmaintained"
-        assert _versions(packages_root() / replacement), f"{replacement} is not shipped"
+def test_the_replacements_are_shipped_and_maintained() -> None:
+    for package_id in sorted(PACKAGES):
+        for replacement in PACKAGES[package_id]["use_instead"]:
+            assert replacement not in PACKAGES, f"{replacement} is itself unmaintained"
+            assert _versions(packages_root() / replacement), f"{replacement} is not shipped"

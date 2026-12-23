@@ -175,6 +175,11 @@ class TestFailures:
             for e in c.kwargs["Entries"]
         ]
         assert len(sent) == 12 and sqs.send_message_batch.call_count == 2  # 10 per batch
+        assert {
+            e["MessageAttributes"]["tenant_id"]["StringValue"]
+            for c in sqs.send_message_batch.call_args_list
+            for e in c.kwargs["Entries"]
+        } == {"t1"}
         assert sent[0] == {
             "connectorId": "conn-1",
             "tenantId": "t1",

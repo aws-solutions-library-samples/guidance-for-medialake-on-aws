@@ -44,12 +44,20 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "objectType", "show": "card", "job": "subtitle" },
+      { "name": "quantity", "show": "card" },
+      { "name": "size", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "keyArt", "show": "card", "job": "thumbnail" },
+      { "name": "externalIds", "show": "card" }
+    ],
     "icon": "gem",
     "color": "violet",
     "pluralDisplayName": "Narrative objects",
-    "titleField": "name",
-    "subtitleField": "objectType",
-    "thumbnailField": "keyArt",
     "listColumns": [
       "name",
       "objectType",

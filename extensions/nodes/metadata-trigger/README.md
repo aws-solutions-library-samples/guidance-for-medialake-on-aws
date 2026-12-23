@@ -5,7 +5,7 @@ that match. Example — run only for confident news that is a finished programme
 
 ```json
 {
-  "namespace": "{{ref:schema.content.routing}}",
+  "namespace": "analysis.content-routing",
   "where": [
     {"field": "editorialDomain", "op": "in", "values": ["news"]},
     {"field": "editorialDomainConfidence", "op": "gte", "value": 0.9},

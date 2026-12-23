@@ -46,9 +46,9 @@ from domain.models import (  # noqa: E402
     MemberRole,
     Tenant,
     TenantBranding,
-    TenantFeatures,
     TenantLimits,
     TenantMember,
+    TenantSettings,
     TenantStatus,
 )
 
@@ -75,10 +75,8 @@ def _raw_tenant_dynamo_item(**overrides) -> dict:
             "max_assets": 5000,
             "max_collections": 500,
         },
-        "feature_flags": {
-            "semantic_search": True,
-            "workflow_canvas": True,
-            "api_keys": True,
+        "settings": {
+            "api_keys_enabled": True,
         },
         "branding": {
             "logo_url": "https://example.com/logo.png",
@@ -121,7 +119,7 @@ def _make_tenant(**overrides) -> Tenant:
         "limits": TenantLimits(
             max_users=50, max_storage_gb=200, max_assets=5000, max_collections=500
         ),
-        "features": TenantFeatures(semantic_search=True, api_keys=False),
+        "settings": TenantSettings(api_keys_enabled=False),
         "branding": TenantBranding(
             logo_url="https://example.com/logo.png", primary_color="#FF5733", app_name="TestApp"
         ),
@@ -169,8 +167,7 @@ class TestTenantFromDynamoItem:
         assert model.is_default is False
         assert model.limits.max_users == 50
         assert model.limits.max_storage_gb == 200
-        assert model.features.api_keys is True
-        assert model.features.semantic_search is True
+        assert model.settings.api_keys_enabled is True
         assert model.branding.logo_url == "https://example.com/logo.png"
         assert model.branding.primary_color == "#FF5733"
         assert model.created_at == "2024-01-01T00:00:00Z"
@@ -192,7 +189,7 @@ class TestTenantFromDynamoItem:
         assert model.status == TenantStatus.ACTIVE
         assert model.is_default is False
         assert model.limits.max_users == 100
-        assert model.features.semantic_search is True
+        assert model.settings.api_keys_enabled is True
         assert model.branding.logo_url is None
         assert model.created_at is None
         assert model.created_by is None
@@ -255,7 +252,7 @@ class TestTenantResponse:
         assert "isDefault" in dumped
         assert "createdAt" in dumped
         assert "updatedAt" in dumped
-        assert "featureFlags" in dumped
+        assert "settings" in dumped
         # snake_case keys should NOT appear
         assert "tenant_id" not in dumped
         assert "is_default" not in dumped
@@ -290,7 +287,7 @@ class TestTenantResponse:
             "isDefault",
             "status",
             "limits",
-            "featureFlags",
+            "settings",
             "branding",
             "createdAt",
             "updatedAt",
@@ -326,12 +323,12 @@ class TestTenantSummary:
         assert summary["isDefault"] is False
 
     def test_summary_excludes_detail_fields(self):
-        """Summary does not include limits, featureFlags, branding."""
+        """Summary does not include limits, settings, branding."""
         tenant = _make_tenant()
         summary = TenantSummary.from_domain(tenant).model_dump(mode="json", by_alias=True)
 
         assert "limits" not in summary
-        assert "featureFlags" not in summary
+        assert "settings" not in summary
         assert "branding" not in summary
 
 
@@ -386,15 +383,15 @@ class TestTenantMemberResponse:
 # Strategy: generate arbitrary extra keys that are NOT domain model fields
 #: Field names the "extra entries" strategy must NOT generate, DERIVED from the models.
 #:
-#: These were two handwritten sets, and they drifted: `Tenant` grew a `features` field that the
-#: copy never learned about, so the strategy could generate `{"features": ""}` — a plain string
+#: These were two handwritten sets, and they drifted: `Tenant` grew a `settings` field that the
+#: copy never learned about, so the strategy could generate `{"settings": ""}` — a plain string
 #: where the model requires a mapping — and the test failed with a Pydantic ValidationError that
 #: looked like a model bug rather than a strategy bug. Hypothesis found it on example ~N, so it
 #: surfaced as an intermittent failure in whichever run happened to reach it.
 #:
 #: Derived from `model_fields`, both because a mirror of a model's field names has no reason to
-#: be maintained by hand and because the aliases matter too: a wire key like `featureFlags`
-#: hydrates the same field as `features`, so generating it would collide just as badly.
+#: be maintained by hand and because the aliases matter too: a wire key that hydrates a
+#: model field would collide just as badly if the strategy generated it.
 def _model_keys(*models: type) -> set[str]:
     keys: set[str] = set()
     for model in models:
@@ -458,8 +455,8 @@ class TestTenantDefaultsProperty:
         assert model.is_default is False
         assert isinstance(model.limits, TenantLimits)
         assert model.limits.max_users == 100
-        assert isinstance(model.features, TenantFeatures)
-        assert model.features.semantic_search is True
+        assert isinstance(model.settings, TenantSettings)
+        assert model.settings.api_keys_enabled is True
         assert isinstance(model.branding, TenantBranding)
         assert model.branding.logo_url is None
         assert model.created_at is None
@@ -501,34 +498,52 @@ class TestTenantDefaultsProperty:
 # ---------------------------------------------------------------------------
 
 
-class TestOnboardingFeatureFlag:
-    """The org-level ``onboardingEnabled`` flag round-trips through the models.
+_REMOVED_SNAKE = ("semantic_search", "workflow_canvas", "onboarding_enabled")
+_REMOVED_CAMEL = ("semanticSearch", "workflowCanvas", "onboardingEnabled")
 
-    When False, platform admins have disabled the onboarding experience
-    org-wide. It defaults to True so existing tenants keep onboarding enabled.
+
+class TestRemovedTenantFlags:
+    """``semantic_search``, ``workflow_canvas`` and ``onboarding_enabled`` are gone.
+
+    Nothing read them to gate anything. Semantic search and the workflow canvas are
+    not switchable per tenant, and onboarding has its own record in the config
+    service. A stored row may still hold the old keys: they are ignored, never
+    migrated.
     """
 
-    def test_domain_default_is_true(self):
-        assert TenantFeatures().onboarding_enabled is True
+    def test_domain_model_has_no_removed_field(self):
+        for name in _REMOVED_SNAKE:
+            assert name not in TenantSettings.model_fields
 
-    def test_response_includes_onboarding_enabled(self):
-        tenant = _make_tenant(features=TenantFeatures(onboarding_enabled=False))
-        dumped = TenantResponse.from_domain(tenant).model_dump(mode="json", by_alias=True)
-        assert dumped["featureFlags"]["onboardingEnabled"] is False
+    def test_response_has_no_removed_key(self):
+        dumped = TenantResponse.from_domain(_make_tenant()).model_dump(mode="json", by_alias=True)
+        for name in _REMOVED_CAMEL:
+            assert name not in dumped["settings"]
 
-    def test_update_request_accepts_onboarding_enabled(self):
-        from api.models import UpdateTenantFeaturesRequest
+    def test_update_request_refuses_a_removed_key(self):
+        import pytest
+        from api.models import UpdateTenantSettingsRequest
+        from pydantic import ValidationError
 
-        req = UpdateTenantFeaturesRequest.model_validate({"onboardingEnabled": False})
-        updates = req.model_dump(exclude_unset=True, by_alias=True)
-        assert updates == {"onboardingEnabled": False}
+        for name in _REMOVED_CAMEL:
+            with pytest.raises(ValidationError):
+                UpdateTenantSettingsRequest.model_validate({name: False})
 
-    def test_hydrates_onboarding_enabled_from_storage(self):
+    def test_stored_removed_keys_are_ignored(self):
         cleaned = strip_dynamo_keys(
-            _raw_tenant_dynamo_item(feature_flags={"onboarding_enabled": False})
+            _raw_tenant_dynamo_item(
+                settings={
+                    "semantic_search": False,
+                    "workflow_canvas": False,
+                    "onboarding_enabled": False,
+                    "api_keys_enabled": False,
+                }
+            )
         )
         model = Tenant.model_validate(cleaned)
-        assert model.features.onboarding_enabled is False
+        assert model.settings.api_keys_enabled is False
+        for name in _REMOVED_SNAKE:
+            assert not hasattr(model.settings, name)
 
 
 # ---------------------------------------------------------------------------
@@ -540,22 +555,22 @@ class TestCollectionsTenantWideGrantsSetting:
     """``collections.tenant_wide_grants_enabled`` is a tenant feature flag, default on.
 
     Auth's authorizer, the WebSocket subscribe check and Collections read it straight from
-    the ``feature_flags`` map (``shared_utilities.tenant_settings``), so the stored key is a
+    the ``settings`` map (``shared_utilities.tenant_settings``), so the stored key is a
     contract between this service and them.
     """
 
     def test_domain_default_is_on(self):
-        assert TenantFeatures().collections_tenant_wide_grants_enabled is True
+        assert TenantSettings().collections_tenant_wide_grants_enabled is True
 
     def test_response_carries_it_in_camel_case(self):
-        tenant = _make_tenant(features=TenantFeatures(collections_tenant_wide_grants_enabled=False))
+        tenant = _make_tenant(settings=TenantSettings(collections_tenant_wide_grants_enabled=False))
         dumped = TenantResponse.from_domain(tenant).model_dump(mode="json", by_alias=True)
-        assert dumped["featureFlags"]["collectionsTenantWideGrantsEnabled"] is False
+        assert dumped["settings"]["collectionsTenantWideGrantsEnabled"] is False
 
     def test_update_request_accepts_it_and_a_partial_update_names_only_it(self):
-        from api.models import UpdateTenantFeaturesRequest
+        from api.models import UpdateTenantSettingsRequest
 
-        req = UpdateTenantFeaturesRequest.model_validate(
+        req = UpdateTenantSettingsRequest.model_validate(
             {"collectionsTenantWideGrantsEnabled": False}
         )
         assert req.model_dump(exclude_unset=True, by_alias=True) == {
@@ -570,11 +585,60 @@ class TestCollectionsTenantWideGrantsSetting:
         }
 
     def test_a_tenant_with_no_stored_value_hydrates_on(self):
-        cleaned = strip_dynamo_keys(_raw_tenant_dynamo_item(feature_flags={"api_keys": True}))
-        assert Tenant.model_validate(cleaned).features.collections_tenant_wide_grants_enabled
+        cleaned = strip_dynamo_keys(_raw_tenant_dynamo_item(settings={"api_keys_enabled": True}))
+        assert Tenant.model_validate(cleaned).settings.collections_tenant_wide_grants_enabled
 
     def test_a_stored_off_hydrates_off(self):
         cleaned = strip_dynamo_keys(
-            _raw_tenant_dynamo_item(feature_flags={"collections_tenant_wide_grants_enabled": False})
+            _raw_tenant_dynamo_item(settings={"collections_tenant_wide_grants_enabled": False})
         )
-        assert not Tenant.model_validate(cleaned).features.collections_tenant_wide_grants_enabled
+        assert not Tenant.model_validate(cleaned).settings.collections_tenant_wide_grants_enabled
+
+
+# ---------------------------------------------------------------------------
+# Unit Tests — the old names are gone (feature_flags / featureFlags / apiKeys)
+# ---------------------------------------------------------------------------
+
+
+class TestOldNamesAreGone:
+    """No reader accepts the old names. A row holding only ``feature_flags`` reads as defaults."""
+
+    def test_a_row_holding_only_the_old_map_reads_as_defaults(self):
+        item = _raw_tenant_dynamo_item(
+            feature_flags={"api_keys": False, "collections_tenant_wide_grants_enabled": False}
+        )
+        del item["settings"]
+        model = Tenant.model_validate(strip_dynamo_keys(item))
+        assert model.settings == TenantSettings()
+        assert model.settings.api_keys_enabled is True
+        assert model.settings.collections_tenant_wide_grants_enabled is True
+
+    def test_the_response_names_settings_and_not_feature_flags(self):
+        dumped = TenantResponse.from_domain(_make_tenant()).model_dump(mode="json", by_alias=True)
+        assert "featureFlags" not in dumped
+        assert dumped["settings"]["apiKeysEnabled"] is False
+        assert "apiKeys" not in dumped["settings"]
+
+    def test_the_update_request_refuses_the_old_member_name(self):
+        import pytest
+        from api.models import UpdateTenantSettingsRequest
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            UpdateTenantSettingsRequest.model_validate({"apiKeys": False})
+        assert UpdateTenantSettingsRequest.model_validate({"apiKeysEnabled": False}).model_dump(
+            exclude_unset=True, by_alias=True
+        ) == {"apiKeysEnabled": False}
+
+    def test_the_create_request_refuses_feature_flags(self):
+        import pytest
+        from api.models import CreateTenantRequest
+        from pydantic import ValidationError
+
+        base = {"name": "Acme", "firstAdmin": {"email": "a@example.com"}}
+        with pytest.raises(ValidationError):
+            CreateTenantRequest.model_validate({**base, "featureFlags": {"apiKeys": False}})
+        created = CreateTenantRequest.model_validate(
+            {**base, "settings": {"apiKeysEnabled": False}}
+        )
+        assert created.settings.apiKeysEnabled is False

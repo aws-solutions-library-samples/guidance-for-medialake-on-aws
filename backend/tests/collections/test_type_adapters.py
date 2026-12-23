@@ -23,8 +23,8 @@ class FakeSchemaClient:
         self.block, self.artifact, self.down = block, artifact, down
         self.calls = []
 
-    def block_by_namespace(self, tenant_id, namespace):
-        self.calls.append(("block", tenant_id, namespace))
+    def namespace_config(self, tenant_id, namespace):
+        self.calls.append(("config", tenant_id, namespace))
         if self.down:
             raise SchemaUnavailableError("down")
         return self.block
@@ -48,29 +48,41 @@ def artifact(schema=None):
 
 class TestSchemaBlockSource:
     def test_a_collection_block_resolves_to_its_compiled_schema(self):
-        client = FakeSchemaClient({"blockId": "b1", "scope": "collection"}, artifact())
-        schema = SchemaBlockSource(client).block_schema(TENANT, "demo_ns", 2)
+        client = FakeSchemaClient(
+            {"blockId": "b1", "scope": "collection", "resolvableMajor": 2}, artifact()
+        )
+        schema = SchemaBlockSource(client).block_schema(TENANT, "demo_ns")
         assert (schema.namespace, schema.major, schema.content_hash) == ("demo_ns", 2, "h1")
         assert schema.schema == {"type": "object"}
-        assert client.calls == [("block", TENANT, "demo_ns"), ("artifact", TENANT, "b1", 2)]
+        # The newest live major comes from the namespace config, never from the caller.
+        assert client.calls == [("config", TENANT, "demo_ns"), ("artifact", TENANT, "b1", 2)]
 
     @pytest.mark.parametrize(
         ("block", "art", "text"),
         [
             (None, None, "No schema block"),
             ({"blockId": "b1", "scope": "entity"}, artifact(), "not a collection block"),
-            ({"blockId": "b1", "scope": "collection"}, None, "no published major 2"),
+            (
+                {"blockId": "b1", "scope": "collection", "resolvableMajor": None},
+                None,
+                "no live major",
+            ),
+            (
+                {"blockId": "b1", "scope": "collection", "resolvableMajor": 2},
+                None,
+                "no published major 2",
+            ),
         ],
     )
     def test_refusals_are_block_errors(self, block, art, text):
         with pytest.raises(CollectionValidationError) as err:
-            SchemaBlockSource(FakeSchemaClient(block, art)).block_schema(TENANT, "demo_ns", 2)
+            SchemaBlockSource(FakeSchemaClient(block, art)).block_schema(TENANT, "demo_ns")
         assert err.value.error_code == "TYPE_BLOCK_INVALID"
         assert text in err.value.message
 
     def test_schema_being_down_is_a_503_not_a_block_error(self):
         with pytest.raises(SchemaUnavailableError):
-            SchemaBlockSource(FakeSchemaClient(down=True)).block_schema(TENANT, "demo_ns", 2)
+            SchemaBlockSource(FakeSchemaClient(down=True)).block_schema(TENANT, "demo_ns")
 
 
 class Response:

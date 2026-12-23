@@ -82,7 +82,7 @@ export interface ParameterFormProps {
 export function ParameterForm({
   parameters,
   sections,
-  values,
+  values: valuesProp,
   pins,
   onChange,
   onUseDefault,
@@ -108,8 +108,8 @@ export function ParameterForm({
   const isPreset = surface === 'preset';
   const byName = new Map(parameters.map((p) => [p.name, p]));
   // What the boxes show: in a preset, the node defaults under the keys it sets.
-  const setKeys = values;
-  values = isPreset ? { ...parameterDefaults(parameters), ...setKeys } : values;
+  const setKeys = valuesProp;
+  const values = isPreset ? { ...parameterDefaults(parameters), ...setKeys } : valuesProp;
   const unknownKeys = isPreset ? Object.keys(setKeys).filter((k) => !byName.has(k)) : [];
   const { placements, groups } =
     tiers ?? assignTiers(parameters, values, { sections, externalFacts });

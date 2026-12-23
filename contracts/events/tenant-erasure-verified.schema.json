@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tenant-erasure-verified.schema.json",
+  "title": "TenantErasureVerified",
+  "description": "The audit domain's cross-domain erasure verdict for a deleted tenant, emitted after observing the TenantDataErased acks: verified is true when every domain in EXPECTED_ERASURE_DOMAINS acked and no remnants were found; missing_domains lists domains that never acked (an incomplete cascade to investigate). Published by the audit deprovision worker (backend/src/audit/domain/events.py). Open-content (unknown fields ignored).",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "TenantErasureVerified" },
+    "source": { "const": "media-lake.audit" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "event_id", "timestamp", "verified"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "acked_domains": { "type": "array", "items": { "type": "string" } },
+        "missing_domains": { "type": "array", "items": { "type": "string" } },
+        "erasure_contract_version": { "type": "string" },
+        "activity": { "$ref": "common.defs.schema.json#/$defs/activity" }
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 """Packaging lint / manifest conformance suite for migration cohorts A & B.
 
 Cohort A: five migrated Python media & asset nodes.
-Cohort B: three migrated JavaScript (Node 24) media nodes.
+Cohort B: migrated JavaScript (Node 24) media nodes.
 
 Validates that each migrated node's manifest declares:
 
@@ -41,7 +41,6 @@ PYTHON_MEDIA_NODES = [
 
 # Cohort B: JavaScript nodes on the async-only Node 24 wrapper.
 JS_NODES = [
-    "image-metadata-extract",
     "source-media-info",
 ]
 
@@ -209,9 +208,8 @@ EXPECTED_DETERMINISM = {
     "s3-copy": True,
     "representation-register": False,
     "update-asset-metadata": False,
-    # Cohort B — all three read/process external media; metadata extraction
+    # Cohort B — both read/process external media; metadata extraction
     # is environment-dependent (library versions, byte-range probing).
-    "image-metadata-extract": False,
     "image-proxy": False,
     "source-media-info": False,
     # Read-only, but it reads external state that changes: the same query against
@@ -420,12 +418,6 @@ def test_essence_outputs_are_specifically_typed(node_name, manifest):
 # the migration says its handles mean. The old strings are kept beside each entry
 # because they are the contract these kinds replace.
 JS_EXPECTED_HANDLE_TYPES = {
-    "image-metadata-extract": {
-        # was: image: [image]
-        "inputs": {"image": (["image"], None)},
-        # was: metadata: [image_metadata], failure: [error]
-        "outputs": {"metadata": (["data"], "image_metadata"), "failure": (["error"], None)},
-    },
     # Renamed from `image-proxy-thumbnail`, which is what left this suite red:
     # the manifest path no longer existed, so the fixture raised for every
     # case it fed. Handle names are re-derived from the shipped 1.0.0 manifest —

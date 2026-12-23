@@ -142,6 +142,34 @@ class MembershipStore:
         response = self._table.get_item(Key=membership_key(user_id, tenant_id), ConsistentRead=True)
         return response.get("Item")
 
+    def get_many(self, user_ids: Collection[str], tenant_id: str) -> dict[str, dict[str, Any]]:
+        """Membership rows of many users in one tenant, by user id (absent users are left out).
+
+        ``BatchGetItem``, 100 keys a call, strongly consistent; keys DynamoDB did not process
+        are asked for again, so the answer is complete or the call raises.
+        """
+        found: dict[str, dict[str, Any]] = {}
+        client = self._table.meta.client
+        table_name = self._table.name
+        ids = list(dict.fromkeys(user_ids))
+        for start in range(0, len(ids), 100):
+            pending: dict[str, Any] = {
+                table_name: {
+                    "Keys": [membership_key(uid, tenant_id) for uid in ids[start : start + 100]],
+                    "ConsistentRead": True,
+                }
+            }
+            for _attempt in range(5):
+                response = client.batch_get_item(RequestItems=pending)
+                for item in response.get("Responses", {}).get(table_name, []):
+                    found[str(item["PK"])[len("USER#") :]] = item
+                pending = response.get("UnprocessedKeys") or {}
+                if not pending:
+                    break
+            else:
+                raise RuntimeError("BatchGetItem left keys unprocessed after 5 attempts")
+        return found
+
     def list_for_user(self, user_id: str) -> list[dict[str, Any]]:
         """Every membership row of the user, all statuses (paginated, consistent)."""
         from boto3.dynamodb.conditions import Key

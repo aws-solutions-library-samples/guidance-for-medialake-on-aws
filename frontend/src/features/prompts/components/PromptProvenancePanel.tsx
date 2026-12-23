@@ -247,9 +247,7 @@ export function PromptProvenancePanel({
   // The recompiled version's segment definitions, when it is a segmentation prompt:
   // the same request the as-sent view shows, rebuilt from the version.
   const recompiledContract = recompiled?.outputContract as
-    | { enforcementMode?: string; segmentDefinitions?: SentSegmentDefinition[] }
-    | null
-    | undefined;
+    { enforcementMode?: string; segmentDefinitions?: SentSegmentDefinition[] } | null | undefined;
   const recompiledDefinitions =
     recompiledContract?.enforcementMode === 'segment_definition_array'
       ? (recompiledContract.segmentDefinitions ?? [])

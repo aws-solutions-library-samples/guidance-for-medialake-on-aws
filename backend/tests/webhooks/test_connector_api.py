@@ -48,7 +48,8 @@ def test_the_connectors_service_creates_pauses_and_revokes(service_api):
     endpoint_id = data["endpointId"]
     assert data["url"] == f"https://hooks.appexample.com/hooks/{endpoint_id}"
     assert data["connectorId"] == CONNECTOR
-    assert set(data) == {"endpointId", "url", "status", "connectorId"}
+    assert set(data) == {"endpointId", "url", "status", "connectorId", "profileContext"}
+    assert data["profileContext"] == {}  # TAMS has none
 
     again, repeat = _call(
         service_api.app, "POST", "/webhooks/connector-endpoints", service_api.body

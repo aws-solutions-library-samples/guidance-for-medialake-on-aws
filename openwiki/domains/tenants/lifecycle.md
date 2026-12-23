@@ -40,7 +40,7 @@ sources:
 ## Overview
 
 A tenant record has a status of `provisioning`, `active`, `inactive`, `suspended` or `deleted`. Platform actors
-create a tenant, edit its name, limits, feature flags and branding, and move it between statuses.
+create a tenant, edit its name, limits, settings and branding, and move it between statuses.
 Deleting a tenant erases its record and its delegation postures and asks every other domain to
 erase its own data for the tenant.
 
@@ -54,7 +54,7 @@ erase its own data for the tenant.
 - The service generates the tenant identifier as `tnt_` followed by 16 hexadecimal characters.
   A caller cannot supply one.
 - The record is written with status `provisioning` and `is_default` false, conditioned on the key not
-  existing. `limits`, `featureFlags` and `branding` in the request override the defaults listed
+  existing. `limits`, `settings` and `branding` in the request override the defaults listed
   in the [overview](overview.md#configuration).
 - The first administrator is not part of the tenant record. The route publishes `TenantCreated`
   with the administrator's email and names, and the Permissions service seeds the

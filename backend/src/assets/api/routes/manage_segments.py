@@ -92,6 +92,7 @@ from domain.pipeline_write_targets import (
 )
 from domain.review_hold import decide_repoint, hold_released, validate_new_hold
 from domain.segment_service import (
+    block_checked_payload,
     derive_group,
     deterministic_segment_id,
     diff_segment_versions,
@@ -115,6 +116,7 @@ from infra.lane_repository import (
     PendingConflict,
     VersionNotApplied,
     WriteResult,
+    present_version,
 )
 from infra.namespace_catalog_resolver import SegmentNamespaceCatalogResolver
 from infra.namespace_config_resolver import NamespaceConfigWriteModeResolver
@@ -132,6 +134,12 @@ from shared_utilities.metadata_gate import (
     resolve_gate_outcome,
 )
 from shared_utilities.metadata_grants_resolution import resolve_effective_grants
+from shared_utilities.namespace_governance import (
+    REPRESENTATION_SCOPE,
+    NamespaceNotGoverned,
+    NamespaceNoUsableMajor,
+    require_scope,
+)
 from shared_utilities.pagination import parse_page_size
 from shared_utilities.provenance import normalize_stamp
 from shared_utilities.time_utils import utc_iso
@@ -249,57 +257,54 @@ def _asset_duration_seconds(tenant_id: str, asset_id: str, core: dict) -> float 
     )
 
 
-def _resolve_namespace_or_respond(namespace: str):
-    """Steps 3 of the enforcement order — returns (gate_cfg, degraded, error).
+def _resolve_write_namespace(namespace: str):
+    """Step 3 of the enforcement order for a write — returns ``(gate_cfg, error)``.
 
-    * resolved with grain=segment → (cfg, False, None)
-    * resolved with another grain → (None, False, 422 response)
-    * resolved, block archived    → (None, False, 422 response) — an archived major
-      accepts no writes (lifecycle.json), and with no resolvable major the write
-      would otherwise land `unvalidated`
-    * authoritative no-record       → raises NotFoundError (the segment
-      plane REQUIRES the record; distinguisher is the ABSENCE of 'grain' on the
-      ungoverned shape, pinned by the resolver tests)
-    * degraded resolve            → (cfg, True, None) — fail-closed candidate,
-      grain unenforced, validation skipped (nothing can reach production)
+    The namespace rule applies in full: no block claims the namespace → 422
+    ``METADATA_NAMESPACE_NOT_GOVERNED``; the block has no usable major (draft only, or
+    archived) → 422 ``METADATA_NAMESPACE_NO_USABLE_MAJOR``; the block's scope is
+    ``representation`` (a per-file namespace such as ``technical.video``, read out of a file and
+    never written here) → 422 ``METADATA_NAMESPACE_WRONG_SCOPE``; the schema service cannot
+    answer → 503 ``SCHEMA_UNAVAILABLE``. Each is raised, nothing is stored, and there is no
+    degraded candidate write. Write, edit, commit, promote, reject, revert and restore all
+    resolve their namespace here, so each refuses a per-file namespace the same way.
+
+    * resolved with grain=segment → ``(cfg, None)``
+    * resolved with another grain → ``(None, 422 response)``
     """
     gate_cfg = _write_mode_resolver.resolve([], namespace)
+    require_scope(namespace, gate_cfg, refused=REPRESENTATION_SCOPE)
     grain = gate_cfg.get("grain")
     if grain == "segment":
-        if gate_cfg.get("block_status") == "archived":
-            # lifecycle.json: an archived block has only archived majors, and an archived
-            # major ``acceptsWrites: false``. With no resolvable major the binding list is
-            # empty, and an empty binding list is the draft-only "nothing to validate
-            # against yet" case — which lands as `unvalidated`. Archived is the opposite
-            # of "not yet": there is nothing to validate against ever again, so the write
-            # is refused instead of recorded unchecked (SCHEMA-017, consumer-enforced).
-            return (
-                None,
-                False,
-                _validation_error_response(
-                    [
-                        {
-                            "field": namespace,
-                            "rule": "schema_status",
-                            "message": (
-                                f"namespace '{namespace}' is archived and cannot be "
-                                "written (SCHEMA-017); nothing was written"
-                            ),
-                        }
-                    ]
-                ),
-            )
-        return gate_cfg, False, None
-    if grain is not None:
-        return None, False, _grain_mismatch_response(namespace, str(grain))
-    if gate_cfg.get("write_mode") == "direct":
-        # Authoritative 404 (ungoverned shape). The asset-whole plane keeps its
-        # ungoverned behaviour; the segment plane requires the record.
+        return gate_cfg, None
+    return None, _grain_mismatch_response(namespace, str(grain))
+
+
+def _resolve_lane_namespace(namespace: str):
+    """Step 3 for a lane action that stores no new rows (promote, reject) — ``(cfg, error)``.
+
+    A state change needs the namespace config (four-eyes lives in it), so it is refused when the
+    config cannot be read:
+
+    * resolved with grain=segment → ``(cfg, None)``
+    * resolved with another grain → ``(None, 422 response)``
+    * no block claims the namespace → raises ``NotFoundError`` (the segment plane requires one)
+    * block with no usable major   → ``(None, 422 response)``
+    * schema service unavailable   → raises ``SchemaUnavailableError`` (503); nothing moves
+    """
+    try:
+        return _resolve_write_namespace(namespace)
+    except NamespaceNotGoverned as exc:
         raise NotFoundError(
-            f"Namespace '{namespace}' has no record; the segment plane requires one "
-            "(create it or use a seeded segment namespace)"
+            f"Namespace '{namespace}' has no record; the segment plane requires one"
+        ) from exc
+    except NamespaceNoUsableMajor as exc:
+        return (
+            None,
+            _validation_error_response(
+                [{"field": namespace, "rule": "schema_status", "message": str(exc)}]
+            ),
         )
-    return gate_cfg, True, None
 
 
 def _authorize_write(ctx, namespace: str, declared_targets, produced_by):
@@ -483,7 +488,6 @@ def _gate_reason(
     decision: GateDecision,
     *,
     force_candidate: bool,
-    degraded: bool,
     held_for_review: bool = False,
 ) -> str:
     """Why the version landed where it did — one implementation for both paths.
@@ -501,8 +505,6 @@ def _gate_reason(
     """
     if force_candidate:
         return "forced_candidate:unverified_or_test_run"
-    if degraded:
-        return "degraded_namespace_resolve"
     if held_for_review and decision.outcome != OUTCOME_PRODUCTION:
         return "held_for_review"
     if decision.gate_outcome == OUTCOME_PRODUCTION and decision.outcome != OUTCOME_PRODUCTION:
@@ -993,7 +995,10 @@ def _project_summary(entry: dict, level: str, state: LaneState, origin_ns: int |
 
 
 def _project_version(record: dict, origin_ns: int | None) -> dict:
-    """Public projection of a ``V#``/``VA#`` record (the history list)."""
+    """Public projection of a ``V#``/``VA#`` record (the history list). A write that stayed
+    ``applying`` past the deploy's ``lane_applying_stale_seconds`` reads as ``failed`` with
+    ``failedReason``; the maintenance worker settles it in storage."""
+    record = present_version(record, _lanes.applying_stale_seconds)
     stamp = normalize_stamp(record.get("provenance"))
     author = record.get("author") or {}
     rng = record.get("range")
@@ -1023,6 +1028,7 @@ def _project_version(record: dict, origin_ns: int | None) -> dict:
         "createdAt": record.get("created_at"),
         "committedAt": record.get("committed_at"),
         "rejectedAt": record.get("rejected_at"),
+        "failedReason": record.get("failed_reason"),
         "provenance": stamp,
         "producerLabel": (stamp or {}).get("producerLabel"),
     }
@@ -1051,6 +1057,24 @@ def _ranges_of(result: WriteResult, origin_ns: int | None) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
+def _block_version_of(artifact) -> str | None:
+    """The full ``MAJOR.MINOR.PATCH`` of the artifact the rows were checked against, if any."""
+    return getattr(artifact, "resolved_version", None) or None
+
+
+def check_segment_payload(validator, artifact, namespace: str, payload: dict) -> list[dict]:
+    """Ask a segment's block about the author's fields, not the platform's time range.
+
+    The one place both segment write paths (batch write and single edit) check a payload
+    against its block. See :func:`domain.segment_service.block_checked_payload` for why
+    ``timerange`` is left out unless the block names it.
+    """
+    properties = (artifact.compiled_schema or {}).get("properties") or {}
+    return validator.validate_payload_against_artifact(
+        artifact, namespace, block_checked_payload(payload, properties.keys())
+    )
+
+
 def _apply_production_write(
     ctx,
     asset_id,
@@ -1064,6 +1088,7 @@ def _apply_production_write(
     provenance,
     now,
     kind="replace",
+    block_version=None,
 ):
     """A direct write to production with its conflict retry; returns ``(result, error)``."""
     for attempt in range(_WRITE_ATTEMPTS):
@@ -1079,6 +1104,7 @@ def _apply_production_write(
                 provenance=provenance,
                 now=now,
                 kind=kind,
+                block_version=block_version,
             )
         except LaneConflict as exc:
             if attempt + 1 == _WRITE_ATTEMPTS:
@@ -1086,6 +1112,8 @@ def _apply_production_write(
             time.sleep(random.uniform(0.02, 0.1) * (attempt + 1))  # noqa: S311 — jitter, not security
             continue
         except LaneTooLarge as exc:
+            # One segment larger than a stored item. A crowded chunk is never refused: its
+            # rows continue in more items (``infra.lane_repository``).
             return None, _typed_error(
                 422, ErrorCodes.SEGMENT_CHUNK_TOO_LARGE, str(exc), namespace=namespace
             )
@@ -1130,18 +1158,17 @@ def write_segments(asset_id: str):
     if core is None:
         raise NotFoundError(f"Asset {asset_id} not found")
 
-    # The namespace record is REQUIRED on this plane.
-    gate_cfg, degraded, error = _resolve_namespace_or_respond(body.namespace)
+    # The namespace rule is REQUIRED on this plane: 422 no block / no usable major, 503 unavailable.
+    gate_cfg, error = _resolve_write_namespace(body.namespace)
     if error is not None:
         return error
-    if not degraded:
-        override, error = _authorize_write_mode_override(
-            ctx, body.namespace, gate_cfg, body.write_mode_override
-        )
-        if error is not None:
-            return error
-        if override is not None:
-            gate_cfg = {**gate_cfg, "write_mode": override}
+    override, error = _authorize_write_mode_override(
+        ctx, body.namespace, gate_cfg, body.write_mode_override
+    )
+    if error is not None:
+        return error
+    if override is not None:
+        gate_cfg = {**gate_cfg, "write_mode": override}
 
     # Steps 4–6 — declared targets, run verification, grant gate.
     force_candidate, execution_id, run_id, writer_run, error = _authorize_write(
@@ -1153,7 +1180,7 @@ def write_segments(asset_id: str):
     # Resolve the bound artifact ONCE; validate EVERY item.
     bindings = gate_cfg.get("schema_bindings") or []
     artifact = None
-    if bindings and not degraded:
+    if bindings:
         artifact = _validator.artifact_for_bindings(bindings)
         if artifact is None:
             return _validation_error_response(
@@ -1171,7 +1198,7 @@ def write_segments(asset_id: str):
     def _validate_payload(payload: dict) -> list[dict]:
         if artifact is None:
             return []
-        return _validator.validate_payload_against_artifact(artifact, body.namespace, payload)
+        return check_segment_payload(_validator, artifact, body.namespace, payload)
 
     items = [item.model_dump(by_alias=False) for item in body.items]
     payloads, failures = validate_batch_items(
@@ -1282,7 +1309,7 @@ def write_segments(asset_id: str):
         gate_cfg,
         compliance=compliance,
         confidence=body.confidence,
-        force_candidate=force_candidate or degraded,
+        force_candidate=force_candidate,
         destination="candidate" if held else body.destination,
     )
     outcome = decision.outcome
@@ -1290,7 +1317,6 @@ def write_segments(asset_id: str):
         gate_cfg,
         decision,
         force_candidate=force_candidate,
-        degraded=degraded,
         held_for_review=held,
     )
     now = utc_iso()
@@ -1333,6 +1359,7 @@ def write_segments(asset_id: str):
                 kind="replace",
                 outcome="open",
                 pending=body.version,
+                block_version=_block_version_of(artifact),
             )
         except NotPending:
             return _conflict_response(
@@ -1377,6 +1404,7 @@ def write_segments(asset_id: str):
                 now=now,
                 kind="replace",
                 outcome="pending",
+                block_version=_block_version_of(artifact),
             )
         except LaneTooLarge as exc:
             return _typed_error(422, ErrorCodes.SEGMENT_CHUNK_TOO_LARGE, str(exc))
@@ -1407,6 +1435,7 @@ def write_segments(asset_id: str):
         author=author,
         provenance=provenance,
         now=now,
+        block_version=_block_version_of(artifact),
     )
     if error is not None:
         return error
@@ -1562,17 +1591,16 @@ def commit_segments(asset_id: str):
     if core is None:
         raise NotFoundError(f"Asset {asset_id} not found")
 
-    gate_cfg, degraded, error = _resolve_namespace_or_respond(body.namespace)
+    gate_cfg, error = _resolve_write_namespace(body.namespace)
     if error is not None:
         return error
-    if not degraded:
-        override, error = _authorize_write_mode_override(
-            ctx, body.namespace, gate_cfg, body.write_mode_override
-        )
-        if error is not None:
-            return error
-        if override is not None:
-            gate_cfg = {**gate_cfg, "write_mode": override}
+    override, error = _authorize_write_mode_override(
+        ctx, body.namespace, gate_cfg, body.write_mode_override
+    )
+    if error is not None:
+        return error
+    if override is not None:
+        gate_cfg = {**gate_cfg, "write_mode": override}
 
     force_candidate, execution_id, run_id, writer_run, error = _authorize_write(
         ctx, body.namespace, body.declared_write_targets, body.produced_by
@@ -1610,20 +1638,19 @@ def commit_segments(asset_id: str):
             "Malformed schema_bindings on commit — recording 'unvalidated' rather than 'compliant'",
             extra={"asset_id": asset_id, "namespace": body.namespace, "version": body.version},
         )
-    compliance = "compliant" if has_validatable_binding and not degraded else "unvalidated"
+    compliance = "compliant" if has_validatable_binding else "unvalidated"
     held = _held_for_review(ctx.tenant_id, asset_id, body.namespace)
     decision = _gate_outcome(
         gate_cfg,
         compliance=compliance,
         confidence=body.confidence,
-        force_candidate=force_candidate or degraded,
+        force_candidate=force_candidate,
         destination="candidate" if held else body.destination,
     )
     gate_reason = _gate_reason(
         gate_cfg,
         decision,
         force_candidate=force_candidate,
-        degraded=degraded,
         held_for_review=held,
     )
     actor_type, principal, author = _author(ctx, run_id)
@@ -1655,7 +1682,7 @@ def edit_segment(asset_id: str):
     if core is None:
         raise NotFoundError(f"Asset {asset_id} not found")
 
-    gate_cfg, degraded, error = _resolve_namespace_or_respond(body.namespace)
+    gate_cfg, error = _resolve_write_namespace(body.namespace)
     if error is not None:
         return error
     try:
@@ -1678,12 +1705,6 @@ def edit_segment(asset_id: str):
             f"write grant for namespace '{body.namespace}' could not be verified"
         )
 
-    if degraded:
-        return _edit_error_response(
-            422,
-            ErrorCodes.SEGMENT_SCHEMA_UNAVAILABLE,
-            f"schema policy for namespace '{body.namespace}' could not be resolved; nothing was written",
-        )
     bindings = gate_cfg.get("schema_bindings") or []
     if not isinstance(bindings, list) or not bindings:
         return _edit_error_response(
@@ -1760,7 +1781,7 @@ def edit_segment(asset_id: str):
     ]
 
     def _validate_payload(p: dict) -> list[dict]:
-        return _validator.validate_payload_against_artifact(artifact, body.namespace, p)
+        return check_segment_payload(_validator, artifact, body.namespace, p)
 
     payloads, failures = validate_batch_items(
         items,
@@ -1804,9 +1825,7 @@ def edit_segment(asset_id: str):
         destination="candidate" if held else body.destination,
     )
     outcome = decision.outcome
-    gate_reason = _gate_reason(
-        gate_cfg, decision, force_candidate=False, degraded=False, held_for_review=held
-    )
+    gate_reason = _gate_reason(gate_cfg, decision, force_candidate=False, held_for_review=held)
     actor_type, principal, author = _author(ctx, None)
     now = utc_iso()
     provenance = _provenance_of(ctx, None, run_id=None, writer_run=None, now=now)
@@ -1842,6 +1861,7 @@ def edit_segment(asset_id: str):
             now=now,
             kind="edit",
             outcome="pending",
+            block_version=_block_version_of(artifact),
         )
         alias = OUTCOME_CANDIDATE
         count = len(rows)
@@ -1859,6 +1879,7 @@ def edit_segment(asset_id: str):
             provenance=provenance,
             now=now,
             kind="edit",
+            block_version=_block_version_of(artifact),
         )
         if error is not None:
             return error
@@ -2400,7 +2421,7 @@ def promote_segment_version(asset_id: str):
     core = _repository.find_meta_core(ctx.tenant_id, asset_id)
     if core is None:
         raise NotFoundError(f"Asset {asset_id} not found")
-    gate_cfg, degraded, error = _resolve_namespace_or_respond(body.namespace)
+    gate_cfg, error = _resolve_lane_namespace(body.namespace)
     if error is not None:
         return error
     state = _lane_or_404(ctx, asset_id, body.namespace)
@@ -2427,8 +2448,7 @@ def promote_segment_version(asset_id: str):
         # four-eyes, at the namespace level: the promoting principal must differ
         # from the version's author when required.
         if (
-            not degraded
-            and gate_cfg.get("require_distinct_promoter")
+            gate_cfg.get("require_distinct_promoter")
             and (record.get("author") or {}).get("id") == principal
         ):
             return _forbidden_response(
@@ -2521,7 +2541,7 @@ def reject_segment_version(asset_id: str):
     body = parse_request_body(app, RejectSegmentsRequest)
     if _repository.find_meta_core(ctx.tenant_id, asset_id) is None:
         raise NotFoundError(f"Asset {asset_id} not found")
-    _, _, error = _resolve_namespace_or_respond(body.namespace)
+    _, error = _resolve_lane_namespace(body.namespace)
     if error is not None:
         return error
     _lane_or_404(ctx, asset_id, body.namespace)
@@ -2660,7 +2680,7 @@ def revert_segment_version(asset_id: str):
     core = _repository.find_meta_core(ctx.tenant_id, asset_id)
     if core is None:
         raise NotFoundError(f"Asset {asset_id} not found")
-    _, _, error = _resolve_namespace_or_respond(body.namespace)
+    _, error = _resolve_lane_namespace(body.namespace)
     if error is not None:
         return error
 
@@ -2685,7 +2705,7 @@ def restore_segment_range(asset_id: str):
     core = _repository.find_meta_core(ctx.tenant_id, asset_id)
     if core is None:
         raise NotFoundError(f"Asset {asset_id} not found")
-    _, _, error = _resolve_namespace_or_respond(body.namespace)
+    _, error = _resolve_lane_namespace(body.namespace)
     if error is not None:
         return error
 

@@ -95,20 +95,24 @@ class TestRoutePermissionCoverage:
             "mechanism that admits its real caller."
         )
 
-    @pytest.mark.parametrize(
-        ("method", "path"),
-        sorted(_INTENTIONALLY_UNMAPPED),
-    )
-    def test_documented_exceptions_are_still_unmapped(self, method: str, path: str) -> None:
+    def test_documented_exceptions_are_still_unmapped(self) -> None:
         """An exception that stops being an exception must be removed.
 
         If someone later maps one of these, the allowlist entry becomes a stale
         claim that a route is IAM-only when it is now reachable by capability —
         exactly the kind of drift that makes an allowlist dangerous.
+
+        The allowlist may legitimately be empty (every route is mapped), so this
+        loops over it instead of parametrizing: an empty set passes, it does not skip.
         """
-        assert get_required_permission(method, path) == "NOT_FOUND", (
-            f"{method} {path} is in _INTENTIONALLY_UNMAPPED but now resolves to a "
-            "permission. Delete the allowlist entry."
+        stale = [
+            (method, path)
+            for method, path in sorted(_INTENTIONALLY_UNMAPPED)
+            if get_required_permission(method, path) != "NOT_FOUND"
+        ]
+        assert not stale, (
+            f"{stale} are in _INTENTIONALLY_UNMAPPED but now resolve to a "
+            "permission. Delete the allowlist entries."
         )
 
 

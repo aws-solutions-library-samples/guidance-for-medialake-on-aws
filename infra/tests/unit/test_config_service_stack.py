@@ -91,9 +91,11 @@ class TestConfigTable:
         template.has_resource_properties(
             "AWS::DynamoDB::GlobalTable",
             {
-                "PointInTimeRecoverySpecification": {
-                    "PointInTimeRecoveryEnabled": True,
-                },
+                "Replicas": [
+                    assertions.Match.object_like(
+                        {"PointInTimeRecoverySpecification": {"PointInTimeRecoveryEnabled": True}}
+                    )
+                ],
             },
         )
 
@@ -116,7 +118,7 @@ class TestConfigTable:
 
         template.has_resource_properties(
             "AWS::DynamoDB::GlobalTable",
-            {"TableName": "medialake-config-dev"},
+            {"TableName": "medialake-dev-config"},
         )
 
     def test_table_name_ssm_parameter(self, app, env):
@@ -142,7 +144,7 @@ class TestConfigApiLambda:
         template.has_resource_properties(
             "AWS::Lambda::Function",
             {
-                "Handler": "api.handler.handler",
+                "Handler": "handler.handler",
                 "Environment": {
                     "Variables": assertions.Match.object_like({"RESOURCE_NAME": "config"}),
                 },

@@ -11,6 +11,7 @@ import { AbstractAgent, type RunAgentInput } from '@ag-ui/client';
 import { useAgUiRuntime } from '@assistant-ui/react-ag-ui';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { AssistantThread } from '../AssistantThread';
+import { ThreadQueryProvider } from './ThreadQueryProvider';
 import { composerBlockedReason } from '../../composer/modelLabel';
 
 if (!('scrollTo' in Element.prototype)) {
@@ -33,7 +34,9 @@ function Harness({ blocked }: { blocked?: string }) {
   const runtime = useAgUiRuntime({ agent: new IdleAgent() });
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AssistantThread composerBlockedReason={blocked} />
+      <ThreadQueryProvider>
+        <AssistantThread composerBlockedReason={blocked} />
+      </ThreadQueryProvider>
     </AssistantRuntimeProvider>
   );
 }

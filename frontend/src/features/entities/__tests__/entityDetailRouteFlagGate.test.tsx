@@ -9,9 +9,9 @@
  * UNRESOLVED → neither) are gone with the gate. What replaces them is the reason
  * the gate was removed: `featureFlags.entityViews` defaults to `false`, so a
  * deployment with the feature installed and resolving correctly still served the
- * legacy screen. Two of these tests are therefore regression locks — the route
- * must render the renderer with no tenant read at all, and must not gain a
- * pending shell that a flag reintroduction would need.
+ * legacy screen. The last test is therefore a regression lock — the route must
+ * not gain a pending shell that a flag reintroduction would need. (The lock on
+ * "reads no flag" went with `useFeatureFlag` itself: the hook no longer exists.)
  *
  * Choosing the fallback is `EntityViewRoute`'s job, one rung down: it mounts the
  * Generic Fallback View when resolution reports `rung === 'fallback'`.
@@ -23,7 +23,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockUseFeatureFlag = vi.fn();
 const mockGuardProps = vi.fn();
 
 vi.mock('@tanstack/react-router', () => ({
@@ -58,13 +57,6 @@ vi.mock('@/features/entities', () => ({
   ),
 }));
 
-// Inert unless someone reintroduces a flag read — which is exactly what makes the
-// third test an assertion rather than a tautology. The route's only imports are
-// mocked above, so the real config barrel never loads either way.
-vi.mock('@/features/config', () => ({
-  useFeatureFlag: (flag: string) => mockUseFeatureFlag(flag),
-}));
-
 import { Route } from '@/routes/_layout/metadata/entities.$entityId';
 
 const RouteComponent = (Route as unknown as { component: () => React.ReactElement }).component;
@@ -89,11 +81,6 @@ describe('entity detail route — unconditional renderer', () => {
   it('never renders the fallback screen directly — that is the renderer’s call', () => {
     render(<RouteComponent />);
     expect(screen.queryByTestId('legacy')).not.toBeInTheDocument();
-  });
-
-  it('reads NO feature flag (regression lock on the retired entityViews gate)', () => {
-    render(<RouteComponent />);
-    expect(mockUseFeatureFlag).not.toHaveBeenCalled();
   });
 
   it('renders the renderer immediately, with no pending shell', () => {

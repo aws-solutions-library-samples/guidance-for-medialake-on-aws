@@ -106,6 +106,8 @@ def test_the_worker_attaches_its_cuts_own_source(repo):
     summary = core["source_renditions"]
     assert summary["playing_external_id"] == CUT_FLOW
     assert summary["identity_representation_id"] == rep_id
+    # The identity rendition is the cut's source file.
+    assert core["source_representation_id"] == rep_id
     assert "provider" not in summary and "observed_at_ms" not in summary
     # Only the renditions event: no representation trigger, attribution, lineage
     # projection or knowledge-base sync reacts to it.

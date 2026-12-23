@@ -27,10 +27,17 @@ from typing import Any
 import boto3
 from domain import lifecycle_events, route_refilter
 from domain import provisioning as run_state
+from domain import webhook_lifecycle as hooks
 from domain.connectivity import connectivity_passed
-from domain.declaration import ConfigInvalid, declaration_of
+from domain.declaration import (
+    ConfigInvalid,
+    declaration_of,
+    endpoint_made_at_create,
+    uses_store_webhook,
+)
 from domain.route_refilter import ROUTE_PATTERN_VERSION
 from domain.route_refilter import VERSION_FIELD as ROUTE_VERSION_FIELD
+from domain.storage_identity import StorageOverlap
 from domain.worker_settings import (
     DEPLOYMENT_NAME_VARIABLE,
     check_deliverable,
@@ -43,6 +50,8 @@ from infra.connector_plans import (
     POLL_PLAN,
     QUEUE_PLAN,
     PlanRun,
+    PollWorkerSpec,
+    QueueWorkerSpec,
     WorkerFunctionsSpec,
     counted_steps,
     created_hook,
@@ -53,6 +62,8 @@ from infra.connector_plans import (
     worker_function_queues,
     worker_functions,
 )
+from infra.deployment_facts import landing_bucket_kms_key_arn
+from infra.landing_plan import LandingWorkerSpec, landing_grants, landing_plan
 from shared_utilities import publish_realtime
 from shared_utilities.event_constants import EventSources
 from shared_utilities.live_sources.metrics import DEFAULT_NAMESPACE as CONNECTOR_METRICS_NAMESPACE
@@ -73,8 +84,20 @@ CONNECTORS_TABLE = os.environ.get("CONNECTORS_TABLE", "")
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
 
 
+def is_landing(declaration) -> bool:
+    """Whether the declaration asks for the landing shape: a bucket Media Lake makes."""
+    return declaration.landing_bucket is not None
+
+
 def plan_keys_for(declaration) -> list[str]:
-    """The building steps a run of this declaration's shape goes through, in order."""
+    """The building steps a run of this declaration's shape goes through, in order.
+
+    The shape comes from what the declaration declares (a landing bucket, then the
+    ``poll`` capability), never from the type's name. A landing type has an endpoint step
+    when it declares ``notify``.
+    """
+    if is_landing(declaration):
+        return counted_steps(landing_plan(endpoint=endpoint_made_at_create(declaration)))
     return counted_steps(POLL_PLAN if declaration.supports("poll") else QUEUE_PLAN)
 
 
@@ -249,6 +272,18 @@ class NoWorkerVersionError(ProvisioningError):
     retryable = False
 
 
+class NoIngestVersionError(ProvisioningError):
+    """The ingest package a landing type pins is not published.
+
+    A 409 for the same reason as :class:`NoWorkerVersionError`: a prerequisite is
+    absent, and the caller fixes it by publishing that version, not by retrying.
+    """
+
+    http_status = 409
+    code = "NO_INGEST_VERSION"
+    retryable = False
+
+
 class ProvisioningFailedError(ProvisioningError):
     """Infrastructure creation failed and was rolled back."""
 
@@ -367,6 +402,11 @@ def _runtime_rows(resources: dict) -> list[_Row]:
     # (log_group 15 < lambda 20), which is correct: the writer goes last.
     if lambda_name:
         _row(ResourceType.LOG_GROUP, f"/aws/lambda/{lambda_name}")
+    # A landing connector's second function, the ingest function, and its log group.
+    ingest_name = resources.get("ingest_function_name", "")
+    _row(ResourceType.LAMBDA, ingest_name, resources.get("ingest_function_arn", ""))
+    if ingest_name:
+        _row(ResourceType.LOG_GROUP, f"/aws/lambda/{ingest_name}")
     # BOTH event source mappings. The DLQ escalator mapping is a second,
     # independent ESM (queue -> escalator) that was stored on the connector
     # record but never registered, so nothing tore it down.
@@ -386,6 +426,9 @@ def _runtime_rows(resources: dict) -> list[_Row]:
         ("sqs_queue_url", "sqs_queue_arn"),
         ("dlq_tier1_url", "dlq_tier1_arn"),
         ("dlq_tier2_url", "dlq_tier2_arn"),
+        # A landing connector's hooks queues (named by URL: their ARNs are not recorded).
+        (hooks.HOOKS_QUEUE_URL_FIELD, ""),
+        (hooks.HOOKS_DLQ_URL_FIELD, ""),
     ):
         arn = resources.get(arn_key, "")
         url = resources.get(url_key, "")
@@ -396,6 +439,11 @@ def _runtime_rows(resources: dict) -> list[_Row]:
             arn,
             extra={"queue_url": url} if url else {},
         )
+    _row(ResourceType.EVENT_SOURCE_MAPPING, resources.get(hooks.HOOKS_MAPPING_FIELD, ""))
+    # The key secret is registered by its name, which is the ARN without its random suffix.
+    key_arn = str(resources.get(hooks.KEY_SECRET_ARN_FIELD) or "")
+    if ":secret:" in key_arn:
+        _row(ResourceType.SECRET, key_arn.split(":secret:", 1)[1].rsplit("-", 1)[0], key_arn)
     role_arn = resources.get("connector_role_arn", "") or ""
     _row(
         ResourceType.IAM_ROLE,
@@ -507,6 +555,18 @@ INFRA_KEY_RENAMES = {
     "satelliteAccountId": "satellite_account_id",
     "alarmNames": "alarm_names",
     "lambdaFunctionArn": "lambda_function_arn",
+    # The landing shape's own: the ingest function, the bucket, and the endpoint's
+    # hooks. The hooks fields are the ones webhook mode keeps (``webhook_lifecycle``).
+    "ingestFunctionName": "ingest_function_name",
+    "ingestFunctionArn": "ingest_function_arn",
+    "landingBucketName": "landing_bucket_name",
+    "landingBucketRegion": "landing_bucket_region",
+    "hooksQueueUrl": hooks.HOOKS_QUEUE_URL_FIELD,
+    "hooksDlqUrl": hooks.HOOKS_DLQ_URL_FIELD,
+    "hooksMappingUUID": hooks.HOOKS_MAPPING_FIELD,
+    "webhookKeySecretArn": hooks.KEY_SECRET_ARN_FIELD,
+    "webhookEndpointId": hooks.ENDPOINT_ID_FIELD,
+    "webhookEndpointUrl": hooks.ENDPOINT_URL_FIELD,
 }
 
 
@@ -600,6 +660,8 @@ _BUILD_ROW_TYPES = frozenset(
         "scheduler_schedule",
         "iam_role",
         "cloudwatch_alarm",
+        # A landing connector's endpoint key, made in the create run.
+        "secret",
     }
 )
 
@@ -659,10 +721,28 @@ def _created_from_rows(
                 created["dlqTier1Url"] = url
             elif physical_id.startswith(fn_prefix):
                 _add("workerFunctionQueueUrls", url)
+            elif physical_id == names.hooks_queue(connector_id):
+                created["hooksQueueUrl"] = url
+            elif physical_id == names.hooks_dlq(connector_id):
+                created["hooksDlqUrl"] = url
             else:
                 handled = False
+        elif kind == "secret":
+            handled = physical_id.endswith(f"/connector/{connector_id}/webhook-key")
+            if handled:
+                created["webhookKeySecretArn"] = physical_id
         elif kind == "lambda":
-            if physical_id in (names.ingest_lambda(connector_id), names.poll_lambda(connector_id)):
+            if physical_id == names.ingest_lambda(connector_id) and any(
+                r.get("resource_type") == "lambda"
+                and r.get("physical_id") == names.poll_lambda(connector_id)
+                for r in rows
+            ):
+                # A landing connector has both: the ingest function is the second.
+                created["ingestFunctionName"] = physical_id
+            elif physical_id in (
+                names.ingest_lambda(connector_id),
+                names.poll_lambda(connector_id),
+            ):
                 created["lambdaFunctionName"] = physical_id
             elif physical_id.startswith(fn_prefix):
                 _add("workerFunctionNames", physical_id)
@@ -926,8 +1006,6 @@ def poll_role_inputs(item: dict, declaration) -> dict:
         "function_queue_arns": function_queue_arns(
             provisioner, str(item["connector_id"]), declaration.functions
         ),
-        # A copying type writes under its own path of its target's bucket.
-        **_copy_target_inputs(item, declaration),
         # A worker that creates sources for its derived assets keeps a row per cut it
         # must drop once the cut is purged.
         "delete_rows": declaration.supports("create_derived_asset_sources"),
@@ -959,26 +1037,6 @@ def poll_role_inputs(item: dict, declaration) -> dict:
             else {}
         ),
     }
-
-
-def _copy_target_inputs(item: dict, declaration) -> dict:
-    """``copy_bucket`` / ``copy_prefix`` of a copying type (:mod:`domain.copy_target`).
-
-    The bucket is the target connector's, read now (it is fixed at its create); the path
-    is the one the copier's record keeps. Nothing when the type copies nothing, or the
-    record names no target (it then gets no S3 write at all).
-    """
-    from domain.copy_target import RECORD_CONNECTOR_FIELD, RECORD_PREFIX_FIELD  # noqa: PLC0415
-
-    target_id = str(item.get(RECORD_CONNECTOR_FIELD) or "")
-    prefix = str(item.get(RECORD_PREFIX_FIELD) or "")
-    if declaration.copy_target is None or not target_id or not prefix:
-        return {}
-    target = repository.get_connector(target_id, str(item.get("tenant_id") or ""))
-    bucket, _watched = repository.storage_root(target) if target else ("", "")
-    if not bucket:
-        raise ValueError(f"The copy target {target_id} has no bucket")
-    return {"copy_bucket": bucket, "copy_prefix": prefix}
 
 
 #: A poll connector's own plan key and the record field that keeps it.
@@ -1109,6 +1167,320 @@ def _provision_poll_connector(
     return {**infra_snake, **{k: v for k, v in activation.items() if k != "provisioning"}}
 
 
+def landing_teardown_resources(item: dict) -> dict[str, str]:
+    """A landing connector's record fields under the keys ``deprovision_connector`` reads.
+
+    What the shared teardown must be given besides the queue and poll shapes' own: the
+    ingest function, the hooks mapping, endpoint, queues and key, and the landing bucket
+    (KEPT on a delete and answered as a retained resource). ``tenantId`` lets it revoke
+    the endpoint. Empty for a connector that has none of these.
+    """
+    fields = {
+        "ingestFunctionName": item.get("ingest_function_name"),
+        "landingBucketName": item.get("landing_bucket_name"),
+        "hooksMappingUUID": item.get(hooks.HOOKS_MAPPING_FIELD),
+        "webhookEndpointId": item.get(hooks.ENDPOINT_ID_FIELD),
+        "hooksQueueUrl": item.get(hooks.HOOKS_QUEUE_URL_FIELD),
+        "hooksDlqUrl": item.get(hooks.HOOKS_DLQ_URL_FIELD),
+        "webhookKeySecretArn": item.get(hooks.KEY_SECRET_ARN_FIELD),
+    }
+    found = {key: str(value) for key, value in fields.items() if value}
+    return {**found, "tenantId": str(item.get("tenant_id") or "")} if found else {}
+
+
+def landing_role_grants(item: dict, declaration):
+    """The grants of an existing landing connector's role, from its record.
+
+    The refresh of a role writes what a new one is made with: the same
+    :func:`infra.landing_plan.landing_grants`, fed from the record and the deployment's
+    environment instead of the run.
+    """
+    connector_id = str(item["connector_id"])
+    inputs = poll_role_inputs(item, declaration)
+    human_review_table = os.environ.get("HUMAN_REVIEW_TABLE", "")
+    return landing_grants(
+        bucket_name=str(item["landing_bucket_name"]),
+        queue={
+            "queue_arn": str(item.get("sqs_queue_arn") or ""),
+            "dlq_t1_arn": str(item.get("dlq_tier1_arn") or ""),
+            "event_bus_name": os.environ.get("EVENT_BUS_NAME", ""),
+            "asset_api_execute_arn": os.environ.get("ASSET_API_EXECUTE_ARN", ""),
+            "human_review_table_arn": (
+                f"arn:aws:dynamodb:{provisioner._region}:{provisioner.account_id}:table/"
+                f"{human_review_table}"
+                if human_review_table
+                else ""
+            ),
+            "checksum_compute_queue_arn": os.environ.get("CHECKSUM_COMPUTE_QUEUE_ARN", ""),
+        },
+        poll={
+            "tenant_id": str(item.get("tenant_id") or ""),
+            "function_name": provisioner._names.poll_lambda(connector_id),
+            **inputs,
+        },
+        token_audience=declaration.token_audience,
+    )
+
+
+def _landing_sources(declaration, config: dict) -> dict:
+    """The ingest function's settings: what the pinned S3 package reads, and nothing else.
+
+    ``prefixFilter`` with empty include and exclude (everything in the landing bucket is
+    ingested) and ``dedupStrategy`` when the type declares that setting.
+    """
+    settings = {"prefixFilter": {"include": [], "exclude": []}}
+    if any(p.name == "dedupStrategy" for p in declaration.parameters) and config.get(
+        "dedupStrategy"
+    ):
+        settings["dedupStrategy"] = config["dedupStrategy"]
+    return settings
+
+
+def _provision_landing_connector(
+    *,
+    tenant_id: str,
+    user_id: str,
+    item: dict,
+    declaration,
+    version_entry,
+    deployed_version: str,
+    progress: ProvisioningRun,
+) -> dict:
+    """Provision a connector whose type declares ``landing_bucket``.
+
+    The bucket, the ingest function (the S3 package the declaration pins), the control
+    function (the type's own worker), one role, and, for a ``notify`` type, the hooks queue
+    and public endpoint. In this deployment's own account and Region only.
+
+    A type that declares ``setup`` ends ``awaiting_setup`` with its intake paused (its
+    ingest mapping and tick schedule off) and no connectivity check: the customer has not
+    deployed their side yet. Any other type ends ``active``, exactly as the queue shape does.
+    """
+    from domain.declaration import webhook_needs_own_key  # noqa: PLC0415
+    from domain.naming import ConnectorResourceNames  # noqa: PLC0415
+
+    import webhook_flow  # noqa: PLC0415
+
+    connector_id = item["connector_id"]
+    config = config_of(item)
+    pin = declaration.landing_bucket
+    ingest_entry = repository.get_version_from_catalog(pin.ingest_connector, pin.ingest_version)
+    if ingest_entry is None:
+        message = (
+            f"The ingest package {pin.ingest_connector}#{pin.ingest_version} that "
+            f"{deployed_version} pins is not published. Publish it before creating this connector."
+        )
+        repository.update_connector(
+            tenant_id, connector_id, {"status": "error", "status_message": message}, user_id
+        )
+        raise NoIngestVersionError(message)
+
+    names = ConnectorResourceNames.from_env()
+    region = provisioner._region
+    template = version_entry.template or {}
+    environment = template.get("environment") if isinstance(template, dict) else None
+    required = (environment or {}).get("required") if isinstance(environment, dict) else None
+    # Only a type with a ``setup`` gets its endpoint here; any other ``notify`` type has
+    # the ingest-mode store-webhook lifecycle (E20).
+    has_endpoint = endpoint_made_at_create(declaration)
+    layers = _parse_lambda_layers()
+    bucket = names.landing_bucket(connector_id, account_id=provisioner.account_id, region=region)
+    role_inputs = _without_function_queues(poll_role_inputs(item, declaration))
+    if has_endpoint:
+        # The role is made before the endpoint, so its grants name the hooks queue and the
+        # key by their fixed names.
+        role_inputs["hooks_queue_arn"] = (
+            f"arn:aws:sqs:{region}:{provisioner.account_id}:{names.hooks_queue(connector_id)}"
+        )
+        if webhook_needs_own_key(declaration):
+            role_inputs["webhook_key_secret_name"] = names.webhook_key_secret(
+                tenant_id, connector_id
+            )
+    spec = LandingWorkerSpec(
+        connector_id=connector_id,
+        tenant_id=tenant_id,
+        bucket_name=bucket,
+        bucket_region=region,
+        # Read from the deployment's parameter, not this function's environment (it is at
+        # Lambda's 4 KB limit); empty refuses the bucket in the plan's first step.
+        kms_key_arn=landing_bucket_kms_key_arn(),
+        queue=QueueWorkerSpec(
+            connector_id=connector_id,
+            tenant_id=tenant_id,
+            bucket_name=bucket,
+            bucket_region=region,
+            event_bus_name=os.environ["EVENT_BUS_NAME"],
+            version_s3_bucket=ingest_entry.s3_bucket,
+            version_s3_key=ingest_entry.s3_key,
+            deployed_version=f"{ingest_entry.connector_type}#{ingest_entry.version}",
+            lambda_layers=layers,
+            connector_config=_landing_sources(declaration, config),
+            version_retention=item.get("effective_version_retention"),
+            asset_service_url=get_base_url() if base_url_configured() else "",
+            asset_api_execute_arn=os.environ.get("ASSET_API_EXECUTE_ARN", ""),
+            human_review_table=os.environ.get("HUMAN_REVIEW_TABLE", ""),
+            checksum_compute_queue_url=os.environ.get("CHECKSUM_COMPUTE_QUEUE_URL", ""),
+            checksum_compute_queue_arn=os.environ.get("CHECKSUM_COMPUTE_QUEUE_ARN", ""),
+            health_sns_topic_arn=os.environ.get("HEALTH_SNS_TOPIC_ARN", ""),
+            connector_type=str(item.get("connector_type") or ""),
+        ),
+        poll=PollWorkerSpec(
+            connector_id=connector_id,
+            tenant_id=tenant_id,
+            platform_api_base_url=get_base_url() if base_url_configured() else "",
+            connector_config=config,
+            version_s3_bucket=version_entry.s3_bucket,
+            version_s3_key=version_entry.s3_key,
+            deployed_version=deployed_version,
+            lambda_layers=layers,
+            tick_role_arn=os.environ.get("CONNECTOR_TICK_ROLE_ARN", ""),
+            lambda_settings=template.get("lambda") if isinstance(template, dict) else None,
+            required_environment=[str(name) for name in required or []],
+            connector_type=str(item.get("connector_type") or ""),
+            functions=declaration.functions,
+            **role_inputs,
+        ),
+        endpoint=(
+            webhook_flow.landing_endpoint_step(item=item, declaration=declaration)
+            if has_endpoint
+            else None
+        ),
+        token_audience=declaration.token_audience,
+    )
+
+    registration = EagerRegistration(
+        tenant_id=tenant_id, connector_id=connector_id, user_id=user_id
+    )
+    try:
+        # What an earlier, killed run of this connector left (the names are fixed).
+        clear_unfinished_build(provisioner, tenant_id=tenant_id, connector_id=connector_id)
+        with created_hook(registration), step_hook(progress.step):
+            try:
+                infra = provisioner.provision_landing_connector(spec)
+            except Exception as plan_failure:
+                registration.forget_rolled_back(plan_failure)
+                raise
+    except ConnectorErased:
+        raise
+    except Exception as e:
+        logger.error(
+            "Failed to provision the landing connector",
+            extra={"connector_id": connector_id, "error": str(e)},
+        )
+        _register_rollback_leftovers(
+            tenant_id=tenant_id, connector_id=connector_id, user_id=user_id, failure=e
+        )
+        message = (
+            "Connector infrastructure could not be set up. Any partially created "
+            "resources were automatically rolled back. Please try again, or delete "
+            "this connector and contact an administrator if the problem persists."
+        )
+        repository.update_connector(
+            tenant_id, connector_id, {"status": "error", "status_message": str(e)}, user_id
+        )
+        raise ProvisioningFailedError(message) from e
+
+    # The landing shape's answer carries the queue shape's keys, the poll shape's schedule
+    # and the declared functions': each is stored under the name its own shape stores it.
+    renames = {**INFRA_KEY_RENAMES, **POLL_KEY_FIELDS, **WORKER_FUNCTION_FIELDS}
+    infra_snake = {renames.get(k, k): v for k, v in infra.items()}
+    infra_snake["version_deployed_at"] = datetime.now(UTC).isoformat()
+    # The route was just built with the current pattern (on the landing bucket); record
+    # which one, as the queue shape does, so the route reconcile leaves it alone.
+    infra_snake[ROUTE_VERSION_FIELD] = ROUTE_PATTERN_VERSION
+    if has_endpoint:
+        # The endpoint's address is read from the record's webhook block, as in webhook mode.
+        infra_snake["webhook"] = {
+            "state": hooks.ACTIVE,
+            "attempt_id": uuid.uuid4().hex,
+            "requested_at": hooks.iso(datetime.now(UTC)),
+        }
+    item.update(infra_snake)
+    # The plan finished after the row was deleted (a tenant erasure): the caller deletes it all.
+    _row_still_there(
+        repository.update_connector(tenant_id, connector_id, infra_snake, user_id), connector_id
+    )
+    # The landing bucket is a storage root like any customer bucket: registered now that
+    # its name is on the record, so no other connector can be pointed at it. An overlap
+    # fails the run; what it built is deleted (the bucket is kept, as on any delete).
+    try:
+        repository.register_storage(
+            tenant_id, connector_id, str(infra_snake.get("landing_bucket_name") or ""), ""
+        )
+    except StorageOverlap as overlap:
+        message = (
+            f"The landing bucket {infra_snake.get('landing_bucket_name')} is already "
+            f"registered to another connector of this tenant ({overlap}). "
+            "Delete this connector and create it again."
+        )
+        release_after_erasure(tenant_id=tenant_id, connector_id=connector_id, item=item)
+        repository.update_connector(
+            tenant_id, connector_id, {"status": "error", "status_message": message}, user_id
+        )
+        raise ProvisioningFailedError(message) from overlap
+    progress.step(run_state.REGISTER)
+    _register_connector_runtime_resources(
+        tenant_id=tenant_id, connector_id=connector_id, resources=infra_snake, user_id=user_id
+    )
+    progress.step(run_state.CONNECTIVITY)
+    # Confirmed on the landing bucket itself, which this run made: its EventBridge
+    # notifications are what carry every copy to the ingest function. A type that awaits
+    # its customer's setup skips the check: nothing is connected yet to confirm.
+    awaiting = declaration.setup is not None
+    verified = awaiting or _eventbridge_ready(provisioner, bucket)
+    progress.step(run_state.FINISH)
+    if not repository.get_connector(connector_id, tenant_id):
+        raise ConnectorErased(connector_id)
+    final = progress.final_block()
+    if awaiting:
+        _pause_intake(infra_snake, tenant_id)
+        _set_intake(
+            tenant_id,
+            user_id,
+            item,
+            {
+                "status": run_state.AWAITING_SETUP_STATUS,
+                "status_message": "",
+                "connectivity_passed": False,
+                "provisioning": final,
+            },
+            reason=run_state.AWAITING_SETUP_STATUS,
+        )
+    else:
+        _gate_activation_on_connectivity(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            item=item,
+            active_provisioner=provisioner,
+            infra_snake=infra_snake,
+            passed=verified,
+            provisioning=final,
+        )
+    progress.succeeded(final)
+    return {**infra_snake, "status": item.get("status")}
+
+
+def _pause_intake(infra_snake: dict, tenant_id: str) -> None:
+    """Pause what moves objects into Media Lake: the ingest mapping, the tick schedule and
+    the public endpoint (503 to the sender until the setup check resumes it).
+
+    The things a pause of any connector turns off (``manage_toggle``), so the same
+    resume turns them on again when the customer's setup is confirmed.
+    """
+    esm_uuid = infra_snake.get("event_source_mapping_uuid")
+    if esm_uuid:
+        provisioner.lambda_client.update_event_source_mapping(UUID=esm_uuid, Enabled=False)
+    tick = infra_snake.get("tick_schedule_name")
+    if tick:
+        provisioner.set_tick_schedule_enabled(tick, enabled=False)
+    endpoint_id = infra_snake.get(hooks.ENDPOINT_ID_FIELD)
+    if endpoint_id:
+        # Paused too: the setup check resumes it (with the rest) when it passes.
+        import webhook_endpoints  # noqa: PLC0415
+
+        webhook_endpoints.set_endpoint_status(tenant_id, str(endpoint_id), "paused")
+
+
 def _eventbridge_ready(active_provisioner, bucket_name: str) -> bool:
     """Confirm EventBridge notifications are enabled on the connector's bucket.
 
@@ -1128,11 +1500,15 @@ def _eventbridge_ready(active_provisioner, bucket_name: str) -> bool:
         return False
 
 
-def _set_intake(tenant_id: str, user_id: str, item: dict, updates: dict) -> None:
-    """Write the connectivity gate's verdict; record Enabled/Disabled if it changes status.
+def _set_intake(
+    tenant_id: str, user_id: str, item: dict, updates: dict, *, reason: str = "connectivity"
+) -> None:
+    """Write the run's verdict on intake; record Enabled/Disabled if it changes status.
 
     ``item`` is updated in place. A verdict that leaves the status as it was is
-    bookkeeping (no event, no ``config_rev``).
+    bookkeeping (no event, no ``config_rev``). Any status but ``active`` is intake
+    paused, so it records the disabled event, whatever the ``reason`` (``connectivity``,
+    or ``awaiting_setup`` for a type whose customer has not deployed their side).
     """
     if updates["status"] == item.get("status"):
         repository.update_connector(tenant_id, item["connector_id"], updates, user_id)
@@ -1141,7 +1517,7 @@ def _set_intake(tenant_id: str, user_id: str, item: dict, updates: dict) -> None
     event_type = (
         lifecycle_events.ENABLED if updates["status"] == "active" else lifecycle_events.DISABLED
     )
-    record_events, entries = recording(event_type, user_id, extra={"reason": "connectivity"})
+    record_events, entries = recording(event_type, user_id, extra={"reason": reason})
     current = repository.get_connector(item["connector_id"], tenant_id) or item
     after = repository.apply_change(
         tenant_id,
@@ -1355,7 +1731,9 @@ def provision_connector_infrastructure(
             )
             raise UndeclaredVersionError(message)
         try:
-            config = declaration.validate_config(config_of(item))
+            # The settings a customer types back after their setup (``setup.outputs``) are
+            # not there yet: this run ends ``awaiting_setup`` precisely to wait for them.
+            config = declaration.with_optional_outputs().validate_config(config_of(item))
             check_deliverable(config)
         except ConfigInvalid as exc:
             message = f"The connector's settings are invalid for {deployed_version}: {exc}"
@@ -1369,8 +1747,19 @@ def provision_connector_infrastructure(
 
         progress.plan(plan_keys_for(declaration))
 
-        # What the version declares decides what is built, not the type's name: a poll
-        # connector is a worker Scheduler ticks, with none of S3's queue machinery.
+        # What the version declares decides what is built, not the type's name: a landing
+        # type gets both shapes and a bucket; a poll connector is a worker Scheduler
+        # ticks, with none of S3's queue machinery.
+        if is_landing(declaration):
+            return _provision_landing_connector(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                item=item,
+                declaration=declaration,
+                version_entry=version_entry,
+                deployed_version=deployed_version,
+                progress=progress,
+            )
         if declaration.supports("poll"):
             return _provision_poll_connector(
                 tenant_id=tenant_id,
@@ -1652,7 +2041,7 @@ def request_webhook_activation(item: dict, user_id: str) -> None:
         if current is None:
             return  # erased since the run ended: no store webhook for a connector that is gone
         if not (
-            declaration_for(current).supports("notify")
+            uses_store_webhook(declaration_for(current))
             and ingest_mode(config_of(current)) == WEBHOOK
         ):
             return
@@ -1692,6 +2081,18 @@ def refresh_connector_role_policy(item: dict) -> bool:
     that account and whose role only its own provisioner can write) return ``False``.
     """
     connector_id = item.get("connector_id", "")
+    if item.get("landing_bucket_name") and item.get("lambda_function_name") and connector_id:
+        # A landing connector: one role, the landing policy. The poll builder below would
+        # write a policy with none of the landing bucket's grants.
+        from handler import declaration_for  # noqa: PLC0415
+
+        provisioner.refresh_landing_role_policy(
+            connector_id,
+            tenant_id=str(item.get("tenant_id") or ""),
+            connector_type=str(item.get("connector_type") or ""),
+            grants=landing_role_grants(item, declaration_for(item)),
+        )
+        return True
     if item.get("tick_schedule_name") and item.get("lambda_function_name") and connector_id:
         # A poll connector: its worker runs in this deployment only (no queue to read
         # a region or account from), and its policy comes from its own builder.
@@ -1898,11 +2299,44 @@ def settings_for_version(item: dict, version_entry) -> dict:
             "UNDECLARED_VERSION",
             f"{target} predates declared settings; a connector on the declared model cannot run it",
         )
+    # A connector still ``awaiting_setup`` has not been given the settings the customer
+    # types back (``setup.outputs``): they cannot hold up its upgrade.
+    judged = (
+        declaration.with_optional_outputs()
+        if item.get("status") == "awaiting_setup"
+        else declaration
+    )
     try:
-        config = declaration.validate_config(config_of(item))
+        config = judged.validate_config(config_of(item))
         check_deliverable(config)
     except ConfigInvalid as exc:
         raise _invalid(f"The connector's settings do not satisfy {target}", exc) from exc
+    if hooks.is_landing_connector(item):
+        # A landing connector moves with its ingest function. Refused here, before the role
+        # or any code changes, when the target pins no ingest package or one not published.
+        if declaration.landing_bucket is None:
+            raise SettingsRefused(
+                409,
+                "TARGET_HAS_NO_LANDING_BUCKET",
+                f"{target} does not declare a landing bucket, so a connector with one cannot run it",
+            )
+        pin = declaration.landing_bucket
+        if pinned_ingest_entry(declaration) is None:
+            raise SettingsRefused(
+                409,
+                "NO_INGEST_VERSION",
+                f"The ingest package {pin.ingest_connector}#{pin.ingest_version} that {target} "
+                "pins is not published. Publish it before moving a connector to this version.",
+            )
+    elif declaration.landing_bucket is not None:
+        # The other direction: a connector built without a landing bucket has no bucket, no
+        # ingest function and no role for one, and a version move builds none of them.
+        raise SettingsRefused(
+            409,
+            "TARGET_NEEDS_LANDING_BUCKET",
+            f"{target} copies into a landing bucket, which this connector was not built with. "
+            "Delete this connector and create a new one on that version.",
+        )
     return config
 
 
@@ -1994,6 +2428,13 @@ def deploy_connector_version(
             f"The connector's settings do not fit {deployed_version}'s worker", exc
         ) from exc
     function_fields = converge_worker_functions(item, version_entry, variables, config)
+    if hooks.is_landing_connector(item):
+        # The ingest function moves with the control function and the declared ones, to the
+        # package THIS version pins (:func:`settings_for_version` refused one not published).
+        function_fields = {
+            **function_fields,
+            **_move_ingest_function(item, declaration_of(version_entry.template)),
+        }
 
     if active is provisioner:
         code: dict = {"S3Bucket": version_entry.s3_bucket, "S3Key": version_entry.s3_key}
@@ -2025,6 +2466,44 @@ def deploy_connector_version(
             str(hooks_queue_url), active.worker_timeout_seconds(function_name)
         )
     return function_fields
+
+
+def pinned_ingest_entry(declaration):
+    """The published ingest package ``declaration`` pins, or ``None`` when it is not published."""
+    pin = declaration.landing_bucket
+    if pin is None:
+        return None
+    return repository.get_version_from_catalog(pin.ingest_connector, pin.ingest_version)
+
+
+def _move_ingest_function(item: dict, declaration) -> dict:
+    """Swap a landing connector's ingest function to the package ``declaration`` pins.
+
+    Code, the version marker in its environment and the deployment's current layers: its
+    other settings (the landing bucket, the queue, the prefix filter) do not change with
+    a version. Answers the record field that names the ingest package now deployed.
+    """
+    entry = pinned_ingest_entry(declaration)
+    function_name = str(item.get("ingest_function_name") or "")
+    if entry is None or not function_name:
+        raise RuntimeError("the ingest package this version pins is not available")
+    lambda_client = provisioner.lambda_client
+    waiter = lambda_client.get_waiter("function_updated_v2")
+    marker = f"{entry.connector_type}#{entry.version}"
+    configuration = lambda_client.get_function_configuration(FunctionName=function_name)
+    variables = dict(configuration.get("Environment", {}).get("Variables", {}))
+    variables["DEPLOYED_VERSION"] = marker
+    lambda_client.update_function_code(
+        FunctionName=function_name, S3Bucket=entry.s3_bucket, S3Key=entry.s3_key
+    )
+    waiter.wait(FunctionName=function_name, WaiterConfig={"Delay": 2, "MaxAttempts": 30})
+    settings: dict = {"Environment": {"Variables": variables}}
+    layers = list(_parse_lambda_layers())
+    if layers:
+        settings["Layers"] = layers
+    lambda_client.update_function_configuration(FunctionName=function_name, **settings)
+    waiter.wait(FunctionName=function_name, WaiterConfig={"Delay": 2, "MaxAttempts": 30})
+    return {"ingest_deployed_version": marker}
 
 
 def _function_mappings(lambda_client, function_name: str) -> list[dict]:

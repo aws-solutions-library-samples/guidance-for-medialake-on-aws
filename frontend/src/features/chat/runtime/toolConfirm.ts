@@ -90,6 +90,10 @@ export function declinePendingToolActions(): void {
 export const usePendingConfirm = (toolCallId: string | undefined) =>
   useConfirmStore((s) => (toolCallId ? s.pending[toolCallId] : undefined));
 
+/** Whether any card is waiting, for the thread's live region. */
+export const useAnyPendingConfirm = (): boolean =>
+  useConfirmStore((s) => Object.keys(s.pending).length > 0);
+
 /** For tests. */
 export function resetToolConfirms(): void {
   useConfirmStore.setState({ pending: {}, remembered: new Set(), sessionKey: 'default' });

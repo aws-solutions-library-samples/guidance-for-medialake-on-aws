@@ -55,7 +55,8 @@ export const entitiesTour: TourDefinition = {
     },
     {
       id: 'go-schema',
-      target: 'nav-schema',
+      // Schema is in the Metadata lane, beside Entities; its first page is Fields.
+      target: 'lane-metadata-schema-fields',
       placement: 'right',
       interactive: true,
       optional: true,

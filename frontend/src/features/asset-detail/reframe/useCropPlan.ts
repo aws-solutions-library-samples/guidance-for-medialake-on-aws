@@ -202,8 +202,7 @@ interface CreateRunGroupResponse {
 }
 
 export type RenderCropPlanInput =
-  | { plan: PlanRef; version: number }
-  | { plan: PlanRef; spans: CropSpan[]; source: SourceSize };
+  { plan: PlanRef; version: number } | { plan: PlanRef; spans: CropSpan[]; source: SourceSize };
 
 /**
  * Render a plan: launch Social-Reframe on this asset with a saved version pinned, or with
@@ -295,9 +294,7 @@ interface TimelineStep {
 }
 
 export type RenderOutcome =
-  | { state: 'running' }
-  | { state: 'succeeded' }
-  | { state: 'failed'; message: string | null };
+  { state: 'running' } | { state: 'succeeded' } | { state: 'failed'; message: string | null };
 
 /** How long the editor follows a render before it stops asking. */
 export const RENDER_WATCH_MS = 30 * 60 * 1000;

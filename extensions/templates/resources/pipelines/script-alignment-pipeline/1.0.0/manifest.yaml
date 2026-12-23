@@ -37,4 +37,7 @@ spec:
       description: >-
         How far a scene boundary may move to land on a shot cut. 0 places boundaries on
         speech alone.
-  dependencies: []
+  dependencies:
+    - type: depends_on
+      target: scene-segment-schema
+      version_range: ^1.0.0

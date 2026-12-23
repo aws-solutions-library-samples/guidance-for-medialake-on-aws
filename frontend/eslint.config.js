@@ -7,6 +7,35 @@ import tsparser from '@typescript-eslint/parser'
 import prettier from 'eslint-plugin-prettier'
 import prettierConfig from 'eslint-config-prettier'
 import i18next from 'eslint-plugin-i18next'
+import { fileURLToPath } from 'node:url'
+import { SCRIPT_EXTENSIONS, readFirstParty } from './scripts/sync-spaces.mjs'
+import spacesBoundary from './eslint-rules/spaces-boundary.js'
+
+/**
+ * Ids of the first-party Spaces: the list under `first_party:` in
+ * `extensions/spaces/first-party.yaml`, read by the sync step's own reader, so the two cannot
+ * disagree. A Space with any other id is a customer Space. A missing file (a build that
+ * receives only `frontend/`) leaves the list empty, which is the strict reading.
+ */
+// The project root for the Space rule: where `src/spaces/<id>` lives.
+const PROJECT_ROOT = fileURLToPath(new URL('.', import.meta.url))
+
+function firstPartySpaceIds() {
+  const file = fileURLToPath(new URL('../extensions/spaces/first-party.yaml', import.meta.url))
+  return [...readFirstParty(file).ids]
+}
+
+/**
+ * The script kinds the sync step accepts from a customer Space (one list, shared with it), in
+ * every letter case: a glob is case-sensitive, and an
+ * import of `./x.JS` names the file exactly.
+ */
+const caseVariants = (word) =>
+  [...word].reduce(
+    (all, ch) => all.flatMap((head) => [...new Set([head + ch.toLowerCase(), head + ch.toUpperCase()])]),
+    ['']
+  )
+const SPACE_SCRIPT_EXTENSIONS = SCRIPT_EXTENSIONS.flatMap(caseVariants)
 
 /**
  * Raw-vs-token rule (DESIGN spine → Colors: "raw values throughout this spine
@@ -67,6 +96,11 @@ export default [
       'cdk.out',
       'tsconfig.tsbuildinfo',
     ],
+  },
+  {
+    // ESLint ignores every `node_modules` folder unless told otherwise; a Space folder can
+    // carry one, and the sync step copies it.
+    ignores: ['!src/spaces/**/node_modules/'],
   },
   {
     files: ['src/**/*.{ts,tsx}', '.storybook/**/*.{ts,tsx}', 'vite.config.ts', 'vitest.config.ts'],
@@ -262,6 +296,55 @@ export default [
     ],
     rules: {
       'no-restricted-syntax': 'off',
+    },
+  },
+  // Last on purpose: a later block that switches `no-restricted-syntax` off (main.tsx,
+  // stories, tests) must not reach a customer Space and its worker ban.
+  {
+    // Customer Spaces (the generated copy in src/spaces/<id>/ of every Space not listed in
+    // first-party.yaml) reach the application only through the five Spaces SDK entry points,
+    // and make no network call of their own (requirements 31 and 32). First-party Spaces may
+    // import application feature modules, so they are left out here.
+    // Every script kind the bundler loads by a relative import, whatever the file's name: the
+    // sync step copies all files of a Space folder, tests and `node_modules` folders included.
+    files: [`src/spaces/**/*.{${SPACE_SCRIPT_EXTENSIONS.join(',')}}`],
+    ignores: firstPartySpaceIds().map((id) => `src/spaces/${id}/**`),
+    languageOptions: {
+      parser: tsparser,
+      sourceType: 'module',
+      ecmaVersion: 'latest',
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    plugins: { spaces: spacesBoundary },
+    // A customer Space cannot switch the rules off with a comment.
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      'spaces/sdk-only': ['error', { root: PROJECT_ROOT }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'NewExpression[callee.name=/^(Worker|SharedWorker)$/]',
+          message: 'A customer Space may not start a worker: it could load code outside the SDK.',
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((name) => ({
+          name,
+          message: 'A customer Space reaches the API through the client in @medialake/spaces-sdk/data.',
+        })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis', 'self'].flatMap((object) =>
+          ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((property) => ({
+            object,
+            property,
+            message: 'A customer Space reaches the API through the client in @medialake/spaces-sdk/data.',
+          }))
+        ),
+        { object: 'navigator', property: 'sendBeacon', message: 'A customer Space makes no network call of its own.' },
+      ],
     },
   },
 ]

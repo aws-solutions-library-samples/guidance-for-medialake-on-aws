@@ -23,6 +23,7 @@ requires zero findings, so a view that a tenant import would refuse cannot ship.
 
 from __future__ import annotations
 
+import ast
 import json
 from contextlib import contextmanager
 from pathlib import Path
@@ -514,3 +515,64 @@ class TestEveryShippedViewPassesTheTenantGate:
         system = _system_relationship_catalog()
         assert "part-of" in system
         assert not set(system) & set(_shipped_relationship_catalog())
+
+
+class TestShippedViewsPublishOnATenantWithPartOfTheCatalogInstalled:
+    """A tenant need not install every shipped entity type, and a table column that names a
+    field only an uninstalled type declares must not refuse the shipped design.
+
+    ``ENTITYVIEW-049`` refuses only when every type the rows can be is installed; with some
+    missing it can only warn (``ENTITYVIEW-050``). Each shipped view is read with the page's
+    own type installed and EVERY other shipped type left out in turn, and with the page's type
+    plus one other, and none of those readings may refuse. A warning is fine when it is true,
+    so each one is checked against the installed types it was judged on.
+    """
+
+    _ALL = TestEveryShippedViewPassesTheTenantGate.TENANT_READING
+    _BINDINGS = TestEveryShippedViewPassesTheTenantGate.ARCHETYPE_BINDINGS
+
+    @classmethod
+    def _readings(cls, type_id: str):
+        others = sorted(set(cls._ALL.field_sets) - {type_id})
+        subsets = [[type_id], *([type_id, o] for o in others)]
+        subsets += [[t for t in cls._ALL.field_sets if t != o] for o in others]
+        for installed in subsets:
+            yield (
+                installed,
+                ResolutionInputs(
+                    field_sets={t: cls._ALL.field_sets[t] for t in installed},
+                    relationship_types=cls._ALL.relationship_types,
+                    relationship_catalog_authoritative=True,
+                    asset_predicate_fields=INSTALL_ASSET_PREDICATE_FIELDS,
+                ),
+            )
+
+    @pytest.mark.parametrize(("entry_id", "definition"), SEEDS, ids=SEED_IDS)
+    def test_no_partial_install_refuses_the_view(self, entry_id, definition):
+        bound = json.loads(
+            json.dumps(definition).replace(
+                "${entity_type_id}", self._BINDINGS.get(entry_id, "${entity_type_id}")
+            )
+        )
+        type_id = bound.get("entityTypeId")
+        if type_id not in self._ALL.field_sets:
+            pytest.skip("not a view of a shipped entity type")
+        for installed, reading in self._readings(type_id):
+            findings = publish_gate_findings(bound, reading)
+            assert blocking_findings(findings) == [], (
+                sorted(installed),
+                [f.to_dict() for f in blocking_findings(findings)],
+            )
+            for finding in findings:
+                if finding.code != "ENTITYVIEW-050":
+                    continue
+                index = int(finding.field.split(".")[1])
+                profile = bound["sections"][index]["relationshipProfile"]
+                column = profile["tableColumns"][int(finding.field.split(".")[4])]
+                names = column[finding.field.rsplit(".", 1)[1]]
+                # The types the warning says it checked, not the page's own type: the
+                # rows are the linked types, and the names are judged against those.
+                checked = ast.literal_eval(finding.message.split("(checked ")[1].split(")")[0])
+                assert set(checked) <= set(installed)
+                declared = set().union(*(reading.field_sets[t].names for t in checked))
+                assert not declared & set(names), (entry_id, finding.to_dict())

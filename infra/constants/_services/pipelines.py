@@ -433,11 +433,6 @@ class PipelinesService:
             return f"/{resource_prefix}/{environment}/pipelines/api-lambda-arn"
 
         @staticmethod
-        def fleet_redeploy_arn(resource_prefix: str, environment: str) -> str:
-            """The fleet-redeploy worker (redeploys every deployed pipeline)."""
-            return f"/{resource_prefix}/{environment}/pipelines/fleet-redeploy-arn"
-
-        @staticmethod
         def deploy_worker_arn(resource_prefix: str, environment: str) -> str:
             """Get SSM path for deploy worker Lambda ARN."""
             return f"/{resource_prefix}/{environment}/pipelines/deploy-worker-arn"

@@ -485,33 +485,25 @@ class TestRetryAndCatch:
         assert "ValidationError" not in retry["ErrorEquals"]
         assert "States.TaskFailed" in retry["ErrorEquals"]
 
-    def test_catch_block_present(self):
-        """Every Task state has a Catch block scoped to node-level errors."""
-        gen = SfnDefinitionGenerator()
-        nodes = [_node("n_001", "step_a")]
-        asl = gen.generate(nodes, [], _settings())
-        state = asl["States"]["step_a"]
+    def test_no_catch_block(self):
+        """A task has no Catch: an exhausted failure ends the run at the task itself.
 
-        assert "Catch" in state
-        catch = state["Catch"][0]
-        # Routes the taxonomy classes (correct NodeTimeoutError spelling) plus
-        # the unclassified catch-all — NOT the old buggy "NodeTimeout".
-        assert "NodeTimeoutError" in catch["ErrorEquals"]
-        assert "NodeExecutionError" in catch["ErrorEquals"]
-        assert "NodeContractError" in catch["ErrorEquals"]
-        assert "NodeTimeout" not in catch["ErrorEquals"]
-        assert catch["Next"] == "Handle_n_001_Error"
-        assert catch["ResultPath"] == "$.nodes.n_001.error"
-
-    def test_error_handler_state_exists(self):
-        """Error handler Fail states are generated keyed by instance_id."""
+        A Catch into a Fail state made that Fail state the last failed state, and a
+        Resume (native redrive) restarts at the last failed state.
+        """
         gen = SfnDefinitionGenerator()
         nodes = [_node("n_001", "step_a")]
         asl = gen.generate(nodes, [], _settings())
 
-        assert "Handle_n_001_Error" in asl["States"]
-        handler = asl["States"]["Handle_n_001_Error"]
-        assert handler["Type"] == "Fail"
+        assert "Catch" not in asl["States"]["step_a"]
+
+    def test_no_error_handler_state(self):
+        """No per-node Handle_{instance_id}_Error Fail state is generated."""
+        gen = SfnDefinitionGenerator()
+        nodes = [_node("n_001", "step_a")]
+        asl = gen.generate(nodes, [], _settings())
+
+        assert list(asl["States"]) == ["step_a"]
 
     def test_retry_max_attempts_clamped_to_5(self):
         """max_attempts > 5 is clamped to 5 (generic fallback retrier)."""
@@ -669,6 +661,9 @@ class TestS3UriPayloadProtocol:
         # it every node middleware minted its own, and a consumer pipeline started
         # by a node's event joined a story of one (found live).
         assert context["correlation_id.$"] == "$.context.correlation_id"
+        # The pipeline's name and the run starter, from the start input.
+        assert context["pipeline_name.$"] == "$.context.pipeline_name"
+        assert context["triggered_by.$"] == "$.context.triggered_by"
 
         # S3 input-assembly fields — a single root node has no inbound edges.
         assert context["input_sources"] == []
@@ -723,6 +718,8 @@ class TestS3UriPayloadProtocol:
         for context in contexts:
             assert context["step_name.$"] == "$$.State.Name", context["instance_id"]
             assert context["redrive_epoch.$"] == "$$.Execution.RedriveCount", context["instance_id"]
+            assert context["pipeline_name.$"] == "$.context.pipeline_name", context["instance_id"]
+            assert context["triggered_by.$"] == "$.context.triggered_by", context["instance_id"]
 
     def test_missing_version_falls_back_to_default(self):
         """NodeConfig without an explicit version gets the ``1.0.0`` default."""
@@ -975,8 +972,8 @@ class TestWaveFanOut:
         asl = gen.generate(nodes, edges, _settings())
         assert asl["States"]["Wave_1"]["ResultPath"] is None
 
-    def test_branch_states_are_terminal_with_inline_error_handler(self):
-        """Each branch node is terminal and carries its handler inside the branch."""
+    def test_branch_states_are_terminal_with_no_catch(self):
+        """Each branch node is terminal; its failure fails the branch at the node's state."""
         gen = SfnDefinitionGenerator()
         nodes, edges = _diamond_nodes_edges()
         asl = gen.generate(nodes, edges, _settings())
@@ -986,20 +983,16 @@ class TestWaveFanOut:
 
         b_branch = branches["b"]
         assert b_branch["States"]["b"]["End"] is True
-        assert b_branch["States"]["b"]["Catch"][0]["Next"] == "Handle_n_b_Error"
-        # The Fail handler lives inside the branch (SFN scopes Catch.Next to the
-        # branch's own States), not at the top level.
-        assert "Handle_n_b_Error" in b_branch["States"]
-        assert "Handle_n_b_Error" not in asl["States"]
+        assert "Catch" not in b_branch["States"]["b"]
+        assert list(b_branch["States"]) == ["b"]
 
-    def test_top_level_handlers_only_for_single_node_waves(self):
-        """Single-node-wave nodes keep their handlers at the top level."""
+    def test_no_handler_states_at_the_top_level(self):
+        """Single-node-wave nodes carry no Handle_* Fail state either."""
         gen = SfnDefinitionGenerator()
         nodes, edges = _diamond_nodes_edges()
         asl = gen.generate(nodes, edges, _settings())
 
-        assert "Handle_n_a_Error" in asl["States"]
-        assert "Handle_n_d_Error" in asl["States"]
+        assert not [n for n in asl["States"] if n.startswith("Handle_")]
 
     def test_wave_membership_mirrors_generated_asl(self):
         """wave_membership names waves + members exactly like generate()."""

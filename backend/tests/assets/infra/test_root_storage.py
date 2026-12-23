@@ -178,3 +178,17 @@ def test_s3_roots_get_the_s3_adapter():
     from infra.storage.s3 import S3StorageProvider
 
     assert isinstance(provider_for(_root()), S3StorageProvider)
+
+
+@pytest.mark.parametrize("provider_name", ["gcs", "azure-blob", "s3"])
+def test_a_source_root_has_no_adapter_whatever_its_provider(provider_name):
+    """A source root is a record: even one naming ``s3`` reaches no bytes."""
+    from domain.storage_roots import source_root_id
+    from infra.storage import provider_for
+
+    root = _root(
+        root_id=source_root_id("c-1"),
+        locator=Locator(provider=provider_name, bucket=BUCKET, region=REGION),
+    )
+    with pytest.raises(UnsupportedProvider):
+        provider_for(root)

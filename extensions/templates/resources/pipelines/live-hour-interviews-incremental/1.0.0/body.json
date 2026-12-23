@@ -520,15 +520,14 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.lower_third.extraction_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "assetId": "{{nodes.prepare.output.hour_asset_id}}",
         "imageUri": "{{items.0.frameUri}}",
-        "slots": {},
-        "imageSlot": "image_url",
         "maxTokens": 2048,
         "hedgeAfterSeconds": 15,
-        "reasoningEffort": "low"
+        "reasoningEffort": "low",
+        "variables": {}
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -557,11 +556,10 @@
         },
         "prompt": {
           "promptId": "{{ref:prompt.lower_third.extraction_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "framesPath": "frames",
         "frameUriField": "frameUri",
-        "imageSlot": "image_url",
         "maxTokens": 2048,
         "failOnError": false,
         "mapManifestUri": "{{nodes.map_read.output.manifest_uri ?? null}}",
@@ -621,7 +619,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -630,7 +628,9 @@
           "region": "us-east-1"
         },
         "maxTokens": 40000,
-        "slots": {
+        "async": true,
+        "reasoningEffort": "low",
+        "variables": {
           "transcript": "{{nodes.speakers.output.transcript}}",
           "chunk_start_time": "{{nodes.prepare.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.prepare.output.chunk_end_time}}",
@@ -639,9 +639,7 @@
           "settled_segments": "{{nodes.prepare.output.settled_segments}}",
           "open_stories": "{{nodes.prepare.output.open_stories}}",
           "hour_speakers": "{{nodes.speakers.output.hour_speakers}}"
-        },
-        "async": true,
-        "reasoningEffort": "low"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -668,7 +666,7 @@
         "cues": "{{nodes.speakers.output.transcript}}",
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -676,7 +674,10 @@
           "providerModelId": "${lower_third_model_id}",
           "region": "us-east-1"
         },
-        "slots": {
+        "maxTokens": 40000,
+        "reasoningEffort": "low",
+        "retryReasoningEffort": "${live_partition_retry_reasoning_effort}",
+        "variables": {
           "transcript": "{{nodes.speakers.output.transcript}}",
           "chunk_start_time": "{{nodes.prepare.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.prepare.output.chunk_end_time}}",
@@ -685,10 +686,7 @@
           "settled_segments": "{{nodes.prepare.output.settled_segments}}",
           "open_stories": "{{nodes.prepare.output.open_stories}}",
           "hour_speakers": "{{nodes.speakers.output.hour_speakers}}"
-        },
-        "maxTokens": 40000,
-        "reasoningEffort": "low",
-        "retryReasoningEffort": "${live_partition_retry_reasoning_effort}"
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -1035,11 +1033,11 @@
         "transcript": null,
         "prompt": {
           "promptId": "{{ref:prompt.interview.summary_titled_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "storyPrompt": {
           "promptId": "{{ref:prompt.story.summary_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -1328,11 +1326,11 @@
         "transcript": null,
         "prompt": {
           "promptId": "{{ref:prompt.interview.summary_titled_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "storyPrompt": {
           "promptId": "{{ref:prompt.story.summary_live}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -1429,7 +1427,7 @@
         "reference": "partition",
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",

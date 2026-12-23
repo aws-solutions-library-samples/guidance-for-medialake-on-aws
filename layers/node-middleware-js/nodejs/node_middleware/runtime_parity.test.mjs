@@ -507,6 +507,25 @@ describe("parity — the injected context surface", () => {
         "map_block",
     ]);
 
+    it("the run lineage reads an empty id as null, like Python", async () => {
+        // Every start path writes the three keys, "" for a top-level run.
+        const seen = [];
+        const handler = nodeHandler(async (received) => {
+            seen.push(received);
+            return {};
+        });
+        const lineage = (v) => ({
+            parent_execution_id: v.parent,
+            parent_pipeline_id: v.pipeline,
+            root_execution_id: v.root,
+        });
+        await handler(makeEvent(lineage({ parent: "", pipeline: "", root: "" })));
+        await handler(makeEvent(lineage({ parent: "e-p", pipeline: "p-p", root: "e-r" })));
+        const pick = (c) => [c.parent_execution_id, c.parent_pipeline_id, c.root_execution_id];
+        assert.deepEqual(pick(seen[0]), [null, null, null]);
+        assert.deepEqual(pick(seen[1]), ["e-p", "p-p", "e-r"]);
+    });
+
     it("subject_inputs carries the run's subjects as refs, like Python", async () => {
         const segment = {
             kind: "asset_segment",

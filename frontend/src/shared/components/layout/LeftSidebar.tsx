@@ -80,8 +80,8 @@ export function LeftSidebar({ isOpen = false, title = 'Menu', menuItems = [] }: 
       portal
       elevated
       leftOffset={leftMenuSidebarWidth + 10}
-      topOffset="5rem"
-      height="calc(100vh - 5rem - 1.25rem)"
+      topOffset="calc(var(--shell-top, 48px) + 2rem)"
+      height="calc(100vh - var(--shell-top, 48px) - 2rem - 1.25rem)"
       ariaLabel={title}
     >
       {menuItems.length > 0 ? (

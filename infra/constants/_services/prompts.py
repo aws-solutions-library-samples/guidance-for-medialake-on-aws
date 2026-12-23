@@ -31,12 +31,29 @@ class PromptsService:
     # Compile endpoint per-tenant rate limit (execution-path traffic)
     COMPILE_RATE_LIMIT_PER_HOUR = 5000
 
-    # Cost gate: the maximum ``pass_count`` an output contract may
-    # request. Each pass is a full independent analysis of the media, so a
-    # 12-definition contract over a 90-minute video costs twelve of them. Must
-    # match ``DEFAULT_MAX_PASS_COUNT`` in the prompts domain, which is the
-    # fallback when the API Lambda has no override in its environment.
-    MAX_PASS_COUNT = 6
+    # Pass ceiling: the most definitions a segmentation prompt may hold.
+    # Each definition is a full independent pass over the media, so a 10-definition
+    # prompt over a 90-minute video costs ten of them; Pegasus accepts 10 per
+    # request. Must match ``DEFAULT_MAX_PASS_COUNT`` in the prompts domain, which
+    # is the fallback when the API Lambda has no override in its environment.
+    MAX_PASS_COUNT = 10
+
+    # Transactional outbox for prompt events and its sweep worker's metrics
+    # dimension (``backend/src/prompts/workers/outbox_sweep``).
+    OUTBOX_TABLE = "prompt-outbox"
+    OUTBOX_SWEEP_SERVICE = "prompt-outbox-sweep"
+
+    # Execution payloads above the DynamoDB item budget live in the runtime-data
+    # bucket under ``prompts/{tenant}/{prompt}/{execution}.json``; the prefix's
+    # lifecycle rule follows ``cost_retention.invocations_warm_total_days``.
+    PAYLOAD_PREFIX = "prompts/"
+
+    # SQS queue fed by ``PipelinePromptBindingsChanged``.
+    BINDINGS_QUEUE = "prompts-bindings"
+
+    # The Templates destination's service principal: the only caller whose publish
+    # may carry an explicit ``version``.
+    TEMPLATES_SERVICE_PRINCIPAL = "templates-service"
 
     # Event types (PascalCase detail-types)
     class EventTypes:
@@ -47,17 +64,17 @@ class PromptsService:
         PROMPT_ARCHIVED = "PromptArchived"
         PROMPT_RESTORED = "PromptRestored"
         PROMPT_VERSION_PUBLISHED = "PromptVersionPublished"
-        PROMPT_VERSION_DEPRECATED = "PromptVersionDeprecated"
-        PROMPT_ALIAS_UPDATED = "PromptAliasUpdated"
+        PROMPT_LABEL_MOVED = "PromptLabelMoved"
 
     # Inbound usage events consumed via EventBridge rules → SQS
     class ConsumedEvents:
         """Inbound events feeding usage ingestion."""
 
-        PROMPT_EXECUTED = "PromptExecuted"  # source media-lake.pipelines
         MODEL_INVOKED = "ModelInvoked"  # source media-lake.models (with prompt_id)
-        PIPELINES_SOURCE = "media-lake.pipelines"
         MODELS_SOURCE = "media-lake.models"
+        # Pipeline save and delete announce the pipeline's prompt bindings.
+        PIPELINE_PROMPT_BINDINGS_CHANGED = "PipelinePromptBindingsChanged"
+        PIPELINES_SOURCE = "media-lake.pipelines"
 
     # Error codes (registered in error-code-catalog.md)
     class ErrorCodes:
@@ -94,6 +111,23 @@ class PromptsService:
         COST_GATE = "PROMPTS-022"
         ENTITY_REF = "PROMPTS-023"
         SEGMENT_DEFINITION = "PROMPTS-024"
+        UNSUBSTITUTED_REF = "PROMPTS-025"
+        PROMPT_SLUG_EXISTS = "PROMPTS-026"
+        INVALID_SLUG = "PROMPTS-027"
+        AMBIGUOUS_PROMPT_REFERENCE = "PROMPTS-028"
+        EXECUTION_NOT_FOUND = "PROMPTS-029"
+        # prompts v3
+        PARTIAL_NOT_AVAILABLE = "PROMPTS-030"
+        VARIANTS_NOT_AVAILABLE = "PROMPTS-031"
+        CONTENT_VALIDATION = "PROMPTS-032"
+        LABEL_NOT_FOUND = "PROMPTS-033"
+        LABEL_READ_ONLY = "PROMPTS-034"
+        INSUFFICIENT_BUMP = "PROMPTS-035"
+        LABEL_IN_USE = "PROMPTS-036"
+        LABEL_MOVE_NEEDS_CONFIRMATION = "PROMPTS-037"
+        NO_MATCHING_VERSION = "PROMPTS-038"
+        IMPORT_ONLY_FIELD = "PROMPTS-039"
+        MAJOR_PUBLISH_NEEDS_PERSON = "PROMPTS-040"
 
     class SSMPaths:
         """SSM parameter paths for Prompts Service resources."""

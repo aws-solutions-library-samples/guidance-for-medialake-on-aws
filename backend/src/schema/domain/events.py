@@ -2,8 +2,7 @@
 
 Builds snake_case event detail payloads for the block lifecycle family
 (BlockVersionPublished, BlockVersionDeprecated, BlockVersionArchived,
-BlockDeprecated, BlockArchived, BlockPresentationUpdated) and the mount-removal
-signal (PathRemovalRequested). The legacy
+BlockDeprecated, BlockArchived, BlockPresentationUpdated). The legacy
 Schema* and NamespaceConfigUpdated events were deleted with the legacy
 schema model.
 
@@ -30,12 +29,12 @@ BLOCK_ARCHIVED = EventTypes.BLOCK_ARCHIVED
 BLOCK_VERSION_DEPRECATED = EventTypes.BLOCK_VERSION_DEPRECATED
 BLOCK_VERSION_ARCHIVED = EventTypes.BLOCK_VERSION_ARCHIVED
 BLOCK_PRESENTATION_UPDATED = EventTypes.BLOCK_PRESENTATION_UPDATED
-PATH_REMOVAL_REQUESTED = EventTypes.PATH_REMOVAL_REQUESTED
+BLOCK_SETTINGS_UPDATED = EventTypes.BLOCK_SETTINGS_UPDATED
 
 
 @dataclass
 class BlockVersionPublished:
-    """A block major became active, carrying the physical mapping it requires.
+    """A block version became active, carrying the physical mapping it requires.
 
     **The `mapping` travels in the event, and that is the design rather than convenience.**
     Three ownerships have to be respected at once and no single-owner arrangement respects
@@ -50,13 +49,13 @@ class BlockVersionPublished:
     lets the mapping applied to the index disagree with the mapping the publish decided on if
     the block changes in between. What is applied is then not what was published.
 
-    ``namespace`` is the mount-independent block namespace, so the target path is
+    ``namespace`` is the block namespace, so the target path is
     ``metadata.{namespace}``. ``plane`` selects the projection: asset-plane blocks land in the
     asset projection, segment-plane in the segment projection — a block is one XOR the other,
     which is why one plane string is sufficient and a list would signal a conflated caller.
 
-    **The ontology half — ``scope``, ``display_name``, ``presentation``, ``relationship``,
-    ``key_policy`` — is here for the same reason the mapping is, and its absence was a live
+    **The ontology half — ``scope``, ``display_name``, ``presentation``, ``relationship``
+    and ``fields`` — is here for the same reason the mapping is, and its absence was a live
     outage.** The Entity Service keeps its own ``ENTITYTYPE#`` / ``RELTYPE#`` catalog, projected
     from a publish, and that catalog is what link-time endpoint and cardinality enforcement
     reads. The retired model's ``SchemaVersionPublished`` carried these deliberately so a consumer could build
@@ -69,36 +68,44 @@ class BlockVersionPublished:
 
     ``relationship`` is snake_case, like every other detail key here and unlike the HTTP wire
     shape (``_relationship_wire``'s camelCase). It is populated only for
-    ``scope=relationship``; ``key_policy`` only for the keyed scopes. An empty dict means "not
+    ``scope=relationship``. An empty dict means "not
     that kind of block", not "that kind of block with an empty contract" — publish-time
     validation upstream is what guarantees a relationship block HAS a topology, so a consumer
     seeing ``scope=relationship`` with no contract is looking at a bug, not a default.
+
+    **Every field here is read by a consumer, and the contract declares each one**
+    (``contracts/events/block-version-published.schema.json``). A field no consumer reads is not
+    sent: the wire name to field id map, the key policy and the content hash were removed on
+    that rule, and a producer-versus-contract test keeps the two files in step.
     """
 
     block_id: str = ""
     tenant_id: str = ""
     namespace: str = ""
+    #: The full ``MAJOR.MINOR.PATCH`` this publish wrote, and its parts.
+    version: str = ""
     major: int = 0
+    minor: int = 0
+    patch: int = 0
+    #: The block's publish counter after this publish. The index reconcile compares it, so a
+    #: minor is seen where only a new major used to be.
+    publish_seq: int = 0
     plane: str = "asset"
+    #: ``{field name: declared type}`` of every field this version names, flagged or not (an
+    #: array is ``array<item type>``). The indexers split a stored value into named and loose
+    #: keys with it, and check that a named key's value fits its type; a key not here is loose.
+    field_types: dict[str, str] = field(default_factory=dict)
+    #: Whether this version accepts keys it does not name, and the block's loose-blob switch at
+    #: publish time (``loose_blob_index``). The switch is a block setting, so a later change
+    #: arrives as :class:`BlockSettingsUpdated`.
+    open: bool = False
+    loose_blob_index: bool = False
     #: The generated ``metadata.{namespace}`` sub-mapping, ready to `put_mapping`.
     mapping: dict[str, Any] = field(default_factory=dict)
     #: Field names that were declared searchable/filterable/sortable, for the log line that
     #: says *what* became queryable. Not used to build the mapping — that is `mapping`'s job,
     #: and deriving the same fact twice is how the two come to disagree.
     queryable_fields: list[str] = field(default_factory=list)
-    #: Wire name -> minted field id, for the fields in this major.
-    #:
-    #: Needed because a **binding is keyed by the schema field id**, not by the path: the
-    #: profile enables `fld-…` and the binding says which physical field each operation
-    #: targets. Without this the consumer would have to invent an id from the path, and
-    #: `field_binding`'s governing rule is that a dotted, derived id is never a minted id — a
-    #: profile bound to one is disconnected from Schema even while search appears to work,
-    #: because the profile and its binding agree with each other.
-    #:
-    #: Only the ids travel. The *operations* each field can serve are derived by the consumer
-    #: from the mapping, which is the ground truth for what the index can actually do — a
-    #: capability the declaration claims but the mapping cannot serve is not a binding.
-    field_ids: dict[str, str] = field(default_factory=dict)
     #: --- The ontology half (see the docstring). Consumed by the Entity Service's
     #: ENTITYTYPE#/RELTYPE# catalog, which link-time enforcement reads. ---
     #:
@@ -116,16 +123,16 @@ class BlockVersionPublished:
     #: endpoints, cardinality, reverse label, circularity and hierarchy flags that the Entity
     #: Service enforces when an edge is authored (SCHEMA-023/024).
     relationship: dict[str, Any] = field(default_factory=dict)
-    #: Identity-resolution field ladder, for the keyed scopes (entity/collection).
-    key_policy: list[str] = field(default_factory=list)
     #: The major's field summary (``domain.field_summary``), for ``scope=entity`` and
     #: ``scope=relationship`` only: names, declared types, closed vocabularies and who may
     #: write each field. The type-catalog row stores it, so the view validator, the link path
     #: and the link dialog never read the block back. ``None`` for every other scope, and for
     #: a summary past its byte budget: both read as "unknown", never as "no fields".
     fields: list[dict[str, Any]] | None = None
-    #: The compiled artifact's hash, for the monotonic pointer upsert consumers do on publish.
-    content_hash: str = ""
+    #: The entity type ids this block extends, for ``scope=entity``. Non-empty means the block
+    #: is an **extension**: it defines no type, so the Entity Service must not create a type
+    #: row from it. Empty means the block defines the type itself.
+    applies_to: list[str] = field(default_factory=list)
     #: Emission timestamp (ISO), the ordering fact for the type-catalog upsert.
     #: EventBridge→SQS is at-least-once and UNORDERED, and the catalog write is a
     #: full-row replace — so with :class:`BlockPresentationUpdated` also feeding
@@ -135,6 +142,12 @@ class BlockVersionPublished:
     updated_at: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default=BLOCK_VERSION_PUBLISHED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "published",
+        "resource_type": "schema_block",
+        "resource_id": "block_id",
+        "resource_label": "display_name",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -165,6 +178,13 @@ class BlockDeprecated:
     performed_by: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default=BLOCK_DEPRECATED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "deprecated",
+        "resource_type": "schema_block",
+        "resource_id": "block_id",
+        "resource_label": "namespace",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -182,6 +202,13 @@ class BlockArchived:
     performed_by: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default=BLOCK_ARCHIVED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "archived",
+        "resource_type": "schema_block",
+        "resource_id": "block_id",
+        "resource_label": "namespace",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -191,10 +218,19 @@ class BlockVersionDeprecated:
     block_id: str = ""
     tenant_id: str = ""
     namespace: str = ""
+    #: The full version of the live row of the major, and the major itself.
+    version: str = ""
     major: int = 0
     performed_by: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default=BLOCK_VERSION_DEPRECATED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "deprecated",
+        "resource_type": "schema_block_version",
+        "resource_id": "block_id",
+        "resource_label": "namespace",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -210,10 +246,19 @@ class BlockVersionArchived:
     block_id: str = ""
     tenant_id: str = ""
     namespace: str = ""
+    #: The full version of the live row of the major, and the major itself.
+    version: str = ""
     major: int = 0
     performed_by: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default=BLOCK_VERSION_ARCHIVED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "archived",
+        "resource_type": "schema_block_version",
+        "resource_id": "block_id",
+        "resource_label": "namespace",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -256,39 +301,47 @@ class BlockPresentationUpdated:
     performed_by: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default=BLOCK_PRESENTATION_UPDATED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "schema_block",
+        "resource_id": "block_id",
+        "resource_label": "display_name",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
-class PathRemovalRequested:
-    """A mount was removed from a schema profile (``DELETE .../mounts/{mountId}``).
+class BlockSettingsUpdated:
+    """A block's index-affecting settings changed in place.
 
-    Carries the :func:`domain.path_removal.plan_path_removal` verdict for the removed
-    mount's path: ``removed`` when no co-occurring profile still mounts it, so the search
-    plane stops projecting it and withdraws the offer, or ``retained_shared`` when another
-    profile keeps it live. Stored values are retained either way, and the
-    mapping entry is never reclaimed.
+    Sent when ``indexing``, ``loose_blob_index`` or ``applies_to`` changes, and only then: a
+    display-text edit moves nothing an index or a reader keeps and sends nothing. It is not a
+    new version, so ``BlockVersionPublished`` is not reused; the block's ``publish_seq`` rises
+    in the same conditional write, which is what the index reconcile compares and what orders
+    two settings events of one block.
 
-    ``reindex_required`` is :func:`domain.path_removal.reindex_required` — always false
-    today, carried so a consumer reads the decision rather than assuming it.
-
-    ``profile_revision`` is the profile's revision AFTER the delete. With ``profile_id``
-    and ``mount_id`` it names one removal exactly, so the at-least-once consumer can write
-    its record idempotently even if a caller later re-creates a mount under the same id.
-
-    Grouped by ``profile_id``: two removals from one profile must be applied in order,
-    and removals from different profiles are independent.
+    ``changed`` names which settings moved (``indexing``, ``loose_blob_index``, ``applies_to``).
+    ``scope`` lets a consumer drop a block it does not read without a lookup. The mapping is not
+    carried: the reconcile reads it from ``GET /schemas/mappings``, which is derived from the
+    same settings, so what is applied is always what the catalog holds now.
     """
 
-    event_group_by: ClassVar[str | None] = "profile_id"
-
-    tenant_id: str = ""
-    profile_id: str = ""
-    mount_id: str = ""
     block_id: str = ""
-    major: int = 0
-    profile_revision: int = 0
-    removed_paths: list[dict[str, Any]] = field(default_factory=list)
-    reindex_required: bool = False
+    tenant_id: str = ""
+    namespace: str = ""
+    scope: str = ""
+    #: The block's publish counter after this change.
+    publish_seq: int = 0
+    changed: list[str] = field(default_factory=list)
+    #: The loose-blob switch after this change, so a consumer that keeps it need not read the
+    #: block back.
+    loose_blob_index: bool = False
     performed_by: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
-    detail_type: str = field(default=PATH_REMOVAL_REQUESTED, init=False)
+    detail_type: str = field(default=BLOCK_SETTINGS_UPDATED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "schema_block",
+        "resource_id": "block_id",
+        "actor_id": "performed_by",
+    }

@@ -54,7 +54,7 @@
  * invented geometry.
  */
 
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { Star, Trash2 } from 'lucide-react';
 import { useAsset } from '@/features/asset-detail/api/queries';
 import { transformAssetToCardData } from '@/features/assets/utils/transformAsset';

@@ -112,7 +112,7 @@ SHIPPED_MANIFESTS: list[tuple[str, str, str]] = [
     ("schedule-trigger", "1.1.0", "trigger"),
     ("schedule-trigger", "1.2.0", "trigger"),
     ("image-generation", "1.2.0", "content_generation"),
-    ("image-metadata-extract", "1.0.0", "media_processing"),
+    ("image-metadata", "1.0.0", "media_processing"),
     ("connector-event-trigger", "1.0.0", "trigger"),
     ("connector-ingest-trigger", "1.0.0", "trigger"),
     ("manual-trigger", "1.0.0", "trigger"),

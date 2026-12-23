@@ -1,0 +1,198 @@
+{
+  "node_id": "remove-entity-relationship",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Remove Entity Relationship",
+  "summary": "Deletes relationships of an entity, by id or by type and other end.",
+  "description": "Deletes an entity's relationships named by id, or every relationship of one type to one other end. A link already gone is unchanged. Limited by a tenant cap, with a dry run.",
+  "icon": "link",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 300
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data. Ids arrive through the settings.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Result",
+        "description": "What was removed, what was already gone and what was refused.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "changed",
+            "type": "array",
+            "description": "Relationships removed (would be removed on a dry run). Each entry has relationship_id (empty for a type and target match with nothing to remove), code and reason."
+          },
+          {
+            "path": "unchanged",
+            "type": "array",
+            "description": "Relationships already gone, or no match. Each entry has relationship_id (empty for a type and target match with nothing to remove), code and reason."
+          },
+          {
+            "path": "refused",
+            "type": "array",
+            "description": "Relationships the service refused. Each entry has relationship_id (empty for a type and target match with nothing to remove), code and reason."
+          },
+          {
+            "path": "changed_count",
+            "type": "number",
+            "description": "How many relationships were removed."
+          },
+          {
+            "path": "unchanged_count",
+            "type": "number",
+            "description": "How many were already gone."
+          },
+          {
+            "path": "refused_count",
+            "type": "number",
+            "description": "How many were refused."
+          },
+          {
+            "path": "entity_id",
+            "type": "string",
+            "description": "The entity acted on."
+          },
+          {
+            "path": "dry_run",
+            "type": "boolean",
+            "description": "True when nothing was written."
+          },
+          {
+            "path": "relationship_ids",
+            "type": "array",
+            "description": "Relationship ids removed or already gone."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a setup error, a limit breach, a denied call, or a refusal when fail_on_refused is on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "entity_id",
+      "type": "text",
+      "label": "Entity ID",
+      "description": "The entity whose relationships go. Leave empty to use the run's entity subject.",
+      "help": "Empty uses the run's entity subject.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true
+    },
+    {
+      "name": "relationship_ids",
+      "type": "array",
+      "label": "Relationship IDs",
+      "description": "The relationships to remove. Leave empty to remove by type and other end instead.",
+      "help": "Exact ids, for example from Get Entity's relationships.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "max_items": 500,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "type",
+      "type": "text",
+      "label": "Relationship Type",
+      "description": "With Other End: remove every relationship of this type between the two.",
+      "help": "For example has-participant. Needs Other End.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true
+    },
+    {
+      "name": "target_entity_id",
+      "type": "text",
+      "label": "Other End",
+      "description": "With Relationship Type: the entity or asset at the other end.",
+      "help": "An entity or asset id. Needs Relationship Type.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true
+    },
+    {
+      "name": "max_items",
+      "type": "number",
+      "integer": true,
+      "label": "Max Items",
+      "description": "Lowers the tenant limit for this step. It cannot raise it.",
+      "required": false,
+      "face": true,
+      "min": 1,
+      "max": 500,
+      "help": "Fail when more relationships match. Can only go below the tenant limit."
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Preview Only",
+      "description": "Read only. Report what would change without writing.",
+      "default": false,
+      "face": true,
+      "help": "Read only. Report what would change and write nothing."
+    },
+    {
+      "name": "fail_on_refused",
+      "type": "boolean",
+      "label": "Fail When Any Item Is Refused",
+      "description": "Fail the step after every relationship was tried if any was refused.",
+      "default": false,
+      "face": false,
+      "help": "Fail the step after all were tried if any was refused."
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when Relationship IDs is given but empty (the default). Off: the step succeeds with zero counts.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "entities",
+    "relationships",
+    "unlink"
+  ]
+}

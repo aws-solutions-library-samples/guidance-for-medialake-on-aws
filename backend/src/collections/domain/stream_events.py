@@ -143,6 +143,8 @@ def classify(record: dict[str, Any]) -> Classified:
             raise UnprocessableRow("SK is not a core, item or rule row")
     except ValidationError as error:
         raise UnprocessableRow(f"row does not parse: {error}") from error
+    name = str(row.get("name") or "") if sk == CORE_SK else ""
+    events = [ev.with_activity(event, name) for event in events]
     return Classified(
         sequence,
         tenant_id,

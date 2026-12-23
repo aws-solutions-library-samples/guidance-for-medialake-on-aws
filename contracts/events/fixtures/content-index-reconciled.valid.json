@@ -5,6 +5,7 @@
     "tenant_id": "tnt_0123456789abcdef",
     "family": "assets",
     "state": "active",
+    "trigger": "platform-publish",
     "revision": 4,
     "mapped_fields": 212,
     "paths_added": ["metadata.custom.rights.licensor"],

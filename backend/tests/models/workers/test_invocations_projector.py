@@ -255,6 +255,25 @@ class TestBatchingAndFailures:
         sizes = [len(c.kwargs["Entries"]) for c in client.send_message_batch.call_args_list]
         assert sizes == [10, 10, 3]
 
+    def test_each_message_is_stamped_with_its_tenant(self, projector) -> None:
+        """A Streams batch can span tenants: one batch call per tenant, each stamped."""
+        mod, client = projector
+        records = [
+            _record(image=_image(invocationId="i-a", tenantId="t-1")),
+            _record(
+                sk="INV#2026-08-29T04:00:13.000+00:00#i-b",
+                image=_image(invocationId="i-b", tenantId="t-2"),
+            ),
+        ]
+        mod.handler({"Records": records}, MagicMock())
+        stamps = sorted(
+            entry["MessageAttributes"]["tenant_id"]["StringValue"]
+            for call in client.send_message_batch.call_args_list
+            for entry in call.kwargs["Entries"]
+        )
+        assert stamps == ["t-1", "t-2"]
+        assert len(client.send_message_batch.call_args_list) == 2
+
     def test_an_unprojectable_row_is_isolated(self, projector) -> None:
         """One malformed row must not block the stream behind it."""
         mod, client = projector

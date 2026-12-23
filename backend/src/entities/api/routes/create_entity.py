@@ -3,8 +3,9 @@
 Writes the entity to DynamoDB (the authoritative source) and emits an
 ``EntityCreated`` event so the GraphSyncWorker projects the vertex, the
 IdentityResolutionWorker runs dedup, and the EmbeddingWorker generates the
-vector. Metadata is accepted loosely for V1 (schema-driven validation against
-the Schema Service is a later slice).
+vector. The entity's type must be governed by a schema block with a usable major (422
+otherwise, 503 when the Schema service cannot answer on a projection miss); ``metadata`` is a
+flat map of entity fields and its values are not yet validated against the block.
 
 An optional ``relationships[]`` block creates the entity **and** its typed
 links in one call. All inline links are **validated up-front** (resolve type,
@@ -17,6 +18,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from domain.entity_types import STATUS_DEPRECATED
 from domain.events import EntityCreated
 from domain.identity import (
     UNVERIFIED,
@@ -25,7 +27,9 @@ from domain.identity import (
     require_identity_bearing,
     validate_identity_kind,
 )
+from domain.schema_events import namespace_for_type_slug
 from handler import app, logger, tracer
+from infra.namespace_config_resolver import NamespaceConfigWriteModeResolver
 from infra.repositories import EntityRepository
 from routes._provenance import activity_context, stamp_for_create
 from routes.relationship_linker import persist_link, validate_link
@@ -35,6 +39,7 @@ from shared_utilities import get_current_context, json_response, new_id, parse_r
 from shared_utilities.exceptions import ValidationError
 
 _repository = EntityRepository()
+_write_mode_resolver = NamespaceConfigWriteModeResolver()
 
 #: How the caller's principal maps onto an entity's ``origin``.
 #:
@@ -87,8 +92,28 @@ def create_entity():
     """Create an entity, persist it, emit EntityCreated, and create inline links. Returns 201."""
     ctx = get_current_context()
     req = parse_request_body(app, CreateEntityRequest)
-    item, status_code = mint_entity(ctx, req)
+    item, status_code = mint_entity(ctx, req, require_governed_type=True)
     return json_response(EntityDetailResponse.from_item(item), status_code=status_code)
+
+
+def require_governed_entity_type(tenant_id: str, entity_type_id: str) -> None:
+    """The namespace rule for a create: the entity's TYPE must be governed by a block.
+
+    ``metadata`` on a create is a flat map of entity fields (``sortName``, ``clusterId``,
+    the keys a pipeline node reads off its source path), not a map of namespaces, so the rule
+    cannot ask about its keys. It asks about the type, whose block namespace is
+    ``entity.<type id>`` (:func:`domain.schema_events.namespace_for_type_slug`).
+
+    The entities domain's own ``ENTITYTYPE#`` projection answers first: a live row means a
+    major is published. On a projection miss only, the Schema service is asked for the
+    namespace's config: a 404 is 422 ``METADATA_NAMESPACE_NOT_GOVERNED``, a block with no
+    usable major (draft only, retired) is 422 ``METADATA_NAMESPACE_NO_USABLE_MAJOR``, and an
+    answer that cannot be read is 503 ``SCHEMA_UNAVAILABLE``. Nothing is written on any of them.
+    """
+    row = _repository.get_entity_type_by_slug(tenant_id, entity_type_id)
+    if row and row.get("status") != STATUS_DEPRECATED:
+        return
+    _write_mode_resolver.resolve([], namespace_for_type_slug(entity_type_id, "entity"))
 
 
 def mint_entity(
@@ -97,6 +122,7 @@ def mint_entity(
     *,
     follow_merges: bool = True,
     origin: str | None = None,
+    require_governed_type: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Create one entity from a validated request: ``(item, 201)``, or ``(existing, 200)``.
 
@@ -114,12 +140,21 @@ def mint_entity(
 
     ``origin`` overrides the principal-derived value for a caller that knows better —
     a bulk import is ``import`` even when a person started it. Never request-settable.
+
+    ``require_governed_type`` applies the namespace rule (:func:`require_governed_entity_type`)
+    after the request-shape checks and before anything is written. The routes that take the
+    type from request input pass it; a caller that mints a type it has already confirmed
+    (the import, which checks the published catalog; a split, which copies its source's type)
+    does not.
     """
     if req.identity_kind is not None:
         try:
             validate_identity_kind(req.identity_kind)
         except IdentityTransitionError as exc:
             raise ValidationError(str(exc)) from exc
+
+    if require_governed_type:
+        require_governed_entity_type(ctx.tenant_id, req.entity_type_id)
 
     entity_id = entity_id_for(ctx.tenant_id, req.mint_key)
 

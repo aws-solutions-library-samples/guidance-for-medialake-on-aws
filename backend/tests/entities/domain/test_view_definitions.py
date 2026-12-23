@@ -373,3 +373,86 @@ class TestStoryRenderers:
             profile = schema["$defs"]["section"]["properties"]["relationshipProfile"]
             enum = profile["properties"]["renderer"]["enum"]
             assert {"parts", "proposals"} <= set(enum), path
+
+
+class TestTheFactsStripSegmentBarAndTilesAreInTheContract:
+    """The two new components and the `tiles` renderer pass the structural stage."""
+
+    @pytest.mark.parametrize("component", ["facts-strip", "segment-bar"])
+    def test_the_new_components_are_in_the_closed_enum(self, component):
+        definition = _valid_definition()
+        definition["sections"][0]["component"] = component
+
+        assert validate_definition(definition) == []
+
+    def test_tiles_is_an_accepted_renderer(self):
+        definition = _valid_definition()
+        definition["sections"] = [
+            {
+                "id": "related",
+                "component": "relationship-list",
+                "relationshipProfile": {"relationshipType": "performedIn", "renderer": "tiles"},
+            }
+        ]
+
+        assert validate_definition(definition) == []
+
+    def test_an_unknown_renderer_is_still_refused(self):
+        definition = _valid_definition()
+        definition["sections"] = [
+            {
+                "id": "related",
+                "component": "relationship-list",
+                "relationshipProfile": {"relationshipType": "performedIn", "renderer": "mosaic"},
+            }
+        ]
+
+        fields = {e.field for e in validate_definition(definition)}
+
+        assert "sections.0.relationshipProfile.renderer" in fields
+
+
+class TestTableColumnsAreInTheContract:
+    """`relationshipProfile.tableColumns`: each source takes the keys it reads, and no others."""
+
+    @staticmethod
+    def _with_columns(columns: list) -> dict:
+        definition = _valid_definition()
+        definition["sections"][1]["relationshipProfile"]["tableColumns"] = columns
+        return definition
+
+    def test_every_source_passes_in_its_own_shape(self):
+        definition = self._with_columns(
+            [
+                {"source": "type"},
+                {"source": "target", "fields": ["startTime", "startAt"], "label": "Start"},
+                {"source": "edge", "fields": ["role"]},
+                {"source": "length", "fields": ["startTime"], "endFields": ["endTime"]},
+                {"source": "linked", "label": "Linked by"},
+            ]
+        )
+
+        assert validate_definition(definition) == []
+
+    @pytest.mark.parametrize(
+        "column",
+        [
+            {"source": "poster"},
+            {"source": "target"},
+            {"source": "edge", "fields": []},
+            {"source": "edge", "fields": ["role"], "endFields": ["note"]},
+            {"source": "length", "fields": ["startTime"]},
+            {"source": "type", "fields": ["name"]},
+            {"source": "linked", "endFields": ["x"]},
+            {"source": "target", "fields": ["a", "a"]},
+            {"source": "target", "fields": ["a"], "width": 200},
+            {"source": "target", "fields": ["a"], "label": ""},
+            {"fields": ["a"]},
+        ],
+    )
+    def test_a_column_in_the_wrong_shape_is_refused(self, column):
+        assert validate_definition(self._with_columns([column])) != []
+
+    def test_an_empty_list_and_a_thirteenth_column_are_refused(self):
+        assert validate_definition(self._with_columns([])) != []
+        assert validate_definition(self._with_columns([{"source": "type"}] * 13)) != []

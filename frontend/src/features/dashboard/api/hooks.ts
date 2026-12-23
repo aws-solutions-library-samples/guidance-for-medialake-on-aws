@@ -14,6 +14,7 @@ import {
   type ApiResponse,
 } from '@/shared/api';
 import { useAuthUser } from '@/features/auth';
+import { usePermission } from '@/authorization';
 import { logger } from '@/utils/logger';
 import { saveSnapshot, loadSnapshot } from '../store/dashboardStore';
 import { dashboardKeys, dashboardQueryKeys } from './keys';
@@ -118,8 +119,11 @@ export function useActiveDashboard() {
 // Widget Definitions Catalog (GET /dashboards/widgets/definitions)
 
 export function useWidgetDefinitions() {
+  // A user without `dashboards:read` (an Agents-only user) gets a 403 from the edge: do not ask.
+  const { can } = usePermission();
   return useQuery<ServerWidgetDefinition[]>({
     queryKey: dashboardQueryKeys.definitions(),
+    enabled: can('read', 'Dashboard'),
     queryFn: async () => {
       const response = await api.get<ApiResponse<{ items: ServerWidgetDefinition[] }>>(
         'dashboards/widgets/definitions'

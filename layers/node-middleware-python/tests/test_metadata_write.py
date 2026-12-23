@@ -86,7 +86,7 @@ class TestAssetWrite:
 
     def test_generated_by_rides_the_body_as_provenance(self):
         http = FakeHttp(FakeResponse(200, _ok_body()))
-        block = {"promptId": "product-shot-description", "promptVersion": 3, "modelId": "m"}
+        block = {"promptId": "product-shot-description", "promptVersion": "3.0.0", "modelId": "m"}
         _client(http).write_asset_metadata(
             "a1", namespace="descriptive", value={"d": "x"}, generated_by=block
         )
@@ -211,7 +211,7 @@ class TestSegmentsWrite:
             producer={
                 "label": "Pegasus persona",
                 "prompt_id": "p-1",
-                "prompt_version": 3,
+                "prompt_version": "3.0.0",
                 "pipeline_id": "",
             },
             propose=True,
@@ -222,7 +222,7 @@ class TestSegmentsWrite:
         assert body["producedBy"] == {
             "runId": "nr-9",
             "label": "Pegasus persona",
-            "generatedBy": {"promptId": "p-1", "promptVersion": 3},
+            "generatedBy": {"promptId": "p-1", "promptVersion": "3.0.0"},
         }
         assert body["destination"] == "candidate"
 
@@ -448,3 +448,97 @@ def test_a_rejected_write_names_the_fields_in_its_message() -> None:
     assert str(MetadataWriteRejected("Rejected", [])) == "Rejected"
     many = [{"field": f"f{i}", "message": "bad"} for i in range(8)]
     assert str(MetadataWriteRejected("Rejected", many)).endswith("f4: bad; and 3 more")
+
+
+# ---------------------------------------------------------------------------
+# The namespace rule as the client sees it
+# ---------------------------------------------------------------------------
+
+
+def _refusal(status: int, code: str, namespace: str = "rights") -> FakeResponse:
+    error: dict = {"code": code, "message": f"refused {namespace}"}
+    if status == 422:
+        error["details"] = [{"field": namespace, "message": "no block"}]
+    return FakeResponse(status, {"error": error})
+
+
+_NAMESPACE_CODES = [
+    "METADATA_NAMESPACE_NOT_GOVERNED",
+    "METADATA_NAMESPACE_NO_USABLE_MAJOR",
+    "METADATA_NAMESPACE_WRONG_SCOPE",
+]
+
+
+@pytest.mark.parametrize("code", _NAMESPACE_CODES)
+def test_a_namespace_refusal_exposes_its_code_and_fields(code):
+    http = FakeHttp(_refusal(422, code))
+    with pytest.raises(MetadataWriteRejected) as raised:
+        _client(http).write_asset_metadata("a1", namespace="rights", value={"x": 1})
+    assert raised.value.error_code == code
+    assert raised.value.is_namespace_refusal is True
+    assert raised.value.validation_errors == [{"field": "rights", "message": "no block"}]
+
+
+def test_a_value_validation_422_is_not_a_namespace_refusal():
+    http = FakeHttp(
+        FakeResponse(
+            422,
+            {
+                "error": {
+                    "code": "ASSET_VALIDATION_FAILED",
+                    "message": "invalid",
+                    "validationErrors": [{"field": "license"}],
+                }
+            },
+        )
+    )
+    with pytest.raises(MetadataWriteRejected) as raised:
+        _client(http).write_asset_metadata("a1", namespace="rights", value={"x": 1})
+    assert raised.value.error_code == "ASSET_VALIDATION_FAILED"
+    assert raised.value.is_namespace_refusal is False
+
+
+def test_a_503_is_a_retryable_transient_error_with_its_code():
+    from medialake_node_core.errors import NodeTransientError, classify_error
+    from medialake_node_core.metadata_write import MetadataWriteUnavailable
+
+    http = FakeHttp(_refusal(503, "SCHEMA_UNAVAILABLE"))
+    with pytest.raises(MetadataWriteUnavailable) as raised:
+        _client(http).write_asset_metadata("a1", namespace="rights", value={"x": 1})
+    assert raised.value.error_code == "SCHEMA_UNAVAILABLE"
+    assert isinstance(raised.value, NodeTransientError)
+    assert raised.value.retryable is True
+    assert classify_error(raised.value) == (NodeTransientError, True)
+
+
+def test_the_entity_write_surfaces_the_same_refusals():
+    from medialake_node_core.metadata_write import MetadataWriteUnavailable
+
+    with pytest.raises(MetadataWriteRejected) as rejected:
+        _client(FakeHttp(_refusal(422, _NAMESPACE_CODES[0]))).write_entity_metadata(
+            "e1", namespace="rights", value={"x": 1}
+        )
+    assert rejected.value.is_namespace_refusal
+    with pytest.raises(MetadataWriteUnavailable):
+        _client(FakeHttp(_refusal(503, "SCHEMA_UNAVAILABLE"))).write_entity_metadata(
+            "e1", namespace="rights", value={"x": 1}
+        )
+
+
+def test_the_segment_writes_surface_the_same_refusals():
+    from medialake_node_core.metadata_write import MetadataWriteUnavailable
+
+    items = [{"timeRange": {}, "payload": {}}]
+    with pytest.raises(MetadataWriteRejected) as rejected:
+        _client(FakeHttp(_refusal(422, _NAMESPACE_CODES[1], "ns"))).write_segments(
+            "a1", namespace="ns", items=items
+        )
+    assert rejected.value.error_code == _NAMESPACE_CODES[1]
+    with pytest.raises(MetadataWriteUnavailable):
+        _client(FakeHttp(_refusal(503, "SCHEMA_UNAVAILABLE"))).write_segments(
+            "a1", namespace="ns", items=items
+        )
+    with pytest.raises(MetadataWriteUnavailable):
+        _client(FakeHttp(_refusal(503, "SCHEMA_UNAVAILABLE"))).commit_segments(
+            "a1", namespace="ns", version=2
+        )

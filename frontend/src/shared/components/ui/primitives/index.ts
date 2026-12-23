@@ -127,3 +127,15 @@ export type { LabelProps } from './Label';
 
 export { Header } from './Header';
 export type { HeaderProps } from './Header';
+
+export { TopBarSlot, TopBarSlotOutlet, TopBarSlotProvider } from './TopBarSlot';
+export type { TopBarSlotOutletProps } from './TopBarSlot';
+
+export { SessionListRow } from './SessionListRow';
+export type { SessionListRowProps } from './SessionListRow';
+
+export { TabStrip } from './TabStrip';
+export type { TabStripItem, TabStripProps } from './TabStrip';
+
+export { SpaceTile, TILE_ACCENTS } from './SpaceTile';
+export type { SpaceTileProps, TileAccent } from './SpaceTile';

@@ -19,7 +19,6 @@ export function makeCollection(overrides: Partial<Collection> = {}): Collection 
     path: [],
     pathVersion: 1,
     typeId: 'default',
-    blockMajor: null,
     metadata: {},
     cover: autoCover,
     inherit: true,

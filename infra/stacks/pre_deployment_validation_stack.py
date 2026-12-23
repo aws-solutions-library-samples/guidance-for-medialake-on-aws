@@ -8,19 +8,35 @@ happens before any resource creation.
 
 """
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from aws_cdk import CfnOutput, RemovalPolicy, Stack
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_ssm as ssm
 
+from config.external_source import applied_external_config
 from config.source_info import resolve_source_info
-from constants import PreDeploymentValidation, SSMPaths
+from constants import DeployConfig, PreDeploymentValidation, SSMPaths
 from constructs._cdk import Construct
 from constructs.compute.pre_deployment_validation import (
     PreDeploymentValidationConstruct,
     PreDeploymentValidationProps,
 )
+
+#: The deploy config the app reads when ``DeployConfig.PATH_ENV`` is unset.
+_DEFAULT_DEPLOY_CONFIG = Path(__file__).resolve().parent.parent / "deploy-config.yaml"
+
+
+def _applied_external_config() -> str:
+    """Identity of the S3 deploy config overlaid on the file this synth reads.
+
+    Same file choice as ``ConfigLoader.load_deploy_config``. ``none`` when no
+    overlay was applied, or when the file changed after the resolver stamped it.
+    """
+    override = os.environ.get(DeployConfig.PATH_ENV)
+    return applied_external_config(Path(override) if override else _DEFAULT_DEPLOY_CONFIG)
 
 
 @dataclass
@@ -129,6 +145,12 @@ class PreDeploymentValidationStack(Stack):
                 SSMPaths.source_revision(prefix, environment),
                 source.revision,
                 f"Deployed revision (resolved from: {source.source})",
+            ),
+            (
+                "ExternalConfigParam",
+                SSMPaths.external_config(prefix, environment),
+                _applied_external_config(),
+                "External deploy config (S3) overlaid by scripts/resolve-deploy-config.py",
             ),
         ):
             ssm.StringParameter(

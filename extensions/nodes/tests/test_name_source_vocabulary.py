@@ -63,6 +63,16 @@ _UNRANKED_BY_DESIGN = {
     # Neither is an overlay producer, so they never reach appearance-identify's rank map.
     "face_match",
     "voice_face_match",
+    # how a participant's name was found, as the participant LINK records it
+    # (``has-participant`` declares ``nameSource`` on the edge, so the value must be in this
+    # vocabulary): the on-screen name card, a web search that confirmed it, a reviewer's
+    # confirmation, the speaker's own turn, a name said in the transcript. They label
+    # links, not identity overlays, so no overlay producer carries them.
+    "lower_third",
+    "web_search",
+    "confirmed",
+    "own_turn",
+    "transcript",
 }
 
 

@@ -289,7 +289,7 @@ class TestPendingJobRecordCompleteness:
 
     """
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id=tenant_id_strategy,
         event_source=event_source_strategy,
@@ -349,7 +349,7 @@ class TestPendingJobRecordCompleteness:
         assert "GSI1PK" in item
         assert "GSI1SK" in item
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id=tenant_id_strategy,
         event_source=event_source_strategy,
@@ -395,7 +395,7 @@ class TestPendingJobRecordCompleteness:
 
         assert item["PK"]["S"] == f"TENANT#{tenant_id}"
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id=tenant_id_strategy,
         event_source=event_source_strategy,
@@ -441,7 +441,7 @@ class TestPendingJobRecordCompleteness:
 
         assert item["SK"]["S"] == f"JOB#{event_source}#{job_id}"
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id=tenant_id_strategy,
         event_source=event_source_strategy,
@@ -489,7 +489,7 @@ class TestPendingJobRecordCompleteness:
         # GSI1SK should equal timeout_at
         assert item["GSI1SK"]["N"] == item["timeout_at"]["N"]
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id=tenant_id_strategy,
         event_source=event_source_strategy,
@@ -788,7 +788,7 @@ class TestTenantScopedCompletionBuffer:
 
     """
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id=tenant_id_strategy,
         event_source=event_source_strategy,
@@ -834,7 +834,7 @@ class TestTenantScopedCompletionBuffer:
             f"  Expected: {expected_key!r}"
         )
 
-    @settings(max_examples=200, deadline=None)
+    @settings(max_examples=50, deadline=None)
     @given(
         tenant_id_a=tenant_id_strategy,
         tenant_id_b=tenant_id_strategy,

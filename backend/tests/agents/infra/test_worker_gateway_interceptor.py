@@ -539,13 +539,28 @@ def test_a_claude_client_family_reads_the_player_without_a_gateway_call(aws, mon
     assert content["_meta"]["ui"]["csp"]["resourceDomains"] == ["https://media.example"]
 
 
+def test_a_claude_client_family_reads_the_stream_library_without_a_gateway_call(aws, monkeypatch):
+    from workers.gateway_interceptor import mcp_apps
+
+    _seed(aws["agents_table"])
+    store = _external(aws["agents_table"], monkeypatch, allowed=(ML, PLAYBACK))
+    _family(monkeypatch)
+    event = _ext_call(method="resources/read", client=FAMILY_CLIENT)
+    event["mcp"]["gatewayRequest"]["body"]["params"] = {"uri": mcp_apps._hls_uri()}
+    out = worker.on_request(event, store)
+    (content,) = out["mcp"]["transformedGatewayResponse"]["body"]["result"]["contents"]
+    assert content["mimeType"] == "text/javascript" and ".Hls=" in content["text"]
+
+
 def test_the_player_is_listed_and_bound_to_get_playback_for_external_clients(aws, monkeypatch):
     _seed(aws["agents_table"])
     store = _external(aws["agents_table"], monkeypatch, allowed=(ML, PLAYBACK))
     _family(monkeypatch)
     listed = worker.on_response(_ext_response("resources/list", {"resources": []}), store)
-    (res,) = listed["mcp"]["transformedGatewayResponse"]["body"]["result"]["resources"]
+    res, lib = listed["mcp"]["transformedGatewayResponse"]["body"]["result"]["resources"]
     assert res["uri"].startswith("ui://media-lake/player.html?v=")
+    # The stream library the player reads for a live window (not part of the page).
+    assert lib["uri"].startswith("ui://media-lake/hls.min.js?v=")
     tools = worker.on_response(
         _ext_response("tools/list", {"tools": [{"name": PLAYBACK}, {"name": ML}]}), store
     )["mcp"]["transformedGatewayResponse"]["body"]["result"]["tools"]

@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import api.handler  # noqa: F401
 import pytest
+from domain.metadata_models import ComplianceStatus
 
 from shared_utilities.metadata_grants import MetadataGrant
 from tests._support.activity import forward_committed
@@ -93,6 +94,30 @@ class _FakeRepo:
         return []
 
 
+class _FakeValidator:
+    """The compiled-schema validator stood in: a fixed outcome and per-namespace capabilities."""
+
+    def __init__(self, outcome=None, capabilities=None):
+        self._status, self._errors = outcome or (ComplianceStatus.UNVALIDATED, [])
+        self._caps = capabilities or {}
+
+    def validate(self, bindings_by_namespace, values, *, sent_keys=None):  # noqa: ARG002
+        from domain.schema_validator import CompiledArtifact
+
+        artifacts = {
+            ns: CompiledArtifact(
+                schema_id=ns,
+                major=1,
+                resolved_version="1.0.0",
+                content_hash="h",
+                compiled_schema={"type": "object", "x-medialake-capabilities": self._caps[ns]},
+            )
+            for ns in values
+            if ns in self._caps
+        }
+        return self._status, self._errors, artifacts
+
+
 def _wire(monkeypatch, *, grants, resolver=None, capabilities=None, validator_status=None):
     monkeypatch.setattr(
         "routes.versioned_metadata.resolve_effective_grants", lambda ctx, **_: grants
@@ -100,15 +125,9 @@ def _wire(monkeypatch, *, grants, resolver=None, capabilities=None, validator_st
     monkeypatch.setattr(
         "routes.versioned_metadata._write_mode_resolver", resolver or _DirectResolver()
     )
-    caps = capabilities or {}
     monkeypatch.setattr(
-        "routes.versioned_metadata._capabilities_by_namespace",
-        lambda applied_schemas, patch: caps,
+        "routes.versioned_metadata._validator", _FakeValidator(validator_status, capabilities)
     )
-    if validator_status is not None:
-        validator = MagicMock()
-        validator.validate.return_value = validator_status
-        monkeypatch.setattr("routes.versioned_metadata._validator", validator)
 
 
 _WRITE = [MetadataGrant(actions=["write"], namespaces=["*"])]
@@ -432,3 +451,50 @@ def test_promote_with_grant_emits_alias_updated(
     assert evt.action == "promoted"
     # Dual-home mirror followed production.
     assert repo.entity["metadata"]["person-core"] == {"name": "b"}
+
+
+@pytest.mark.parametrize("action", ["promote", "rollback"])
+@pytest.mark.parametrize(
+    ("make", "status", "code"),
+    [
+        ("unavailable", 503, "SCHEMA_UNAVAILABLE"),
+        ("no_block", 422, "METADATA_NAMESPACE_NOT_GOVERNED"),
+        ("no_usable_major", 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR"),
+    ],
+)
+@patch("routes.versioned_metadata.publish_event", create=True)
+@patch("routes.versioned_metadata.get_current_context")
+def test_a_state_change_that_cannot_read_the_namespace_config_moves_nothing(
+    mock_ctx, mock_publish, monkeypatch, lambda_context, action, make, status, code
+):
+    """The four-eyes flag lives in the config: unreadable means refused, never "off"."""
+    from api.handler import handler
+
+    from tests.entities.domain import metadata_fakes
+
+    mock_ctx.return_value = _ctx()
+    repo = _FakeRepo({"entity_id": "e1", "schemas": [], "metadata": {}})
+    repo.versions["person-core"] = {2: {"version": 2, "value": {"name": "b"}, "created_by": "u1"}}
+    repo.aliases["person-core"] = {"production": 1, "candidate": 2, "latest": 2}
+    before = dict(repo.aliases["person-core"])
+    monkeypatch.setattr("routes.versioned_metadata._repository", repo)
+    _wire(
+        monkeypatch,
+        grants=[MetadataGrant(actions=["promote", "rollback"], namespaces=["*"])],
+        resolver=getattr(metadata_fakes, make)(),
+    )
+
+    resp = handler(
+        _event(
+            "POST",
+            f"/entities/e1/metadata/person-core/versions/2/{action}",
+            path_params={"entity_id": "e1", "namespace": "person-core", "n": "2"},
+        ),
+        lambda_context,
+    )
+
+    assert resp["statusCode"] == status
+    assert json.loads(resp["body"])["error"]["code"] == code
+    assert repo.aliases["person-core"] == before
+    assert repo.entity["metadata"] == {}
+    mock_publish.assert_not_called()

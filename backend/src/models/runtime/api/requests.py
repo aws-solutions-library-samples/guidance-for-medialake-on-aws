@@ -34,6 +34,7 @@ __all__ = [
     "PlacementBody",
     "PreviewCreateBody",
     "RequirementBody",
+    "RequirementsBody",
     "RetryBody",
     "UpgradeBody",
     "parse_body",
@@ -226,15 +227,28 @@ class InstallBody(BaseRequest):
 
 
 class RequirementBody(BaseRequest):
-    """``POST /models/runtime/requirements``: a template package's model requirement.
+    """One model an import needs: ``modelId`` and the ``versionRange`` it must satisfy.
 
     The newest shipped release of ``modelId`` inside ``versionRange`` is installed (or an
     installation outside it upgraded) unless one in range exists or is on its way.
-    ``dryRun`` reports what would be done and writes nothing.
     """
 
     model_id: str = Field(min_length=1, max_length=128, pattern=r"^[a-z0-9][a-z0-9._-]{0,127}$")
     version_range: str = Field(min_length=1, max_length=64)
+
+
+#: Requirements in one call: one import's models, merged one per model.
+MAX_REQUIREMENTS_PER_CALL = 50
+
+
+class RequirementsBody(BaseRequest):
+    """``POST /models/runtime/requirements``: every model one import needs.
+
+    Answered in the same order, one outcome each. ``dryRun`` reports what would be done
+    and writes nothing; the import's preview and its wait use it.
+    """
+
+    requirements: list[RequirementBody] = Field(min_length=1, max_length=MAX_REQUIREMENTS_PER_CALL)
     dry_run: bool = False
 
 

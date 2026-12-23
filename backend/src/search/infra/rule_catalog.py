@@ -50,9 +50,7 @@ _EXCLUDED_PREFIXES = ("access.",)
 #: its ``asset_type`` and its format is ``format``. ``tests/search/test_rule_catalog.py`` keeps
 #: this list and the builder's fields in step.
 _UNPOPULATED_FIELDS: dict[RuleTarget, frozenset[str]] = {
-    RuleTarget.ASSET: frozenset(
-        {"media_type", "media_format", "editorial_content_type", "schema_profiles"}
-    ),
+    RuleTarget.ASSET: frozenset({"media_type", "media_format", "editorial_content_type"}),
     RuleTarget.ENTITY: frozenset(),
 }
 

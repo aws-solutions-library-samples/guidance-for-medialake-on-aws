@@ -35,7 +35,7 @@ _layer_path = os.path.join(
 if os.path.isdir(_layer_path) and _layer_path not in sys.path:
     sys.path.insert(0, os.path.abspath(_layer_path))
 
-from node_middleware import node_handler, NodeContext, NodeInput, NodeOutput  # noqa: E402
+from node_middleware import NodeContext, NodeInput, NodeOutput, node_handler  # noqa: E402
 
 __all__ = ["handler"]
 

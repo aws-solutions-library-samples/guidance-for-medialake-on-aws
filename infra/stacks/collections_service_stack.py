@@ -81,6 +81,8 @@ _DELETE = ["dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
 #: ``ConditionCheck`` needs this (there is no IAM action for the transaction itself).
 #: Used by a move's guards and a purge's root check.
 _CONDITION_CHECK = "dynamodb:ConditionCheckItem"
+#: Metadata only; the API's health probe calls ``describe_table``.
+_DESCRIBE_TABLE = "dynamodb:DescribeTable"
 
 _S3_TAGGING = ["s3:PutObjectTagging", "s3:GetObjectTagging"]
 
@@ -489,10 +491,11 @@ class CollectionsServiceStack(Stack):
         """
         prefix = self._props.resource_prefix
         env = self._props.environment
+        self._purge_group_name = f"{prefix}-{env}-{CollectionsService.PURGE_SCHEDULE_GROUP_SUFFIX}"
         self._purge_group = scheduler.CfnScheduleGroup(
             self,
             "PurgeScheduleGroup",
-            name=f"{prefix}-{env}-{CollectionsService.PURGE_SCHEDULE_GROUP_SUFFIX}",
+            name=self._purge_group_name,
         )
         # The schedule target is a queue, not the function: a delivery Scheduler could
         # not make is retried and then dead-lettered like every other event here, and
@@ -552,7 +555,7 @@ class CollectionsServiceStack(Stack):
                 # collection's item count.
                 "DISPLAY_BUCKET": self._display_bucket_name,
                 # One-shot purge schedules (design: Hierarchy, Delete).
-                "COLLECTIONS_PURGE_SCHEDULE_GROUP": self._purge_group.name,
+                "COLLECTIONS_PURGE_SCHEDULE_GROUP": self._purge_group_name,
                 "COLLECTIONS_PURGE_QUEUE_ARN": self._purge_queue.queue.queue_arn,
                 "COLLECTIONS_PURGE_DELIVERY_ROLE_ARN": self._purge_delivery_role.role_arn,
             },
@@ -562,6 +565,18 @@ class CollectionsServiceStack(Stack):
         # The service reads and writes rows. It publishes nothing: the relay reads the
         # stream and publishes, so a bus failure cannot drop an event (design: Events).
         self._grant_table(fn, [*_READ, _PUT, _UPDATE, *_DELETE, _CONDITION_CHECK])
+
+        # Metadata only, no item access, and on the table itself (not its indexes, and
+        # not ``*``). ``GET /collections/health`` probes the table with
+        # ``describe_table`` to prove it exists and the role reaches it without
+        # reading a row. Only this function serves that route, so the workers do not
+        # get it. Its absence made the domain report ``error`` on a healthy
+        # deployment — found by the post-deploy health check.
+        iam.Grant.add_to_principal(
+            grantee=fn,
+            actions=[_DESCRIBE_TABLE],
+            resource_arns=[self._table_arn],
+        )
 
         # PUT/DELETE /collections/{id}/cover-art/{slot}. Tenant confinement is NOT
         # in this policy: one API role serves every tenant, so there is no single
@@ -951,7 +966,7 @@ class CollectionsServiceStack(Stack):
                 # Cover uploads are tagged for reclamation in the Display bucket.
                 "DISPLAY_BUCKET": self._display_bucket_name,
                 # The schedule it deletes when a purge ends (and its registry row).
-                "COLLECTIONS_PURGE_SCHEDULE_GROUP": self._purge_group.name,
+                "COLLECTIONS_PURGE_SCHEDULE_GROUP": self._purge_group_name,
                 "COLLECTIONS_PURGE_QUEUE_ARN": self._purge_queue.queue.queue_arn,
                 "COLLECTIONS_PURGE_DELIVERY_ROLE_ARN": self._purge_delivery_role.role_arn,
             },
@@ -1060,8 +1075,8 @@ class CollectionsServiceStack(Stack):
         for method_construct in created:
             cfn_method = method_construct.node.default_child
             if cfn_method is not None:
-                cfn_method.authorization_type = "CUSTOM"  # type: ignore[attr-defined]
-                cfn_method.authorizer_id = authorizer_id  # type: ignore[attr-defined]
+                cfn_method.authorization_type = "CUSTOM"
+                cfn_method.authorizer_id = authorizer_id
 
     def _create_api_deployment(self) -> None:
         """Trigger an API Gateway deployment so the routes go live."""

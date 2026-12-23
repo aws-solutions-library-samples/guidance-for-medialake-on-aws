@@ -179,7 +179,7 @@ environments:
     # Storage is one impression per search plus one document per click.
     #
     # Note the consequence at the default: telemetry (365d) now outlives
-    # audit-logs (180d). That is intentional, not an oversight.
+    # activity-events (30d). That is intentional, not an oversight.
     #
     # `retention_hot_days` is when the index rolls over; `retention_total_days` is
     # when it is deleted, and must be greater. Both are measured from an index's
@@ -317,6 +317,21 @@ environments:
     #   consumer_batching_window_seconds: 1
     #   lookup_concurrency: 8
     #   failed_sync_retention_days: 7
+    # Connector account-level switches. outbound_identity_federation (default false)
+    # turns on AWS IAM outbound identity federation for the AWS account, which a
+    # connector type that signs in to the customer's cloud with an AWS-issued token
+    # needs (Azure Blob Storage). On: a deploy-time resource turns the feature on
+    # when it is not already on, reads the account's issuer address, and writes it
+    # to an SSM parameter the connectors API reads, which the connector's setup
+    # page shows to the customer. Off: nothing is created and the parameter does
+    # not exist, so a type that needs the issuer shows its setup as unavailable.
+    # The feature is ACCOUNT-WIDE. Media Lake never turns it off: not when this is
+    # set back to false, not when the stack is deleted, not on a rollback, because
+    # other things in the account may rely on it. Turn it off in IAM if you want it
+    # off. Needs an AWS SDK with the IAM operations EnableOutboundWebIdentityFederation
+    # and GetOutboundWebIdentityFederationInfo in the Lambda runtime.
+    # connectors:
+    #   outbound_identity_federation: false
     # Social reframing and smart crop (default on). enabled: false removes the
     # Reframe button and the reframe default pipelines, and creates no MediaConvert
     # queue and no Elemental Inference permission: jobs run on the account's Default
@@ -341,6 +356,12 @@ environments:
     #     model_subnet_ids: [subnet-0ddd..., subnet-0eee..., subnet-0fff...]
     #     # model_subnet_cidrs: [10.0.100.0/24, 10.0.101.0/24, 10.0.102.0/24]
     #     # model_subnet_mask: 24
+    #     # No room for model subnets? Run models in the private subnets instead
+    #     # (default false; each private subnet /26 or larger). No model subnets or restricted model S3 endpoint are
+    #     # created; models reach S3 the way the private subnets do, still limited by
+    #     # the model security group (HTTPS to S3 only). Leave the three model_subnet
+    #     # settings out when this is true.
+    #     # models_use_private_subnets: true
     #   # VPC endpoints Media Lake creates: true (default, every endpoint), false
     #   # (none), or per service; a service left out of the mapping is created. Set
     #   # a service to false when the VPC already has that endpoint.
@@ -383,14 +404,61 @@ environments:
     #     sqs: true
     #     kms: true
     #     sts: true
+    # Private deployment (optional, off by default; works in a created or an existing
+    # VPC). One switch puts the REST API and the web UI behind the VPC together,
+    # because neither works alone. Read openwiki/concepts/network/private-access.md
+    # before turning it on.
+    #
+    # * The REST API becomes a PRIVATE API Gateway API. It answers only through an
+    #   execute-api interface endpoint Media Lake creates in the private subnets
+    #   (private DNS off), and its resource policy refuses every other caller. Every
+    #   function that calls the API is attached to the VPC.
+    # * The UI is served from S3 behind an internal Application Load Balancer (the AWS
+    #   "ALB, S3 and PrivateLink" pattern) instead of CloudFront. There is no
+    #   CloudFront distribution, EdgeStack or us-east-1 certificate. The load balancer
+    #   also serves /v1/* (the API), /media/* and the AI assistant's stream.
+    # * The real-time WebSocket API is not deployed (a WebSocket API cannot be
+    #   private); the web app polls instead.
+    #
+    # domain_name must be under a public top-level domain (not .internal or .local); it
+    # does not have to resolve publicly. Point it at the load balancer (hosted_zone_id
+    # and hosted_zone_name make an alias record in a private zone). The certificate is
+    # an ACM certificate for domain_name in this environment's Region. allowed_cidrs
+    # are the networks (the VPC, Direct Connect, VPN, peering) whose browsers and
+    # clients may reach the load balancer. Needs mcp_access.enabled: false and no
+    # cloudfront.custom_domain.
+    # mcp_access:
+    #   enabled: false
+    # network:
+    #   private_deployment:
+    #     enabled: true
+    #     domain_name: medialake.corp.example.com
+    #     certificate_arn: arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+    #     allowed_cidrs: [10.20.0.0/16]
+    #     # hosted_zone_id: Z0123456789ABCDEFGHIJ
+    #     # hosted_zone_name: corp.example.com
     # Last-layer overrides in the merged-configuration shape (the keys of
     # base-config.json plus the sections this file feeds: connector_sync,
-    # cloudfront_edge, neptune, ...). Deep-merged over every other layer and
-    # the blocks above; lists replace; an unknown key fails the synth. The
+    # cloudfront_edge, neptune, network, ...). Deep-merged over every other layer
+    # and the blocks above (only an external deploy config wins over it); lists replace; an unknown key fails the synth. The
     # pipeline template's ConfigOverrides parameter is written here.
     # config_overrides:
     #   connector_sync:
     #     intake_reserved_concurrency: 1
+    #   # Example Spaces (the starter and the social-feed example) are left out of the
+    #   # UI build unless the environment's config.json opts in (the dev environment
+    #   # does; prod and euw leave them out). Set false to show them in any environment.
+    #   deployment:
+    #     spaces_exclude_examples: false
+    #
+    # External deploy config. A document of THIS file's shape kept in S3 can be
+    # overlaid on this file before a deploy, and its values win on every setting
+    # (prefix, Region, account, initial user, config_overrides and the rest). It is
+    # not a key in this file: pass it to the deploy instead.
+    #   make resolve-config EXTERNAL=s3://<bucket>/<key> DRY_RUN=1   # preview
+    #   make deploy EXTERNAL_CONFIG=s3://<bucket>/<key>
+    # The pipeline templates take it as the ExternalConfigS3Uri parameter. See
+    # "External deploy config from S3" in the README.
     cognito:
       initial_user:        # Change the below text "Users first name" to the initial users first name
         first_name: Users first name
@@ -402,6 +470,9 @@ environments:
       # available to users but not forced. Use 'required' to make every user
       # set up MFA, or 'off' to disable it.
       # mfa: optional
+      # Minimum user pool password length (8-99, default 14). Cognito builds the
+      # initial temporary password from it. Override per environment.
+      # password_min_length: 14
       # WAF WebACL on the user pool (sign-in, token, hosted UI, password
       # recovery): per-source-IP rate limit + AWS IP reputation list. On by
       # default; complements Cognito threat protection, which does not cap volume.

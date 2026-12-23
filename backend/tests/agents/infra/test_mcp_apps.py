@@ -380,6 +380,10 @@ def test_the_shipped_spec_classifies_every_tool_and_marks_writes():
         "create_prompt",
         "update_prompt_draft",
         "publish_prompt",
+        # Records an applied Prompt Run on the prompt's execution ledger: an
+        # append, idempotent per invocation, never approval-gated (it is bookkeeping
+        # for a run the person already approved).
+        "record_prompt_execution",
         # Approval-gated, and the second destructive tool.
         "delete_pipeline",
     }
@@ -424,7 +428,7 @@ def _resp_out(event):
     return handler.lambda_handler(event, None)["mcp"]["transformedGatewayResponse"]["body"]
 
 
-def test_resources_read_serves_the_player_with_a_csp_for_the_media_domain_only(mcp_family):
+def test_resources_read_serves_the_player_with_a_csp_for_media_and_store_segments(mcp_family):
     gw_error = {
         "jsonrpc": "2.0",
         "id": 9,
@@ -438,9 +442,11 @@ def test_resources_read_serves_the_player_with_a_csp_for_the_media_domain_only(m
     assert c["mimeType"] == "text/html;profile=mcp-app" and c["text"].lstrip().startswith(
         "<!doctype html>"
     )
+    # Images and video from the media domain; requests only to source stores' segment
+    # hosts, the same hosts Media Lake's own UI admits for them.
     assert c["_meta"]["ui"]["csp"] == {
         "resourceDomains": ["https://media.example"],
-        "connectDomains": [],
+        "connectDomains": ["https://*.amazonaws.com"],
     }
     # Any other URI is left to the Gateway.
     other = _resp_out(
@@ -540,7 +546,9 @@ def test_the_player_only_loads_what_it_is_handed():
     import pathlib
 
     html = (pathlib.Path(handler.__file__).with_name("player.html")).read_text()
-    # No external script, style or font, and no fetch/XHR: the CSP declares no connect domains.
+    # No external script, style or font, and the page's own code makes no request: the
+    # only requests are the stream library's, for the segment URLs of a window it was
+    # handed (see the segment-window tests below).
     assert "<script src" not in html and "<link" not in html and "@import" not in html
     assert "fetch(" not in html and "XMLHttpRequest" not in html and "innerHTML" not in html
     # Every URL it uses is https-checked, and the embed is read from _meta only.
@@ -659,6 +667,243 @@ def test_the_viewer_handles_both_tools_and_plays_a_card_through_the_host():
     # Posters only through an https-checked URL, quoted into CSS; text via textContent.
     assert "safeHttps(posters[item.assetId])" in html and "JSON.stringify(poster)" in html
     assert "innerHTML" not in html
+    # A card with no picture shows the mark, not a black box: the picture replaces it only
+    # once it has loaded, and a source that is still growing says LIVE.
+    assert 'el("div", "thumb empty")' in html and "probe.onload" in html
+    assert 'thumb.classList.remove("empty")' in html
+    assert 'if (item.live === true) thumb.appendChild(el("span", "live", "LIVE"))' in html
+
+
+# --- the segment window of a live-source asset ---------------------------------------
+
+
+def _player_source() -> str:
+    import pathlib
+
+    return (pathlib.Path(handler.__file__).with_name("player.html")).read_text()
+
+
+def test_the_stream_library_is_its_own_resource_and_the_page_names_its_digest(monkeypatch):
+    import hashlib
+    import pathlib
+
+    raw = pathlib.Path(handler.__file__).with_name(handler.HLS_FILE).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == handler.HLS_SHA256
+    source = _player_source()
+    assert source.count(handler.HLS_URI_PLACEHOLDER) == 1
+    assert source.count(handler.HLS_DIGEST_PLACEHOLDER) == 1
+    page = handler._player_html()
+    # The page stays small: Claude's first (cold) fetch of a 596 KB page timed out.
+    assert ".Hls=" not in page and len(page.encode()) < 100_000
+    lib = handler.ui_resource(handler._hls_uri())
+    assert lib["mimeType"] == "text/javascript" and lib["uri"] == handler._hls_uri()
+    text = lib["text"]
+    assert handler._hls_uri() in page
+    assert hashlib.sha256(text.encode()).hexdigest() in page
+    # hls.js's UMD tail, ASCII, and no source-map comment for a host's devtools to chase.
+    assert ".Hls=" in text and "sourceMappingURL" not in text and text.isascii()
+    # The full build: a source with separate video and audio flows plays as a video
+    # playlist with an alternate audio rendition, which the light build leaves out.
+    assert handler.HLS_FILE == "hls.min.js" and "AUDIO_TRACK_LOADED" in text
+    # The player is still served at its own address, and nothing else is.
+    assert handler.ui_resource(handler._player_uri())["uri"] == handler._player_uri()
+    assert handler.ui_resource("ui://media-lake/other.js") is None
+
+
+def test_both_ui_resources_are_listed_and_read_from_here():
+    listed = handler.transform_response(
+        {"method": "resources/list"}, {"id": 1, "result": {"resources": []}}, mcp_client=True
+    )["result"]["resources"]
+    assert [r["uri"] for r in listed] == [handler._player_uri(), handler._hls_uri()]
+    read = handler.transform_response(
+        {"method": "resources/read", "params": {"uri": handler._hls_uri()}},
+        {"id": 2, "error": {"message": "Unknown tool"}},
+        mcp_client=True,
+    )
+    assert read["result"]["contents"][0]["mimeType"] == "text/javascript"
+
+
+def test_the_librarys_few_non_ascii_characters_are_written_as_escapes():
+    """The page is ASCII only. The library holds a byte-order mark inside a regular
+    expression; it is served as an escape, which reads the same there."""
+    import pathlib
+
+    raw = pathlib.Path(handler.__file__).with_name(handler.HLS_FILE).read_text("utf-8")
+    assert not raw.isascii()
+    served = handler._hls_js()
+    assert served.isascii()
+    # Nothing else changed: the library, with each such character spelled out.
+    body = raw[: raw.rindex("//# sourceMappingURL=")]
+    assert {c for c in body if not c.isascii()} == {"\u00ef", "\u00bb", "\u00bf"}
+    assert served == "".join(c if c.isascii() else f"\\u{ord(c):04x}" for c in body)
+    assert "/^(\\u00ef\\u00bb\\u00bf)?WEBVTT" in served
+
+
+def test_escaping_is_exact_and_refuses_what_it_could_break():
+    assert handler._ascii_js("var a='x';") == "var a='x';"
+    assert handler._ascii_js("/^(\u00ef\u00bb\u00bf)?W/") == "/^(\\u00ef\\u00bb\\u00bf)?W/"
+    assert handler._ascii_js("'\u2603 \U0001f600'") == "'\\u2603 \\ud83d\\ude00'"
+    # an escaped backslash before the character is still safe to escape after
+    assert handler._ascii_js("'\\\\\u00e9'") == "'\\\\\\u00e9'"
+    # a character behind a lone backslash is not: the escape would be read as letters
+    assert handler._ascii_js("'\\\u00e9'") is None
+
+
+def test_a_stream_library_that_is_not_the_pinned_one_is_not_served(monkeypatch):
+    monkeypatch.setattr(handler, "_PLAYER_HTML", None)
+    monkeypatch.setattr(handler, "_HLS_JS", None)
+    monkeypatch.setattr(handler, "HLS_SHA256", "0" * 64)
+    assert handler._hls_js() == ""
+    served = handler._player_html()
+    # The page names no library, so a window shows the link instead of playing.
+    assert handler.HLS_URI not in served and handler.HLS_URI_PLACEHOLDER not in served
+    assert "The player could not be loaded here." in served
+    monkeypatch.setattr(handler, "_PLAYER_HTML", None)
+    monkeypatch.setattr(handler, "_HLS_JS", None)
+
+
+def test_the_segment_hosts_can_be_narrowed_and_only_plain_https_origins_pass(monkeypatch):
+    assert handler._segment_origins() == ["https://*.amazonaws.com"]
+    monkeypatch.setenv(
+        "MCP_PLAYER_SEGMENT_ORIGINS",
+        "https://store-bucket.s3.us-east-1.amazonaws.com, https://*.store.example:8443 "
+        "http://plain.example https://x.example/path 'unsafe-inline' https://a.example;b *",
+    )
+    assert handler._segment_origins() == [
+        "https://store-bucket.s3.us-east-1.amazonaws.com",
+        "https://*.store.example:8443",
+    ]
+    monkeypatch.setenv("MCP_PLAYER_SEGMENT_ORIGINS", "")
+    assert handler._segment_origins() == []
+
+
+def test_the_player_uri_changes_with_what_it_may_fetch_from(monkeypatch):
+    """A host keeps a UI resource, and the policy it was read with, by URI."""
+    before = handler._player_uri()
+    monkeypatch.setenv("MCP_PLAYER_SEGMENT_ORIGINS", "https://store.example")
+    assert handler._player_uri() != before
+
+
+def test_a_segment_window_reaches_the_player_in_meta_and_never_the_model(mcp_family):
+    segment = "https://store-bucket.s3.us-east-1.amazonaws.com/seg/a?X-Amz-Signature=s"
+    result = _playback_result(
+        {
+            "tams": {
+                "segments": [{"url": segment, "s": 54000, "d": 6006}],
+                "startMs": 54000,
+                "endMs": 60006,
+                "hasEarlier": True,
+                "hasLater": True,
+                "growing": False,
+            },
+            "expiresAt": 1800000000,
+        }
+    )
+    out = _resp_out(
+        _mcp_event(
+            "tools/call", {"name": "medialake-api___get_playback", "arguments": {}}, response=result
+        )
+    )
+    text = out["result"]["content"][0]["text"]
+    assert "X-Amz-Signature" not in text and "store-bucket" not in text and "tams" not in text
+    embed = out["result"]["_meta"]["media-lake/embed"]
+    assert embed["tams"]["segments"][0]["url"] == segment
+    # the interface agent's runtime gets neither
+    agent = _resp_out(
+        _mcp_event(
+            "tools/call",
+            {"name": "medialake-api___get_playback", "arguments": {}},
+            response=result,
+            mcp_client=False,
+        )
+    )
+    assert "_meta" not in agent["result"]
+    assert "X-Amz-Signature" not in agent["result"]["content"][0]["text"]
+
+
+def test_the_player_plays_a_segment_window_in_the_assets_own_time():
+    html = _player_source()
+    # The window is read from _meta, every segment URL is https-checked, and the
+    # playlist is written in memory: it is answered by the player's own loader.
+    assert "embed.tams" in html and "safeHttps(x.url)" in html
+    assert "#EXT-X-PLAYLIST-TYPE:VOD" in html and "pLoader: WindowPlaylist" in html
+    # No worker (a host's policy may refuse one) and the start is the moment, not 0.
+    assert "enableWorker: false" in html and "startPosition: winMedia(startS)" in html
+    # Playback time is mapped to the asset's time for the transcript, marks and seeks.
+    assert "function now()" in html and "const ms = now() * 1000;" in html
+    assert "marks.inS = now();" in html and "seek(r.s / 1000, true)" in html
+    assert "marks.inS = video.currentTime" not in html
+    # Another part of the asset is another get_playback call through the host.
+    assert "loadWindow(win.endS * 1000" in html and "startMs: Math.max(0, Math.round(ms))" in html
+    # What the host's policy refuses is named without a URL (a segment URL is a credential).
+    assert '"securitypolicyviolation"' in html and "new URL(where).host" in html
+    # A host that refuses the MediaSource URL fails the element, not hls.js: the view
+    # says so and shows the link instead of staying black (seen live, spec CSP).
+    assert 'failed("media element error "' in html
+
+
+def test_a_window_on_a_wall_clock_shows_local_time_and_when_it_was_recorded():
+    html = _player_source()
+    # The UTC instant of asset time 0 comes from the embed; without it nothing changes.
+    assert "tams.wallOriginMs" in html and "win.wallMs + assetS * 1000" in html
+    # Every time the viewer shows goes through the one helper, which falls back to m:ss.
+    assert ": fmt(assetS);" in html
+    for shown in (
+        'at(win.startS) + " - " + at(win.endS)',
+        'el("span", "tx-time", at(r.s / 1000))',
+        '"at " + at(a)',
+        '"the moment at " + at(marks.inS)',
+    ):
+        assert shown in html
+    # The recorded instant is ISO 8601 with the viewer's own offset, and follows playback.
+    assert "d.getTimezoneOffset()" in html and '"Recorded " + isoLocal(d)' in html
+    assert "followTranscript(); showRecorded(); }" in html
+
+
+def test_the_player_plays_separate_video_and_audio_flows_together():
+    html = _player_source()
+    # The audio flow's list is https-checked like the video's and never places anything
+    # on the asset's time: that is read from the video list.
+    assert "tams.audio.segments" in html and "audio.push({ url, a: x.s / 1000" in html
+    # A master playlist names the video and the audio as its rendition; all three
+    # playlists are answered from memory by the player's own loader, by name.
+    assert (
+        "#EXT-X-MEDIA:TYPE=AUDIO" in html
+        and '#EXT-X-STREAM-INF:BANDWIDTH=6000000,AUDIO="audio"' in html
+    )
+    assert "texts[VIDEO_URL] = playlistText(win.segs, true);" in html
+    assert "texts[AUDIO_URL] = audioPlaylistText(win.audio, win.startS);" in html
+    assert "callbacks.onError({ code: 404" in html
+    # The audio playlist is on the video's clock, and the language reaches the playlist
+    # only as a plain tag.
+    assert "g.a + g.d - originS" in html
+    assert "/^[A-Za-z0-9-]{1,44}$/.test(tams.audio.language)" in html
+    # A flow that carries both still plays as the one playlist it always did.
+    assert "else texts[PLAYLIST_URL] = playlistText(win.segs, false);" in html
+
+
+def test_a_separate_audio_list_reaches_the_player_in_meta_and_never_the_model(mcp_family):
+    video = "https://store-bucket.s3.us-east-1.amazonaws.com/seg/v?X-Amz-Signature=s"
+    audio = "https://store-bucket.s3.us-east-1.amazonaws.com/seg/a?X-Amz-Signature=s"
+    result = _playback_result(
+        {
+            "tams": {
+                "segments": [{"url": video, "s": 54000, "d": 6006}],
+                "audio": {"language": "en", "segments": [{"url": audio, "s": 52000, "d": 4000}]},
+                "startMs": 54000,
+                "endMs": 60006,
+            }
+        }
+    )
+    out = _resp_out(
+        _mcp_event(
+            "tools/call", {"name": "medialake-api___get_playback", "arguments": {}}, response=result
+        )
+    )
+    text = out["result"]["content"][0]["text"]
+    assert "X-Amz-Signature" not in text and "store-bucket" not in text
+    tams = out["result"]["_meta"]["media-lake/embed"]["tams"]
+    assert tams["audio"]["segments"][0]["url"] == audio and tams["segments"][0]["url"] == video
 
 
 def test_tools_carry_a_title_from_the_spec(monkeypatch):

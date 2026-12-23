@@ -57,7 +57,18 @@ import type {
   ViewMapSize,
   ViewSectionDefinition,
 } from '@/features/entities/view-renderer';
-import { groupOf, isRailPlacement, spanOf, zoneOf } from '@/features/entities/view-renderer';
+import {
+  columnCount,
+  effectiveSpan,
+  effectiveZone,
+  groupOf,
+  isRailPlacement,
+  resolveSectionFlags,
+  zonesOf,
+  type ViewColumns,
+  type ViewSpan,
+  type ViewZone,
+} from '@/features/entities/view-renderer';
 import { useEffectiveCapabilities } from '@/shared/api/capabilities';
 import { useEntityTypes, useRelationshipTypes } from '@/features/entities/api';
 import type { Selection } from '../store';
@@ -72,16 +83,20 @@ import {
 import {
   groupsOf,
   isVisible,
+  laneColumnsOf,
   sectionById,
   sectionsOf,
   type ActionSlotPlacement,
   type ViewAspect,
+  type SectionEmptyFlag,
   type ViewMediaSize,
 } from '../model/composition';
 import { componentLabelKey } from '../model/labelKeys';
 import {
   DIRECTION_COMPONENTS,
   EDITABLE_COMPONENTS,
+  HIDE_EMPTY_FIELDS_COMPONENTS,
+  HIDE_WHEN_EMPTY_COMPONENTS,
   NAMESPACE_COMPONENTS,
   hasBindings,
   readsHelpText,
@@ -90,8 +105,9 @@ import {
 } from '../model/componentCapabilities';
 import { useEntityNamespaces } from '../api/catalogs';
 import { ActionsGroup } from './inspector/ActionsGroup';
+import { ColumnsPicker } from './inspector/ColumnsPicker';
 import { BindingsGroup } from './inspector/BindingsGroup';
-import { Group, Hint } from './inspector/InspectorControls';
+import { Group, Hint, SelectField } from './inspector/InspectorControls';
 import { HeaderSettings } from './inspector/HeaderSettings';
 import { RelationshipProfileGroup } from './inspector/RelationshipProfileGroup';
 import { StyleGroup } from './inspector/StyleGroup';
@@ -118,8 +134,12 @@ export interface InspectorPaneProps {
   onSetRail: (sectionId: string, rail: boolean) => void;
   /** `null` clears the group; in a grouped view the model coerces it to the first band. */
   onSetGroup: (sectionId: string, groupId: string | null) => void;
-  onSetZone: (sectionId: string, zone: 'a' | 'b') => void;
-  onSetSpan: (sectionId: string, span: 1 | 2) => void;
+  onSetZone: (sectionId: string, zone: ViewZone) => void;
+  onSetSpan: (sectionId: string, span: ViewSpan) => void;
+  /** Set a group's column preset (the group inspector). */
+  onSetGroupColumns: (groupId: string, columns: ViewColumns) => void;
+  /** Set the page-level grid's column preset (the view settings, for a groupless view). */
+  onSetPageColumns: (columns: ViewColumns) => void;
   onCreateGroup: () => void;
   onDeleteGroup: (groupId: string) => void;
   onRenameGroup: (groupId: string, label: string) => void;
@@ -134,6 +154,10 @@ export interface InspectorPaneProps {
     }
   ) => void;
   onSetInlineEditing: (sectionId: string, enabled: boolean) => void;
+  /** Set a section's own empty-handling flag; `null` goes back to the page default. */
+  onSetEmptyFlag: (sectionId: string, flag: SectionEmptyFlag, value: boolean | null) => void;
+  /** Set a page-wide empty-handling default; `null` clears it (the built-in applies). */
+  onSetSectionDefault: (flag: SectionEmptyFlag, value: boolean | null) => void;
   /** Put a section on the page's link bus, or take it off (`linking`). */
   onSetLinking: (sectionId: string, enabled: boolean) => void;
   onSetHelpText: (
@@ -268,11 +292,17 @@ export function InspectorPane(props: InspectorPaneProps) {
               entityTypeId={entityTypeId}
               capabilities={capabilities}
               relationshipTypes={relationshipTypes}
+              findings={selectionFindings(body, selection, findings)}
               onSetProfile={props.onSetProfile}
             />
             <HelpTextGroup section={section} onSetHelpText={props.onSetHelpText} />
             <LinkingGroup body={body} section={section} onSetLinking={props.onSetLinking} />
             <EditingGroup section={section} onSetInlineEditing={props.onSetInlineEditing} />
+            <EmptyHandlingGroup
+              body={body}
+              section={section}
+              onSetEmptyFlag={props.onSetEmptyFlag}
+            />
             <ActionsGroup
               body={body}
               scope={{
@@ -310,6 +340,8 @@ export function InspectorPane(props: InspectorPaneProps) {
               onSetArrangement={props.onSetArrangement}
               onSetGraph={props.onSetGraph}
               onCreateGroup={props.onCreateGroup}
+              onSetSectionDefault={props.onSetSectionDefault}
+              onSetPageColumns={props.onSetPageColumns}
             />
             {/* The AI run's provenance, PRE-PUBLISH, where the author reviewing a
                 generated page is actually looking. Under the view (document) scope because it
@@ -464,6 +496,10 @@ function selectionFindings(
 }
 
 /** The composition controls: what it shows and where it sits. */
+const zoneFromKey = (key: unknown): ViewZone => (key === 'b' || key === 'c' ? key : 'a');
+
+const spanFromKey = (key: unknown): ViewSpan => (key === '3' ? 3 : key === '2' ? 2 : 1);
+
 function SectionSettings({
   body,
   section,
@@ -477,6 +513,9 @@ function SectionSettings({
   const { t } = useI18n('entities');
   const rail = isRailPlacement(section.placement);
   const groups = groupsOf(body);
+  // The columns THIS section's region has: the Column and Width choices are exactly those.
+  const preset = laneColumnsOf(body, groupOf(section));
+  const columns = columnCount(preset);
 
   return (
     <>
@@ -531,32 +570,38 @@ function SectionSettings({
                 )}
               </Select>
             ) : null}
-            <Select
-              label={t('VIEW_BUILDER.INSPECTOR.ZONE_FIELD')}
-              items={[
-                { id: 'a', label: t('VIEW_BUILDER.INSPECTOR.ZONE_A') },
-                { id: 'b', label: t('VIEW_BUILDER.INSPECTOR.ZONE_B') },
-              ]}
-              selectedKey={zoneOf(section)}
-              onSelectionChange={(key) => onSetZone(section.id, key === 'b' ? 'b' : 'a')}
-            >
-              {(item: { id: string; label: string }) => (
-                <SelectItem id={item.id}>{item.label}</SelectItem>
-              )}
-            </Select>
-            <Select
-              label={t('VIEW_BUILDER.INSPECTOR.SPAN_FIELD')}
-              items={[
-                { id: '1', label: t('VIEW_BUILDER.INSPECTOR.SPAN_1') },
-                { id: '2', label: t('VIEW_BUILDER.INSPECTOR.SPAN_2') },
-              ]}
-              selectedKey={String(spanOf(section))}
-              onSelectionChange={(key) => onSetSpan(section.id, key === '2' ? 2 : 1)}
-            >
-              {(item: { id: string; label: string }) => (
-                <SelectItem id={item.id}>{item.label}</SelectItem>
-              )}
-            </Select>
+            {columns > 1 ? (
+              <>
+                <Select
+                  label={t('VIEW_BUILDER.INSPECTOR.ZONE_FIELD')}
+                  items={zonesOf(preset).map((zone) => ({
+                    id: zone,
+                    label: t(`VIEW_BUILDER.INSPECTOR.ZONE_${zone.toUpperCase()}`),
+                  }))}
+                  selectedKey={effectiveZone(section, preset)}
+                  onSelectionChange={(key) => onSetZone(section.id, zoneFromKey(key))}
+                  data-testid="inspector-zone"
+                >
+                  {(item: { id: string; label: string }) => (
+                    <SelectItem id={item.id}>{item.label}</SelectItem>
+                  )}
+                </Select>
+                <Select
+                  label={t('VIEW_BUILDER.INSPECTOR.SPAN_FIELD')}
+                  items={Array.from({ length: columns }, (_, index) => ({
+                    id: String(index + 1),
+                    label: t(`VIEW_BUILDER.INSPECTOR.SPAN_${index + 1}`),
+                  }))}
+                  selectedKey={String(effectiveSpan(section, preset))}
+                  onSelectionChange={(key) => onSetSpan(section.id, spanFromKey(key))}
+                  data-testid="inspector-span"
+                >
+                  {(item: { id: string; label: string }) => (
+                    <SelectItem id={item.id}>{item.label}</SelectItem>
+                  )}
+                </Select>
+              </>
+            ) : null}
             <Hint>{t('VIEW_BUILDER.INSPECTOR.ZONE_HINT')}</Hint>
           </>
         )}
@@ -652,7 +697,88 @@ function EditingGroup({
   );
 }
 
-function GroupControls({ body, selection, onRenameGroup, onDeleteGroup }: InspectorPaneProps) {
+/**
+ * The empty-handling group: two three-way choices, each offered only where the component
+ * honours it (the same set the server holds to inert-configuration rule ENTITYVIEW-012).
+ *
+ * "Page default" is the property being ABSENT from the section, so the choice reads the RAW
+ * value, not the resolved one, and its label names what the page default currently means.
+ */
+function EmptyHandlingGroup({
+  body,
+  section,
+  onSetEmptyFlag,
+}: {
+  body: ViewDefinitionBody;
+  section: ViewSectionDefinition;
+  onSetEmptyFlag: (sectionId: string, flag: SectionEmptyFlag, value: boolean | null) => void;
+}) {
+  const { t } = useI18n('entities');
+  const offersFields = HIDE_EMPTY_FIELDS_COMPONENTS.has(section.component);
+  const offersSection = HIDE_WHEN_EMPTY_COMPONENTS.has(section.component);
+  if (!offersFields && !offersSection) return null;
+  const effectiveDefault = resolveSectionFlags({}, body.sectionDefaults);
+  const choices = (flag: SectionEmptyFlag) => [
+    {
+      id: 'default',
+      label: t('VIEW_BUILDER.INSPECTOR.EMPTY_PAGE_DEFAULT', {
+        state: effectiveDefault[flag]
+          ? t('VIEW_BUILDER.INSPECTOR.EMPTY_ON')
+          : t('VIEW_BUILDER.INSPECTOR.EMPTY_OFF'),
+      }),
+    },
+    { id: 'on', label: t('VIEW_BUILDER.INSPECTOR.EMPTY_ON') },
+    { id: 'off', label: t('VIEW_BUILDER.INSPECTOR.EMPTY_OFF') },
+  ];
+  const choiceOf = (flag: SectionEmptyFlag): string => {
+    const raw = section[flag];
+    return raw === true ? 'on' : raw === false ? 'off' : 'default';
+  };
+  const valueOf = (key: string | null): boolean | null =>
+    key === 'on' ? true : key === 'off' ? false : null;
+  return (
+    <Group title={t('VIEW_BUILDER.INSPECTOR.EMPTY_GROUP')} testId="inspector-empty-group">
+      {offersFields ? (
+        <>
+          <SelectField
+            label={t('VIEW_BUILDER.INSPECTOR.HIDE_EMPTY_FIELDS_FIELD')}
+            items={choices('hideEmptyFields')}
+            value={choiceOf('hideEmptyFields')}
+            onChange={(key) => onSetEmptyFlag(section.id, 'hideEmptyFields', valueOf(key))}
+            testId="inspector-hide-empty-fields"
+            clearable={false}
+          />
+          <Hint testId="inspector-hide-empty-fields-note">
+            {t('VIEW_BUILDER.INSPECTOR.HIDE_EMPTY_FIELDS_HINT')}
+          </Hint>
+        </>
+      ) : null}
+      {offersSection ? (
+        <>
+          <SelectField
+            label={t('VIEW_BUILDER.INSPECTOR.HIDE_WHEN_EMPTY_FIELD')}
+            items={choices('hideWhenEmpty')}
+            value={choiceOf('hideWhenEmpty')}
+            onChange={(key) => onSetEmptyFlag(section.id, 'hideWhenEmpty', valueOf(key))}
+            testId="inspector-hide-when-empty"
+            clearable={false}
+          />
+          <Hint testId="inspector-hide-when-empty-note">
+            {t('VIEW_BUILDER.INSPECTOR.HIDE_WHEN_EMPTY_HINT')}
+          </Hint>
+        </>
+      ) : null}
+    </Group>
+  );
+}
+
+function GroupControls({
+  body,
+  selection,
+  onRenameGroup,
+  onDeleteGroup,
+  onSetGroupColumns,
+}: InspectorPaneProps) {
   const { t } = useI18n('entities');
   /*
     The armed confirm is held as the GROUP ID it belongs to, not as a boolean.
@@ -690,6 +816,11 @@ function GroupControls({ body, selection, onRenameGroup, onDeleteGroup }: Inspec
         value={group.label}
         onChange={(value: string) => onRenameGroup(group.id, value)}
         data-testid="inspector-group-label"
+      />
+      <ColumnsPicker
+        value={laneColumnsOf(body, group.id)}
+        onChange={(columns) => onSetGroupColumns(group.id, columns)}
+        testId="inspector-group-columns"
       />
       {/* Two steps, like the section delete: the same consequence deserves the same gate. */}
       {armedFor === group.id ? (

@@ -77,17 +77,27 @@ def _env_yaml(wizard, network: dict) -> dict:
 class TestDiscoveredVpc:
     def test_defaults_pick_suggested_subnets_and_create_model_subnets(self, wizard, monkeypatch):
         _stub_discovery(monkeypatch, wizard, Vpc())
-        # VPC 1, private subnets (default), endpoints (default all), flow logs (default
-        # n). No isolated subnets exist, so the own-model-subnets question is not asked.
-        left = _answers(monkeypatch, ["", "", "", ""])
+        # VPC 1, private subnets (default), models in the private subnets (default n),
+        # endpoints (default all), flow logs (default n). No isolated subnets exist, so
+        # the own-model-subnets question is not asked.
+        left = _answers(monkeypatch, ["", "", "", "", ""])
         network = wizard.collect_network("dev", "us-east-1", None)
         assert left == []
         net = _env_yaml(wizard, network)
         assert net.existing_vpc.vpc_id == VPC_ID
         assert net.existing_vpc.private_subnet_ids == PRIVATE
         assert net.existing_vpc.creates_model_subnets
+        assert not net.existing_vpc.models_use_private_subnets
         assert len(net.endpoints.enabled()) == 5
         assert net.flow_logs_enabled is False
+
+    def test_models_in_the_private_subnets(self, wizard, monkeypatch):
+        _stub_discovery(monkeypatch, wizard, Vpc())
+        left = _answers(monkeypatch, ["", "", "y", "", ""])
+        net = _env_yaml(wizard, wizard.collect_network("dev", "us-east-1", None))
+        assert left == []
+        assert net.existing_vpc.models_use_private_subnets
+        assert not net.existing_vpc.creates_model_subnets
 
     def test_two_subnets_own_model_subnets_and_flow_logs(self, wizard, monkeypatch):
         vpc = Vpc()
@@ -104,9 +114,10 @@ class TestDiscoveredVpc:
         vpc = Vpc()
         vpc.endpoint("s3", "Gateway", route_tables=["rtb-private-0"])
         _stub_discovery(monkeypatch, wizard, vpc)
-        # VPC, subnets, own model subnets? (no isolated subnets -> not asked), endpoints
-        # menu default (custom), five per-service defaults, flow logs.
-        _answers(monkeypatch, ["", "", "", "", "", "", "", "", ""])
+        # VPC, subnets, own model subnets? (no isolated subnets -> not asked), models in
+        # the private subnets, endpoints menu default (custom), five per-service
+        # defaults, flow logs.
+        _answers(monkeypatch, ["", "", "", "", "", "", "", "", "", ""])
         net = _env_yaml(wizard, wizard.collect_network("dev", "us-east-1", None))
         assert net.endpoints.s3 is False
         assert net.endpoints.enabled() == [
@@ -141,11 +152,20 @@ class TestFallbacks:
         monkeypatch.setattr(wizard, "_discovery", broken)
         _answers(
             monkeypatch,
-            ["vpc-bad", VPC_ID, f"{PRIVATE[0]}", f"{PRIVATE[0]},{PRIVATE[1]}", "n", "2", "n"],
+            ["vpc-bad", VPC_ID, f"{PRIVATE[0]}", f"{PRIVATE[0]},{PRIVATE[1]}", "n", "n", "2", "n"],
         )
         net = _env_yaml(wizard, wizard.collect_network("dev", "us-east-1", None))
         assert net.existing_vpc.private_subnet_ids == PRIVATE[:2]
         assert net.endpoints.enabled() == []
+
+    def test_typed_ids_with_models_in_the_private_subnets(self, wizard, monkeypatch):
+        def broken():
+            raise awscli.AwsCliError("ec2 describe-vpcs", "UnauthorizedOperation", "denied")
+
+        monkeypatch.setattr(wizard, "_discovery", broken)
+        _answers(monkeypatch, [VPC_ID, f"{PRIVATE[0]},{PRIVATE[1]}", "n", "y", "1", "n"])
+        net = _env_yaml(wizard, wizard.collect_network("dev", "us-east-1", None))
+        assert net.existing_vpc.models_use_private_subnets
 
     def test_vpc_without_private_subnets_falls_back(self, wizard, monkeypatch):
         vpc = Vpc()

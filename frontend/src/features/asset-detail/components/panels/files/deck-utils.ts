@@ -7,6 +7,8 @@ import {
   formatBytes,
   formatFieldValue,
   humanizeFieldLabel,
+  formatOfKey,
+  type FormatSource,
 } from '@/shared/utils/fieldValue';
 import { displayPurpose, humanizePurpose } from '@/shared/utils/purpose';
 import { formatTimecode } from '@/shared/utils/format';
@@ -15,9 +17,6 @@ import { formatTimecode } from '@/shared/utils/format';
 // label a representation identically to its deck here. Re-exported so the deck's
 // existing importers (and its tests) keep one import site.
 export { displayPurpose, humanizePurpose };
-
-/** Byte-count keys rendered under a single `Size` label. */
-const SIZE_KEY_RE = /^(file[_-]?)?size([_-]?bytes)?$/i;
 
 /**
  * A stem representation's stem name (`vocals`, `dialogue`, `music_fx`), when its
@@ -103,49 +102,38 @@ export function compactBytes(bytes: number): string {
   return `${sign}${rounded} ${unit}`;
 }
 
-export interface SpecLabels {
-  /**
-   * Translated word for a byte-count field. Supplied by the component, because
-   * `Size` is the one label here that is PROSE rather than a wire key — the rest
-   * are probe field names, which have no translation. Omitted, the field's own
-   * name is used, so this helper never invents an untranslated English string.
-   */
-  size?: string;
-}
-
 /**
  * Spec-grid entries from a technical map (every primitive value).
  *
  * Every entry is returned: the grid used to stop at the first six, and the rest of
  * a representation's technical block was never shown anywhere.
  *
- * Values go through the shared field-value formatter, so a probe's raw numbers
- * arrive as `8.0 Mbps`, `48 kHz`, `583.65 MB` and `1,048,576` rather than as bare
- * digit strings. A byte-count key additionally collapses to the `Size` label,
- * since `Size Bytes` names the wire field rather than what is being shown.
+ * A raw probe key has no catalog field, so no type and no unit: its value is shown by its
+ * runtime type (booleans as Yes or No, numbers grouped, text as written) and its label is the
+ * humanized key. A number that should read as a size or a bit rate belongs in a governed
+ * field with a unit, not in a guess from the key's name.
  */
 export function specEntries(
   technical: Record<string, unknown> | undefined,
-  labels: SpecLabels = {},
   /** Keys the deck already shows elsewhere (the stem name in its title). */
-  omit: readonly string[] = []
+  omit: readonly string[] = [],
+  /**
+   * Where a key's format comes from, most specific first: the representation's own
+   * `technicalFormats`, then the `technical.*` blocks (`useNamespaceFormats`).
+   */
+  sources: readonly FormatSource[] = []
 ): Array<[string, string]> {
   if (!technical) return [];
   return Object.entries(technical)
     .filter(([key, v]) => !omit.includes(key) && ['string', 'number', 'boolean'].includes(typeof v))
-    .map(([key, value]): [string, string] => {
-      const formatted = formatFieldValue(value, key);
-      // Gated on the SAME coercion the formatter used, not on the raw type: a
-      // stringified `"612000000"` under `size_bytes` renders as a size, so
-      // labelling it `Size Bytes` while its neighbour says `Size` would be an
-      // inconsistency the reader has to explain to themselves.
-      const renderedAsSize = SIZE_KEY_RE.test(key) && coerceFieldNumber(value, key) !== null;
-      const label = renderedAsSize
-        ? (labels.size ?? humanizeFieldLabel(key))
-        : humanizeFieldLabel(key);
-      return [label, formatted];
-    });
+    .map(([key, value]): [string, string] => [
+      humanizeFieldLabel(key),
+      formatFieldValue(value, formatOfKey(key, ...sources)),
+    ]);
 }
+
+/** The namespace prefix of the blocks that name a rendition's technical fields. */
+export const TECHNICAL_PREFIX = 'technical.';
 
 /**
  * Which representation the ▶ In player pill belongs on.
@@ -207,6 +195,18 @@ export function locationStorageTier(loc: {
 }
 
 /**
+ * The locations a component's bytes can be read from. The Original (`origin: 'external'`)
+ * is where the file lives in the system it was copied from: a record only, never played,
+ * downloaded, tiered or read. Every path that acts on a location takes its list through
+ * here, so an Original that reached `locations` by any route is still left out.
+ */
+export function byteLocations<L extends { origin?: string }>(
+  locations: readonly L[] | undefined
+): L[] {
+  return (locations ?? []).filter((loc) => loc.origin !== 'external');
+}
+
+/**
  * The worst storage state across a representation's locations: an offline file is
  * offline everywhere, whatever the other copies say.
  */
@@ -214,6 +214,7 @@ export function deckStorageTier(rep: {
   effectiveStorageStatus?: string | null;
   components?: Array<{
     locations: Array<{
+      origin?: string;
       storageClass?: string | null;
       storageStatus?: string | null;
       accessTier?: string | null;
@@ -222,7 +223,7 @@ export function deckStorageTier(rep: {
     }>;
   }>;
 }): DeckStorageTier {
-  const locations = (rep.components ?? []).flatMap((c) => c.locations);
+  const locations = (rep.components ?? []).flatMap((c) => byteLocations(c.locations));
   const rank: Record<DeckStorageTier, number> = {
     online: 0,
     nearline: 1,

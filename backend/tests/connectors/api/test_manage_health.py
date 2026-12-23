@@ -190,7 +190,7 @@ BOX_LIKE = {
     "tenant_id": "t1",
     "connector_type": "box",
     "status": "active",
-    "deployed_version": "box#1.0.0",
+    "deployed_version": "box#2.0.0",
     "lambda_function_name": "ml-dev-connector-boxbox01-poll",
     "health_check": {"last_check": "2026-11-03T03:10:22Z", "status": "healthy"},
     "hooks_dlq_url": "https://sqs.us-east-1.amazonaws.com/1/ml-dev-connector-boxbox01-hooks-dlq.fifo",
@@ -210,7 +210,7 @@ def queues(api, monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "dev")
     api.repository.get_connector.return_value = dict(BOX_LIKE)
     api.repository.list_sources.return_value = [({"source_ref": "a"}, _state(5))]
-    api.module.declaration_for = lambda item: declaration.declaration_of(template("box", "1.0.0"))
+    api.module.declaration_for = lambda item: declaration.declaration_of(template("box", "2.0.0"))
     depths = {HOOKS_DLQ: 0, COPY_DLQ: 0}
 
     def read(QueueUrl, AttributeNames):

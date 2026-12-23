@@ -116,6 +116,14 @@ export const SERVICE_EVENT_CATALOG: Record<string, EventDefinition[]> = {
   // (shared_utilities.fan_out_events). One detail-type for every topic: a consuming
   // trigger narrows to its topic with `detail_filter` ({"topic": ["speaker-clips"]}).
   'media-lake.fanout': [{ value: 'FanOutItem', label: 'Fan-out Item' }],
+  // Review events start a run only when the review names one asset (the event then
+  // carries `asset_id` and `ref`). A review that opened this pipeline never starts it.
+  'media-lake.reviews': [
+    { value: 'ReviewCreated', label: 'Review Created' },
+    { value: 'ReviewSubjectDecided', label: 'Review Subject Decided' },
+    { value: 'ReviewChangesRequested', label: 'Review Changes Requested' },
+    { value: 'ReviewSlaBreached', label: 'Review SLA Breached' },
+  ],
   'media-lake.users': [
     { value: 'UserCreated', label: 'User Created' },
     { value: 'UserUpdated', label: 'User Updated' },

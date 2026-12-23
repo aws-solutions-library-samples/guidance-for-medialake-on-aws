@@ -118,6 +118,20 @@ class TestRouting:
         assert body is record or body == record
 
 
+class TestRecordTenant:
+    def test_the_tenant_is_read_from_the_partition_key(self, logic) -> None:
+        assert logic.record_tenant(_outbox_insert()) == "t-1"
+
+    def test_a_key_in_a_longer_partition_still_names_its_tenant(self, logic) -> None:
+        record = _outbox_insert()
+        record["dynamodb"]["Keys"]["PK"] = {"S": "TENANT#t-7#SESSION#s"}
+        assert logic.record_tenant(record) == "t-7"
+
+    @pytest.mark.parametrize("keys", [{}, {"PK": {"S": "FABRIC#DUE#UNPRICED"}}, {"PK": {"S": ""}}])
+    def test_a_record_with_no_tenant_partition_is_platform_scoped(self, logic, keys) -> None:
+        assert logic.record_tenant({"dynamodb": {"Keys": keys}}) == logic.PLATFORM_TENANT
+
+
 class TestForwardUnchanged:
     def test_the_record_is_forwarded_unchanged(self, logic) -> None:
         record = _ttl_remove()
@@ -154,6 +168,22 @@ class TestHandler:
         assert result == {"batchItemFailures": []}
         # one relay send + three TTL sends = four; the user insert routes nowhere.
         assert len(sent) == 4
+
+    def test_send_stamps_the_records_tenant_and_forwards_the_record(
+        self, handler_module, monkeypatch
+    ) -> None:
+        import json
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        monkeypatch.setattr(handler_module, "_sqs_client", lambda: client)
+        monkeypatch.setenv("OUTBOX_RELAY_QUEUE_URL", "https://sqs/relay")
+        record = _outbox_insert()
+        handler_module._send("relay", record)
+        kwargs = client.send_message.call_args.kwargs
+        assert kwargs["QueueUrl"] == "https://sqs/relay"
+        assert json.loads(kwargs["MessageBody"]) == record
+        assert kwargs["MessageAttributes"]["tenant_id"]["StringValue"] == "t-1"
 
     def test_a_failed_send_reports_the_record_for_redelivery(
         self, handler_module, monkeypatch, lambda_context

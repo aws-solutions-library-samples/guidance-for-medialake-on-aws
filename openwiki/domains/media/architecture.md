@@ -35,7 +35,7 @@ sources:
   resource: ../../../infra/constructs/edge/media_delivery.py
 provenance:
   extracted:
-  - '13 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '14 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '0 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: none detected via known patterns.'
   - '1 worker directory/directories with handler.py.'
@@ -208,9 +208,9 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (13 routes, verified from decorators)
+## HTTP API (14 routes, verified from decorators)
 
-- **GET** (10): `/media/tams/<asset_id>/flows`, `/media/tams/<asset_id>/flows/<flow_id>`, `/media/tams/<asset_id>/flows/<flow_id>/segments`, `/media/tams/<asset_id>/sources/<source_id>`, `/media/tams/preview/<integration_id>/<source_ref>/flows`, `/media/tams/preview/<integration_id>/<source_ref>/flows/<flow_id>`, `/media/tams/preview/<integration_id>/<source_ref>/flows/<flow_id>/segments`, `/media/tams/preview/<integration_id>/<source_ref>/sources/<source_id>`, `/media/tams/preview/<integration_id>/<source_ref>/window`, `/media/tams/preview/<integration_id>/sources`
+- **GET** (11): `/media/tams/<asset_id>/flows`, `/media/tams/<asset_id>/flows/<flow_id>`, `/media/tams/<asset_id>/flows/<flow_id>/segments`, `/media/tams/<asset_id>/sources/<source_id>`, `/media/tams/<asset_id>/window`, `/media/tams/preview/<integration_id>/<source_ref>/flows`, `/media/tams/preview/<integration_id>/<source_ref>/flows/<flow_id>`, `/media/tams/preview/<integration_id>/<source_ref>/flows/<flow_id>/segments`, `/media/tams/preview/<integration_id>/<source_ref>/sources/<source_id>`, `/media/tams/preview/<integration_id>/<source_ref>/window`, `/media/tams/preview/<integration_id>/sources`
 - **POST** (2): `/media/access-session`, `/media/sign-url`
 - **DELETE** (1): `/media/access-session`
 
@@ -226,11 +226,11 @@ No direct `publish_event(Class(...))` call was found.
 
 Trigger type (queue/stream/schedule/rule) is not inferred from the name; check the CDK event source.
 
-## Python domain modules (4)
+## Python domain modules (6)
 
-`access_session`, `cloudfront_signer`, `tams_scope`, `ts_probe`
+`access_session`, `cloudfront_signer`, `media_gate`, `tams_scope`, `tams_window`, `ts_probe`
 
 ## shared_utilities imports (AST)
 
-`(root)`, `cloudfront_signer`, `health_route`, `http_client`, `http_exceptions`, `live_sources.metrics`, `models`, `request_context`, `service_signing`, `service_urls`, `tams`
+`(root)`, `cloudfront_signer`, `health_route`, `http_client`, `http_exceptions`, `live_sources.metrics`, `models`, `request_context`, `service_signing`, `service_urls`, `tams`, `tams.models`
 <!-- generated:facts:end -->

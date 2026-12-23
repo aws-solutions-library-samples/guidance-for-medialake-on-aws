@@ -29,7 +29,7 @@ export function SecurityCard({
   const [showForm, setShowForm] = useState(false);
 
   const passwordsMatch = newPassword === confirmPassword;
-  const canSubmit = currentPassword.length > 0 && newPassword.length >= 8 && passwordsMatch;
+  const canSubmit = currentPassword.length > 0 && newPassword.length >= 14 && passwordsMatch;
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit || isChangingPassword) return;
@@ -125,7 +125,7 @@ export function SecurityCard({
             <Label>{t('PROFILE.NEW_PASSWORD')}</Label>
             <Input onKeyDown={handleKeyDown} />
             <span className="text-xs text-text-secondary mt-1">
-              {t('VALIDATION.MIN_LENGTH', { count: 8 })}
+              {t('VALIDATION.MIN_LENGTH', { count: 14 })}
             </span>
           </TextField>
 

@@ -16,7 +16,7 @@ from shared_utilities.event_routing import (
         ({"source": ["media-lake.tenants"], "detail-type": ["TenantCreated"]}, False),
         ({"source": ["media-lake.connectors"], "detail-type": ["ConnectorDeleted"]}, False),
         ({"source": ["media-lake.connectors"], "detail-type": ["AssetTagsSynced"]}, False),
-        ({"source": ["media-lake.nodes"], "detail-type": ["SourceMediaInfoExtracted"]}, False),
+        ({"source": ["media-lake.nodes"], "detail-type": ["SegmentBatchExtracted"]}, False),
         ({"source": ["media-lake.pipelines"], "detail-type": ["NodeRunCompleted"]}, False),
         ({"source": ["media-lake.pipelines"], "detail-type": ["StepFailureHandled"]}, False),
         ({"source": ["media-lake.fanout"], "detail-type": ["FanOutItem"]}, False),

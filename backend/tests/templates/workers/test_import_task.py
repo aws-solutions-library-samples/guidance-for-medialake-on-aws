@@ -37,6 +37,11 @@ TENANT = "t-1"
 class FakeDestinations:
     """Records every call and returns queued outcomes."""
 
+    def spec_for(self, destination):
+        from templates.infra.destinations import DESTINATION_SPECS
+
+        return DESTINATION_SPECS.get(destination)
+
     def __init__(self):
         self.creates: list[dict] = []
         self.activates: list[dict] = []

@@ -8,6 +8,7 @@
     "major": 2,
     "event_id": "evt-01J8Z4K2QX",
     "at": "2026-08-25T10:15:00Z",
-    "x_extension_field": "unknown fields must be ignored, never rejected"
+    "x_extension_field": "unknown fields must be ignored, never rejected",
+    "version": "2.0.0"
   }
 }

@@ -6,14 +6,15 @@
  * on, and whether a tour still needs doing given their saved progress.
  */
 
-import { usePermission } from '@/authorization';
+import { useCanWithTenantSettings } from '@/features/tenants/hooks/useApiKeysEnabled';
 import type { OnboardingTourProgress } from '@/features/me/types/me.types';
 import type { TourAudienceContext, TourDefinition, TourStep } from '../engine/types';
 import { ALL_TOURS } from './tours';
 
 /** Viewer capabilities used for tour/step audiences. */
 export function useTourAudience(): TourAudienceContext {
-  const { can } = usePermission();
+  // Also drops the API keys step while the member's tenant has API keys off.
+  const can = useCanWithTenantSettings();
   return {
     can,
     isPlatformAdmin: can('manage', 'Platform'),

@@ -45,7 +45,7 @@ import {
 } from '@aws-sdk/client-bedrock-runtime';
 import { Logger } from '@aws-lambda-powertools/logger';
 import { selectInferenceTarget, type InferenceRoute } from '../domain/inference-profile.js';
-import type { SegmentDefinition } from '../domain/prompt-ir.js';
+import type { PegasusSegmentDefinition as SegmentDefinition } from '../domain/prompt-ir.js';
 import {
     analysisModeOf,
     MAX_REFERENCE_IMAGES,

@@ -1,7 +1,7 @@
 {
     "preset_id": "diarization-to-metadata",
     "name": "Diarization → Asset Metadata",
-    "description": "Writes the external speech-diarization result into the asset's 'processing' metadata namespace. Pairs with an external-sfn-step that runs an external speech-diarization state machine: it reads {{nodes.external_state_machine.output.external_result.data.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'.",
+    "description": "Writes the external speech-diarization result into the asset's 'speech.diarization-output' metadata namespace. Pairs with an external-sfn-step that runs an external speech-diarization state machine: it reads {{nodes.external_state_machine.output.external_result.data.*}} and targets the asset from {{nodes.manual_trigger.output.asset_id}}. Requires the upstream nodes to use the aliases 'manual_trigger' and 'external_state_machine'.",
     "icon": "database-edit",
     "tags": [
         "diarization",
@@ -14,16 +14,16 @@
     "configuration": {
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "grain": "asset",
-        "namespace": "diarization",
+        "namespace": "speech.diarization-output",
         "metadata": {
-            "diarization_status": "completed",
-            "diarization_speaker_count": "{{nodes.external_state_machine.output.external_result.data.num_global_speakers}}",
-            "diarization_sentence_count": "{{nodes.external_state_machine.output.external_result.data.num_sentences}}",
-            "diarization_output_bucket": "{{nodes.external_state_machine.output.external_result.data.output_bucket}}",
-            "diarization_output_uri": "{{nodes.external_state_machine.output.external_result.output.s3uri}}",
-            "diarization_transcript_key": "{{nodes.external_state_machine.output.external_result.data.final_transcript_key}}",
-            "diarization_transcript_vtt_key": "{{nodes.external_state_machine.output.external_result.data.final_transcript_vtt}}",
-            "diarization_speakers_key": "{{nodes.external_state_machine.output.external_result.data.global_speakers.global_speakers_key}}"
+            "diarizationStatus": "completed",
+            "diarizationSpeakerCount": "{{nodes.external_state_machine.output.external_result.data.num_global_speakers}}",
+            "diarizationSentenceCount": "{{nodes.external_state_machine.output.external_result.data.num_sentences}}",
+            "diarizationOutputBucket": "{{nodes.external_state_machine.output.external_result.data.output_bucket}}",
+            "diarizationOutputUri": "{{nodes.external_state_machine.output.external_result.output.s3uri}}",
+            "diarizationTranscriptKey": "{{nodes.external_state_machine.output.external_result.data.final_transcript_key}}",
+            "diarizationTranscriptVttKey": "{{nodes.external_state_machine.output.external_result.data.final_transcript_vtt}}",
+            "diarizationSpeakersKey": "{{nodes.external_state_machine.output.external_result.data.global_speakers.global_speakers_key}}"
         },
         "fail_on_invalid": false
     }

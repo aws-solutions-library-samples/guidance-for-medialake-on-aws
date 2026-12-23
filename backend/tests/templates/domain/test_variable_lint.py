@@ -287,8 +287,11 @@ class TestShippedContentConforms:
                     declared += 1
         # 65 plus the streaming clip-embeddings, transcript and video pipelines, plus the
         # nine live-source pipelines, plus the four OMC narrative package pipelines, plus
-        # Default Video Pipeline 1.1.0 (its 1.0.0 still ships beside it).
-        assert declared == 82
+        # Default Video Pipeline 1.1.0 (its 1.0.0 still ships beside it), plus 1.0.1 of the
+        # twelve pipelines that call a self-hosted model (each 1.0.0 still ships beside it),
+        # plus the six news interview pipelines' 1.1.0 (which write the participant's role)
+        # and the scene extraction router 1.0.2 (its dependency on Participants 2.0.0).
+        assert declared == 101
 
 
 class TestDisplayNameVariablesAreScoped:

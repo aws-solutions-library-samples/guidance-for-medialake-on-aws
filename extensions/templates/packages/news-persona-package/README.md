@@ -20,7 +20,7 @@ Before installing, deploy the nodes and the pipelines stack (it carries the Web 
 
 The package installs one lower-third consumer, [News Interview Lower-Third Pipeline (Content Routed)](../../resources/pipelines/news-interview-lower-third-routed-pipeline/README.md), and the Content Routing it needs. The consumer starts once the Content Routing Pipeline has classified the asset and its `editorialDomain` is in the import variable `lower_third_routed_editorial_domains` (default `[news]`). Widen it, for example to `[news, factual]`, to run lower thirds on more content. An asset whose routing later changes to a listed domain starts then.
 
-The package carries the Content Routing schema, both routing prompts and the Content Routing Pipeline under the logical ids Content Routing Suite uses, so routing always runs and the consumer's `{{ref:schema.content.routing}}` resolves to the block id the routing pipeline writes. The import asks for nothing:
+The package carries the Content Routing schema, both routing prompts and the Content Routing Pipeline under the logical ids Content Routing Suite uses, so routing always runs and the consumer waits for the namespace the routing pipeline writes (`analysis.content-routing`, named literally by both). The import asks for nothing:
 
 - **Content Routing Suite already installed:** the import adopts its schema, prompts and pipeline. The tenant keeps one copy of each.
 - **Content Routing Suite installed later:** it adopts this package's copies.
@@ -33,3 +33,7 @@ The unrouted News Interview Lower-Third Pipeline is not part of this package. If
 ## Assets with no lower-third frames
 
 An asset with speech but no extracted lower-third frames gets its interviews, named from the transcript only.
+
+Each participant's and on-screen speaker's stated `role` is written on its `has-participant` links (pipeline 1.1.0, Participants 2.0.0), so a person's page shows who they were in each interview.
+
+Organizations and topics open on the Organization and Topic Entity Views. The package installs the relationship types those pages bind (including Key Entities, which only the live source package writes); a section with no links hides itself.

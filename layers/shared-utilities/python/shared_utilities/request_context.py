@@ -87,6 +87,12 @@ class RequestContext:
     agent_version: str = ""
     agent_session_id: str = ""
     agent_run_kind: str = ""
+    #: Who a pipeline node's call acts as on a collections route, as the custom authorizer
+    #: resolved it (design: pipeline-run-as): ``user`` (the person who started the run, or
+    #: the pipeline's run-as user; ``user_id`` names them), ``team`` (the run-as team;
+    #: ``teams`` holds exactly that team) or ``service`` (the pipeline itself). Empty on
+    #: every other call.
+    actor_kind: str = ""
 
     def __init__(self, **kwargs: Any) -> None:
         """Build a context from keyword arguments (all optional)."""
@@ -121,6 +127,7 @@ class RequestContext:
         self.agent_version = kwargs.get("agent_version", "")
         self.agent_session_id = kwargs.get("agent_session_id", "")
         self.agent_run_kind = kwargs.get("agent_run_kind", "")
+        self.actor_kind = kwargs.get("actor_kind", "") or ""
         # Lazy parse cache for ``metadata_grants`` (keyed on the raw string so a
         # mutated json invalidates it).
         self._metadata_grants_cache: tuple[str, list[Any]] | None = None

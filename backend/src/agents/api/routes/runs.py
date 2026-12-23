@@ -33,6 +33,7 @@ from shared_utilities import (
     parse_request_body,
 )
 from shared_utilities.exceptions import NotFoundError
+from shared_utilities.sqs_send import send_message
 
 logger = Logger(child=True)
 
@@ -557,16 +558,13 @@ def _dispatch_resume_worker(run_id: str) -> None:
     The queue URL is carried on the Lambda by the agents stack; absent in a unit
     test, the dispatch is a no-op so the resume answer is still exercised.
     """
-    import json
-    import os
-
     queue_url = os.environ.get("AGENTS_RESUME_QUEUE_URL", "")
     if not queue_url:
         return
-    import boto3
-
-    boto3.client("sqs").send_message(
-        QueueUrl=queue_url, MessageBody=json.dumps({"run_id": run_id, "via": "resume-worker"})
+    send_message(
+        queue_url,
+        {"run_id": run_id, "via": "resume-worker"},
+        tenant_id=get_current_context().tenant_id,
     )
 
 

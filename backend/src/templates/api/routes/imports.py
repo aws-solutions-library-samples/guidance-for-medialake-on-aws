@@ -66,6 +66,7 @@ from domain.import_job import RunParameters, UpdateParameters
 from domain.import_plan import ImportPlan, initial_resource_states
 from domain.import_state import (
     ActiveAction,
+    CreateStatus,
     JobAction,
     JobKind,
     JobState,
@@ -84,6 +85,7 @@ from infra.destinations import Actor, DestinationClient
 from infra.environment import request_env
 from infra.imports_repository import MAX_CONCURRENT_IMPORTS_PER_TENANT
 from infra.installation_effects import release_leases, take_leases
+from infra.installation_planner import assert_models_installable
 from infra.plan_loader import (
     PLANE_INTERNAL_TEMPLATE,
     PLANE_PACKAGE,
@@ -454,8 +456,8 @@ def _submit(*, plane: str, entry_id: str, version: str) -> dict:
 
 def _assert_installable(planned: Any, choices: dict[str, str] | None) -> None:
     """Refuse a plan that cannot run as it stands, naming every reason."""
-    if not planned.executable:
-        blockers = planned.blockers
+    blockers = planned.blockers
+    if blockers:
         raise InstallBlockedError(
             f"{planned.installation_key} cannot be installed: "
             + "; ".join(
@@ -465,6 +467,7 @@ def _assert_installable(planned: Any, choices: dict[str, str] | None) -> None:
             ),
             blockers=blockers,
         )
+    assert_models_installable(planned, verb="installed")
     undecided = sorted(lid for lid in planned.conflicted if lid not in (choices or {}))
     if undecided:
         raise ActionUnavailableError(
@@ -610,6 +613,7 @@ def _job_response(
         job_id=job.job_id,
         eligibility=eligibility,
         settled=job.settled,
+        model_states=job.model_states,
         # The server decides what is actionable. The client renders this list
         # and holds no eligibility logic of its own.
         available_actions=available_actions(
@@ -954,7 +958,14 @@ def retry_import_job(job_id: str):
     # The job gave its shared-resource leases back when it settled. The rows it will
     # attempt again need them again, or a shared resource another job created in the
     # meantime would be created a second time (TEMPLATE-034 if it now is).
-    attempting = set(retry_candidates(job.resource_states))
+    # A resource held off for a model already exists, and its shared record is live:
+    # the retry only turns it on, so it takes no lease.
+    attempting = {
+        lid
+        for lid in retry_candidates(job.resource_states)
+        if str((job.resource_states.get(lid) or {}).get("create_status"))
+        != CreateStatus.CREATED_INACTIVE.value
+    }
     take_leases(
         deps.installations_repo(),
         tenant_id=ctx.tenant_id,

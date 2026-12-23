@@ -25,7 +25,8 @@ class MediaLakeError(Exception):
         status_code: HTTP status code.
         field: Optional field name for validation errors.
         details: Optional structured contract payload forwarded on the wire
-            (e.g. DUPLICATE_REVIEW existing ids, LIMIT_EXCEEDED limits).
+            (e.g. DUPLICATE_REVIEW existing ids, LIMIT_EXCEEDED limits), or a list of
+            ``{field, message}`` entries.
             Raisers own the content — never place secrets here.
     """
 
@@ -35,7 +36,7 @@ class MediaLakeError(Exception):
         error_code: str = "INTERNAL_ERROR",
         status_code: int = 500,
         field: str | None = None,
-        details: dict[str, Any] | None = None,
+        details: dict[str, Any] | list[dict[str, Any]] | None = None,
     ) -> None:
         self.message = message
         self.error_code = error_code

@@ -6,12 +6,7 @@
 import type { MyRetrieval } from '@/features/asset-detail/api/storageTiering';
 
 export type RetrievalRowState =
-  | 'retrieving'
-  | 'stalled'
-  | 'retrieved'
-  | 'failed'
-  | 'expired'
-  | 'superseded';
+  'retrieving' | 'stalled' | 'retrieved' | 'failed' | 'expired' | 'superseded';
 
 export function retrievalRowState(item: MyRetrieval): RetrievalRowState {
   switch (item.request.status) {

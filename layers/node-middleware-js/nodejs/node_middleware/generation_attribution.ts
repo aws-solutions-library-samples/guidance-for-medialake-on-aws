@@ -26,7 +26,8 @@ export type GenerationRecord = Contribution;
 
 export interface GeneratedBy {
     promptId?: string;
-    promptVersion?: number;
+    /** The prompt's semantic version. */
+    promptVersion?: string;
     promptAlias?: string;
     providerId?: string;
     modelId?: string;
@@ -56,7 +57,9 @@ export function contributionToGeneratedBy(contribution: Contribution | undefined
     const out: GeneratedBy = {};
     if (contribution.prompt?.id) {
         out.promptId = contribution.prompt.id;
-        if (typeof contribution.prompt.version === "number") out.promptVersion = contribution.prompt.version;
+        const version = contribution.prompt.version;
+        if (typeof version === "string" && version.trim()) out.promptVersion = version.trim();
+        else if (typeof version === "number") out.promptVersion = String(version);
     }
     if (contribution.promptAlias) out.promptAlias = contribution.promptAlias;
     const coordinate = contribution.model.coordinate ?? "";
@@ -86,7 +89,7 @@ const WIRE_KEYS: Array<[string, keyof GeneratedBy]> = [
     ["source_step", "sourceStep"],
     ["source_node_run_id", "sourceNodeRunId"],
 ];
-const INT_KEYS = new Set<keyof GeneratedBy>(["promptVersion", "hops"]);
+const INT_KEYS = new Set<keyof GeneratedBy>(["hops"]);
 
 /** Normalise a legacy attribution block (either spelling) to camelCase. */
 export function toWireGeneratedBy(block: unknown): GeneratedBy | undefined {

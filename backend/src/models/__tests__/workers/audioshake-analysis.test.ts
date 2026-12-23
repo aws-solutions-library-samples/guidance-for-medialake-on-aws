@@ -61,7 +61,7 @@ import {
     MUSIC_DETECTION_INTERVAL_SECONDS,
     mergeMusicRegions,
     normaliseAudioShakeAnalysis,
-    type AudioShakeAnalysisMode,
+    type AudioShakeAnalysisMode as AllAnalysisModes,
 } from '../../workers/async-job-worker/audioshake-results.js';
 import {
     AUDIOSHAKE_RESULT_MAX_BYTES,
@@ -93,6 +93,10 @@ const RESULTS = `${IO}async-output/results/t-1/job-1/`;
 const FULL_BUDGET_MS = 14 * 60 * 1000;
 /** Every value that must never reach a log line, a stored error or a result document. */
 const SECRETS = ['PRESIGNSECRET', 'CALLBACKSECRET', 'SIGSECRET', 'LEAKTOKEN', KEY, 'https://'];
+
+// The result module also has `audio-transcribe` and `audio-align`; this file does not cover
+// them (see the report), so its tables are keyed by the three modes it does.
+type AudioShakeAnalysisMode = Exclude<AllAnalysisModes, 'audio-transcribe' | 'audio-align'>;
 
 const MODES: AudioShakeAnalysisMode[] = ['audio-diarize', 'audio-detect-music', 'audio-identify-music'];
 

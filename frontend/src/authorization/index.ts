@@ -113,11 +113,17 @@ export {
   useCollectionPermissions,
   useWorkflowPermissions,
   useTeamPermissions,
+  useEntityFacePermissions,
+  useSchemaPermissions,
   useAuthorizationI18n,
   UserContext,
 } from './hooks';
 
-export type { UseAuthorizationI18nReturn } from './hooks';
+export type {
+  UseAuthorizationI18nReturn,
+  UseEntityFacePermissionsReturn,
+  UseSchemaPermissionsReturn,
+} from './hooks';
 
 // Mapper
 export { mapAuthUserToMediaLakeUser } from './mappers/mapAuthUser';
@@ -135,6 +141,7 @@ export {
 
 // Utilities
 export { checkRoutePermission } from './utils/checkRoutePermission';
+export { canOpenSpace, intersectScopes, isValidSpaceId } from './utils/spaceAccess';
 export {
   toAssetInstance,
   toCollectionInstance,

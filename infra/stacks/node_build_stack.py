@@ -175,7 +175,8 @@ class NodeBuildStack(Stack):
 
         # Write manifest to the source directory so it's included in the asset
         manifest_path = backend_src_path / "node-build-manifest.json"
-        manifest_path.write_text(json.dumps(self._manifest, indent=2))
+        # Final newline, so the tracked file matches what the end-of-file-fixer hook keeps.
+        manifest_path.write_text(json.dumps(self._manifest, indent=2) + "\n")
 
         return s3_assets.Asset(
             self,

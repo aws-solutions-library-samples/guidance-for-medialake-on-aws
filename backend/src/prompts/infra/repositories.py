@@ -7,7 +7,9 @@ Single-table design with tenant isolation:
     Name marker:   PK=TENANT#{t}  SK=PROMPTNAME#{normalized}
     Slug marker:   PK=TENANT#{t}  SK=PROMPTSLUG#{slug}          -> {prompt_id}
     Draft:         PK=TENANT#{t}  SK=PROMPT#{id}#DRAFT
-    Version:       PK=TENANT#{t}  SK=PROMPT#{id}#VERSION#{n}
+    Version:       PK=TENANT#{t}  SK=PROMPT#{id}#VERSION#{MMMMMM.mmmmmm.pppppp}
+                   (zero-padded semver so SK order is version order)
+    Binding:       PK=TENANT#{t}  SK=PROMPT#{id}#BINDING#{pipelineId}#{nodeId}
     Name history:  PK=TENANT#{t}  SK=NAMEREV#prompt#{id}#{revision:06d}
                    (shared_utilities.name_history — one row per display name the
                    prompt has ever had, written in the create/rename transaction)
@@ -32,6 +34,7 @@ from aws_lambda_powertools import Logger
 from boto3.dynamodb.types import TypeSerializer
 from domain.errors import PromptNameExistsError, PromptSlugExistsError, VersionImmutableError
 from domain.models import (
+    Binding,
     Draft,
     PromptMetadata,
     PromptStatus,
@@ -39,6 +42,7 @@ from domain.models import (
     get_current_timestamp,
 )
 from domain.naming import normalize_name
+from domain.versions import SemVer, version_key
 
 from shared_utilities import name_history
 
@@ -53,6 +57,7 @@ _NAME_PREFIX = "PROMPTNAME#"
 _SLUG_PREFIX = "PROMPTSLUG#"
 _DRAFT_SUFFIX = "#DRAFT"
 _VERSION_SUFFIX = "#VERSION#"
+_BINDING_SUFFIX = "#BINDING#"
 _ENTITY_METADATA = "PROMPT"
 
 
@@ -137,8 +142,11 @@ class PromptRepository:
     def _draft_sk(self, prompt_id: str) -> str:
         return f"{_METADATA_PREFIX}{prompt_id}{_DRAFT_SUFFIX}"
 
-    def _version_sk(self, prompt_id: str, version: int) -> str:
-        return f"{_METADATA_PREFIX}{prompt_id}{_VERSION_SUFFIX}{version}"
+    def _version_sk(self, prompt_id: str, version: str) -> str:
+        return f"{_METADATA_PREFIX}{prompt_id}{_VERSION_SUFFIX}{version_key(version)}"
+
+    def _binding_sk(self, prompt_id: str, pipeline_id: str, node_id: str) -> str:
+        return f"{_METADATA_PREFIX}{prompt_id}{_BINDING_SUFFIX}{pipeline_id}#{node_id}"
 
     def _name_sk(self, name: str) -> str:
         return f"{_NAME_PREFIX}{normalize_name(name)}"
@@ -171,7 +179,7 @@ class PromptRepository:
         item = resp.get("Item")
         return Draft.model_validate(_from_dynamo(item)) if item else None
 
-    def get_version(self, prompt_id: str, version: int) -> Version | None:
+    def get_version(self, prompt_id: str, version: str) -> Version | None:
         resp = self.table.get_item(
             Key={"PK": self._pk(), "SK": self._version_sk(prompt_id, version)}
         )
@@ -533,15 +541,43 @@ class PromptRepository:
         meta: PromptMetadata,
         version: Version,
         rebased_draft: Draft,
+        *,
+        labels: dict[str, str],
+        latest_by_major: dict[str, str],
+        derived: dict[str, Any],
     ) -> Version:
-        """Transactionally freeze the draft into version N, bump meta, rebase draft.
+        """Transactionally freeze the draft into a version, bump meta, rebase draft.
 
-        Raises :class:`VersionImmutableError` (PROMPTS-008) if version N already
-        exists (a concurrent publish).
+        ``labels`` is the whole label map after the publish (``latest`` moved, plus any
+        the caller asked to move); ``latest_by_major`` likewise. Raises
+        :class:`VersionImmutableError` (PROMPTS-008) if the version already exists (a
+        concurrent publish).
         """
         version_item = self._build_version_item(version)
         draft_item = self._build_draft_item(meta.prompt_id, rebased_draft)
         timestamp = get_current_timestamp()
+        newest = SemVer.parse(version.version) >= SemVer.parse(meta.latest_version or "0.0.0")
+
+        set_clauses = [
+            "labels = :labels",
+            "latest_by_major = :lbm",
+            "#status = :active",
+            "#updated_at = :t",
+            "#updated_by = :u",
+        ]
+        values: dict[str, Any] = {
+            ":labels": labels,
+            ":lbm": latest_by_major,
+            ":active": PromptStatus.ACTIVE.value,
+            ":t": timestamp,
+            ":u": version.published_by,
+        }
+        if newest:
+            # The catalog facets are denormalized from the newest version, so filtering
+            # the catalog reflects what is resolvable rather than the in-progress draft.
+            set_clauses += ["latest_version = :v", "derived = :derived"]
+            values[":v"] = version.version
+            values[":derived"] = derived
 
         transact_items = [
             {
@@ -555,35 +591,13 @@ class PromptRepository:
                 "Update": {
                     "TableName": self.table_name,
                     "Key": self._marshal({"PK": self._pk(), "SK": self._meta_sk(meta.prompt_id)}),
-                    # The catalog facets are denormalized from the version being
-                    # published, so filtering the catalog reflects what is
-                    # actually resolvable rather than the in-progress draft.
-                    "UpdateExpression": (
-                        "SET latest_published_version = :v, aliases.#latest = :v, "
-                        "#status = :active, #category = :cat, #modality_io = :mio, "
-                        "#capability_requirements = :caps, "
-                        "#updated_at = :t, #updated_by = :u"
-                    ),
+                    "UpdateExpression": "SET " + ", ".join(set_clauses),
                     "ExpressionAttributeNames": {
-                        "#latest": "latest",
                         "#status": "status",
-                        "#category": "category",
-                        "#modality_io": "modality_io",
-                        "#capability_requirements": "capability_requirements",
                         "#updated_at": "updated_at",
                         "#updated_by": "updated_by",
                     },
-                    "ExpressionAttributeValues": self._marshal(
-                        {
-                            ":v": version.version,
-                            ":active": PromptStatus.ACTIVE.value,
-                            ":cat": version.category.value,
-                            ":mio": version.modality_io.model_dump(mode="json"),
-                            ":caps": version.capability_requirements.model_dump(mode="json"),
-                            ":t": timestamp,
-                            ":u": version.published_by,
-                        }
-                    ),
+                    "ExpressionAttributeValues": self._marshal(values),
                     "ConditionExpression": "attribute_exists(PK)",
                 }
             },
@@ -599,25 +613,14 @@ class PromptRepository:
         )
         return version
 
-    def deprecate_version(self, prompt_id: str, version: int, message: str) -> Version:
-        resp = self.table.update_item(
-            Key={"PK": self._pk(), "SK": self._version_sk(prompt_id, version)},
-            UpdateExpression="SET #status = :d, deprecation_message = :m",
-            ExpressionAttributeNames={"#status": "status"},
-            ExpressionAttributeValues={":d": "deprecated", ":m": message},
-            ConditionExpression="attribute_exists(PK)",
-            ReturnValues="ALL_NEW",
-        )
-        return Version.model_validate(_from_dynamo(resp["Attributes"]))
-
-    def set_alias(
-        self, prompt_id: str, alias: str, version: int, updated_by: str
+    def set_label(
+        self, prompt_id: str, label: str, version: str, updated_by: str
     ) -> PromptMetadata:
         resp = self.table.update_item(
             Key={"PK": self._pk(), "SK": self._meta_sk(prompt_id)},
-            UpdateExpression="SET aliases.#a = :v, #updated_at = :t, #updated_by = :u",
+            UpdateExpression="SET labels.#a = :v, #updated_at = :t, #updated_by = :u",
             ExpressionAttributeNames={
-                "#a": alias,
+                "#a": label,
                 "#updated_at": "updated_at",
                 "#updated_by": "updated_by",
             },
@@ -631,12 +634,12 @@ class PromptRepository:
         )
         return PromptMetadata.model_validate(_from_dynamo(resp["Attributes"]))
 
-    def delete_alias(self, prompt_id: str, alias: str, updated_by: str) -> PromptMetadata:
+    def delete_label(self, prompt_id: str, label: str, updated_by: str) -> PromptMetadata:
         resp = self.table.update_item(
             Key={"PK": self._pk(), "SK": self._meta_sk(prompt_id)},
-            UpdateExpression="REMOVE aliases.#a SET #updated_at = :t, #updated_by = :u",
+            UpdateExpression="REMOVE labels.#a SET #updated_at = :t, #updated_by = :u",
             ExpressionAttributeNames={
-                "#a": alias,
+                "#a": label,
                 "#updated_at": "updated_at",
                 "#updated_by": "updated_by",
             },
@@ -645,6 +648,106 @@ class PromptRepository:
             ReturnValues="ALL_NEW",
         )
         return PromptMetadata.model_validate(_from_dynamo(resp["Attributes"]))
+
+    # ------------------------------------------------------------- bindings
+    def list_bindings(self, prompt_id: str) -> list[Binding]:
+        """Every pipeline node bound to the prompt (``BINDING#`` rows)."""
+        prefix = f"{_METADATA_PREFIX}{prompt_id}{_BINDING_SUFFIX}"
+        kwargs: dict[str, Any] = {
+            "KeyConditionExpression": "PK = :pk AND begins_with(SK, :p)",
+            "ExpressionAttributeValues": {":pk": self._pk(), ":p": prefix},
+        }
+        out: list[Binding] = []
+        while True:
+            resp = self.table.query(**kwargs)
+            out += [Binding.model_validate(_from_dynamo(i)) for i in resp.get("Items", [])]
+            if "LastEvaluatedKey" not in resp:
+                return out
+            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+    def put_binding(self, binding: Binding) -> None:
+        item = {
+            "PK": self._pk(),
+            "SK": self._binding_sk(binding.prompt_id, binding.pipeline_id, binding.node_id),
+            "entity_type": "BINDING",
+            **binding.model_dump(mode="json", exclude_none=True),
+        }
+        self.table.put_item(Item=_to_dynamo(item))
+
+    def delete_binding(self, prompt_id: str, pipeline_id: str, node_id: str) -> None:
+        self.table.delete_item(
+            Key={"PK": self._pk(), "SK": self._binding_sk(prompt_id, pipeline_id, node_id)}
+        )
+
+    def delete_pipeline_bindings(self, prompt_id: str, pipeline_id: str) -> int:
+        """Remove every binding row of one pipeline on this prompt; returns the count."""
+        removed = 0
+        for binding in self.list_bindings(prompt_id):
+            if binding.pipeline_id == pipeline_id:
+                self.delete_binding(prompt_id, pipeline_id, binding.node_id)
+                removed += 1
+        return removed
+
+    # ------------------------------------------------------------- purge
+    def purge_prompt(self, meta: PromptMetadata) -> None:
+        """Remove every row of an archived prompt whose restore window has passed.
+
+        Metadata, draft, versions, bindings and the name and slug markers go; a
+        tombstone is written so the name-history relay announces ``ResourceDeleted``
+        and the name can be reused.
+        """
+        prefix = f"{_METADATA_PREFIX}{meta.prompt_id}"
+        keys: list[dict[str, str]] = []
+        kwargs: dict[str, Any] = {
+            "KeyConditionExpression": "PK = :pk AND begins_with(SK, :p)",
+            "ExpressionAttributeValues": {":pk": self._pk(), ":p": prefix},
+            "ProjectionExpression": "PK, SK",
+        }
+        while True:
+            resp = self.table.query(**kwargs)
+            keys += [{"PK": i["PK"], "SK": i["SK"]} for i in resp.get("Items", [])]
+            if "LastEvaluatedKey" not in resp:
+                break
+            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+        keys.append({"PK": self._pk(), "SK": self._name_sk(meta.name)})
+        if meta.slug:
+            keys.append({"PK": self._pk(), "SK": self._slug_sk(meta.slug)})
+        with self.table.batch_writer() as batch:
+            for key in keys:
+                batch.delete_item(Key=key)
+        self.table.put_item(
+            Item=_to_dynamo(
+                name_history.tombstone_item(
+                    pk=self._pk(),
+                    tenant_id=self.tenant_id,
+                    kind="prompt",
+                    resource_id=meta.prompt_id,
+                    last_name=meta.name,
+                    deleted_at=get_current_timestamp(),
+                    deleted_by=meta.deleted_by,
+                    event_source="media-lake.prompts",
+                )
+            )
+        )
+
+    @staticmethod
+    def list_tenants(table_name: str) -> list[str]:
+        """Every tenant with a prompt catalog, from the GSI1 partitions (one scan, keys only)."""
+        table = _dynamodb.Table(table_name)
+        tenants: set[str] = set()
+        kwargs: dict[str, Any] = {
+            "IndexName": "GSI1",
+            "ProjectionExpression": "GSI1PK",
+        }
+        while True:
+            resp = table.scan(**kwargs)
+            for item in resp.get("Items", []):
+                pk = str(item.get("GSI1PK", ""))
+                if pk.startswith("TENANT#") and pk.endswith("#PROMPTS"):
+                    tenants.add(pk[len("TENANT#") : -len("#PROMPTS")])
+            if "LastEvaluatedKey" not in resp:
+                return sorted(tenants)
+            kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
     # ------------------------------------------------------------- list/search
     def list_prompts(
@@ -750,15 +853,14 @@ class PromptRepository:
 
 def _apply_filters(prompts: list[PromptMetadata], filters: dict[str, Any]) -> list[PromptMetadata]:
     status = filters.get("status")
-    include_archived = filters.get("include_archived", False)
-    category = filters.get("category")
+    include_archived = filters.get("include_archived", False) or filters.get("archived")
+    archived_only = filters.get("archived")
+    prompt_type = filters.get("prompt_type")
     owner = filters.get("owner")
-    # v2 catalog facets — the destination-agnostic replacements for the v1
-    # ``model_type`` filter. A caller asks "what can consume video?" or "what
-    # needs tool use?", never "what is a bedrock prompt?".
     input_modality = filters.get("input_modality")
-    output_modality = filters.get("output_modality")
-    capability = filters.get("capability")
+    produces = filters.get("produces")
+    #: ``worksWith``: a modality the prompt consumes OR produces.
+    works_with = filters.get("works_with")
     tags = filters.get("tags") or []
     q = (filters.get("q") or "").lower()
 
@@ -767,17 +869,21 @@ def _apply_filters(prompts: list[PromptMetadata], filters: dict[str, Any]) -> li
         if status:
             if p.status.value != status:
                 continue
+        elif archived_only:
+            if p.status.value != "archived":
+                continue
         elif not include_archived and p.status.value == "archived":
             continue
-        if category and p.category.value != category:
+        if prompt_type and p.prompt_type.value != prompt_type:
             continue
         if owner and p.owner != owner:
             continue
-        if input_modality and input_modality not in [m.value for m in p.modality_io.input]:
+        inputs = [m.value for m in p.derived.input_modalities]
+        if input_modality and input_modality not in inputs:
             continue
-        if output_modality and output_modality not in [m.value for m in p.modality_io.output]:
+        if produces and p.derived.produces != produces:
             continue
-        if capability and not getattr(p.capability_requirements, capability, False):
+        if works_with and works_with not in inputs and p.derived.produces != works_with:
             continue
         if tags and not set(tags).issubset(set(p.tags)):
             continue

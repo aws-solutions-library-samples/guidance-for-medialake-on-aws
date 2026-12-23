@@ -458,8 +458,8 @@ class TestCreatePipeline:
                 "category": "content_analysis",
                 "execution_pattern": "lambda",
                 "configuration": {
-                    "prompt": {"promptId": "product-shot-description", "alias": "latest"},
-                    "slots": {"asset_name": "{{x}}", "typo": "{{y}}"},
+                    "prompt": {"promptId": "product-shot-description", "range": "^1"},
+                    "variables": {"asset_name": "{{x}}", "typo": "{{y}}"},
                 },
             }
         ]
@@ -473,10 +473,10 @@ class TestCreatePipeline:
         from domain.prompt_bindings import BindingVerdict
 
         class _Gateway:
-            def validate_binding(self, tenant_id, binding):
+            def validate_binding(self, tenant_id, binding, *, actor=None, context=None):
                 assert binding.prompt_ref == "product-shot-description"
                 return BindingVerdict(
-                    found=True, unknown_slots=("typo",), declared_slots=("asset_name",)
+                    found=True, unknown_variables=("typo",), declared_variables=("asset_name",)
                 )
 
         _patch_prompt_gateway(monkeypatch, _Gateway)
@@ -491,7 +491,7 @@ class TestCreatePipeline:
         from shared_utilities.exceptions import CircuitBreakerOpenError
 
         class _Gateway:
-            def validate_binding(self, tenant_id, binding):
+            def validate_binding(self, tenant_id, binding, *, actor=None, context=None):
                 raise CircuitBreakerOpenError("prompts")
 
         _patch_prompt_gateway(monkeypatch, _Gateway)

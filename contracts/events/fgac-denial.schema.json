@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/fgac-denial.schema.json",
+  "title": "FgacDenial",
+  "description": "OpenSearch returned a 403 FGAC denial to the audit service's own scoped role — a scoping or role-mapping defect to investigate, never a user error. Published by the audit API and ingest workers (backend/src/audit/domain/events.py). Carries the standard platform envelope plus the semantic activity block (severity error). Open-content (unknown fields ignored).",
+  "type": "object",
+  "required": ["detail-type", "source", "detail"],
+  "properties": {
+    "detail-type": { "const": "FgacDenial" },
+    "source": { "const": "media-lake.audit" },
+    "detail": {
+      "type": "object",
+      "required": ["tenant_id", "event_id", "timestamp", "domain", "action", "resource_scope"],
+      "properties": {
+        "tenant_id": { "$ref": "common.defs.schema.json#/$defs/tenantId" },
+        "event_id": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "correlation_id": { "type": "string" },
+        "performed_by": { "type": "string" },
+        "domain": { "type": "string", "description": "The service whose read was denied (audit)." },
+        "action": { "type": "string", "description": "The OpenSearch operation that was denied (e.g. search)." },
+        "resource_scope": { "type": "string", "description": "The index or alias the denied query targeted." },
+        "outcome": { "const": "DENY" },
+        "reason": { "const": "FGAC_DENY" },
+        "activity": { "$ref": "common.defs.schema.json#/$defs/activity" }
+      }
+    }
+  }
+}

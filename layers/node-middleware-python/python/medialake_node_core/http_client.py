@@ -59,6 +59,7 @@ from medialake_node_core import call_recorder
 from medialake_node_core.correlation import CORRELATION_HEADER
 
 __all__ = [
+    "EXECUTION_ID_HEADER",
     "PIPELINE_NODE_SERVICE_ID",
     "SOURCE_SERVICE_HEADER",
     "ExternalHostRefusedError",
@@ -171,6 +172,12 @@ SOURCE_SERVICE_HEADER = "X-Source-Service"
 #: metadata writes, model invocation).
 PIPELINE_NODE_SERVICE_ID = "pipeline-node"
 
+#: Names the run this call belongs to. The authorizer reads the run's own record to learn
+#: who started it, and decides a collections call as that person (design:
+#: pipeline-run-as). It only NAMES the run: the authorizer checks the run belongs to the
+#: pipeline of the role that signed, and takes the person from the record, never from here.
+EXECUTION_ID_HEADER = "X-ML-Execution-Id"
+
 
 def caller_proof_headers(url: str, credentials: Any) -> dict[str, str]:
     """The ``X-ML-Caller-Proof`` header for a SigV4 call to the Media Lake API.
@@ -211,6 +218,7 @@ class HttpClient:
         *,
         correlation_id: str,
         tenant_id: str = "",
+        execution_id: str = "",
         region: str | None = None,
         credentials_provider: Any = None,
         timeout: float = 30.0,
@@ -222,6 +230,8 @@ class HttpClient:
         # service authorizer scopes IAM/service-principal calls to the right
         # tenant (it otherwise defaults service principals to ``system``).
         self.tenant_id = tenant_id
+        # The run this node is a step of (see ``EXECUTION_ID_HEADER``).
+        self.execution_id = execution_id
         self.region = region or os.environ.get("AWS_REGION", "us-east-1")
         self._credentials_provider = credentials_provider
         self.timeout = timeout
@@ -427,6 +437,8 @@ class HttpClient:
             # the authorizer resolves the caller from the identity proof added in
             # _sign_headers, and a pipeline role is only ever pipeline-node.
             headers.setdefault(SOURCE_SERVICE_HEADER, PIPELINE_NODE_SERVICE_ID)
+            if self.execution_id:
+                headers.setdefault(EXECUTION_ID_HEADER, self.execution_id)
         headers = self._sign_headers(method, url, data or "", headers, service=sign)
         # ``requests`` strips ``Authorization`` on a cross-host redirect but not
         # ``X-Amz-Security-Token``; a service has no reason to redirect a signed

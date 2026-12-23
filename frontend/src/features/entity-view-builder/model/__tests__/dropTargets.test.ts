@@ -33,7 +33,13 @@ import {
   sectionIdFromDragId,
   type DropSlot,
 } from '../dropTargets';
-import { addSection, moveSectionBefore, sectionsOf, setSectionGroup } from '../composition';
+import {
+  addSection,
+  moveSectionBefore,
+  sectionsOf,
+  setSectionGroup,
+  setSectionZone,
+} from '../composition';
 
 const FLOW: ViewDefinitionBody = {
   schemaVersion: '1',
@@ -106,6 +112,7 @@ describe('resolution against the live body', () => {
     expect(resolveDropSlot(GROUPED, { kind: 'before', sectionId: 'cast-table' })).toEqual({
       index: 2,
       groupId: 'cast',
+      zone: null,
     });
   });
 
@@ -113,11 +120,13 @@ describe('resolution against the live body', () => {
     expect(resolveDropSlot(GROUPED, { kind: 'lane-end', groupId: 'cast' })).toEqual({
       index: 4,
       groupId: 'cast',
+      zone: null,
     });
     // Overview holds one section, at index 1.
     expect(resolveDropSlot(GROUPED, { kind: 'lane-end', groupId: 'overview' })).toEqual({
       index: 2,
       groupId: 'overview',
+      zone: null,
     });
   });
 
@@ -129,6 +138,7 @@ describe('resolution against the live body', () => {
     expect(resolveDropSlot(withEmpty, { kind: 'lane-end', groupId: 'assets' })).toEqual({
       index: 4,
       groupId: 'assets',
+      zone: null,
     });
   });
 
@@ -139,6 +149,7 @@ describe('resolution against the live body', () => {
       index: 4,
       // A grouped view has no groupless lane; the fallback is its first band.
       groupId: 'overview',
+      zone: null,
     });
   });
 
@@ -146,6 +157,7 @@ describe('resolution against the live body', () => {
     expect(resolveDropSlot(FLOW, { kind: 'before', sectionId: 'deleted' })).toEqual({
       index: 3,
       groupId: null,
+      zone: null,
     });
   });
 
@@ -155,6 +167,7 @@ describe('resolution against the live body', () => {
     expect(resolveDropSlot(GROUPED, { kind: 'lane-end', groupId: 'deleted' })).toEqual({
       index: 4,
       groupId: 'overview',
+      zone: null,
     });
   });
 });
@@ -233,5 +246,94 @@ describe('a resolved slot applied to the body — the whole point', () => {
     expect(sectionsOf(moved).find((section) => section.id === 'cast-list')?.placement).toEqual({
       group: 'overview',
     });
+  });
+});
+
+describe('column drops', () => {
+  const THREE: ViewDefinitionBody = {
+    schemaVersion: '1',
+    entityTypeId: 'person',
+    arrangement: 'stacked',
+    groups: [{ id: 'g', label: 'G', columns: 'three' }],
+    sections: [
+      { id: 'a1', component: 'map', placement: { group: 'g', zone: 'a' } },
+      { id: 'b1', component: 'timeline', placement: { group: 'g', zone: 'b' } },
+      { id: 'b2', component: 'help-block', placement: { group: 'g', zone: 'b' } },
+    ],
+  } as ViewDefinitionBody;
+
+  it('round-trips a zone-end slot, including a group id with a colon', () => {
+    for (const slot of [
+      { kind: 'zone-end', groupId: 'g', zone: 'c' },
+      { kind: 'zone-end', groupId: null, zone: 'a' },
+      { kind: 'zone-end', groupId: 'we:ird', zone: 'b' },
+    ] as DropSlot[]) {
+      expect(parseDropSlot(dropSlotId(slot))).toEqual(slot);
+    }
+    expect(parseDropSlot('gap:zone-end:x:g')).toBeNull();
+    expect(parseDropSlot('gap:zone-end:ab')).toBeNull();
+  });
+
+  it('a before-slot joins the column of the section it precedes', () => {
+    expect(resolveDropSlot(THREE, { kind: 'before', sectionId: 'b2' })).toEqual({
+      index: 2,
+      groupId: 'g',
+      zone: 'b',
+    });
+  });
+
+  it('a zone-end slot resolves one past the column’s last member and names the column', () => {
+    expect(resolveDropSlot(THREE, { kind: 'zone-end', groupId: 'g', zone: 'b' })).toEqual({
+      index: 3,
+      groupId: 'g',
+      zone: 'b',
+    });
+  });
+
+  it('an empty column goes after the lane’s last member', () => {
+    expect(resolveDropSlot(THREE, { kind: 'zone-end', groupId: 'g', zone: 'c' })).toEqual({
+      index: 3,
+      groupId: 'g',
+      zone: 'c',
+    });
+  });
+
+  it('dragging into another column moves only the zone and keeps width and group', () => {
+    const slot: DropSlot = { kind: 'zone-end', groupId: 'g', zone: 'c' };
+    const withSpan = {
+      ...THREE,
+      sections: THREE.sections!.map((section) =>
+        section.id === 'a1'
+          ? { ...section, placement: { group: 'g', zone: 'a', span: 2 } }
+          : section
+      ),
+    } as ViewDefinitionBody;
+    const { index, groupId, zone } = resolveDropSlot(withSpan, slot);
+    const moved = setSectionGroup(moveSectionBefore(withSpan, 'a1', index), 'a1', groupId);
+    const placed = zone === null ? moved : setSectionZone(moved, 'a1', zone);
+    expect(sectionsOf(placed).find((section) => section.id === 'a1')?.placement).toEqual({
+      group: 'g',
+      zone: 'c',
+      span: 2,
+    });
+  });
+
+  it('reordering inside a column keeps the zone it already had', () => {
+    const { index, groupId, zone } = resolveDropSlot(THREE, { kind: 'before', sectionId: 'b1' });
+    const moved = setSectionGroup(moveSectionBefore(THREE, 'b2', index), 'b2', groupId);
+    const placed = zone === null ? moved : setSectionZone(moved, 'b2', zone);
+    expect(ids(placed)).toEqual(['a1', 'b2', 'b1']);
+    expect(sectionsOf(placed).find((section) => section.id === 'b2')?.placement).toEqual({
+      group: 'g',
+      zone: 'b',
+    });
+  });
+
+  it('a single-column lane has no column to choose', () => {
+    const one = {
+      ...THREE,
+      groups: [{ id: 'g', label: 'G', columns: 'one' }],
+    } as ViewDefinitionBody;
+    expect(resolveDropSlot(one, { kind: 'before', sectionId: 'b2' }).zone).toBeNull();
   });
 });

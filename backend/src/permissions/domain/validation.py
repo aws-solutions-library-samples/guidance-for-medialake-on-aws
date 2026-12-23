@@ -1,6 +1,7 @@
 """Permissions domain validation — pure Python, no AWS imports."""
 
 from shared_utilities.permissions import ACTIONS, RESOURCES, SCHEMA_VERSION, parse_permission
+from shared_utilities.space_manifest import SPACE_ID_MAX_LENGTH, SPACE_ID_MIN_LENGTH, SPACE_ID_RE
 
 
 def _resource_is_valid(resource: str) -> bool:
@@ -10,6 +11,8 @@ def _resource_is_valid(resource: str) -> bool:
 
     * ``"*"`` — the global resource wildcard.
     * A registered resource (exact member of ``RESOURCES``).
+    * ``spaces.<id>`` — the entry permission of one Space (``<id>`` matches the
+      Space id pattern).
     * A **hierarchy pattern** ``"<prefix>.*"`` where ``<prefix>`` is itself a
       registered resource — e.g. ``platform.*`` (prefix ``platform``) or
       ``teams.*`` (prefix ``teams``). This is the resource part of a
@@ -30,6 +33,14 @@ def _resource_is_valid(resource: str) -> bool:
     if resource.endswith(".*"):
         prefix = resource[:-2]  # strip trailing ".*"
         return prefix in RESOURCES
+    # Entry permission of one Space: ``spaces.<id>``. It does not consult a registry
+    # of Spaces; a set naming a Space no longer in the build grants nothing.
+    head, _, space_id = resource.partition(".")
+    if head == "spaces":
+        return (
+            SPACE_ID_MIN_LENGTH <= len(space_id) <= SPACE_ID_MAX_LENGTH
+            and SPACE_ID_RE.fullmatch(space_id) is not None
+        )
     return False
 
 

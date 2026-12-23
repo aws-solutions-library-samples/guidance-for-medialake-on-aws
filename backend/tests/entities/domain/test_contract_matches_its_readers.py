@@ -371,3 +371,104 @@ class TestTheCeilingsThatKeepAPublishedDefinitionHonest:
             f"the contract declares pageSize maximum {maxima} and the domain mirrors "
             f"{MAX_PAGE_SIZE}"
         )
+
+
+# ---------------------------------------------------------------------------
+# The empty-handling flags: declared, read, and honoured by the same components
+# ---------------------------------------------------------------------------
+
+
+def _schema() -> dict:
+    return json.loads(_CONTRACT.read_text(encoding="utf-8"))
+
+
+def test_the_empty_handling_flags_are_declared_on_the_section_and_the_page():
+    schema = _schema()
+    section = schema["$defs"]["section"]["properties"]
+    for flag in ("hideEmptyFields", "hideWhenEmpty"):
+        assert section[flag]["type"] == "boolean", flag
+    defaults = schema["properties"]["sectionDefaults"]
+    assert defaults["additionalProperties"] is False
+    assert set(defaults["properties"]) == {"hideEmptyFields", "hideWhenEmpty"}
+    assert defaults.get("required") is None
+
+
+def test_the_renderer_reads_the_empty_handling_flags_through_one_resolver():
+    """A declared flag nothing reads is an authoring trap, the same rule as style presets."""
+    sources = {source.name: source.read_text(encoding="utf-8") for source in _renderer_sources()}
+    resolver = sources["sectionFlags.ts"]
+    for name in ("section.hideEmptyFields", "section.hideWhenEmpty"):
+        assert name in resolver, name
+    assert "pageDefaults?.hideEmptyFields" in resolver
+    assert "pageDefaults?.hideWhenEmpty" in resolver
+    # The page object is what feeds `pageDefaults`: the composition passes the body's block.
+    assert "body?.sectionDefaults" in sources["ViewComposition.tsx"]
+
+
+def test_the_metadata_table_declares_the_fields_binding_the_renderer_reads():
+    contract = COMPONENT_CONTRACTS["metadata-table"]
+    assert "fields" in (
+        *contract.field_bindings,
+        *contract.opaque_bindings,
+    )
+    # `sectionFieldEntries` is the one reader; it must keep reading `bindings.fields`.
+    model = _RENDERER_SRC / "metadata" / "metadataSectionModel.ts"
+    assert "bindings?.fields" in model.read_text(encoding="utf-8")
+
+
+def test_the_builder_offers_each_flag_exactly_where_the_server_honours_it():
+    """The inspector's two component sets mirror the contract table, by name."""
+    capabilities = (
+        _FRONTEND_SRC / "features" / "entity-view-builder" / "model" / "componentCapabilities.ts"
+    ).read_text(encoding="utf-8")
+
+    def declared(const: str) -> set[str]:
+        match = re.search(rf"export const {const}[^=]*=\s*new Set\(\[(.*?)\]\)", capabilities, re.S)
+        assert match, const
+        return set(re.findall(r"'([a-z-]+)'", match.group(1)))
+
+    assert declared("HIDE_EMPTY_FIELDS_COMPONENTS") == {
+        key for key, c in COMPONENT_CONTRACTS.items() if c.honours_hide_empty_fields
+    }
+    assert declared("HIDE_WHEN_EMPTY_COMPONENTS") == {
+        key for key, c in COMPONENT_CONTRACTS.items() if c.honours_hide_when_empty
+    }
+
+
+# ---------------------------------------------------------------------------
+# Layout: every new contract value has a reader
+# ---------------------------------------------------------------------------
+
+
+def test_the_layout_vocabulary_is_declared_and_each_value_has_a_renderer_reader():
+    schema = _schema()
+    presets = schema["properties"]["columns"]["enum"]
+    assert presets == ["one", "two", "three", "wide-left", "wide-right"]
+    group = schema["properties"]["groups"]["items"]["properties"]["columns"]
+    assert group["enum"] == presets
+    placement = next(
+        branch
+        for branch in schema["$defs"]["section"]["properties"]["placement"]["oneOf"]
+        if "zone" in branch.get("properties", {})
+    )["properties"]
+    assert placement["zone"]["enum"] == ["a", "b", "c"]
+    assert placement["span"]["enum"] == [1, 2, 3]
+    assert schema["$defs"]["section"]["properties"]["style"]["properties"]["span"]["enum"] == [
+        1,
+        2,
+        3,
+    ]
+
+    layout = (_RENDERER_SRC / "layout.ts").read_text(encoding="utf-8")
+    for preset in presets:
+        assert f"'{preset}'" in layout, f"layout.ts never mentions the '{preset}' preset"
+    assert "body?.columns" in (_RENDERER_SRC / "ViewComposition.tsx").read_text(encoding="utf-8")
+    assert "group.columns" in layout or "band.group.columns" in (
+        _RENDERER_SRC / "ContentRegion.tsx"
+    ).read_text(encoding="utf-8")
+
+
+def test_the_backend_preset_table_matches_the_contract():
+    from domain.view_semantics import COLUMN_PRESET_ZONES
+
+    assert set(COLUMN_PRESET_ZONES) == set(_schema()["properties"]["columns"]["enum"])

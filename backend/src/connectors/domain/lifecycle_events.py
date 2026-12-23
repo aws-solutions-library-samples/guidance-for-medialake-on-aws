@@ -19,7 +19,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from .provisioning import AWAITING_SETUP_STATUS
+
 SOURCE = "media-lake.connectors"
+
+#: The storage block's ``ownership`` for a bucket Media Lake made for the connector. The
+#: record's own ``ownership`` stays ``customer`` (``managed`` blocks deletion).
+LANDING_OWNERSHIP = "landing"
 
 CREATED = "ConnectorCreated"
 UPDATED = "ConnectorUpdated"
@@ -35,6 +41,8 @@ _INGEST_STATE = {
     "error": "enabled",
     # Being built: no worker exists yet, so nothing may be taken in.
     "provisioning": "paused",
+    # Built, and waiting for the customer's setup to pass: nothing may be taken in yet.
+    AWAITING_SETUP_STATUS: "paused",
     "inactive": "paused",
     "deleted": "deleted",
 }
@@ -65,15 +73,37 @@ def _setting(record: Mapping[str, Any], declared: str, legacy: str) -> Any:
     return value if value is not None else record.get(legacy)
 
 
-def _storage(record: Mapping[str, Any]) -> dict[str, Any] | None:
-    if record.get("connector_type", "s3") != "s3":
-        return None
+def s3_storage_of(record: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The storage block of a connector with S3 storage, or ``None`` for one without.
+
+    Two kinds of connector have it, and the record says which, never the type's name:
+
+    * a connector with a landing bucket (``landing_bucket_name``, written by the
+      provisioner): the block names that bucket, with ``ownership: landing``;
+    * a connector on a customer's bucket: the block is read from the settings that name
+      it (``bucketName``), or the top-level fields of a record written before settings
+      were declared.
+    """
+    landing = record.get("landing_bucket_name")
+    if isinstance(landing, str) and landing:
+        storage = {
+            "provider": "s3",
+            "bucket": landing,
+            "region": record.get("landing_bucket_region") or "",
+            "prefix": "",
+            "ownership": LANDING_OWNERSHIP,
+            "deployment_region": record.get("deployment_region") or None,
+        }
+        return {k: v for k, v in storage.items() if v is not None}
     # The S3 type's declared settings (``config``); the top-level fields of a record
     # written before settings were declared.
     config = record.get("config") if isinstance(record.get("config"), Mapping) else {}
+    bucket = config.get("bucketName") or record.get("bucket_name")
+    if not bucket:
+        return None
     storage = {
         "provider": "s3",
-        "bucket": config.get("bucketName") or record.get("bucket_name") or "",
+        "bucket": bucket,
         "region": config.get("bucketRegion") or record.get("bucket_region") or "",
         "prefix": config.get("prefix") or record.get("prefix") or "",
         "ownership": (
@@ -86,6 +116,28 @@ def _storage(record: Mapping[str, Any]) -> dict[str, Any] | None:
         "deployment_region": record.get("deployment_region") or None,
     }
     return {k: v for k, v in storage.items() if v is not None}
+
+
+def has_s3_storage(record: Mapping[str, Any]) -> bool:
+    """Whether the connector keeps its files in an S3 bucket (see :func:`s3_storage_of`)."""
+    return s3_storage_of(record) is not None
+
+
+def source_storage_of(record: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The record's ``source_storage`` (where the files come from), or ``None``.
+
+    Written at create from the type's ``source_storage`` block
+    (:meth:`SourceStorage.resolve`); only ``provider``, ``bucket`` and ``account`` are
+    ever published.
+    """
+    stored = record.get("source_storage")
+    if not isinstance(stored, Mapping) or not stored.get("provider"):
+        return None
+    return {
+        key: stored[key]
+        for key in ("provider", "bucket", "account")
+        if isinstance(stored.get(key), str) and stored[key]
+    }
 
 
 def connector_event_detail(
@@ -113,7 +165,8 @@ def connector_event_detail(
         "name": record.get("name") or "",
         "status": record.get("status") or "",
         "ingest_state": ingest_state_of_record(record),
-        "storage": _storage(record),
+        "storage": s3_storage_of(record),
+        "source_storage": source_storage_of(record),
         "upload_permission": _setting(record, "uploadPermission", "upload_permission")
         or "read_only",
         "prefix_filter": dict(_setting(record, "prefixFilter", "prefix_filter") or {}),

@@ -7,21 +7,24 @@
  * structured `identityDecision`; the entities domain applies it after a signed re-read.
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   api,
   ApiError,
   createQueryKeys,
   createResourceHooks,
+  type ApiListResponse,
   type ApiResponse,
 } from '@/shared/api';
 import type {
   DecisionResult,
   IdentityProposalDecisionInput,
   IdentityProposalFilters,
+  IdentityProposalGroupCounts,
   Review,
 } from '../types/review';
 import { pruneProposalDecision, verbForProposalDecision } from '../utils/identity-logic';
+import { IDENTITY_QUEUE_TABS, tabScope, type IdentityQueueTab } from '../utils/identity-screen';
 import { reviewKeys } from './reviewKeys';
 import { newIdempotencyKey } from './workspaceHooks';
 
@@ -51,6 +54,51 @@ export function useIdentityProposals(filters: Omit<IdentityProposalFilters, 'typ
     { type: 'identity', ...filters },
     { pageSize: IDENTITY_QUEUE_PAGE_SIZE }
   );
+}
+
+/** The identity list envelope with its `meta.proposalGroups` extension. */
+type IdentityListEnvelope = ApiListResponse<Review> & {
+  meta?: { proposalGroups?: IdentityProposalGroupCounts };
+};
+
+/** Per tab, how many reviews each family holds; a tab's value is null with no counts. */
+export type IdentityQueueCounts = Record<IdentityQueueTab, IdentityProposalGroupCounts | null>;
+
+/**
+ * How many identity reviews each tab holds, per family (`meta.proposalGroups`).
+ *
+ * The list computes the counts only when asked (`include=proposalGroups`), so the list
+ * the reviewer pages never pays for them; this asks once per tab, for one item. A tab's
+ * counts cover the whole tab, whichever family or kind the list is narrowed to, so the
+ * filter keeps its numbers as the reviewer moves between families. They are advisory:
+ * `null` when the search projection is down, and the tabs then show no number. Keyed
+ * under the `reviews` root, so a decision or a claim refreshes them with the list.
+ */
+export function useIdentityQueueCounts(): IdentityQueueCounts {
+  const results = useQueries({
+    queries: IDENTITY_QUEUE_TABS.map((tab) => ({
+      queryKey: [...identityProposalKeys.all, 'identity-tab-counts', tab],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const { status, assignee } = tabScope(tab);
+        const params = new URLSearchParams({
+          type: 'identity',
+          pageSize: '1',
+          include: 'proposalGroups',
+        });
+        if (status) params.set('status', status);
+        if (assignee) params.set('assignee', assignee);
+        const response = await api.get<IdentityListEnvelope>(`reviews?${params.toString()}`, {
+          signal,
+        });
+        return response.meta?.proposalGroups ?? null;
+      },
+      staleTime: 15 * 1000,
+      retry: false,
+    })),
+  });
+  return Object.fromEntries(
+    IDENTITY_QUEUE_TABS.map((tab, index) => [tab, results[index]?.data ?? null])
+  ) as IdentityQueueCounts;
 }
 
 /** Decide one identity item. Invalidates the queue and the item's detail on success. */

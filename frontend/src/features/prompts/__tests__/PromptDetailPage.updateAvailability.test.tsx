@@ -49,8 +49,12 @@ const PROMPT = {
   name: 'Review Summary',
   description: '',
   status: 'active' as const,
+  archived: false,
+  promptType: 'standard' as const,
+  slug: 'review-summary',
+  labels: { latest: '1.0.0' },
   owner: 'user-1',
-  latestPublishedVersion: 1,
+  latestVersion: '1.0.0',
   updatedAt: '2026-07-30T14:55:00Z',
 };
 
@@ -66,10 +70,10 @@ vi.mock('../hooks/usePromptPermissions', () => ({
 }));
 
 // Everything below the header has its own suites.
-vi.mock('../components/DerivedFacets', () => ({ DerivedFacets: () => null }));
-vi.mock('../components/DraftEditorTab', () => ({ DraftEditorTab: () => null }));
+vi.mock('../components/EditorTab', () => ({ EditorTab: () => null }));
 vi.mock('../components/UsageTab', () => ({ UsageTab: () => null }));
-vi.mock('../components/VersionsDrawer', () => ({ VersionsDrawer: () => null }));
+vi.mock('../components/VersionsTab', () => ({ VersionsTab: () => null }));
+vi.mock('../components/SourceDialog', () => ({ SourceDialog: () => null }));
 vi.mock('../components/EditMetadataDialog', () => ({ EditMetadataDialog: () => null }));
 vi.mock('../components/ArchivePromptDialog', () => ({ ArchivePromptDialog: () => null }));
 

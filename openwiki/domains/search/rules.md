@@ -115,7 +115,7 @@ Excluded from every catalog:
 - `access.*`, the access envelope, and `collection_ids`, because collection membership is what a rule feeds, not an input to it.
 
 - fields the target's document builder never writes, so a rule on one would match nothing. For assets
-  these are `media_type`, `media_format`, `editorial_content_type` and `schema_profiles` (an asset's
+  these are `media_type`, `media_format` and `editorial_content_type` (an asset's
   media type is `asset_type`, its format is `format`). The list is `_UNPOPULATED_FIELDS` in
   `rule_catalog.py`, and a test keeps it in step with the asset document builder.
 

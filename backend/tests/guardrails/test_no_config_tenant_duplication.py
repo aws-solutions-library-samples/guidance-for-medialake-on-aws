@@ -14,7 +14,7 @@ regrowing by asserting, via a source scan of ``backend/src/config``:
   ``AddMemberRequest`` / ``MemberResponse`` …),
 * no config route registers a ``/config/tenants*`` (or ``tenants``) route.
 
-``TenantFeatureFlags`` is intentionally NOT forbidden — it is a config-local
+``TenantDefaults`` is intentionally NOT forbidden — it is a config-local
 value object still used by ``SystemSettingsResponse`` (system-settings surface),
 unrelated to tenant CRUD.
 """
@@ -34,7 +34,7 @@ _FORBIDDEN_REPO_METHODS = frozenset(
         "list_tenants",
         "update_tenant_name",
         "update_tenant_limits",
-        "update_tenant_features",
+        "update_tenant_settings",
         "update_tenant_branding",
         "set_tenant_status",
         "delete_tenant",
@@ -50,7 +50,7 @@ _FORBIDDEN_MODEL_CLASSES = frozenset(
         "CreateTenantRequest",
         "UpdateTenantRequest",
         "UpdateTenantLimitsRequest",
-        "UpdateTenantFeaturesRequest",
+        "UpdateTenantSettingsRequest",
         "UpdateTenantBrandingRequest",
         "DeleteTenantRequest",
         "AddMemberRequest",

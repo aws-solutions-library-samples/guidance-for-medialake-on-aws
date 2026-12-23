@@ -526,7 +526,7 @@ environments:
 
 > Certificates and WebACL ARNs must be in `us-east-1` (CloudFront requirement); config load
 > rejects anything else. The old global `-c custom_domain_name/hosted_zone_*/certificate_arn/web_acl_arn`
-> context values still work for one release, but only when a single environment is synthesized.
+> context values are no longer accepted: the synth fails and names the `deploy-config.yaml` setting to use.
 
 ### Deploying without the CDK bootstrap roles (`use_cli_credentials`)
 
@@ -560,6 +560,7 @@ environments:
         vpc_id: vpc-0abc1234def567890
         private_subnet_ids: [subnet-0aaa..., subnet-0bbb...]   # 2 or 3, one per AZ
         # model_subnet_ids: [...]   # optional; Media Lake creates them when omitted
+        # models_use_private_subnets: true   # optional; models share the private subnets
       endpoints: true               # true (default) | false | per service
       flow_logs: false              # default false
 ```
@@ -571,8 +572,14 @@ environments:
   could not work there.
 - **Model subnets** run self-hosted models with no internet route. Supply isolated subnets
   (their own route table, only the local route), or omit them and Media Lake creates one per
-  AZ from free /24 blocks of the VPC CIDR (`model_subnet_cidrs` or `model_subnet_mask` to
-  choose).
+  AZ from free /24 blocks of the VPC CIDR (`model_subnet_cidrs` or `model_subnet_mask`, /24
+  to /28, to choose). A /28 leaves 11 usable addresses per AZ.
+- **Models in the private subnets** (`models_use_private_subnets: true`, off by default) is
+  for a VPC with no room for model subnets. Models then run in the private subnets, each /26
+  or larger, and no model subnets or restricted model S3 endpoint are created. The model
+  security group still allows only HTTPS to S3, but S3 access goes through the private
+  subnets' own S3 endpoint (or internet egress), so only the model roles limit which buckets
+  a model can reach.
 - **VPC endpoints** (S3, DynamoDB, Secrets Manager, EventBridge, EventBridge V2): `true`
   creates every one, `false` none, or a mapping chooses per service. Set a service to `false`
   when the VPC already has that endpoint; the deploy fails with a clear message otherwise.
@@ -776,8 +783,8 @@ presigned URL — it contains `&` and `?`.
 | `SourceVersion` | Optional, default `latest-beta`. GitHub release to deploy: `latest-beta`, `latest` or an exact tag (see the table above). |
 | `GitHubRepository` | Optional. Public `owner/name` repository to download from. Default `aws-solutions-library-samples/guidance-for-medialake-on-aws`. |
 | `S3PresignedURL` | Presigned URL to the source-bundle ZIP (from step 1). Required only when `SourceType` is `S3PresignedURL`. |
-| `InitialUserEmail` | Email for the initial Cognito admin user (a mailbox you control). |
-| `InitialUserFirstName` / `InitialUserLastName` | Display name for the initial admin user. |
+| `InitialUserEmail` | Email for the initial Cognito admin user (a mailbox you control). Required unless `ExternalConfigS3Uri` is set; an email in that file wins. |
+| `InitialUserFirstName` / `InitialUserLastName` | Display name for the initial admin user. Required unless `ExternalConfigS3Uri` is set; a name in that file wins, field by field. |
 | `MediaLakeEnvironmentName` | Environment name, 1–4 lowercase letters (e.g. `dev`, `prod`). |
 | `OpenSearchDeploymentSize` | `small` (1 node), `medium` (2 nodes), or `large` (3 nodes). A domain spans as many Availability Zones as it has nodes and is placed in exactly that many private subnets, one per zone, even when the VPC has more. |
 | `NeptuneProfile` | Entity graph sizing: `dev` (1–8 NCU, writer only, single AZ) or `production` (2.5–64 NCU, a reader in a second AZ, 14-day backups, deletion protection). |
@@ -786,8 +793,55 @@ presigned URL — it contains `&` and `?`.
 | `ApiProvisionedConcurrency` | Optional, default `default` (none). Warm instances per API Lambda, `0`–`100`; billed continuously. |
 | `AuthorizerProvisionedConcurrency` | Optional, default `default` (5). Warm instances of the API custom authorizer, `0`–`100`. Never reserved by default. |
 | `ConfigOverrides` | Optional. JSON object deep-merged into the Media Lake configuration, default `{}`. Its keys win over every other setting, including the `deploy-config.yaml` sections the pipeline writes. Use it for settings without a parameter, e.g. a per-function reservation, `{"infrastructure":{"lambda":{"reserved_concurrency":{"functions":{"dlq-escalator":5}}}}}`, or a smaller per-sync intake reservation for an account that can reserve little Lambda concurrency, `{"connector_sync":{"intake_reserved_concurrency":1}}`. The pipeline writes it to `environments.<env>.config_overrides` in `deploy-config.yaml`. Lists replace. Unknown keys fail the synth. |
+| `ExternalConfigS3Uri` | Optional. `s3://bucket/key` of a `deploy-config.yaml` document applied over everything the pipeline sets, `ConfigOverrides` included: its values win on every setting, among them the resource prefix, Region, account and the initial user. See [External deploy config from S3](#external-deploy-config-from-s3). |
+| `ExternalConfigVersionId` | Optional. The object version to apply. Empty reads the current version and records its id. |
+| `ExternalConfigBucketOwner` | Optional. 12-digit account that must own the bucket; empty means the deploy account. |
+| `ExternalConfigAllowPrefixChange` | Optional, default `false`. The deploy stops when the external file moves the prefix away from one that is already deployed, because that deploys a second Media Lake and leaves the first running. `true` allows it. |
 | `UseCliCredentials` | Optional, default `false`. `true` makes the pipeline deploy with its own CodeBuild role instead of the CDK bootstrap roles, for accounts where those roles are blocked (see [Deploying without the CDK bootstrap roles](#deploying-without-the-cdk-bootstrap-roles-use_cli_credentials)). |
 | `WaitForDeployment` | Optional, default `false`. `true` keeps the stack in `CREATE_IN_PROGRESS` until the pipeline has deployed Media Lake, and fails it if the deploy fails or takes longer than 4 hours — for automation that needs a usable deployment when the stack completes. |
+
+### External deploy config from S3
+
+Keep a deploy config in S3 and have every deploy apply it. The file has the shape of
+`infra/deploy-config.yaml`, and its values win over the local file, the pipeline
+parameters and `ConfigOverrides`, on every setting:
+
+```yaml
+resource_prefix: mlprod            # wins over DeploymentName
+environments:
+  prod:                            # must be the environment being deployed
+    aws_region: eu-west-1
+    neptune:
+      profile: production
+    cognito:
+      initial_user:                # each field falls back to the parameters
+        email: media-admins@example.com
+```
+
+- The initial user's email, first name and last name each come from the file when it sets
+  them, else from the `InitialUser*` parameters (or the local file). A field set nowhere
+  stops the deploy.
+- The file cannot add an environment, and an empty value (`key:` with nothing after it) is
+  refused, because it would blank the setting.
+- The deploy stops on any read or validation error. It never falls back to the local file.
+- Changing the prefix of a deployed environment stops the deploy unless allowed, because a
+  new prefix deploys a second Media Lake next to the first.
+- The build log names the changed settings, never their values. SSM
+  `/{prefix}/{env}/source/external-config` records the object, version and SHA-256 applied.
+
+Keep the bucket private, versioned and encrypted, and limit who can write the object: its
+writers control the deployment. Put no secrets in it; reference SSM or Secrets Manager.
+
+Pipeline: set `ExternalConfigS3Uri` (and optionally `ExternalConfigVersionId`). Local:
+
+```bash
+make resolve-config EXTERNAL=s3://<bucket>/<key> DRY_RUN=1   # preview the changed settings
+make deploy EXTERNAL_CONFIG=s3://<bucket>/<key>               # resolve, then deploy
+```
+
+`make deploy` writes `infra/deploy-config.effective.yaml` and leaves `infra/deploy-config.yaml`
+as it was. To run other targets against the effective file,
+`export MEDIALAKE_DEPLOY_CONFIG=$PWD/infra/deploy-config.effective.yaml`.
 
 **Existing VPC.** Use `cicd/medialake-advanced.yaml` instead. It takes every parameter above
 plus an **Advanced Networking** group:
@@ -834,6 +888,10 @@ capabilities. From the CLI, upload the file to an S3 bucket you own and pass
 
 The optional `CleanupTimeout` parameter (default `600` seconds) sets how long a stuck stack gets
 clean-delete retries before being force-deleted.
+
+The optional `KeepBuckets` parameter (comma-separated bucket names, default empty) lists buckets
+the sweep never empties or deletes. The sweep deletes every bucket whose name starts with the
+prefix, so list your source-bundle or template bucket here if its name starts with the prefix.
 
 Run it by starting a state-machine execution with the prefix to remove. The `prefix` is required;
 the execution fails without it:

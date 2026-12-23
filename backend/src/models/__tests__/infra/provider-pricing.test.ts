@@ -43,7 +43,7 @@ function falPage(
 
 function stubFetch(bodies: unknown[], failAfter?: number) {
     let call = 0;
-    return vi.fn(async () => {
+    return vi.fn(async (_url?: string | URL | Request, _init?: RequestInit) => {
         const index = call;
         call += 1;
         if (failAfter !== undefined && index >= failAfter) throw new Error('connection reset');

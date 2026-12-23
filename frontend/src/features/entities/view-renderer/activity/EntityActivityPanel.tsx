@@ -1,7 +1,10 @@
 /**
  * Provenance & activity — the entity page's side panel.
  *
- * Two tabs, Origin | Activity; the last tab is remembered. A `complementary` region
+ * Three tabs, Origin | Activity | Identity; the last tab is remembered. Identity (the
+ * stored faces, voice and evidence bindings) exists only for a person or another identity
+ * entity, and its content mounts only while that tab is selected, so its reads wait for
+ * the reader to ask. A `complementary` region
  * read alongside the page (never modal): focus moves in on open and back to the
  * trigger on close, Escape closes. 480 px by default, drag-resizable 360–960 px,
  * the width remembered per browser; below 768 px it fills the screen.
@@ -54,7 +57,7 @@ import {
   type ActivityEntry,
   type ChangeCategory,
 } from '../../model/activityModel';
-import { useRelationshipTypes } from '../../api';
+import { useRelationshipTypes, type ContextSummary } from '../../api';
 import { usePersonName } from '../../api/people';
 import type { Entity } from '../../types';
 import {
@@ -62,6 +65,7 @@ import {
   MIN_WIDTH,
   TAB_STORAGE,
   WIDTH_STORAGE,
+  effectiveTab,
   rememberedWidth,
   type ActivityPanelTab,
 } from './panelState';
@@ -71,6 +75,8 @@ import { ActivityDiff } from './ActivityDiff';
 import { useNamespaceLabel } from './useNamespaceLabel';
 import { humanizeFieldName } from '../../components/entity-metadata-model';
 import { OriginTab } from './OriginTab';
+import { IdentityGovernancePanels } from '../IdentityGovernancePanels';
+import { isIdentityEntity } from '../identity';
 import { useLoadAround } from '../../api/activityLoadAround';
 import { usePendingActivity } from '../../api/pendingActivity';
 import { useAssetTitles } from '../../api/assetTitles';
@@ -92,6 +98,8 @@ function useIsNarrow(): boolean {
 export interface EntityActivityPanelProps {
   entityId: string;
   entity?: Entity;
+  /** The page's context summary, a second source of the entity's type before `entity` answers. */
+  summary?: ContextSummary;
   /** `null` → closed. */
   tab: ActivityPanelTab | null;
   /** The Activity row the URL names (`?activity=`), focused and highlighted. */
@@ -109,13 +117,16 @@ export function EntityActivityPanel({ tab, ...rest }: EntityActivityPanelProps) 
 function OpenActivityPanel({
   entityId,
   entity,
-  tab,
+  summary,
+  tab: requestedTab,
   focusedActivityId,
   onTabChange,
   onFocusActivity,
   onClose,
 }: EntityActivityPanelProps & { tab: ActivityPanelTab }) {
   const { t } = useI18n('entities');
+  const hasIdentityTab = isIdentityEntity(entity, summary);
+  const tab = effectiveTab(requestedTab, hasIdentityTab);
   const narrow = useIsNarrow();
   const { can } = usePermission();
   const canReadActivity = can('read', 'EntityActivity');
@@ -146,7 +157,8 @@ function OpenActivityPanel({
       <Tabs
         selectedKey={tab}
         onSelectionChange={(key) => {
-          const next = key === 'origin' ? 'origin' : 'activity';
+          const next: ActivityPanelTab =
+            key === 'origin' ? 'origin' : key === 'identity' ? 'identity' : 'activity';
           try {
             window.localStorage.setItem(TAB_STORAGE, next);
           } catch {
@@ -159,6 +171,7 @@ function OpenActivityPanel({
         <TabList aria-label={t('ACTIVITY.PANEL_TITLE')} className="px-4">
           <Tab id="origin">{t('ACTIVITY.TAB_ORIGIN')}</Tab>
           <Tab id="activity">{t('ACTIVITY.TAB_ACTIVITY')}</Tab>
+          {hasIdentityTab ? <Tab id="identity">{t('ACTIVITY.TAB_IDENTITY')}</Tab> : null}
         </TabList>
         <TabPanel id="origin" className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
           <OriginTab entity={entity} entityId={entityId} />
@@ -176,6 +189,13 @@ function OpenActivityPanel({
             </p>
           )}
         </TabPanel>
+        {hasIdentityTab ? (
+          // React Aria renders only the selected panel's children, so the faces, voice,
+          // appearances and evidence reads start when this tab is first selected.
+          <TabPanel id="identity" className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+            <IdentityGovernancePanels entityId={entityId} />
+          </TabPanel>
+        ) : null}
       </Tabs>
     </SlidePanel>
   );

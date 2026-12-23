@@ -4,6 +4,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/shared/api';
+import { useIsLocalOnly } from '../store';
 import type { ChatModelOptions } from './modelLabel';
 
 export const chatOptionsKey = (sessionId: string) =>
@@ -11,6 +12,8 @@ export const chatOptionsKey = (sessionId: string) =>
 export const sessionKey = (sessionId: string) => ['agents', 'sessions', sessionId] as const;
 
 export function useChatOptions(sessionId: string | null) {
+  // A launch's new conversation has no server row yet, so these reads would answer 404.
+  const local = useIsLocalOnly(sessionId);
   return useQuery({
     queryKey: chatOptionsKey(sessionId ?? ''),
     queryFn: async () =>
@@ -19,12 +22,13 @@ export function useChatOptions(sessionId: string | null) {
           `agents/sessions/${encodeURIComponent(sessionId!)}/options`
         )
       ).data,
-    enabled: !!sessionId,
+    enabled: !!sessionId && !local,
     staleTime: 60_000,
   });
 }
 
 export function useSessionModel(sessionId: string | null) {
+  const local = useIsLocalOnly(sessionId);
   return useQuery({
     queryKey: sessionKey(sessionId ?? ''),
     queryFn: async () =>
@@ -33,7 +37,7 @@ export function useSessionModel(sessionId: string | null) {
           `agents/sessions/${encodeURIComponent(sessionId!)}`
         )
       ).data,
-    enabled: !!sessionId,
+    enabled: !!sessionId && !local,
     staleTime: 30_000,
     select: (s) => s.selectedModelProfileId ?? null,
   });

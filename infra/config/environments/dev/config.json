@@ -1,4 +1,7 @@
 {
+  "deployment": {
+    "spaces_exclude_examples": false
+  },
   "infrastructure": {
     "opensearch": {
       "data_node_count": 1,

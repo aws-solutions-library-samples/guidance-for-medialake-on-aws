@@ -26,7 +26,7 @@ import {
     ModelNotInvocableError,
     ModelRemovedError,
 } from '../../application/errors.js';
-import { AllRoutesFailedError, NotFoundError } from '../../domain/catalog-resolver.js';
+import { AliasUnavailableError, AllRoutesFailedError, NotFoundError } from '../../domain/catalog-resolver.js';
 import { GateError } from '../../domain/destination-profile.js';
 import { EmbeddingShapeError } from '../../domain/embed-normalizer.js';
 import {
@@ -42,13 +42,19 @@ import { TwelveLabsApiError } from '../../infra/twelvelabs-client.js';
 import { AudioShakeApiError } from '../../infra/audioshake-client.js';
 import { StreamTransferError } from '../../infra/s3-stream-upload.js';
 import { WavFormatError } from '../../infra/wav-pcm.js';
-import { PromptNotFoundError, PromptSlotError } from '../../infra/prompt-resolver.js';
+import { PromptNotFoundError, PromptVariableError } from '../../infra/prompt-resolver.js';
 import { AssetResolveError } from '../../infra/asset-resolver.js';
 import { TranscriptionError } from '../../infra/transcription-adapters.js';
 import { ElevenLabsError } from '../../infra/elevenlabs-adapter.js';
 import { MediaGenerationError } from '../../infra/fal-media-adapter.js';
 import { InternalLambdaTimeoutError } from '../../infra/internal-lambda.js';
 import { ModelUnavailableError } from '../../domain/model-unavailable.js';
+import {
+    PipelineMismatchError,
+    RunGenerationLimitError,
+    RunIdRequiredError,
+} from '../../application/run-generation-cap.js';
+import { TenantSettingsUnavailableError } from '../../infra/tenants-client.js';
 
 describe('toErrorOutcome', () => {
     // ── One row per error class ───────────────────────────────────────
@@ -112,10 +118,10 @@ describe('toErrorOutcome', () => {
             retryable: false,
         },
         {
-            name: 'PromptSlotError',
-            error: new PromptSlotError('slot missing'),
+            name: 'PromptVariableError',
+            error: new PromptVariableError('variable missing'),
             httpStatus: 400,
-            code: 'PROMPT_SLOT_ERROR',
+            code: 'PROMPT_VARIABLE_ERROR',
             retryable: false,
         },
         {
@@ -279,7 +285,45 @@ describe('toErrorOutcome', () => {
             code: 'VALIDATION_ERROR',
             retryable: false,
         },
+        {
+            // The pipeline run has started all the generation jobs its tenant allows.
+            // Not retryable: the same run stays at its limit.
+            name: 'RunGenerationLimitError',
+            error: new RunGenerationLimitError(2, 2),
+            httpStatus: 429,
+            code: 'RUN_GENERATION_LIMIT',
+            retryable: false,
+        },
+        {
+            name: 'RunIdRequiredError',
+            error: new RunIdRequiredError(),
+            httpStatus: 400,
+            code: 'RUN_ID_REQUIRED',
+            retryable: false,
+        },
+        {
+            name: 'PipelineMismatchError',
+            error: new PipelineMismatchError(),
+            httpStatus: 403,
+            code: 'PIPELINE_MISMATCH',
+            retryable: false,
+        },
+        {
+            // The limit could not be read; the call is refused, and a retry may pass.
+            name: 'TenantSettingsUnavailableError',
+            error: new TenantSettingsUnavailableError('HTTP 500'),
+            httpStatus: 503,
+            code: 'TENANT_SETTINGS_UNAVAILABLE',
+            retryable: true,
+        },
     ];
+
+    it('carries limit and used on RUN_GENERATION_LIMIT', () => {
+        expect(toErrorOutcome(new RunGenerationLimitError(5, 5)).details).toEqual({
+            limit: 5,
+            used: 5,
+        });
+    });
 
     for (const c of cases) {
         it(`maps ${c.name}`, () => {
@@ -305,12 +349,13 @@ describe('toErrorOutcome', () => {
         // name list still looked complete.
         const raisable: Error[] = [
             new NotFoundError('m'),
+            new AliasUnavailableError('a', 'disabled'),
             new AllRoutesFailedError('r', []),
             new ForbiddenError(),
             new ModelRemovedError('m'),
             new GateError('CODE', 'msg'),
             new PromptNotFoundError('p', 'live'),
-            new PromptSlotError('msg'),
+            new PromptVariableError('msg'),
             new InvocationInputError('msg'),
             new CapabilityNotDeclaredError('msg'),
             new MissingCredentialsError('p'),
@@ -332,6 +377,10 @@ describe('toErrorOutcome', () => {
             new EmbeddingShapeError('unknown shape', {}),
             new InvalidCursorError('not base64url-encoded JSON'),
             new JobEnqueueFailedError('job-1'),
+            new RunGenerationLimitError(2, 2),
+            new RunIdRequiredError(),
+            new PipelineMismatchError(),
+            new TenantSettingsUnavailableError('HTTP 500'),
             new AssetResolveError('a-1', 'REPRESENTATION_UNAVAILABLE', 404, 'no match'),
             // Thrown by the AI SDK rather than by this service, but classified for
             // the same reason: without a row these fell through to a generic 500 and

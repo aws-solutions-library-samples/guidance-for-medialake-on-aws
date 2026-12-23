@@ -401,3 +401,40 @@ def _header(resp: dict, name: str) -> str | None:
     if vals:
         return vals[0] if isinstance(vals, list) else vals
     return None
+
+
+# ---------------------------------------------------------------------------
+# The set the Assign screen makes for one Space
+# ---------------------------------------------------------------------------
+
+
+class TestSpaceAccessSet:
+    """``POST /permissions`` takes the one-grant set the Assign screen creates, as it is."""
+
+    def test_a_set_granting_only_the_entry_permission_is_created(self, app_with_repo):
+        status, body, _ = _create(
+            app_with_repo,
+            name="Space access: agents",
+            permissions={"spaces.agents:open": True},
+        )
+        assert status == 201, body
+        assert body["data"]["permissions"] == {"spaces.agents:open": True}
+
+    def test_a_second_create_with_the_same_name_is_refused(self, app_with_repo):
+        _create(
+            app_with_repo, name="Space access: agents", permissions={"spaces.agents:open": True}
+        )
+        status, body, _ = _create(
+            app_with_repo, name="Space access: agents", permissions={"spaces.agents:open": True}
+        )
+        assert status == 400, body
+        assert "already exists" in body["error"]["message"]
+
+    @pytest.mark.parametrize(
+        "permission", ["spaces.Agents:open", "spaces.agents:nope", "spaces.x:open"]
+    )
+    def test_a_malformed_entry_permission_is_refused(self, app_with_repo, permission):
+        status, body, _ = _create(
+            app_with_repo, name="Space access: bad", permissions={permission: True}
+        )
+        assert status == 400, body

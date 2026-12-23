@@ -119,7 +119,8 @@ A platform service calls the API with an `Authorization` header that starts with
 
 - **Identity proof.** `X-ML-Identity-Proof` is a presigned `sts:GetCallerIdentity` request. The
   authorizer redeems it at STS, which names the caller's role. A role of another account is refused,
-  and a call without a verified proof is refused.
+  and a call without a verified proof is refused in every deployment: there is no mode in which
+  `X-Source-Service` alone names a service.
 - **Service id.** The role's tags decide which service ids it may act as (`caller_binding.py`). A
   service role names its ids. A per-pipeline or per-connector role is its tenant's `pipeline-node`
   or `connector-worker` and nothing else. `X-Source-Service`, converted from PascalCase to
@@ -165,7 +166,9 @@ A platform service calls the API with an `Authorization` header that starts with
   refused. Only a service whose registry row sets `allowOnBehalfOf` may name an actor. `ApiStack`
   sets it for the services in `ServiceIdentity.ON_BEHALF_OF_SERVICES`: `templates-service`,
   `collections-service` (to start a type's pipeline action as the caller) and `search-service` (to ask
-  Collections whether the searching user may read a collection). The effective permissions are the service's `allowedActions` that the actor's permissions
+  Collections whether the searching user may read a collection), `models-api` (to compile a prompt
+  for a Prompt Run or the playground as the person) and `pipelines-api` (to write a node's prompt
+  binding as the person editing the pipeline). The effective permissions are the service's `allowedActions` that the actor's permissions
   grant, so an automated call never exceeds the user's own authority. These two headers carry the actor's id
   and permissions only. Without the teams and admin headers of **Actor context** below, a collection
   that the actor reaches only through a team grant, or only as tenant admin, is not readable on such a call. A service whose row sets
@@ -179,6 +182,32 @@ A platform service calls the API with an `Authorization` header that starts with
   teams, so the downstream request context lists them. The admin flag adds `collections:admin` to
   the effective permissions only when the service's own `allowedActions` hold it, so a relayed
   claim never lets a service do more than its ceiling.
+- **Pipeline actor.** A `pipeline-node` call from a verified pipeline role to a path under
+  `collections` is decided as one actor (`pipeline_actor.py`). No other route resolves one. A
+  call with no identity proof is refused before any actor is read. A node never names its actor:
+  `X-On-Behalf-Of-User` from a pipeline role stays refused.
+    - **The person who started the run.** The node sends `X-ML-Execution-Id`. The authorizer reads
+      that run's row from the Pipelines executions table (`EXECUTIONS_TABLE_NAME`, one consistent
+      read) and takes `started_by_user_id` from it. A run of another pipeline than the role's
+      `PipelineId` tag, a run that has ended, and a malformed id are refused. A run with no row, or
+      no starter, has nobody behind it.
+    - **The run-as.** With nobody behind the run, the authorizer reads `run_as_kind` and
+      `run_as_id` from the pipeline's own row (`PIPELINES_TABLE_NAME`, one consistent read on
+      every call, never cached), so a set or cleared run-as applies on the next call. One
+      attribute without the other, an unknown kind, or a pipeline with no row is refused.
+    - **The pipeline itself**, when neither applies.
+    - A person's membership role, teams and permissions are read at decision time. The teams come
+      from Teams' per-member row (`TEAMS_TABLE_NAME`). A person who is not an active member has no
+      permissions, so every capability check denies; the call is never decided as the pipeline
+      itself. A run-as team's permissions are those granted to the team.
+    - The effective permissions are the `pipeline-node` `allowedActions` that the actor's
+      permissions grant. The pipeline itself keeps the whole ceiling. The ceiling does not hold
+      `collections:admin`, and the admin flag is never relayed, so a pipeline is not a Collections
+      tenant admin even when it acts for one.
+    - A lookup that fails raises a dependency error (HTTP 503). It never falls through to another
+      actor.
+    - The actor's kind (`user`, `team` or `service`) reaches the backend as the authorizer context
+      field `actorKind`. See [sharing](../collections/sharing.md) for what each may do.
 - **Metering.** Each service id is metered at 500,000 requests per minute, as a backstop against a
   runaway loop. The row's `rateLimit` is carried in the principal's metadata and does not meter.
 - **Registry.** `ApiStack` seeds the `SERVICE#` rows that give each internal service its

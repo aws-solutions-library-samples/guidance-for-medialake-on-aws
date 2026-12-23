@@ -59,6 +59,8 @@ import {
 } from '../../api';
 import type { Entity } from '../../types';
 import { isSectionPublished } from '../compositionShape';
+import { useReportSectionEmpty } from '../SectionVisibilityContext';
+import { useRemovedRelationshipIds, withoutRemoved } from './removedRelationships';
 import type { ViewRelationshipProfile, ViewSectionDefinition } from '../types';
 import {
   decideDirection,
@@ -139,6 +141,18 @@ export interface RelationshipSectionOptions {
    * map would add `entities/relationship-types` to the page-open read set.
    */
   enabled?: boolean;
+  /**
+   * Tell the page when this section has nothing to show, so `hideWhenEmpty` can take it
+   * off. Opt-in: a map or timeline reads this hook as ONE of its sources and draws
+   * something with no rows, so it must not report.
+   */
+  reportEmpty?: boolean;
+  /**
+   * Fields of each counterpart to carry on its row (`counterpart.fields`). Only the table
+   * passes any: they are what its `target` and `length` columns read. Part of the query
+   * key, so pass the same names in the same order on every render.
+   */
+  targetFields?: readonly string[];
 }
 
 export function useRelationshipSection(
@@ -153,6 +167,8 @@ export function useRelationshipSection(
     direction: forced,
     timeoutMs,
     enabled = true,
+    reportEmpty = false,
+    targetFields,
   } = options;
   const [expanded, setExpanded] = useState(false);
   const catalog = useRelationshipTypes({ enabled });
@@ -213,6 +229,9 @@ export function useRelationshipSection(
             },
           }
         : {}),
+      // The counterpart fields a table's columns read. Left off the key entirely when
+      // none are asked for, so every other renderer's read is unchanged.
+      ...(targetFields && targetFields.length > 0 ? { targetFields } : {}),
       pageSize,
       ...sort,
     },
@@ -225,8 +244,22 @@ export function useRelationshipSection(
     { enabled: decided, ...(timeoutMs === undefined ? {} : { timeoutMs }) }
   );
 
-  const rows = query.data?.items ?? [];
-  const total = query.data?.total ?? 0;
+  // A link the reader just removed is still in the read plane's answer for a few
+  // seconds. It is left out here, so it leaves every renderer of this section at once.
+  const removedIds = useRemovedRelationshipIds();
+  const served = query.data?.items ?? [];
+  const { rows, total } = withoutRemoved(served, query.data?.total ?? 0, removedIds);
+
+  // `isEmpty` is only true once the server answered, so a pending or failed read never hides.
+  useReportSectionEmpty(
+    section,
+    reportEmpty &&
+      profile !== null &&
+      decided &&
+      !isUnpublished &&
+      query.isSuccess &&
+      rows.length === 0
+  );
 
   return {
     profile,

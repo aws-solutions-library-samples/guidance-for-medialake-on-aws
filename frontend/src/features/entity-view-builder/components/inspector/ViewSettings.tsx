@@ -31,10 +31,20 @@
 import { useId } from 'react';
 import { useI18n } from '@/i18n';
 import { Button, Switch, ToggleButton } from '@/shared/components/ui/primitives';
-import type { ViewArrangement, ViewDefinitionBody } from '@/features/entities/view-renderer';
-import { resolveArrangement } from '@/features/entities/view-renderer';
+import type {
+  ViewArrangement,
+  ViewColumns,
+  ViewDefinitionBody,
+} from '@/features/entities/view-renderer';
+import { resolveArrangement, resolveSectionFlags } from '@/features/entities/view-renderer';
 import type { RelationshipTypeOption } from '@/features/entities/api';
-import { groupsOf, sectionsOf } from '../../model/composition';
+import {
+  groupsOf,
+  laneColumnsOf,
+  sectionsOf,
+  type SectionEmptyFlag,
+} from '../../model/composition';
+import { ColumnsPicker } from './ColumnsPicker';
 import { arrangementLabelKey } from '../../model/labelKeys';
 import { ControlLabel, Group, Hint, SelectField } from './InspectorControls';
 
@@ -53,6 +63,8 @@ export interface ViewSettingsProps {
     launchPoints?: { headerAction?: boolean; launcherSection?: boolean };
   }) => void;
   onCreateGroup: () => void;
+  onSetSectionDefault: (flag: SectionEmptyFlag, value: boolean | null) => void;
+  onSetPageColumns: (columns: ViewColumns) => void;
 }
 
 export function ViewSettings({
@@ -61,11 +73,16 @@ export function ViewSettings({
   onSetArrangement,
   onSetGraph,
   onCreateGroup,
+  onSetSectionDefault,
+  onSetPageColumns,
 }: ViewSettingsProps) {
   const { t } = useI18n('entities');
   const depthsLabelId = useId();
   const allowListLabelId = useId();
   const arrangement = resolveArrangement(body);
+  const pageDefaults = resolveSectionFlags({}, body.sectionDefaults);
+  // A switch that lands on the built-in value clears the key (see `setSectionDefault`).
+  const BUILT_IN = resolveSectionFlags({});
   const groups = groupsOf(body);
   const graph = body.graph ?? {};
   const launch = graph.launchPoints ?? {};
@@ -124,6 +141,56 @@ export function ViewSettings({
           {groups.length === 0
             ? t('VIEW_BUILDER.INSPECTOR.FIRST_GROUP_HINT')
             : t('VIEW_BUILDER.INSPECTOR.GROUP_COUNT', { count: groups.length })}
+        </Hint>
+      </Group>
+
+      {/*
+        The page-level grid exists only while no group does: a grouped view's columns are each
+        group's own (set in the group inspector). A rail view's content region uses it too.
+      */}
+      {groups.length === 0 ? (
+        <Group
+          title={t('VIEW_BUILDER.INSPECTOR.PAGE_COLUMNS_GROUP')}
+          testId="inspector-page-columns-group"
+        >
+          <ColumnsPicker
+            value={laneColumnsOf(body, null)}
+            onChange={onSetPageColumns}
+            testId="inspector-page-columns"
+          />
+        </Group>
+      ) : null}
+
+      <Group
+        title={t('VIEW_BUILDER.INSPECTOR.SECTION_DEFAULTS_GROUP')}
+        testId="inspector-section-defaults-group"
+      >
+        <Switch
+          isSelected={pageDefaults.hideEmptyFields}
+          onChange={(isSelected: boolean) =>
+            onSetSectionDefault(
+              'hideEmptyFields',
+              isSelected === BUILT_IN.hideEmptyFields ? null : isSelected
+            )
+          }
+          data-testid="inspector-default-hide-empty-fields"
+        >
+          {t('VIEW_BUILDER.INSPECTOR.DEFAULT_HIDE_EMPTY_FIELDS')}
+        </Switch>
+        <Switch
+          isSelected={pageDefaults.hideWhenEmpty}
+          onChange={(isSelected: boolean) =>
+            onSetSectionDefault(
+              'hideWhenEmpty',
+              isSelected === BUILT_IN.hideWhenEmpty ? null : isSelected
+            )
+          }
+          data-testid="inspector-default-hide-when-empty"
+        >
+          {t('VIEW_BUILDER.INSPECTOR.DEFAULT_HIDE_WHEN_EMPTY')}
+        </Switch>
+        <Hint testId="inspector-section-defaults-note">
+          {t('VIEW_BUILDER.INSPECTOR.SECTION_DEFAULTS_HINT')}
         </Hint>
       </Group>
 

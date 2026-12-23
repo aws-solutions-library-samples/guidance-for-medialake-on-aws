@@ -44,6 +44,12 @@ dev = [
     # through pysubs2 — same reason as the image nodes above: the suite runs in
     # THIS venv. Pure Python, no compile.
     "pysubs2>=1.9.0",
+    # The model-proxy node suite loads and exports meshes through trimesh (15 of its
+    # tests skipped for want of it). Same reason as pysubs2 above. Pinned to the node's
+    # own version so the suite tests what ships. scipy is needed by the GLB export for
+    # per-face colour (see the node's requirements.txt).
+    "trimesh==4.6.4",
+    "scipy>=1.15.3",
     # The transform node suite evaluates JSONata through the same package its ZIP
     # Lambda installs from its own requirements.txt; same reason as pysubs2 above.
     # Pinned to the node's exact version so the suite tests what ships.
@@ -66,6 +72,11 @@ dev = [
     # against a real binary.
     "pypdf>=6.1,<7",
     "imageio-ffmpeg>=0.5",
+    "pyjwt>=2.8",
+    # The shared-utilities layer ships this (layers/shared-utilities/pyproject.toml);
+    # the layer suites and the config tests import shared_utilities.release_flags from
+    # source in THIS venv, so the exact layer pin is declared here too.
+    "openfeature-sdk==0.11.0",
 ]
 
 [build-system]
@@ -116,6 +127,7 @@ markers = [
     "lifecycle_fence: assets API tests that exercise the lifecycle fence with their own core reader",
     "root_gate: assets registration tests that exercise the storage-root intake gate",
     "real_storage_roots: assets tests that read storage roots from a real (moto) table",
+    "real_run_root: pipelines trigger tests that write and read the real run root",
 ]
 
 [tool.coverage.run]

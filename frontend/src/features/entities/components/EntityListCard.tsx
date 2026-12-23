@@ -80,7 +80,7 @@ export function useEntityListCardRenderer(
   const { t } = useI18n(['entities', 'common']);
   const identityFor = useEntityIdentityResolver();
   const { getActions } = useEntityCardActions(surface, entityIds);
-  const formatColumnValue = useMemo(() => entityColumnValueFormatter((key) => t(key)), [t]);
+  const formatColumnValue = useMemo(() => entityColumnValueFormatter(), []);
   const { visibleFieldsByType } = useEntityFieldPreferences();
   const hideEmptyMetadataFields = useHideEmptyMetadataFields();
 

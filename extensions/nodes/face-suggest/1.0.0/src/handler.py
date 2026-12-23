@@ -69,13 +69,13 @@ _layer_path = os.path.join(
 if os.path.isdir(_layer_path) and _layer_path not in sys.path:
     sys.path.insert(0, os.path.abspath(_layer_path))
 
+from exclusions import co_resolved_ids, exclusion_pairs, is_constrained  # noqa: E402
 from node_middleware import NodeContext, NodeInput, NodeOutput, node_handler  # noqa: E402
 from node_middleware.artifact_io import (  # noqa: E402
     ArtifactReference,
     read_artifact,
     write_artifact,
 )
-from exclusions import co_resolved_ids, exclusion_pairs, is_constrained  # noqa: E402
 from node_middleware.faces import (  # noqa: E402
     IDENTITY_AUTO_ACCEPT,
     IDENTITY_REVIEW_FLOOR,

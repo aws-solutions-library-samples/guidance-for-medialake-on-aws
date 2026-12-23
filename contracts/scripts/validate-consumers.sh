@@ -139,19 +139,48 @@ fi
 echo "Contract change detected (or --all). Running conformance for ${consumer_count} registered consumer(s)."
 
 failures=()
+# Many consumers share one command (19 run the whole contracts/tests folder).
+# Run each distinct (cwd, command) pair once and give every consumer that shares
+# it the same result. Parallel indexed arrays, not an associative one: bash 3.2.
+ran_keys=()
+ran_ids=()
+ran_ok=()
+ran_count=0
 for i in $(seq 0 $((consumer_count - 1))); do
   id="$(jq -r ".consumers[$i].id" "${MANIFEST}")"
   cmd="$(jq -r ".consumers[$i].conformance.command" "${MANIFEST}")"
   cwd="$(jq -r ".consumers[$i].conformance.cwd // \"contracts\"" "${MANIFEST}")"
+  key="${cwd}"$'\t'"${cmd}"
+
+  prev=-1
+  for ((j = 0; j < ran_count; j++)); do
+    if [[ "${ran_keys[$j]}" == "${key}" ]]; then prev=$j; break; fi
+  done
 
   echo ""
+  if [[ ${prev} -ge 0 ]]; then
+    if [[ "${ran_ok[$prev]}" == "true" ]]; then
+      echo "=== [${id}] PASSED (same command as [${ran_ids[$prev]}], not rerun)"
+    else
+      echo "=== [${id}] FAILED (same command as [${ran_ids[$prev]}], not rerun)" >&2
+      failures+=("${id}")
+    fi
+    continue
+  fi
+
   echo "=== [${id}] (cd ${cwd}) ${cmd}"
+  ok=false
   if (cd "${REPO_ROOT}/${cwd}" && bash -c "${cmd}"); then
+    ok=true
     echo "=== [${id}] PASSED"
   else
     echo "=== [${id}] FAILED" >&2
     failures+=("${id}")
   fi
+  ran_keys+=("${key}")
+  ran_ids+=("${id}")
+  ran_ok+=("${ok}")
+  ran_count=$((ran_count + 1))
 done
 
 echo ""

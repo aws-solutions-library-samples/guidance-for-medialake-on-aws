@@ -53,7 +53,8 @@ from shared_utilities.tams.http import TamsHttpClient, TamsHttpClientConfig, Tam
 LIVE_SOURCE_NODE = "live-source-node"
 #: Header naming which of its identities a node acts as; ``pipeline-node`` otherwise.
 SOURCE_SERVICE_HEADER = "X-Source-Service"
-#: TAMS timestamps are TAI seconds from the Unix epoch (the connector's ``CLOCK``).
+#: Read only by the released ``live-source-timeline`` 1.0.0, which cannot be edited. Newer
+#: versions take the clock from the watched source (``live_sources.clock``).
 CLOCK = {"kind": "epoch_tai"}
 #: The integration provider a TAMS connector's integrations carry.
 PROVIDER = "tams"

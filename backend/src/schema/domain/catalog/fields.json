@@ -242,6 +242,7 @@
       "field_id": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
       "name": "label",
       "display_name": "Label",
+      "display_names": {"fr": "Libellé"},
       "field_type": "text",
       "searchable": true,
       "editable": true
@@ -258,6 +259,7 @@
       "field_id": "fld-fcfe5fe1-7005-42fb-bc41-db312a540d65",
       "name": "notes",
       "display_name": "Notes",
+      "display_names": {"fr": "Notes"},
       "field_type": "text",
       "searchable": true,
       "editable": true
@@ -266,6 +268,7 @@
       "field_id": "fld-81c2ea9b-cddb-4304-97cd-bd1962e89cc3",
       "name": "speaker",
       "display_name": "Speaker",
+      "display_names": {"fr": "Intervenant"},
       "field_type": "string",
       "filterable": true,
       "searchable": true
@@ -274,6 +277,21 @@
       "field_id": "fld-d4674c88-3f4c-4c16-8ec4-de304fe7d0af",
       "name": "sentiment",
       "display_name": "Sentiment",
+      "display_names": {"fr": "Tonalité"},
+      "value_names": {
+        "positive": {"en": "Positive", "fr": "Positive"},
+        "neutral": {"en": "Neutral", "fr": "Neutre"},
+        "negative": {"en": "Negative", "fr": "Négative"},
+        "mixed": {"en": "Mixed", "fr": "Mitigée"},
+        "dramatic": {"en": "Dramatic", "fr": "Dramatique"},
+        "tense": {"en": "Tense", "fr": "Tendue"},
+        "tender": {"en": "Tender", "fr": "Tendre"},
+        "comic": {"en": "Comic", "fr": "Comique"},
+        "melancholy": {"en": "Melancholy", "fr": "Mélancolique"},
+        "triumphant": {"en": "Triumphant", "fr": "Triomphante"},
+        "sombre": {"en": "Sombre", "fr": "Sombre"},
+        "formal": {"en": "Formal", "fr": "Formelle"}
+      },
       "field_type": "enum",
       "filterable": true
     },
@@ -367,6 +385,23 @@
       "field_id": "fld-4ba13777-1494-4f84-a2c9-ea6a2f94a211",
       "name": "nameSource",
       "display_name": "Name Source",
+      "value_names": {
+        "celebrity_vote": {"en": "Celebrity recognition", "fr": "Reconnaissance de célébrités"},
+        "collection_match": {"en": "Matched in a collection", "fr": "Trouvé dans une collection"},
+        "transcript_inference": {"en": "Inferred from the transcript", "fr": "Déduit de la transcription"},
+        "human": {"en": "Named by a person", "fr": "Nommé par une personne"},
+        "machine_recurrence": {"en": "Recurring, not yet named", "fr": "Récurrent, pas encore nommé"},
+        "none": {"en": "None", "fr": "Aucune"},
+        "name_card": {"en": "Name card", "fr": "Carton nominatif"},
+        "voice_match": {"en": "Voice match", "fr": "Correspondance vocale"},
+        "face_match": {"en": "Face match", "fr": "Correspondance faciale"},
+        "voice_face_match": {"en": "Voice and face match", "fr": "Correspondance voix et visage"},
+        "lower_third": {"en": "Lower third", "fr": "Bandeau-titre"},
+        "web_search": {"en": "Web search", "fr": "Recherche web"},
+        "confirmed": {"en": "Confirmed", "fr": "Confirmé"},
+        "own_turn": {"en": "Name card in own turn", "fr": "Bandeau pendant sa prise de parole"},
+        "transcript": {"en": "Transcript", "fr": "Transcription"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -379,7 +414,12 @@
         "name_card",
         "voice_match",
         "face_match",
-        "voice_face_match"
+        "voice_face_match",
+        "lower_third",
+        "web_search",
+        "confirmed",
+        "own_turn",
+        "transcript"
       ]
     },
     {
@@ -437,6 +477,11 @@
       "field_id": "fld-43bddac0-ea64-49f2-a5cb-c785974aa542",
       "name": "shotType",
       "display_name": "Shot Type",
+      "value_names": {
+        "content": {"en": "Content", "fr": "Contenu"},
+        "black": {"en": "Black", "fr": "Noir"},
+        "static": {"en": "Static", "fr": "Image fixe"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -516,6 +561,11 @@
       "field_id": "fld-bfad48dc-61d4-48f2-a6fc-930bcc116e42",
       "name": "cropSource",
       "display_name": "Crop Source",
+      "value_names": {
+        "inference": {"en": "Automatic", "fr": "Automatique"},
+        "manual": {"en": "Manual", "fr": "Manuel"},
+        "adjusted": {"en": "Adjusted", "fr": "Ajusté"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true,
@@ -580,6 +630,7 @@
       "field_id": "fld-be2e0988-192b-48dd-9554-b3d90526d220",
       "name": "headline",
       "display_name": "Headline",
+      "display_names": {"fr": "Titre"},
       "field_type": "text",
       "searchable": true
     },
@@ -594,6 +645,7 @@
       "field_id": "fld-56a63974-ca5e-415d-a499-e925b9768264",
       "name": "keywords",
       "display_name": "Keywords",
+      "display_names": {"fr": "Mots-clés"},
       "field_type": "array",
       "filterable": true,
       "searchable": true,
@@ -775,6 +827,13 @@
       "field_id": "fld-8af32f43-fbf3-497b-9c0d-8a220a25858f",
       "name": "eventKind",
       "display_name": "Event Kind",
+      "value_names": {
+        "match": {"en": "Match", "fr": "Match"},
+        "broadcast": {"en": "Broadcast", "fr": "Diffusion"},
+        "ceremony": {"en": "Ceremony", "fr": "Cérémonie"},
+        "briefing": {"en": "Briefing", "fr": "Point presse"},
+        "other": {"en": "Other", "fr": "Autre"}
+      },
       "field_type": "enum",
       "filterable": true,
       "sortable": true,
@@ -813,6 +872,12 @@
       "field_id": "fld-1272236a-58b9-4e9c-8cae-48b7650041cd",
       "name": "format",
       "display_name": "Format",
+      "value_names": {
+        "in-person": {"en": "In person", "fr": "En personne"},
+        "remote": {"en": "Remote", "fr": "À distance"},
+        "phone": {"en": "Phone", "fr": "Téléphone"},
+        "panel": {"en": "Panel", "fr": "Table ronde"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true,
@@ -841,6 +906,7 @@
       "field_id": "fld-2e1ea812-7aa6-4bf5-be38-8c79481b5297",
       "name": "interviewer",
       "display_name": "Interviewer",
+      "display_names": {"fr": "Intervieweur"},
       "field_type": "string",
       "searchable": true,
       "editable": true,
@@ -863,13 +929,6 @@
       "field_type": "number",
       "filterable": true,
       "sortable": true
-    },
-    {
-      "field_id": "fld-ef22252f-aaeb-4ec0-a476-cad89473bb5a",
-      "name": "mood",
-      "display_name": "Mood",
-      "field_type": "enum",
-      "filterable": true
     },
     {
       "field_id": "fld-72a999b9-ef87-478f-a400-f6724b71da89",
@@ -909,6 +968,17 @@
       "field_id": "fld-4b3103d5-6411-43db-8f5d-b46a95f9d673",
       "name": "orgType",
       "display_name": "Organization Type",
+      "value_names": {
+        "company": {"en": "Company", "fr": "Entreprise"},
+        "brand": {"en": "Brand", "fr": "Marque"},
+        "broadcaster": {"en": "Broadcaster", "fr": "Diffuseur"},
+        "government": {"en": "Government", "fr": "Gouvernement"},
+        "political_party": {"en": "Political party", "fr": "Parti politique"},
+        "nonprofit": {"en": "Nonprofit", "fr": "Association"},
+        "sports_team": {"en": "Sports team", "fr": "Équipe sportive"},
+        "education": {"en": "Education", "fr": "Enseignement"},
+        "other": {"en": "Other", "fr": "Autre"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true
@@ -917,6 +987,13 @@
       "field_id": "fld-5acdb93d-d151-4ac0-ac6f-33b304c18970",
       "name": "participantRole",
       "display_name": "Participant Role",
+      "value_names": {
+        "interviewee": {"en": "Interviewee", "fr": "Personne interviewée"},
+        "interviewer": {"en": "Interviewer", "fr": "Intervieweur"},
+        "panellist": {"en": "Panellist", "fr": "Panéliste"},
+        "host": {"en": "Host", "fr": "Présentateur"},
+        "guest": {"en": "Guest", "fr": "Invité"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true,
@@ -941,6 +1018,12 @@
       "field_id": "fld-076cae2a-27ed-4b05-bf26-47ebcb25f7e7",
       "name": "productionStatus",
       "display_name": "Production Status",
+      "value_names": {
+        "in_production": {"en": "In production", "fr": "En production"},
+        "returning": {"en": "Returning", "fr": "Renouvelée"},
+        "ended": {"en": "Ended", "fr": "Terminée"},
+        "cancelled": {"en": "Cancelled", "fr": "Annulée"}
+      },
       "field_type": "enum",
       "filterable": true,
       "sortable": true,
@@ -951,15 +1034,6 @@
         "ended",
         "cancelled"
       ]
-    },
-    {
-      "field_id": "fld-06b61cf4-c37f-4749-a9fe-0197cbcfaad2",
-      "name": "publishDate",
-      "display_name": "Publish Date",
-      "field_type": "date",
-      "filterable": true,
-      "sortable": true,
-      "editable": true
     },
     {
       "field_id": "fld-32b7a12f-fe3d-4c32-a329-28899046cb52",
@@ -1014,6 +1088,7 @@
       "field_id": "fld-0f56cf31-059d-40a9-860e-483435a309f9",
       "name": "role",
       "display_name": "Role",
+      "display_names": {"fr": "Rôle"},
       "field_type": "string",
       "searchable": true,
       "editable": true
@@ -1022,6 +1097,12 @@
       "field_id": "fld-dd4f0046-dc2f-4453-a32a-b0f0cef8975c",
       "name": "reviewRole",
       "display_name": "Review Role",
+      "value_names": {
+        "player": {"en": "Player", "fr": "Joueur"},
+        "coach": {"en": "Coach", "fr": "Entraîneur"},
+        "official": {"en": "Official", "fr": "Arbitre"},
+        "team": {"en": "Team", "fr": "Équipe"}
+      },
       "field_type": "enum",
       "allowed_values": [
         "player",
@@ -1113,6 +1194,24 @@
       "field_id": "fld-eeab747f-f185-4470-a38d-b2f2ba514219",
       "name": "storyType",
       "display_name": "Story Type",
+      "display_names": {"fr": "Type"},
+      "value_names": {
+        "headline_story": {"en": "Anchor read", "fr": "Lecture plateau"},
+        "report": {"en": "Report", "fr": "Reportage"},
+        "interview": {"en": "Interview", "fr": "Entretien"},
+        "live_shot": {"en": "Live shot", "fr": "Direct"},
+        "analysis": {"en": "Analysis", "fr": "Analyse"},
+        "weather": {"en": "Weather", "fr": "Météo"},
+        "markets": {"en": "Markets", "fr": "Marchés"},
+        "sports": {"en": "Sports", "fr": "Sports"},
+        "programme_frame": {"en": "Programme frame", "fr": "Cadre d'émission"},
+        "advertising": {"en": "Advertising", "fr": "Publicité"},
+        "other": {"en": "Other", "fr": "Autre"},
+        "clip": {"en": "Clip", "fr": "Extrait"},
+        "monologue": {"en": "Monologue", "fr": "Monologue"},
+        "untyped": {"en": "Untyped", "fr": "Non classé"},
+        "non_speech": {"en": "No speech", "fr": "Sans parole"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true
@@ -1121,6 +1220,7 @@
       "field_id": "fld-52246231-42ba-4b6a-97d6-312553ef1148",
       "name": "people",
       "display_name": "People",
+      "display_names": {"fr": "Personnes"},
       "field_type": "array",
       "filterable": true,
       "searchable": true,
@@ -1130,6 +1230,7 @@
       "field_id": "fld-e4a10fb2-314b-4ae9-b415-2f7ce3b113be",
       "name": "locations",
       "display_name": "Locations",
+      "display_names": {"fr": "Lieux"},
       "field_type": "array",
       "filterable": true,
       "searchable": true,
@@ -1139,6 +1240,7 @@
       "field_id": "fld-64cb9561-688a-4249-b14e-bce66be89eee",
       "name": "locationsReportedFrom",
       "display_name": "Reported From",
+      "display_names": {"fr": "Depuis"},
       "field_type": "array",
       "description": "Places the segment was filmed or reported from (dateline, LIVE location caption).",
       "filterable": true,
@@ -1149,6 +1251,7 @@
       "field_id": "fld-8767ad5a-5f06-43ed-8508-5750b30d71ff",
       "name": "locationsMentioned",
       "display_name": "Locations Mentioned",
+      "display_names": {"fr": "Lieux mentionnés"},
       "field_type": "array",
       "description": "Places the segment talks about without being there.",
       "filterable": true,
@@ -1159,6 +1262,7 @@
       "field_id": "fld-6dc4b3b2-bae7-469c-8278-d3a0eab88482",
       "name": "organizations",
       "display_name": "Organizations",
+      "display_names": {"fr": "Organisations"},
       "field_type": "array",
       "filterable": true,
       "searchable": true,
@@ -1168,6 +1272,22 @@
       "field_id": "fld-6b987a22-f3f0-4a97-81ae-63284dfdddd1",
       "name": "topicCategory",
       "display_name": "Topic",
+      "display_names": {"fr": "Thème"},
+      "value_names": {
+        "politics": {"en": "Politics", "fr": "Politique"},
+        "economy_business_finance": {"en": "Economy, business and finance", "fr": "Économie, entreprises et finance"},
+        "conflict_war_peace": {"en": "Conflict, war and peace", "fr": "Conflits, guerre et paix"},
+        "crime_law_justice": {"en": "Crime, law and justice", "fr": "Criminalité, droit et justice"},
+        "disaster_accident": {"en": "Disasters and accidents", "fr": "Catastrophes et accidents"},
+        "environment_climate": {"en": "Environment and climate", "fr": "Environnement et climat"},
+        "health": {"en": "Health", "fr": "Santé"},
+        "science_technology": {"en": "Science and technology", "fr": "Sciences et technologies"},
+        "society": {"en": "Society", "fr": "Société"},
+        "labour": {"en": "Labour", "fr": "Travail"},
+        "sport": {"en": "Sport", "fr": "Sport"},
+        "arts_culture_entertainment": {"en": "Arts, culture and entertainment", "fr": "Arts, culture et divertissement"},
+        "other": {"en": "Other", "fr": "Autre"}
+      },
       "field_type": "enum",
       "filterable": true
     },
@@ -1175,6 +1295,7 @@
       "field_id": "fld-d2065e1e-0e6f-4d2a-beba-f517cf8858a7",
       "name": "keyQuote",
       "display_name": "Key Quote",
+      "display_names": {"fr": "Citation clé"},
       "field_type": "text",
       "searchable": true
     },
@@ -1182,6 +1303,7 @@
       "field_id": "fld-88ae287b-efdd-46ea-a9d2-703511859b8c",
       "name": "onScreenText",
       "display_name": "On-Screen Text",
+      "display_names": {"fr": "Texte à l’écran"},
       "field_type": "text",
       "searchable": true
     },
@@ -1189,8 +1311,18 @@
       "field_id": "fld-33619851-ad56-4bca-b676-3ab32ccfc94c",
       "name": "interviewees",
       "display_name": "Interviewees",
+      "display_names": {"fr": "Invités"},
       "field_type": "array",
       "filterable": true,
+      "searchable": true,
+      "item_type": "string"
+    },
+    {
+      "field_id": "fld-be61671f-4b97-4953-8ef8-fb5f1ee19c87",
+      "name": "intervieweeTitles",
+      "display_name": "Interviewee Titles",
+      "display_names": {"fr": "Titres des invités"},
+      "field_type": "array",
       "searchable": true,
       "item_type": "string"
     },
@@ -1198,22 +1330,25 @@
       "field_id": "fld-0e58912c-0abf-467f-8f87-dc401ffe6b8b",
       "name": "participants",
       "display_name": "Participants",
+      "display_names": {"fr": "Participants"},
       "field_type": "array",
-      "description": "The interview's participants: objects with speaker_id, name, name_on_screen and name_on_screen_origin (own_turn when the name card was shown during the speaker's own turn, cross_turn otherwise).",
-      "item_type": "object"
-    },
-    {
-      "field_id": "fld-be61671f-4b97-4953-8ef8-fb5f1ee19c87",
-      "name": "intervieweeTitles",
-      "display_name": "Interviewee Titles",
-      "field_type": "array",
-      "searchable": true,
-      "item_type": "string"
+      "description": "The people who take part in the interview, one object per voice, as the partition wrote them: speaker_id (the diarizer's voice label), name, role and affiliation as stated, and, when a name card was read, name_on_screen and name_on_screen_origin (own_turn when the card was shown during the speaker's own turn, cross_turn otherwise). The person faces pipeline reads these keys back from the lane.",
+      "item_type": "object",
+      "item_label": ["name", "role", "affiliation"]
     },
     {
       "field_id": "fld-4a74cdb1-0ada-4bd7-9ba6-322bc0c6ca44",
       "name": "interviewFormat",
       "display_name": "Interview Format",
+      "display_names": {"fr": "Format"},
+      "value_names": {
+        "studio": {"en": "Studio", "fr": "Plateau"},
+        "remote": {"en": "Remote", "fr": "À distance"},
+        "live_location": {"en": "On location", "fr": "Sur le terrain"},
+        "phone": {"en": "Phone", "fr": "Téléphone"},
+        "panel": {"en": "Panel", "fr": "Table ronde"},
+        "press_conference": {"en": "Press conference", "fr": "Conférence de presse"}
+      },
       "field_type": "enum",
       "filterable": true
     },
@@ -1221,6 +1356,10 @@
       "field_id": "fld-0fb0af89-10a8-4681-b986-d2c0b7921f81",
       "name": "analysisStatus",
       "display_name": "Analysis Status",
+      "value_names": {
+        "live": {"en": "Live, updating", "fr": "En direct, mise à jour"},
+        "final": {"en": "Final", "fr": "Définitif"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1232,6 +1371,14 @@
       "field_id": "fld-8a9164ba-7031-4501-961a-99c006400193",
       "name": "closedReason",
       "display_name": "Closed Reason",
+      "value_names": {
+        "complete": {"en": "Complete", "fr": "Terminé"},
+        "stalled": {"en": "Source stalled", "fr": "Source interrompue"},
+        "finalize_failed": {"en": "Finalize failed", "fr": "Échec de la finalisation"},
+        "idle": {"en": "Idle", "fr": "Inactif"},
+        "part_limit": {"en": "Part limit reached", "fr": "Limite de parties atteinte"},
+        "entity_unavailable": {"en": "Entity unavailable", "fr": "Entité indisponible"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1333,6 +1480,10 @@
       "field_id": "fld-e052f63d-59e1-4f81-badf-522300c20878",
       "name": "partKind",
       "display_name": "Part Kind",
+      "value_names": {
+        "interview": {"en": "Interview", "fr": "Entretien"},
+        "monologue": {"en": "Monologue", "fr": "Monologue"}
+      },
       "field_type": "enum",
       "allowed_values": [
         "interview",
@@ -1343,6 +1494,12 @@
       "field_id": "fld-ce816123-0937-4e53-9713-3b7c943af1c1",
       "name": "summaryStatus",
       "display_name": "Summary Status",
+      "value_names": {
+        "pending": {"en": "Pending", "fr": "En attente"},
+        "summarized": {"en": "Summarized", "fr": "Résumé"},
+        "skipped": {"en": "Skipped", "fr": "Ignoré"},
+        "not_run": {"en": "Not run", "fr": "Non exécuté"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1356,6 +1513,7 @@
       "field_id": "fld-803c7fa4-83b6-44da-9297-67308073c5a9",
       "name": "affiliation",
       "display_name": "Title / Affiliation",
+      "display_names": {"fr": "Fonction"},
       "field_type": "string",
       "filterable": true,
       "searchable": true
@@ -1364,6 +1522,13 @@
       "field_id": "fld-e77338f3-9c48-42b7-8737-d8ddf7928b0b",
       "name": "presence",
       "display_name": "Presence",
+      "display_names": {"fr": "Présence"},
+      "value_names": {
+        "on_camera": {"en": "On camera", "fr": "À l'écran"},
+        "remote_feed": {"en": "Remote feed", "fr": "Duplex"},
+        "voice_over": {"en": "Voice-over", "fr": "Voix off"},
+        "archive_clip": {"en": "Archive clip", "fr": "Archive"}
+      },
       "field_type": "enum",
       "filterable": true
     },
@@ -1371,6 +1536,13 @@
       "field_id": "fld-7faac00b-f442-4114-a577-c959aecbb5ef",
       "name": "nameEvidence",
       "display_name": "Name Evidence",
+      "display_names": {"fr": "Nom via"},
+      "value_names": {
+        "lower_third": {"en": "Lower third", "fr": "Synthé"},
+        "spoken_introduction": {"en": "Spoken introduction", "fr": "Présentation orale"},
+        "both": {"en": "Both", "fr": "Les deux"},
+        "not_named": {"en": "Not named", "fr": "Non nommé"}
+      },
       "field_type": "enum",
       "filterable": true
     },
@@ -1378,6 +1550,18 @@
       "field_id": "fld-f498678b-bb25-40e2-a128-e989c2cba708",
       "name": "speakerRole",
       "display_name": "Speaker Role",
+      "display_names": {"fr": "Rôle"},
+      "value_names": {
+        "anchor": {"en": "Anchor", "fr": "Présentateur"},
+        "correspondent": {"en": "Correspondent", "fr": "Correspondant"},
+        "interviewer": {"en": "Interviewer", "fr": "Intervieweur"},
+        "interviewee": {"en": "Interviewee", "fr": "Interviewé"},
+        "analyst": {"en": "Analyst", "fr": "Analyste"},
+        "panellist": {"en": "Panellist", "fr": "Intervenant"},
+        "newsmaker": {"en": "Newsmaker", "fr": "Personnalité"},
+        "voice_over": {"en": "Voice-over", "fr": "Voix off"},
+        "other": {"en": "Other", "fr": "Autre"}
+      },
       "field_type": "enum",
       "filterable": true
     },
@@ -1385,6 +1569,7 @@
       "field_id": "fld-cfef497d-bbf0-4fa0-8aec-e0094c80727d",
       "name": "othersOnScreen",
       "display_name": "Others On Screen",
+      "display_names": {"fr": "Aussi à l’écran"},
       "field_type": "array",
       "filterable": true,
       "searchable": true,
@@ -1394,6 +1579,7 @@
       "field_id": "fld-09c14094-46b3-4be7-b5bb-e56180362571",
       "name": "summary",
       "display_name": "Summary",
+      "display_names": {"fr": "Résumé"},
       "field_type": "string",
       "searchable": true,
       "editable": true,
@@ -1452,7 +1638,8 @@
       "field_id": "fld-6e21b867-3f60-4b27-bb2c-e4ad00a0c910",
       "name": "transcriptDurationSeconds",
       "display_name": "Duration (s)",
-      "field_type": "number"
+      "field_type": "number",
+      "unit": "seconds"
     },
     {
       "field_id": "fld-e2156094-2dfa-4345-b11b-3f0c3165ed94",
@@ -1477,6 +1664,11 @@
       "field_id": "fld-2e54ce0f-7a10-4305-abdc-b53d2c372d99",
       "name": "transcriptStatus",
       "display_name": "Transcript Status",
+      "value_names": {
+        "completed": {"en": "Completed", "fr": "Terminée"},
+        "empty": {"en": "Empty", "fr": "Vide"},
+        "skipped": {"en": "Skipped", "fr": "Ignorée"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1506,6 +1698,11 @@
       "field_id": "fld-11e12421-4eb1-4e13-b92a-a03bef992684",
       "name": "routingStatus",
       "display_name": "Routing Status",
+      "value_names": {
+        "routed": {"en": "Routed", "fr": "Orienté"},
+        "routed_escalated": {"en": "Routed after a second look", "fr": "Orienté après un second examen"},
+        "uncertain": {"en": "Uncertain", "fr": "Incertain"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1518,6 +1715,10 @@
       "field_id": "fld-7123148c-fc5f-41c1-bef3-3727fdaccad8",
       "name": "routingTier",
       "display_name": "Routing Tier",
+      "value_names": {
+        "first_pass": {"en": "First pass", "fr": "Premier passage"},
+        "second_tier": {"en": "Second look", "fr": "Second examen"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1529,6 +1730,19 @@
       "field_id": "fld-8383889a-f437-4dc8-b12f-624ccf57dfdb",
       "name": "editorialDomain",
       "display_name": "Content Type",
+      "value_names": {
+        "scripted": {"en": "Scripted", "fr": "Fiction"},
+        "factual": {"en": "Factual", "fr": "Documentaire"},
+        "news": {"en": "News", "fr": "Actualités"},
+        "sports": {"en": "Sports", "fr": "Sport"},
+        "music": {"en": "Music", "fr": "Musique"},
+        "advertising": {"en": "Advertising", "fr": "Publicité"},
+        "education_training": {"en": "Education and training", "fr": "Éducation et formation"},
+        "corporate_internal": {"en": "Corporate and internal", "fr": "Entreprise et interne"},
+        "live_event_other": {"en": "Other live event", "fr": "Autre événement en direct"},
+        "mixed": {"en": "Mixed", "fr": "Mixte"},
+        "unknown": {"en": "Unknown", "fr": "Inconnu"}
+      },
       "field_type": "enum",
       "filterable": true,
       "searchable": true,
@@ -1558,6 +1772,16 @@
       "field_id": "fld-0568f0a9-537b-4380-ac73-8cc25f21021a",
       "name": "programForm",
       "display_name": "Programme Form",
+      "value_names": {
+        "long_form": {"en": "Long form", "fr": "Format long"},
+        "news_form": {"en": "News", "fr": "Actualités"},
+        "music_form": {"en": "Music", "fr": "Musique"},
+        "sports_form": {"en": "Sports", "fr": "Sport"},
+        "promotional": {"en": "Promotional", "fr": "Promotionnel"},
+        "short_form": {"en": "Short form", "fr": "Format court"},
+        "supplementary": {"en": "Supplementary", "fr": "Complémentaire"},
+        "unknown": {"en": "Unknown", "fr": "Inconnu"}
+      },
       "field_type": "enum",
       "filterable": true,
       "searchable": true,
@@ -1584,6 +1808,13 @@
       "field_id": "fld-7c6efe62-5543-42be-a200-205deca5e5f5",
       "name": "productionStage",
       "display_name": "Production Stage",
+      "value_names": {
+        "finished_program": {"en": "Finished programme", "fr": "Programme fini"},
+        "work_in_progress": {"en": "Work in progress", "fr": "En cours"},
+        "raw_footage": {"en": "Raw footage", "fr": "Rushes"},
+        "test_signal": {"en": "Test signal", "fr": "Signal de test"},
+        "unknown": {"en": "Unknown", "fr": "Inconnu"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1637,6 +1868,11 @@
       "field_id": "fld-6a2f9c41-8d3e-4b57-a1c0-2e7f5d9b3c18",
       "name": "validationStatus",
       "display_name": "Validation",
+      "value_names": {
+        "ok": {"en": "OK", "fr": "OK"},
+        "warnings": {"en": "Warnings", "fr": "Avertissements"},
+        "errors": {"en": "Errors", "fr": "Erreurs"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1851,6 +2087,10 @@
       "field_id": "fld-cf35d226-4efe-4455-8988-6dbdc267b1c9",
       "name": "identityKind",
       "display_name": "Identity Kind",
+      "value_names": {
+        "unknown_recurring_identity": {"en": "Unidentified", "fr": "Non identifié"},
+        "human_person": {"en": "Person", "fr": "Personne"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1862,6 +2102,12 @@
       "field_id": "fld-a9ef51c5-d5f6-41bb-b93e-050f069f8e7a",
       "name": "lifecycleState",
       "display_name": "Lifecycle",
+      "value_names": {
+        "draft": {"en": "Draft", "fr": "Brouillon"},
+        "active": {"en": "Active", "fr": "Actif"},
+        "merged": {"en": "Merged", "fr": "Fusionné"},
+        "archived": {"en": "Archived", "fr": "Archivé"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1875,6 +2121,12 @@
       "field_id": "fld-2d2c4b4d-633d-43b7-aa56-683f0edf2144",
       "name": "verificationState",
       "display_name": "Verification",
+      "value_names": {
+        "unverified": {"en": "Unverified", "fr": "Non vérifié"},
+        "machine_named": {"en": "Named by a machine", "fr": "Nommé par une machine"},
+        "human_confirmed": {"en": "Confirmed", "fr": "Confirmé"},
+        "disputed": {"en": "Disputed", "fr": "Contesté"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -1917,6 +2169,18 @@
       "field_id": "fld-c0ac5ef2-ffae-42a8-b521-70b1055d7e34",
       "name": "locationType",
       "display_name": "Location Type",
+      "value_names": {
+        "Country": {"en": "Country", "fr": "Pays"},
+        "Region": {"en": "Region", "fr": "Région"},
+        "County": {"en": "County", "fr": "Comté"},
+        "City": {"en": "City", "fr": "Ville"},
+        "District": {"en": "District", "fr": "Arrondissement"},
+        "Neighborhood": {"en": "Neighborhood", "fr": "Quartier"},
+        "Postal area": {"en": "Postal area", "fr": "Zone postale"},
+        "Point of interest": {"en": "Point of interest", "fr": "Point d'intérêt"},
+        "Street": {"en": "Street", "fr": "Rue"},
+        "Address": {"en": "Address", "fr": "Adresse"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true
@@ -2035,6 +2299,7 @@
       "name": "releaseYear",
       "display_name": "Release Year",
       "field_type": "integer",
+      "unit": "plain",
       "editable": true,
       "filterable": true,
       "sortable": true,
@@ -2086,6 +2351,12 @@
       "field_id": "fld-ce4246c2-da5b-4405-8b25-c9a55af0e586",
       "name": "intExt",
       "display_name": "Interior / Exterior",
+      "value_names": {
+        "INT": {"en": "Interior", "fr": "Intérieur"},
+        "EXT": {"en": "Exterior", "fr": "Extérieur"},
+        "INT-EXT": {"en": "Interior and exterior", "fr": "Intérieur et extérieur"},
+        "EST": {"en": "Establishing", "fr": "Plan d’ensemble"}
+      },
       "field_type": "enum",
       "allowed_values": [
         "INT",
@@ -2100,6 +2371,16 @@
       "field_id": "fld-cdb0b38d-429c-43ec-8469-1d355c3b6b21",
       "name": "timeOfDay",
       "display_name": "Time of Day",
+      "value_names": {
+        "DAY": {"en": "Day", "fr": "Jour"},
+        "NIGHT": {"en": "Night", "fr": "Nuit"},
+        "DAWN": {"en": "Dawn", "fr": "Aube"},
+        "DUSK": {"en": "Dusk", "fr": "Crépuscule"},
+        "MORNING": {"en": "Morning", "fr": "Matin"},
+        "EVENING": {"en": "Evening", "fr": "Soir"},
+        "CONTINUOUS": {"en": "Continuous", "fr": "Continu"},
+        "LATER": {"en": "Later", "fr": "Plus tard"}
+      },
       "field_type": "enum",
       "allowed_values": [
         "DAY",
@@ -2274,6 +2555,13 @@
       "field_id": "fld-a08a3a4f-744d-49a9-a710-be7bc27a196f",
       "name": "objectType",
       "display_name": "Object Type",
+      "value_names": {
+        "object": {"en": "Object", "fr": "Objet"},
+        "prop": {"en": "Prop", "fr": "Accessoire"},
+        "set-dressing": {"en": "Set dressing", "fr": "Décor"},
+        "vehicle": {"en": "Vehicle", "fr": "Véhicule"},
+        "greenery": {"en": "Greenery", "fr": "Végétation"}
+      },
       "field_type": "enum",
       "description": "What kind of object it is: a prop, set dressing, a vehicle, greenery, or another significant tangible thing (OMC narrativeType).",
       "allowed_values": [
@@ -2308,6 +2596,11 @@
       "field_id": "fld-6ef8a6ae-493f-48d3-af24-2ad09be0982a",
       "name": "placementMethod",
       "display_name": "Placement Method",
+      "value_names": {
+        "dialogue": {"en": "From the dialogue", "fr": "Par le dialogue"},
+        "vision": {"en": "From the picture", "fr": "Par l’image"},
+        "manual": {"en": "By hand", "fr": "À la main"}
+      },
       "field_type": "enum",
       "description": "How the span was placed: from the scene's dialogue, from the picture where the dialogue could not place it, or by hand.",
       "allowed_values": [
@@ -2370,6 +2663,10 @@
       "field_id": "fld-fdeec27e-8f27-41a4-9616-b7b7e5900e77",
       "name": "depictionType",
       "display_name": "Depiction Type",
+      "value_names": {
+        "depiction": {"en": "Depiction", "fr": "Représentation"},
+        "portrayal": {"en": "Portrayal", "fr": "Interprétation"}
+      },
       "field_type": "enum",
       "filterable": true,
       "allowed_values": [
@@ -2381,6 +2678,13 @@
       "field_id": "fld-6f2821c1-3d13-432b-ae52-1f1082528831",
       "name": "depictionScope",
       "display_name": "Depiction Scope",
+      "value_names": {
+        "exterior": {"en": "Exterior", "fr": "Extérieur"},
+        "interior": {"en": "Interior", "fr": "Intérieur"},
+        "establishing": {"en": "Establishing", "fr": "Plan d’ensemble"},
+        "aerial": {"en": "Aerial", "fr": "Vue aérienne"},
+        "full": {"en": "Full", "fr": "Complet"}
+      },
       "field_type": "enum",
       "filterable": true,
       "editable": true,
@@ -2391,6 +2695,349 @@
         "aerial",
         "full"
       ]
+    },
+    {
+      "field_id": "fld-a77532f9-9aaf-4ad0-9b98-f002f8f95dff",
+      "name": "resultUri",
+      "display_name": "Result URI",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-257f71d4-3575-47fc-9b2c-ead3b8e881a1",
+      "name": "modelVersion",
+      "display_name": "Model Version",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-1eda51d0-f180-45c2-b8e7-085aa7d64bc0",
+      "name": "regionCount",
+      "display_name": "Region Count",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-33441239-c294-40bf-b76b-93b9c2993a98",
+      "name": "ensemble",
+      "display_name": "Ensemble",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-472f40fc-869e-4db6-ba3a-51a4157c1f61",
+      "name": "regions",
+      "display_name": "Regions",
+      "field_type": "array",
+      "item_type": "object"
+    },
+    {
+      "field_id": "fld-dea4f35b-ee1b-41a1-92e4-cec7a5dedf3e",
+      "name": "stemsReused",
+      "display_name": "Stems Reused",
+      "field_type": "boolean"
+    },
+    {
+      "field_id": "fld-8e57fe00-ec28-44e3-94a8-60fa63bcd8f3",
+      "name": "transcriptQualityScore",
+      "display_name": "Quality Score",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-4c787cad-fba3-4922-bb78-351693b12011",
+      "name": "transcriptCompressionRatio",
+      "display_name": "Compression Ratio",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-8ef1cca8-2792-4b4c-82f7-5ec13e10613c",
+      "name": "transcriptProbableLoop",
+      "display_name": "Probable Loop",
+      "field_type": "boolean",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-2248dbbd-5681-4ba1-826c-547e79c8a984",
+      "name": "audiostemStatus",
+      "display_name": "Audiostem Status",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-97997dbb-10eb-4727-a248-6f580a13c7e8",
+      "name": "audiostemOutputUri",
+      "display_name": "Audiostem Output URI",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-ab83c45c-70ca-4369-a00b-29e2b3f8a1a5",
+      "name": "audiostemModel",
+      "display_name": "Audiostem Model",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-0d6f141f-b9e1-49e4-b905-7eda71f11159",
+      "name": "audiostemOutputBucket",
+      "display_name": "Audiostem Output Bucket",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-0618c225-1dbd-4414-850a-7905c50008bb",
+      "name": "audiostemSpeechKey",
+      "display_name": "Audiostem Speech Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-92a61dfd-6c9f-42aa-b5db-241ae7f8e66c",
+      "name": "audiostemMusicKey",
+      "display_name": "Audiostem Music Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-9e10fccb-3fc7-4fa5-a3f2-1ea8f3fed982",
+      "name": "audiostemSfxKey",
+      "display_name": "Audiostem Effects Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-5ac230d3-25e9-49a1-8964-83df298d04c0",
+      "name": "audiostemMetricsKey",
+      "display_name": "Audiostem Metrics Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-8763ecba-d3fd-47f3-85bc-75a6e1aad0bd",
+      "name": "productDescription",
+      "display_name": "Product Description",
+      "field_type": "text",
+      "searchable": true,
+      "match": [
+        "semantic"
+      ]
+    },
+    {
+      "field_id": "fld-9b261080-57c7-4dda-a256-d8dd630b25b2",
+      "name": "status",
+      "display_name": "Status",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-67ec3cdf-2a70-4db6-9a01-61f9293ee109",
+      "name": "sentenceCount",
+      "display_name": "Sentence Count",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-20e6e9b6-44ef-450f-a60d-4249dd35370b",
+      "name": "captionRepresentationId",
+      "display_name": "Caption Representation ID",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-ddb60d07-da47-4efe-8495-21ffd1c8220b",
+      "name": "captionRepresentationVersion",
+      "display_name": "Caption Representation Version",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-2f8fd07b-a236-4430-8acb-c94577759d7e",
+      "name": "transcriptRepresentationId",
+      "display_name": "Transcript Representation ID",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-99a8953f-2d55-4e8b-9854-5103283be28d",
+      "name": "transcriptRepresentationVersion",
+      "display_name": "Transcript Representation Version",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-f2e7a411-ec4e-4695-9384-f6adec7774d3",
+      "name": "speakerTurnsVersion",
+      "display_name": "Speaker Turns Version",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-3521c287-b99a-40b9-b90a-e1a7150e107c",
+      "name": "diarizationStatus",
+      "display_name": "Diarization Status",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-148a6a8e-fd30-488e-b645-83e4026bedf3",
+      "name": "diarizationSpeakerCount",
+      "display_name": "Diarization Speaker Count",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-48b3b1fb-7445-4c56-a45c-942a2f1763c1",
+      "name": "diarizationSentenceCount",
+      "display_name": "Diarization Sentence Count",
+      "field_type": "number"
+    },
+    {
+      "field_id": "fld-6f2c10b9-a1bf-4999-a86a-f9209351a634",
+      "name": "diarizationOutputBucket",
+      "display_name": "Diarization Output Bucket",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-f076cc8a-4258-46e3-b35c-f082ee2e1cc3",
+      "name": "diarizationOutputUri",
+      "display_name": "Diarization Output URI",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-281603a6-cd78-47e5-8d05-6c0f8db084b3",
+      "name": "diarizationTranscriptKey",
+      "display_name": "Diarization Transcript Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-887c1504-2c11-4470-8485-bf1f7b9f7e39",
+      "name": "diarizationTranscriptVttKey",
+      "display_name": "Diarization Transcript VTT Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-d46b0a4c-23fc-4ec4-afe7-0eeab1f74103",
+      "name": "diarizationSpeakersKey",
+      "display_name": "Diarization Speakers Key",
+      "field_type": "string"
+    },
+    {
+      "field_id": "fld-8225c297-d977-4372-a81b-0dbdf8adb55f",
+      "name": "aspectRatio",
+      "display_name": "Aspect Ratio",
+      "field_type": "string",
+      "filterable": true
+    },
+    {
+      "field_id": "fld-4d9dc7c8-d59b-4dc0-ac7f-8b111bdf0961",
+      "name": "sourceSentenceCount",
+      "display_name": "Source Sentence Count",
+      "field_type": "integer",
+      "description": "How many transcript sentences were merged into this speaker turn."
+    },
+    {
+      "field_id": "fld-dad858f5-2e46-4126-be8b-4a3572684b1b",
+      "name": "sourceSentenceIds",
+      "display_name": "Source Sentence IDs",
+      "field_type": "array",
+      "description": "The ids, in the transcript document, of the sentences merged into this speaker turn.",
+      "item_type": "integer"
+    },
+    {
+      "field_id": "fld-b88b56cc-b71d-4f32-a617-a78bb5145ac5",
+      "name": "kind",
+      "display_name": "Kind",
+      "field_type": "string",
+      "description": "The kind of row a live lane writes: `ad_break` marks a row that stands for an ad break. Absent on an interview row."
+    },
+    {
+      "field_id": "fld-d238d6c5-bb93-4273-a662-af53023bc009",
+      "name": "part",
+      "display_name": "Part",
+      "field_type": "integer",
+      "description": "The 1-based number of this row among the parts its interview was cut into by ad breaks."
+    },
+    {
+      "field_id": "fld-3465a631-523e-4e90-afa0-e281b2808363",
+      "name": "parts",
+      "display_name": "Parts",
+      "field_type": "array",
+      "description": "Every part of the interview, in order, as {start_time, end_time} in seconds. Each part row carries the whole list, so a screen can say \"part 2 of 3\".",
+      "item_type": "object"
+    },
+    {
+      "field_id": "fld-27653490-95d0-42f6-a522-5ab3526087ff",
+      "name": "storyEntityId",
+      "display_name": "Story Entity ID",
+      "field_type": "string",
+      "description": "The id of the story entity a row belongs to. A lane that holds the color_key job on it colours its rows by story."
+    },
+    {
+      "field_id": "fld-e72eeab6-4ffe-407e-9507-e3bc60cfdd91",
+      "name": "speakerId",
+      "display_name": "Speaker ID",
+      "field_type": "string",
+      "description": "The speaker label the diarization gave this person's voice, so a link can be traced back to its turns."
+    },
+    {
+      "field_id": "fld-1f645ee7-8fd9-4f2b-9b7f-89b001652046",
+      "name": "overlapSeconds",
+      "display_name": "Overlap (seconds)",
+      "field_type": "number",
+      "description": "How many seconds of the person's speech fall inside the linked scene."
+    },
+    {
+      "field_id": "fld-0e7f108d-5c1e-4ee3-b319-ddc2a4322c48",
+      "name": "itemKind",
+      "display_name": "Item Kind",
+      "field_type": "string",
+      "description": "The kind of segment the mention was found in, such as interview or monologue."
+    },
+    {
+      "field_id": "fld-0176979a-4b57-403b-b382-43de20928ca5",
+      "name": "itemTitle",
+      "display_name": "Item Title",
+      "field_type": "string",
+      "description": "The subject of the segment the mention was found in."
+    },
+    {
+      "field_id": "fld-900f1330-05d0-4f23-807c-47adb8761e67",
+      "name": "via",
+      "display_name": "Found Via",
+      "field_type": "string",
+      "description": "What led the pipeline to the mention, such as a topic or an affiliation."
+    },
+    {
+      "field_id": "fld-f34e33f4-1578-48f0-ab27-4a276ffc9885",
+      "name": "assignedBy",
+      "display_name": "Assigned By",
+      "field_type": "string",
+      "description": "Who or what placed this part in its story, such as model_verified, disagreement or merged."
+    },
+    {
+      "field_id": "fld-135d7d91-5ac4-4452-b332-d8d8d55baee7",
+      "name": "evidence",
+      "display_name": "Evidence",
+      "field_type": "array",
+      "item_type": "string",
+      "description": "The ids of the evidence the assignment rests on."
+    },
+    {
+      "field_id": "fld-ed6708a3-be10-4bb2-a40e-4ecbd9fd1a8a",
+      "name": "proposedBy",
+      "display_name": "Proposed By",
+      "field_type": "string",
+      "description": "The producer that proposed this link, such as live-stories."
+    },
+    {
+      "field_id": "fld-ea49c7cc-6e80-40e8-be15-b3f2a446551d",
+      "name": "proposedAt",
+      "display_name": "Proposed At",
+      "field_type": "string",
+      "description": "When the producer proposed this link, as an ISO-8601 timestamp."
+    },
+    {
+      "field_id": "fld-908a97be-de66-4c6a-baa8-5854125637e8",
+      "name": "sharedEntityIds",
+      "display_name": "Shared Entities",
+      "field_type": "array",
+      "item_type": "string",
+      "description": "The ids of the entities both stories share, the reason they might be one story."
+    },
+    {
+      "field_id": "fld-e6df1f8b-786c-4458-98f5-43ee74b175ce",
+      "name": "failedCheck",
+      "display_name": "Failed Check",
+      "field_type": "string",
+      "description": "The check that refused to continue the story, so a reviewer can see why it was proposed."
+    },
+    {
+      "field_id": "fld-c30215db-5c5e-417b-8aec-33d90f639961",
+      "name": "entityKind",
+      "display_name": "Entity Kind",
+      "field_type": "string",
+      "description": "The kind of entity the story is about, such as person, organization, location or topic."
     }
   ]
 }

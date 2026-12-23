@@ -8,6 +8,12 @@
  * 2. Every i18n key statically referenced in frontend source code
  *    (t('NS.KEY'), t('namespace:NS.KEY')) exists in the English locale —
  *    a missing key renders as a raw key string in the UI.
+ * 3. Each Space under extensions/spaces/<id>/<version>/ (the highest version,
+ *    which is the one that ships): its code uses only keys defined in its own
+ *    locales/en.json (a first-party Space may also use `common`, and a key of
+ *    another namespace written qualified, as the app resolves them), and a first-party Space's en.json and fr.json hold the same keys.
+ *    The generated copy frontend/src/spaces/ is not scanned: its source of
+ *    truth is the Space folder.
  *
  * Exit codes:
  * - 0: All checks passed
@@ -17,29 +23,18 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  flattenKeys,
+  localeProblems,
+  readFirstParty,
+  spaceSourceDirs,
+} from "../../frontend/scripts/sync-spaces.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LOCALES_DIR = join(__dirname, "../../frontend/src/i18n/locales");
 const SRC_DIR = join(__dirname, "../../frontend/src");
-
-/**
- * Flatten nested object keys into dot-notation strings
- * @param {Record<string, unknown>} obj
- * @param {string} prefix
- * @returns {string[]}
- */
-function flattenKeys(obj, prefix = "") {
-  const keys = [];
-  for (const key in obj) {
-    const fullKey = prefix ? `${prefix}.${key}` : key;
-    if (typeof obj[key] === "object" && obj[key] !== null) {
-      keys.push(...flattenKeys(obj[key], fullKey));
-    } else {
-      keys.push(fullKey);
-    }
-  }
-  return keys;
-}
+const GENERATED_SPACES_DIR = join(SRC_DIR, "spaces");
+const SPACES_ROOT = join(__dirname, "../../extensions/spaces");
 
 /**
  * Load all JSON files from a locale directory
@@ -67,7 +62,8 @@ function loadLocale(locale) {
 }
 
 /**
- * Recursively collect .ts/.tsx source files (skipping tests and generated code)
+ * Recursively collect .ts/.tsx source files (skipping tests, generated code and
+ * the generated Space copy)
  * @param {string} dir
  * @returns {string[]}
  */
@@ -76,6 +72,7 @@ function collectSourceFiles(dir) {
   for (const entry of readdirSync(dir)) {
     if (entry === "__tests__" || entry === "node_modules") continue;
     const full = join(dir, entry);
+    if (full === GENERATED_SPACES_DIR) continue;
     const stat = statSync(full);
     if (stat.isDirectory()) {
       out.push(...collectSourceFiles(full));
@@ -159,6 +156,55 @@ function keyExists(localeData, key) {
   return Object.values(localeData).some((ns) => lookup(ns, dotted));
 }
 
+/**
+ * Check the Spaces under extensions/spaces/.
+ * @param {Record<string, unknown>} enData the frontend English locale
+ * @returns {string[]} problems, empty when all is well
+ */
+function checkSpaces(enData) {
+  const problems = [];
+  const firstParty = readFirstParty(join(SPACES_ROOT, "first-party.yaml")).ids;
+  for (const { id, version, dir } of spaceSourceDirs(SPACES_ROOT)) {
+    const label = `extensions/spaces/${id}/${version}`;
+    const isFirstParty = firstParty.has(id);
+    if (isFirstParty) {
+      problems.push(...localeProblems(dir).map((p) => `${label}/${p}`));
+    }
+    let own = {};
+    const enFile = join(dir, "locales", "en.json");
+    if (existsSync(enFile)) {
+      try {
+        own = JSON.parse(readFileSync(enFile, "utf-8"));
+      } catch {
+        // localeProblems reports bad JSON for a first-party Space; for any other
+        // Space the keys below fail as undefined.
+        problems.push(`${label}/locales/en.json: not valid JSON`);
+      }
+    }
+    // What the app resolves for a Space (useSpaceT): the Space's own namespace
+    // "space-<id>", then `common`. An unqualified key must be in one of those two.
+    // A key of any other shell namespace must be written qualified (`chat:KEY`);
+    // only a first-party Space may do that, and it is checked in that namespace.
+    // shortcut: a call such as useI18n(['chat'])'s t('SESSIONS.X') (unqualified, other
+    // namespace) cannot be told from useSpaceT's t(), so it is refused: qualify it.
+    const own_ns = `space-${id}`;
+    const unqualified = isFirstParty
+      ? { common: enData.common ?? {}, [own_ns]: own }
+      : { [own_ns]: own };
+    const qualified = isFirstParty ? { ...enData, [own_ns]: own } : { [own_ns]: own };
+    const srcDir = join(dir, "src");
+    if (!existsSync(srcDir)) continue;
+    for (const [key, file] of collectReferencedKeys(collectSourceFiles(srcDir))) {
+      if (!keyExists(key.includes(":") ? qualified : unqualified, key)) {
+        problems.push(
+          `${label}: key ${key} is not in its locales/en.json${isFirstParty ? ", in common, or (if qualified) in the namespace it names" : ""}  (${file.replace(dir, label)})`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 function main() {
   const enData = loadLocale("en");
   const frData = loadLocale("fr");
@@ -224,6 +270,14 @@ function main() {
     newMissing.forEach(([key, file]) => {
       console.error(`  - ${key}  (${file.replace(SRC_DIR, "frontend/src")})`);
     });
+  }
+
+  // --- 3. Spaces ---
+  const spaceProblems = checkSpaces(enData);
+  if (spaceProblems.length > 0) {
+    failed = true;
+    console.error("\nError: Space strings:");
+    spaceProblems.forEach((p) => console.error(`  - ${p}`));
   }
 
   if (failed) {

@@ -304,6 +304,41 @@ def audit_items_for(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+#: Attempts for a transaction that lost a race on one of its rows.
+_TRANSACT_ATTEMPTS = 4
+
+
+def _transact_write(client: Any, entries: list[dict[str, Any]]) -> None:
+    """``TransactWriteItems``, retried while it only lost a race.
+
+    Two calls that write the same row at the same moment (a new chat in Claude sends
+    its first calls together, and each refreshes the chat's external run) cancel one
+    of the transactions with ``TransactionConflict``. These writes are plain Puts with
+    no condition, so writing again is the same outcome as winning the race; anything
+    else that cancels a transaction (a failed condition) is raised at once.
+    """
+    import random
+    import time
+
+    from botocore.exceptions import ClientError
+
+    for attempt in range(_TRANSACT_ATTEMPTS):
+        try:
+            client.transact_write_items(TransactItems=entries)
+            return
+        except ClientError as exc:
+            error = exc.response.get("Error", {})
+            reasons = [r.get("Code") for r in exc.response.get("CancellationReasons") or [] if r]
+            conflict = (
+                error.get("Code") == "TransactionCanceledException"
+                and "TransactionConflict" in reasons
+                and all(code in (None, "None", "TransactionConflict") for code in reasons)
+            )
+            if not conflict or attempt == _TRANSACT_ATTEMPTS - 1:
+                raise
+            time.sleep(0.02 * (2**attempt) + random.uniform(0, 0.02))
+
+
 class _TableAdapter:
     """Shared base: one boto3 Table, lazily bound, and the transact helper."""
 
@@ -452,7 +487,7 @@ class _TableAdapter:
             # Never fails the state write over its audit: the rest go right after.
             audits, spill = audits[: max(room, 0)], audits[max(room, 0) :]
         entries += [{"Put": {"TableName": name, "Item": _marshal(i)}} for i in audits]
-        self.client.transact_write_items(TransactItems=entries)
+        _transact_write(self.client, entries)
         for row in spill:
             self.table.put_item(Item=row)
 
@@ -2064,68 +2099,6 @@ class DelegationGrantRepository(_TableAdapter):
 # week, written with a condition, so a redelivered event changes nothing.
 
 _PROMPT_EVENT_TTL_SECONDS = 7 * 24 * 60 * 60
-
-
-class PromptTemplateRefRepository(_TableAdapter):
-    """Satisfies ``prompt_projection.ProjectionStore``."""
-
-    def _keys(self, tenant_id: str, prompt_id: str, version: int | None = None) -> tuple[str, str]:
-        entity = f"{prompt_id}#" if version is None else f"{prompt_id}#{version:06d}"
-        return registry_keys(_require_tenant_id(tenant_id), "prompt-refs", entity)
-
-    def get(self, tenant_id: str, prompt_id: str, version: int) -> Any:
-        from domain.models import PromptTemplateRef
-
-        item = self._get(*self._keys(tenant_id, prompt_id, version))
-        return PromptTemplateRef.model_validate(strip_dynamo_keys(item)) if item else None
-
-    def put(self, ref: Any) -> None:
-        pk, sk = self._keys(ref.tenant_id, ref.prompt_id, ref.version)
-        item = _to_item(ref)
-        item["PK"], item["SK"] = pk, sk
-        item["record_type"] = "fabric_prompt_ref"
-        self._put(item)
-
-    def for_prompt(self, tenant_id: str, prompt_id: str) -> list[Any]:
-        from domain.models import PromptTemplateRef
-
-        pk, prefix = self._keys(tenant_id, prompt_id)
-        return [
-            PromptTemplateRef.model_validate(strip_dynamo_keys(i))
-            for i in self._query_sk_prefix(pk, prefix)
-        ]
-
-    def list_for_tenant(self, tenant_id: str) -> list[Any]:
-        from domain.models import PromptTemplateRef
-
-        pk, _ = registry_keys(_require_tenant_id(tenant_id), "prompt-refs", "")
-        return [
-            PromptTemplateRef.model_validate(strip_dynamo_keys(i))
-            for i in self._query_sk_prefix(pk, "")
-            if i.get("record_type") == "fabric_prompt_ref"
-        ]
-
-    def first_time(self, event_id: str) -> bool:
-        """Record ``event_id``; False when it was already consumed."""
-        import time
-
-        from botocore.exceptions import ClientError
-
-        try:
-            self.table.put_item(
-                Item={
-                    "PK": f"TENANT#platform#PROMPT-EVENTS#{event_id}",
-                    "SK": "SEEN",
-                    "record_type": "fabric_prompt_event_seen",
-                    "ttl": int(time.time()) + _PROMPT_EVENT_TTL_SECONDS,
-                },
-                ConditionExpression="attribute_not_exists(PK)",
-            )
-        except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-                return False
-            raise
-        return True
 
 
 class SkillRegistryRepository(_TableAdapter):

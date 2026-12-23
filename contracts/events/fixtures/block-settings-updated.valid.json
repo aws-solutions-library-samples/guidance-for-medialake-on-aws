@@ -1,0 +1,21 @@
+{
+  "detail-type": "BlockSettingsUpdated",
+  "source": "media-lake.schema",
+  "detail": {
+    "block_id": "blk-4c2e8a10-77d5-4f39-b0aa-9e3c1d6b8f42",
+    "tenant_id": "t-acme",
+    "namespace": "acme.editorial",
+    "scope": "asset",
+    "publish_seq": 4,
+    "changed": [
+      "indexing",
+      "loose_blob_index"
+    ],
+    "performed_by": "user-123",
+    "event_id": "0b6d1c2e-3f4a-4b5c-8d9e-0f1a2b3c4d5f",
+    "timestamp": "2026-12-17T10:15:00.123Z",
+    "correlation_id": "corr-7f3a",
+    "x_extension_field": "unknown fields must be ignored, never rejected",
+    "loose_blob_index": true
+  }
+}

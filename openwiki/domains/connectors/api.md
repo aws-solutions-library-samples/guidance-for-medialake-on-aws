@@ -39,7 +39,6 @@ part of the generated list. How the routes behave is described in the topic page
 | PATCH | `/connectors/<connector_id>` | Update a connector's name, description, status or settings. | path: `connector_id`<br>body: `UpdateConnectorRequest` | 200; standard envelope |
 | DELETE | `/connectors/<connector_id>` | Delete a connector (soft-delete). | path: `connector_id`<br>body: `DeleteConnectorRequest` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/asset-updates/retry` | Ask the connector's worker to queue its given-up asset updates again. | path: `connector_id` | 200; standard envelope |
-| GET | `/connectors/<connector_id>/copy-targets` | The connectors that copy into this one, each with its own path in its bucket. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/debug/invocations` | Recent Worker invocations for a connector — failure-first, filterable. | path: `connector_id` | 200; standard envelope |
 | GET | `/connectors/<connector_id>/debug/trace` | Assemble the single-object ingestion trace for ``?storageUri=``. | path: `connector_id`<br>query: `storageUri` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/disable` | Pause a connector's ingest stream (ESM Enabled=False). | path: `connector_id` | defined by return path; delegated/direct |
@@ -55,6 +54,10 @@ part of the generated list. How the routes behave is described in the topic page
 | POST | `/connectors/<connector_id>/restore-object` | copy an older object version back. | path: `connector_id` | 202; standard envelope |
 | POST | `/connectors/<connector_id>/rollback` | Rollback connector to previous version. | path: `connector_id` | 200; standard envelope |
 | POST | `/connectors/<connector_id>/rotate-external-id` | Rotate the External ID for cross-account IAM role assumption. | path: `connector_id` | 200; standard envelope |
+| GET | `/connectors/<connector_id>/setup` | The steps and values the customer needs to set up their side of a connector. | path: `connector_id` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/setup/check` | Check the customer's side. A pass on an ``awaiting_setup`` connector activates it. | path: `connector_id` | 200; standard envelope |
+| POST | `/connectors/<connector_id>/setup/secret` | Make a NEW setup key for a secret the type declares, and answer it once. | path: `connector_id` | 200; standard envelope |
+| GET | `/connectors/<connector_id>/setup/template` | The type's customer template (kind ``file``) with Media Lake's values filled in. | path: `connector_id` | defined by return path; delegated/direct |
 | GET | `/connectors/<connector_id>/sources` | The connector's watched sources, each merged with its state row. | path: `connector_id` | 200; standard envelope |
 | PUT | `/connectors/<connector_id>/sources/<source_ref>` | Watch a source (idempotent), then ask the worker to observe it now. | path: `connector_id`, `source_ref` | 200; standard envelope |
 | DELETE | `/connectors/<connector_id>/sources/<source_ref>` | Stop watching a source. Idempotent; its asset is kept, completed at its last head. | path: `connector_id`, `source_ref` | defined by return path; delegated/direct |
@@ -270,35 +273,6 @@ Content-Type: application/json
 ```
 
 Implementation result: `result`.
-
-</details>
-
-<details>
-<summary><code>GET /connectors/&lt;connector_id&gt;/copy-targets</code> — request/response example</summary>
-
-Source: `backend/src/connectors/api/routes/storage_roots.py`
-
-**Request**
-
-```http
-GET /connectors/connector-id-123/copy-targets HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of {'connectorId': connector_id, 'copiers': [{'connectorId': copier, 'prefix': prefix} for copier, pre\u2026>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `{'connectorId': connector_id, 'copiers': [{'connectorId': copier, 'prefix': prefix} for copier, pre…`.
 
 </details>
 
@@ -735,6 +709,116 @@ Implementation result: `{'connectorId': connector_id, 'newExternalId': record['e
 </details>
 
 <details>
+<summary><code>GET /connectors/&lt;connector_id&gt;/setup</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_setup.py`
+
+**Request**
+
+```http
+GET /connectors/connector-id-123/setup HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of view>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `view`.
+
+</details>
+
+<details>
+<summary><code>POST /connectors/&lt;connector_id&gt;/setup/check</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_setup.py`
+
+**Request**
+
+```http
+POST /connectors/connector-id-123/setup/check HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'passed': result.passed, 'checks': checks, 'status': status}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'passed': result.passed, 'checks': checks, 'status': status}`.
+
+</details>
+
+<details>
+<summary><code>POST /connectors/&lt;connector_id&gt;/setup/secret</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_setup.py`
+
+**Request**
+
+```http
+POST /connectors/connector-id-123/setup/secret HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of secret.as_wire()>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `secret.as_wire()`.
+
+</details>
+
+<details>
+<summary><code>GET /connectors/&lt;connector_id&gt;/setup/template</code> — request/response example</summary>
+
+Source: `backend/src/connectors/api/routes/manage_setup.py`
+
+**Request**
+
+```http
+GET /connectors/connector-id-123/setup/template HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by not_supported(item) or error_response(409, SETUP_NOT_SUPPORTED, f"Connector type {item.get('connector_type')!r} has no dow… or refusal or error_response(409, SETUP_UNAVAILABLE, "The connector's version is not published")>
+```
+
+Implementation result: `not_supported(item) or error_response(409, SETUP_NOT_SUPPORTED, f"Connector type {item.get('connector_type')!r} has no dow… or refusal or error_response(409, SETUP_UNAVAILABLE, "The connector's version is not published")`.
+
+</details>
+
+<details>
 <summary><code>GET /connectors/&lt;connector_id&gt;/sources</code> — request/response example</summary>
 
 Source: `backend/src/connectors/api/routes/manage_sources.py`
@@ -919,7 +1003,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of _start_sync(item, ctx, scope=ref)>",
+  "data": "<result of _start_sync(item, ctx, scope=ref, mode=mode)>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -927,7 +1011,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `_start_sync(item, ctx, scope=ref)`.
+Implementation result: `_start_sync(item, ctx, scope=ref, mode=mode)`.
 
 </details>
 
@@ -1035,7 +1119,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of entries>",
+  "data": "<result of wire>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -1043,7 +1127,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `entries`.
+Implementation result: `wire`.
 
 </details>
 
@@ -1064,7 +1148,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of _start_sync(item, ctx)>",
+  "data": "<result of _start_sync(item, ctx, mode=mode)>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -1072,7 +1156,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `_start_sync(item, ctx)`.
+Implementation result: `_start_sync(item, ctx, mode=mode)`.
 
 </details>
 
@@ -1354,7 +1438,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of result>",
+  "data": "<result of {'passed': result.passed, 'checks': [c.as_wire() for c in result.checks], 'status': item.get('statu\u2026 or result>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -1362,7 +1446,7 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `result`.
+Implementation result: `{'passed': result.passed, 'checks': [c.as_wire() for c in result.checks], 'status': item.get('statu… or result`.
 
 </details>
 

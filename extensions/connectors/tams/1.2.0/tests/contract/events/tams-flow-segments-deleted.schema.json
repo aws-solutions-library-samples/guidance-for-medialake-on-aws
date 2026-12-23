@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/contracts/events/tams-flow-segments-deleted.schema.json",
+  "title": "TamsFlowSegmentsDeleted",
+  "description": "Media left one of the watched source's playing flows (store retention or a delete). available_from is the newest available start the connector has seen over the playing flows, cumulative; available_from_moved says whether this event raised it, and removed names the span that left. deleted_timerange is absent after a poll or sweep. Shares the envelope of tams-event-envelope.schema.json (asset_id, event_group_id and deduplication_id required). Delivery is at-least-once; consumers are idempotent. Open-content: unknown fields must be ignored, never rejected.",
+  "type": "object",
+  "required": [
+    "detail-type",
+    "source",
+    "detail"
+  ],
+  "properties": {
+    "detail-type": {
+      "const": "TamsFlowSegmentsDeleted"
+    },
+    "source": {
+      "const": "media-lake.connectors"
+    },
+    "detail": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "tams-event-envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "properties": {
+            "tams_event_type": {
+              "const": "flows/segments_deleted"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "flow_id": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/tamsId"
+        },
+        "deleted_timerange": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/timerange"
+        },
+        "available_from": {
+          "$ref": "tams-event-envelope.schema.json#/$defs/ns"
+        },
+        "available_from_moved": {
+          "type": "boolean"
+        },
+        "removed": {
+          "type": "object",
+          "required": [
+            "start",
+            "end"
+          ],
+          "properties": {
+            "start": {
+              "$ref": "tams-event-envelope.schema.json#/$defs/ns"
+            },
+            "end": {
+              "$ref": "tams-event-envelope.schema.json#/$defs/ns"
+            }
+          },
+          "description": "The previous and the new available_from, when it moved."
+        }
+      },
+      "required": [
+        "flow_id",
+        "available_from",
+        "available_from_moved"
+      ]
+    }
+  }
+}

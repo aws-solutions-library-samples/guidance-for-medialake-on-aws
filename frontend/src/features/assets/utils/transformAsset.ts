@@ -17,6 +17,7 @@ import type {
   MediaLiveness,
   MediaTimeline,
   OriginSourceRenditions,
+  RepresentationLocation,
   SourceRenditionsSummary,
 } from '@/features/asset-detail/types';
 import type { Provenance } from '@/shared/provenance/types';
@@ -47,6 +48,34 @@ export interface BackendLocationResponse {
   rootId?: string | null;
   key?: string | null;
   objectVersionId?: string | null;
+}
+
+/** The `origin` of an Original location: a record of the source file, not bytes. */
+export const EXTERNAL_LOCATION_ORIGIN = 'external';
+
+function isExternalLocation(location: BackendLocationResponse): boolean {
+  return location.origin === EXTERNAL_LOCATION_ORIGIN;
+}
+
+function hasExternalLocation(locations: BackendLocationResponse[] | undefined): boolean {
+  return (locations ?? []).some(isExternalLocation);
+}
+
+function toLocation(l: BackendLocationResponse): RepresentationLocation {
+  return {
+    locationId: l.locationId,
+    provider: l.provider,
+    uri: l.uri,
+    origin: l.origin,
+    storageClass: l.storageClass ?? null,
+    storageStatus: l.storageStatus ?? null,
+    accessTier: l.accessTier ?? null,
+    tierTag: l.tierTag ?? null,
+    restoreExpiry: l.restoreExpiry ?? null,
+    rootId: l.rootId ?? null,
+    key: l.key ?? null,
+    objectVersionId: l.objectVersionId ?? null,
+  };
 }
 
 /** A component as returned nested on the asset-detail read. */
@@ -520,20 +549,14 @@ export function transformApiAsset(raw: BackendAssetResponse): Asset {
       ...(c.role ? { role: c.role } : {}),
       ...(c.status ? { status: c.status } : {}),
       ...(c.sourceRendition ? { sourceRendition: c.sourceRendition } : {}),
-      locations: (c.locations ?? []).map((l) => ({
-        locationId: l.locationId,
-        provider: l.provider,
-        uri: l.uri,
-        origin: l.origin,
-        storageClass: l.storageClass ?? null,
-        storageStatus: l.storageStatus ?? null,
-        accessTier: l.accessTier ?? null,
-        tierTag: l.tierTag ?? null,
-        restoreExpiry: l.restoreExpiry ?? null,
-        rootId: l.rootId ?? null,
-        key: l.key ?? null,
-        objectVersionId: l.objectVersionId ?? null,
-      })),
+      // The Original (`origin: external`, asked for with `include=externalLocations`) is a
+      // record of where the file came from, never bytes Media Lake reads. It is kept apart
+      // from `locations`, which every play, download, tier and read path walks, so none of
+      // them can ever be handed it.
+      locations: (c.locations ?? []).filter((l) => !isExternalLocation(l)).map(toLocation),
+      ...(hasExternalLocation(c.locations)
+        ? { externalLocations: (c.locations ?? []).filter(isExternalLocation).map(toLocation) }
+        : {}),
     })),
   }));
 
@@ -809,7 +832,7 @@ function technicalCardFields(
   const positive = (n: unknown): n is number => typeof n === 'number' && n > 0;
 
   const bytes = [
-    technical?.general?.fileSizeBytes,
+    technical?.general?.fileSize,
     original?.sizeBytes,
     original?.technical?.fileSizeBytes,
   ].find(positive);
@@ -824,8 +847,8 @@ function technicalCardFields(
   if (picture) out.dimensions = `${picture.width} × ${picture.height}`;
 
   const seconds = [
-    technical?.general?.durationSeconds,
-    video?.durationSeconds,
+    technical?.general?.duration,
+    video?.duration,
     original?.technical?.durationSeconds,
     viewing?.technical?.durationSeconds,
   ].find(positive);

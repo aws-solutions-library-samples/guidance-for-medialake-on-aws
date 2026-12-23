@@ -59,6 +59,24 @@ class TestSignPlatformRequest:
             headers={"X-Source-Service": "reviews-service", "X-Tenant-ID": "t-1", **headers},
         )
 
+    def test_a_proof_the_caller_already_set_is_replaced_not_doubled(self):
+        """Found live: the rates lookup set the caller proof, then the signer added one.
+
+        botocore's headers add on assignment, so the request held two. SigV4 signs
+        every value of a header, the HTTP client sends one (``dict`` keeps one), and
+        API Gateway answered 403 INVALID_SIGNATURE. The model then had no price and
+        every chat run stopped for a cost approval.
+        """
+        from shared_utilities.caller_proof import PROOF_HEADER, proof_headers
+
+        request = self._request(
+            **proof_headers(URL, credentials=CREDS), **{IDENTITY_PROOF_HEADER: "stale"}
+        )
+        sign_platform_request(request, credentials=CREDS)
+        assert len(request.headers.get_all(PROOF_HEADER)) == 1
+        assert len(request.headers.get_all(IDENTITY_PROOF_HEADER)) == 1
+        assert request.headers[IDENTITY_PROOF_HEADER] != "stale"
+
     def test_the_proof_is_inside_the_signature(self):
         request = sign_platform_request(self._request(), credentials=CREDS)
         signed = _signed_headers(request.headers["Authorization"])

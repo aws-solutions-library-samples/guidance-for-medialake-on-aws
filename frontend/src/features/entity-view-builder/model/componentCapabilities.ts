@@ -24,10 +24,19 @@ export const ASPECT_PRESETS: readonly NonNullable<ViewSectionStyle['aspect']>[] 
 ];
 
 /** Components that declare a metadata `namespace` binding. */
-export const NAMESPACE_COMPONENTS: ReadonlySet<string> = new Set(['metadata-table', 'field-group']);
+export const NAMESPACE_COMPONENTS: ReadonlySet<string> = new Set([
+  'metadata-table',
+  'field-group',
+  'facts-strip',
+]);
 
 /** Components that declare a `fields` binding. */
-export const FIELD_COMPONENTS: ReadonlySet<string> = new Set(['field-group', 'timeline', 'map']);
+export const FIELD_COMPONENTS: ReadonlySet<string> = new Set([
+  'field-group',
+  'facts-strip',
+  'timeline',
+  'map',
+]);
 
 /** Asset-scoped components — they declare `assetType` and read `savedFilters`. */
 export const ASSET_SECTION_COMPONENTS: ReadonlySet<string> = new Set([
@@ -79,13 +88,28 @@ export const DIRECTION_COMPONENTS: ReadonlySet<string> = new Set([
   'relationship-list',
   'relationship-table',
   'sequence-strip',
+  'segment-bar',
 ]);
+
+/**
+ * Components that read `bindings.startField` / `bindings.endField` — the edge fields holding
+ * a link's time range. The segment bar only; `ComponentContract.opaque_bindings` on the
+ * server declares them for it and nothing else.
+ */
+export const SEGMENT_COMPONENTS: ReadonlySet<string> = new Set(['segment-bar']);
+
+/** The edge fields a segment bar reads a range from when none is bound. */
+export const SEGMENT_FIELD_DEFAULTS = { startField: 'startTime', endField: 'endTime' } as const;
+
+/** The most facts a `facts-strip` draws (`MAX_FACTS` in the renderer's metadata model). */
+export const MAX_FACTS_SHOWN = 6;
 
 /** Components whose contract says they read `relationshipProfile`. */
 export const PROFILE_COMPONENTS: ReadonlySet<string> = new Set([
   'relationship-list',
   'relationship-table',
   'sequence-strip',
+  'segment-bar',
   'hierarchy-cards',
   // A map plots a relationship's located counterparts and a
   // timeline draws its edges as bars — `consumes_relationship_profile` on both server-side,
@@ -135,6 +159,38 @@ export const LINKABLE_COMPONENTS: ReadonlySet<string> = new Set([
  */
 export const EDITABLE_COMPONENTS: ReadonlySet<string> = new Set(['metadata-table', 'field-group']);
 
+/**
+ * Components that drop EMPTY fields or table columns inside themselves
+ * (`hideEmptyFields`). Mirrors `honours_hide_empty_fields` in the backend's
+ * `COMPONENT_CONTRACTS`: anywhere else the flag is inert configuration (ENTITYVIEW-012),
+ * so the inspector does not offer it.
+ */
+export const HIDE_EMPTY_FIELDS_COMPONENTS: ReadonlySet<string> = new Set([
+  'metadata-table',
+  'field-group',
+  'relationship-list',
+  'relationship-table',
+  'asset-table',
+]);
+
+/**
+ * Components that report "nothing to show" so the page can drop the whole section
+ * (`hideWhenEmpty`). Mirrors `honours_hide_when_empty` in the backend's contract table.
+ */
+export const HIDE_WHEN_EMPTY_COMPONENTS: ReadonlySet<string> = new Set([
+  'metadata-table',
+  'field-group',
+  'facts-strip',
+  'relationship-list',
+  'relationship-table',
+  'segment-bar',
+  'asset-gallery',
+  'asset-table',
+]);
+
+/** `metadata-table` may narrow the namespace to chosen fields (`bindings.fields`). */
+export const NAMESPACE_FIELD_PICKER_COMPONENTS: ReadonlySet<string> = new Set(['metadata-table']);
+
 /** Components that read `style.aspect` (`assetAspectClass` is asset-only). */
 export const ASPECT_COMPONENTS: ReadonlySet<string> = ASSET_SECTION_COMPONENTS;
 
@@ -159,7 +215,8 @@ export function hasBindings(component: string): boolean {
     NAMESPACE_COMPONENTS.has(component) ||
     FIELD_COMPONENTS.has(component) ||
     ASSET_SECTION_COMPONENTS.has(component) ||
-    DIRECTION_COMPONENTS.has(component)
+    DIRECTION_COMPONENTS.has(component) ||
+    SEGMENT_COMPONENTS.has(component)
   );
 }
 

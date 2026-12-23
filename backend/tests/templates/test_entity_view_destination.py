@@ -197,6 +197,7 @@ class TestTheSelectorSurvivesRoutingAndSigning:
 
         class _Response:
             status_code = 200
+            headers: dict = {}  # noqa: RUF012 — a read-only stand-in for the response headers
             text = json.dumps({"data": {"entityTypeId": "person"}})
 
         def _fake_request(verb, url, *, headers, data, timeout):  # noqa: ARG001
@@ -357,6 +358,7 @@ class TestTheInterruptedDeployReplay:
 
         class _Response:
             status_code = 200
+            headers: dict = {}  # noqa: RUF012 — a read-only stand-in for the response headers
             text = json.dumps(
                 {"data": {"entityTypeId": "location", "scope": "platform", "revision": 1}}
             )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests.entities.workers import conftest as _workers
 from tests.entities.workers.conftest import T, make_entity
 
@@ -26,7 +26,7 @@ def _write(repo, entity_id, namespace, value):
                 alias={"namespace": namespace, "production": 1, "production_value": value},
             )
         ],
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 

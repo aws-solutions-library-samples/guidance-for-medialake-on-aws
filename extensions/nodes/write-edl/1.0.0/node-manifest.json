@@ -1,0 +1,280 @@
+{
+  "node_id": "write-edl",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "data_transformation",
+  "title": "Write Edit Decision List",
+  "description": "Writes a clip list as a CMX3600 EDL: one cut per clip, laid end to end from the record start, with each source's clip name, file and reel. Saves the list under the run and outputs its location.",
+  "icon": "film",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. Build Clip List's clips are read by default; Clips Source Path names another list."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "edl",
+        "kinds": [
+          "data"
+        ],
+        "label": "Edit Decision List",
+        "description": "The list's location and what was written. To hand someone the file, wire Presign URL after it with Source URI {{nodes.<alias>.output.uri}}, or Send Email with it as an attachment.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "uri",
+            "type": "string",
+            "description": "s3:// URI of the EDL under this node's execution prefix."
+          },
+          {
+            "path": "bucket",
+            "type": "string",
+            "description": "Bucket of uri."
+          },
+          {
+            "path": "key",
+            "type": "string",
+            "description": "Key of uri."
+          },
+          {
+            "path": "file_name",
+            "type": "string",
+            "description": "The file's name, from the title.",
+            "example": "Selects-Day-4.edl"
+          },
+          {
+            "path": "title",
+            "type": "string",
+            "description": "The list's TITLE."
+          },
+          {
+            "path": "frame_rate",
+            "type": "string",
+            "description": "The rate the timecode was written at.",
+            "example": "25"
+          },
+          {
+            "path": "drop_frame",
+            "type": "boolean",
+            "description": "True when the list is drop frame."
+          },
+          {
+            "path": "track",
+            "type": "string",
+            "description": "The track every event is on.",
+            "example": "V"
+          },
+          {
+            "path": "events",
+            "type": "number",
+            "description": "How many events the list holds, one per clip."
+          },
+          {
+            "path": "frames",
+            "type": "number",
+            "description": "The length of the cut in frames."
+          },
+          {
+            "path": "duration_ms",
+            "type": "number",
+            "description": "The length of the cut in milliseconds."
+          },
+          {
+            "path": "record_start",
+            "type": "string",
+            "description": "The cut's first timecode.",
+            "example": "01:00:00:00"
+          },
+          {
+            "path": "record_end",
+            "type": "string",
+            "description": "The timecode the cut ends at.",
+            "example": "01:02:14:08"
+          },
+          {
+            "path": "clips_without_source_timecode",
+            "type": "number",
+            "description": "Clips whose source timecode was not known and was written from 00:00:00:00."
+          },
+          {
+            "path": "bytes",
+            "type": "number",
+            "description": "The size of the file."
+          },
+          {
+            "path": "text",
+            "type": "string",
+            "description": "The list itself while it is under 32 KB; null for a longer one, which is read from uri."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when there are no clips, a clip has no name or range, a timecode is not one at the frame rate, or the list would pass 999 events.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "clips",
+      "type": "json",
+      "value_schema": {
+        "type": [
+          "array",
+          "object",
+          "string"
+        ]
+      },
+      "label": "Clips",
+      "description": "The clips to write, as a JSON list in cut order. Each has name, source_start_ms and source_end_ms, and may have source_timecode, reel and source_file. Empty reads Clips Source Path.",
+      "input_mode": "either",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "clipsSourcePath",
+      "type": "text",
+      "label": "Clips Source Path",
+      "description": "Dot-path into the upstream output to the clip list, read when Clips is empty.",
+      "default": "clips",
+      "face": false
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "label": "Title",
+      "description": "The list's TITLE, and the file's name.",
+      "default": "",
+      "allow_expression": true,
+      "face": true
+    },
+    {
+      "name": "frameRate",
+      "type": "select",
+      "label": "Frame Rate",
+      "description": "The rate the timecode is written at. Use the sources' rate: a source timecode that is not one at this rate fails the step.",
+      "default": "24",
+      "options": [
+        {
+          "value": "23.976",
+          "label": "23.976"
+        },
+        {
+          "value": "24",
+          "label": "24"
+        },
+        {
+          "value": "25",
+          "label": "25"
+        },
+        {
+          "value": "29.97",
+          "label": "29.97"
+        },
+        {
+          "value": "30",
+          "label": "30"
+        },
+        {
+          "value": "48",
+          "label": "48"
+        },
+        {
+          "value": "50",
+          "label": "50"
+        },
+        {
+          "value": "59.94",
+          "label": "59.94"
+        },
+        {
+          "value": "60",
+          "label": "60"
+        }
+      ],
+      "face": true
+    },
+    {
+      "name": "dropFrame",
+      "type": "boolean",
+      "label": "Drop Frame",
+      "description": "Write drop-frame timecode. Only at 29.97 and 59.94.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "recordStart",
+      "type": "text",
+      "label": "Record Start Timecode",
+      "description": "The timecode of the cut's first frame (HH:MM:SS:FF).",
+      "default": "01:00:00:00",
+      "face": true
+    },
+    {
+      "name": "track",
+      "type": "select",
+      "label": "Track",
+      "description": "The track every event is on.",
+      "default": "V",
+      "options": [
+        {
+          "value": "V",
+          "label": "Video (V)"
+        },
+        {
+          "value": "A",
+          "label": "Audio 1 (A)"
+        },
+        {
+          "value": "A2",
+          "label": "Audio 2 (A2)"
+        },
+        {
+          "value": "AA",
+          "label": "Audio 1 and 2 (AA)"
+        },
+        {
+          "value": "B",
+          "label": "Video and audio 1 (B)"
+        },
+        {
+          "value": "AA/V",
+          "label": "Video and audio 1 and 2 (AA/V)"
+        }
+      ],
+      "face": false
+    }
+  ],
+  "tags": [
+    "edl",
+    "cmx3600",
+    "editorial",
+    "conform",
+    "export",
+    "selects"
+  ],
+  "write_scope": "execution",
+  "map_compatible": false
+}

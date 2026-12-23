@@ -203,8 +203,8 @@ class TestAnswer:
         assert out["results"][0]["answer"] == "Gareth Pryce chairs the Fed."
         kwargs = models.invoke.call_args.kwargs
         assert kwargs["input"] == {"maxTokens": 2000, "reasoning": {"effort": "low"}}
-        assert kwargs["prompt"]["promptRef"] == {"promptId": "p-answer", "alias": "latest"}
-        sent = json.loads(kwargs["prompt"]["slots"]["results"])
+        assert kwargs["prompt"]["promptRef"] == {"promptId": "p-answer", "range": "^1"}
+        sent = json.loads(kwargs["prompt"]["variables"]["results"])
         assert sent[0]["text"] == SECRET
         assert SECRET not in json.dumps(out)
 

@@ -157,8 +157,24 @@ describe('resolvePlayback (the viewer resolve)', () => {
 describe('TAMS timestamps', () => {
   it('round-trip through seconds', () => {
     expect(tamsSeconds('10:500000000')).toBe(10.5);
-    expect(tamsSeconds('10:5')).toBe(10.5);
     expect(tamsSeconds('nope')).toBeNull();
     expect(toTamsTimestamp(10.25)).toBe('10:250000000');
+  });
+
+  it('reads the part after the colon as a count of nanoseconds', () => {
+    // TAMS writes `<seconds>:<nanoseconds>` without padding. Read as a decimal
+    // fraction, `10:5` was 10.5 s and an origin at 10.006 s placed moments 594 ms late.
+    expect(tamsSeconds('10:5')).toBeCloseTo(10.000000005, 9);
+    expect(tamsSeconds('10:6000000')).toBeCloseTo(10.006, 9);
+    expect(tamsSeconds('10:000000005')).toBeCloseTo(10.000000005, 9);
+    expect(tamsSeconds('10:0')).toBe(10);
+    expect(tamsSeconds('-0:500000000')).toBe(-0.5);
+  });
+
+  it('reads back what it writes, on a short nanosecond count too', () => {
+    for (const seconds of [0, 10.006, 10.05, 10.5, 3599.999]) {
+      expect(tamsSeconds(toTamsTimestamp(seconds))).toBeCloseTo(seconds, 6);
+    }
+    expect(toTamsTimestamp(10.006)).toBe('10:6000000');
   });
 });

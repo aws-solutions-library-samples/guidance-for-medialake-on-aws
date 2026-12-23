@@ -40,7 +40,7 @@
  * interruption is for something they did not ask for.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Button, Spinner } from '@/shared/components/ui/primitives';

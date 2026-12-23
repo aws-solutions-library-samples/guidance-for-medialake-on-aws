@@ -9,7 +9,7 @@
  */
 
 import { memo } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { History } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useConnector } from '@/features/connectors/api';
@@ -32,7 +32,10 @@ export const AssetRetentionLine = memo(function AssetRetentionLine({
   connectorId,
 }: AssetRetentionLineProps) {
   const { t } = useI18n(['assets']);
-  const { data: connector } = useConnector(connectorId ?? undefined);
+  const { data: connector } = useConnector(connectorId ?? undefined, {
+    // A viewer or editor may not read connectors: the line is then simply not shown.
+    expectedStatuses: [403],
+  });
   const policy = connector?.effectiveVersionRetention;
   if (!connectorId || !connector || !policy) return null;
 

@@ -557,6 +557,22 @@ class ProposalKind(StrEnum):
     EVIDENCE_CONFLICT = "evidence.conflict"
 
 
+def proposal_group(kind: ProposalKind | str) -> str:
+    """The family a kind belongs to: the part before the dot (``voice.same_voice`` -> ``voice``)."""
+    value = kind.value if isinstance(kind, ProposalKind) else str(kind)
+    return value.split(".", 1)[0]
+
+
+#: The proposal families, in the order the kinds declare them (``voice``, ``face``,
+#: ``name``, ``evidence``). A closed set, like the kinds it is derived from.
+PROPOSAL_GROUPS: tuple[str, ...] = tuple(dict.fromkeys(proposal_group(k) for k in ProposalKind))
+
+
+def proposal_kinds_in_group(group: str) -> list[str]:
+    """Every kind of one family, in declaration order; empty for an unknown family."""
+    return [k.value for k in ProposalKind if proposal_group(k) == group]
+
+
 class ProposalDecision(StrEnum):
     """What a reviewer may conclude about a proposal; which ones apply depends on its kind."""
 

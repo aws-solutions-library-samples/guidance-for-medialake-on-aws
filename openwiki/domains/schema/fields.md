@@ -68,19 +68,48 @@ each a rational time, and is half-open. A `boundingBox` is normalised to the ran
   Any other caller creates a tenant field owned by the caller's tenant.
 - The write is a conditional put, so a duplicate identifier is `SCHEMA-042`.
 - `capabilityFloor` takes `editable`, `searchable`, `filterable`, `sortable` and `matchStrategies`.
-  Each flag defaults to false. A mount cannot tighten a capability flag.
+  Each flag defaults to false. A block's field reference cannot tighten a capability flag.
 - The route stores `constraints` as given. It does not validate them against the type.
+- `unit` is one of `bytes`, `bps`, `kbps`, `Hz`, `fps`, `seconds`, `ms`, `px`, `LUFS` or `plain`, and
+  only a `number` or `integer` field holds one. Any other value, or a unit on another type, is
+  `422` `SCHEMA-084`. A screen formats a value by the field's type and unit, never by its name: a
+  `bytes` field reads `583.65 MB` whatever it is called, a `plain` field is digits with no grouping,
+  and a field with no unit is a grouped number. The catalog applies the same check when it loads.
+- `displayNames` maps a locale (`fr`, `pt-BR`) to the field's display name in that language, at most
+  8 locales and 200 characters a text. `displayName` stays the default and the English text. The
+  version snapshot copies it, so a screen reads its own language from the one record.
+- `valueNames` is for an `enum` field: it maps each value to its display name per locale
+  (`{"human_confirmed": {"en": "Confirmed", "fr": "Confirmé"}}`), so a screen shows a translated
+  value from the catalog and not from a code table. On a closed enum a key must be a value of the
+  enum. On an open enum a key is a value the field is known to hold (letters, digits, `_ - . + /`
+  and space, up to 128 characters), and a stored value with no name is shown as stored. Names on a
+  field that is not an enum are `422`. Each
+  `{locale: text}` follows the `displayNames` rule. `PATCH` edits it against the frozen enum. The
+  keys are stored values and are never case-converted. The field read, the version snapshot and
+  `GET /entities/types` (`presentation.fieldFormats[name].valueNames`) return it.
+  Every closed enum the catalog ships names every value in English and French, the languages
+  the screens ship; a test fails when a shipped value or a new screen language has no name.
 
 ### Editing a field
 
-`PATCH /schemas/fields/{fieldId}` changes `displayName` and `description` only, with
+`PATCH /schemas/fields/{fieldId}` changes `displayName`, `displayNames`, `valueNames` and `description` only, with
 `schemas:update`. A body that names `type`, `constraints`, `unit`, `capabilityFloor`, `origin`,
 `ownerTenantId` or `fieldId` is `SCHEMA-041`, whether or not a published major references the
 field. A semantic change is a new field with a new identifier. A tenant that edits a system field
-receives `403` `SCHEMA-007`. The request accepts `If-Match`. When it is sent, a stale value is
-`412` `SCHEMA-060`, and the write conditions on the stored revision.
+receives `403` `SCHEMA-007`. The request needs `If-Match`: a missing value is
+`428` `SCHEMA-061`, a stale value is `412` `SCHEMA-060`, and the write conditions on the stored
+revision.
 
 `GET /schemas/fields/{fieldId}` returns the field and an `ETag`.
+
+### Deleting a field
+
+`DELETE /schemas/fields/{fieldId}` needs `schemas:delete`, which only admins hold. It deletes a
+field that no published version uses. A field a published version references is `409`
+`SCHEMA-075`, because the version snapshots it; leave the field out of the next version instead. A
+tenant cannot delete a system field (`403` `SCHEMA-007`). The platform cannot either (`409`
+`SCHEMA-075`): any tenant's block may use a system field, and the service checks one tenant at a
+time, so a system field is removed by a catalog change.
 
 ### Listing fields
 
@@ -112,8 +141,7 @@ filterable or sortable, whatever its floor declares.
 ### Origin
 
 A system field is shared by every tenant. A system block may reference only system fields, and
-publishing a system block that references a tenant field is `SCHEMA-062`. The field list of a
-system block that the dependents report discloses leaves out tenant fields.
+publishing a system block that references a tenant field is `SCHEMA-062`.
 
 ## Interfaces
 
@@ -123,8 +151,9 @@ system block that the dependents report discloses leaves out tenant fields.
 | `POST /schemas/fields` | `schemas:create` |
 | `GET /schemas/fields/{fieldId}` | `schemas:read` |
 | `PATCH /schemas/fields/{fieldId}` | `schemas:update` |
+| `DELETE /schemas/fields/{fieldId}` | `schemas:delete` |
 
-A field has no delete route and no rename route.
+A field has no rename route.
 
 ## Errors
 
@@ -136,7 +165,9 @@ A field has no delete route and no rename route.
 | `SCHEMA-041` | 422 | A semantic attribute was submitted on `PATCH`. |
 | `SCHEMA-042` | 409 | The supplied identifier exists. |
 | `SCHEMA-060` | 412 | `If-Match` does not match. |
+| `SCHEMA-061` | 428 | `If-Match` is missing on a field `PATCH`. |
 | `SCHEMA-066` | 422 | The partition holds more fields than a list can read. |
+| `SCHEMA-075` | 409 | A delete names a field that a published version uses, or a system field. |
 | `SCHEMA_VALIDATION_ERROR` | 422 | The generic validation code. Unknown type, filter value, sort key or `pageSize`. |
 
 ## Limits

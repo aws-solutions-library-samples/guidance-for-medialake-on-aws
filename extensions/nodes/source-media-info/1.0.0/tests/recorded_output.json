@@ -162,8 +162,6 @@
   },
   "asset_id": "01a0bcfdae5e_4fece7d76cbe",
   "tenant_id": "default",
-  "metadata_namespace": "technical",
-  "write_back_published": false,
   "source_rep_promoted": true,
   "probe": {
     "bytes_read": 4967354,

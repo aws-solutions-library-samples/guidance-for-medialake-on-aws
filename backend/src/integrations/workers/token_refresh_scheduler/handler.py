@@ -26,6 +26,7 @@ from domain.oauth_providers import (
 )
 
 from shared_utilities import background_middleware
+from shared_utilities.sqs_send import send_message_batch
 
 logger = Logger()
 tracer = Tracer()
@@ -37,8 +38,6 @@ _queue_url = os.environ["TOKEN_REFRESH_QUEUE_URL"]
 
 _PK_PREFIX = "TENANT#"
 _PK_MARKER = "#INTEGRATION#"
-#: SQS ``SendMessageBatch`` takes at most ten entries.
-_BATCH = 10
 
 
 def _due_items(cutoff: str) -> list[dict[str, Any]]:
@@ -65,13 +64,14 @@ def _ids(pk: str) -> tuple[str, str] | None:
     return (tenant_id, integration_id) if tenant_id and integration_id else None
 
 
-def _send(entries: list[dict[str, str]]) -> int:
-    """Send one batch; returns how many entries failed."""
-    resp = _sqs.send_message_batch(QueueUrl=_queue_url, Entries=entries)
-    failed = resp.get("Failed", [])
-    for entry in failed:
-        logger.error("Could not queue a token refresh", extra={"entry_id": entry.get("Id")})
-    return len(failed)
+def _send(tenant_id: str, messages: list[dict[str, Any]]) -> int:
+    """Send one tenant's messages ten at a time; returns how many entries failed."""
+    failed = 0
+    for resp in send_message_batch(_queue_url, messages, tenant_id=tenant_id, client=_sqs):
+        for entry in resp.get("Failed") or []:
+            logger.error("Could not queue a token refresh", extra={"entry_id": entry.get("Id")})
+            failed += 1
+    return failed
 
 
 @background_middleware(logger, tracer, metrics)
@@ -79,26 +79,21 @@ def handler(event: dict[str, Any], context: LambdaContext) -> dict[str, int]:  #
     cutoff = (datetime.now(UTC) + timedelta(seconds=TOKEN_REFRESH_LEAD_SECONDS)).strftime(
         SCHEDULE_TIME_FORMAT
     )
-    entries: list[dict[str, str]] = []
+    by_tenant: dict[str, list[dict[str, Any]]] = {}
+    total = 0
     for item in _due_items(cutoff):
         ids = _ids(str(item.get("PK", "")))
         if ids is None:
             logger.warning("Unrecognised key in the refresh schedule")
             continue
-        entries.append(
-            {
-                "Id": str(len(entries)),
-                "MessageBody": json.dumps({"tenant_id": ids[0], "integration_id": ids[1]}),
-            }
+        by_tenant.setdefault(ids[0], []).append(
+            {"body": json.dumps({"tenant_id": ids[0], "integration_id": ids[1]})}
         )
+        total += 1
 
-    failed = 0
-    for start in range(0, len(entries), _BATCH):
-        batch = entries[start : start + _BATCH]
-        # Entry ids only need to be unique within one call.
-        failed += _send([{**e, "Id": str(i)} for i, e in enumerate(batch)])
+    failed = sum(_send(tenant_id, messages) for tenant_id, messages in by_tenant.items())
 
-    queued = len(entries) - failed
+    queued = total - failed
     metrics.add_metric(name="TokenRefreshQueued", unit=MetricUnit.Count, value=queued)
     metrics.add_metric(name="TokenRefreshQueueFailed", unit=MetricUnit.Count, value=failed)
     logger.info("Token refresh schedule read", extra={"queued": queued, "failed": failed})

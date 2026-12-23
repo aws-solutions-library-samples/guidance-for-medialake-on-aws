@@ -12,6 +12,12 @@
 * **Retained resources.** Log groups and SSM parameters outlive their stack, and a
   versioned bucket cannot be deleted while it holds versions.
 
+Deployments made by a version that has the residue hooks (``teardown_start`` in the
+DeprovisionStack, ``teardown_end`` and ``deploy_start`` in the PreDeploymentValidationStack,
+see the operations runbook) clean up WAF, CloudFront, ACM, edge SSM, KMS aliases, the EventsV2
+bus, S3 Tables/Vectors and platform buckets themselves. **This script is the fallback for
+deployments from older versions** that do not have those hooks.
+
 Default is a DRY RUN. Nothing is deleted without ``--apply``.
 
 Five lessons are encoded here because each one cost a failed teardown:

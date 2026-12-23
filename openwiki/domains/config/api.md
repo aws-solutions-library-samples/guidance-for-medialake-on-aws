@@ -32,11 +32,16 @@ under `/config`. Do not edit it by hand. The permission each route requires is d
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
+| POST | `/config/ofrep/v1/evaluate/flags` | OFREP bulk evaluation. The request context is ignored. | none | defined by return path; delegated/direct |
 | GET | `/config/onboarding` | Return the platform system-setup onboarding state (any authenticated user). | none | 200; standard envelope |
 | PATCH | `/config/onboarding` | Update the system-setup onboarding state (platform admin only). | body: `UpdateSystemOnboardingRequest` | 200; standard envelope |
 | POST | `/config/onboarding/reset` | Reset the system-setup onboarding state to pending (platform admin only). | none | 200; standard envelope |
 | GET | `/config/onboarding/tenant` | This tenant's onboarding policy (any authenticated user — the shell gates on it). | none | 200; standard envelope |
 | PUT | `/config/onboarding/tenant` | Set this tenant's onboarding policy. | body: `UpdateTenantOnboardingPolicyRequest` | 200; standard envelope |
+| GET | `/config/policy` | This tenant's effective policy (any authenticated user). | none | 200; standard envelope |
+| PUT | `/config/policy` | Set this tenant's policy (partial merge) and answer the effective result. | body: `UpdateTenantPolicyRequest` | 200; standard envelope |
+| GET | `/config/release-flags` | Every release flag with its effective value. Platform operators only. | none | 200; standard envelope |
+| PATCH | `/config/release-flags` | Set (``true``/``false``) or reset (``null``) release flags. Platform operators only. | body: `UpdateReleaseFlagsRequest` | 200; standard envelope |
 | GET | `/config/settings/regions` | List all regions: primary region + satellite regions for the tenant. | none | 200; standard envelope |
 | POST | `/config/settings/regions` | Register a same-account satellite region and trigger provisioning. | body: `RegisterSatelliteRequest` | 400 / 409 / 202; standard envelope |
 | GET | `/config/settings/regions/<satellite_id>` | Return full SatelliteRecord details for a given satellite ID. | path: `satellite_id` | 200; standard envelope |
@@ -63,10 +68,33 @@ under `/config`. Do not edit it by hand. The permission each route requires is d
 | POST | `/config/settings/search/profiles/<profile_id>/validate` | Dry-run the publish gate. Never mutates. | path: `profile_id` | 200; standard envelope |
 | GET | `/config/settings/search/vector-indexes` | The vector indexes a Semantic channel may read — the channel picker's options. | none | 200; standard envelope |
 | GET | `/config/system` | Get system settings. | none | 200; standard envelope |
-| PATCH | `/config/system` | Update platform system settings — the tenant-default feature catalog. | body: `UpdateSystemSettingsRequest` | 200; standard envelope |
+| PATCH | `/config/system` | Update platform system settings — the tenant defaults catalog. | body: `UpdateSystemSettingsRequest` | 200; standard envelope |
 | GET | `/config/theme-policy` | Get the calling tenant's theme policy (defaults when unset). | none | 200; standard envelope |
 | PUT | `/config/theme-policy` | Merge a partial update into the calling tenant's theme policy. | body: `UpdateThemePolicyRequest` | 200; standard envelope |
 | GET | `/config/theme-runtime` | Resolved theme context for the CALLING USER (self-scoped, non-admin). | none | 200; standard envelope |
+
+<details>
+<summary><code>POST /config/ofrep/v1/evaluate/flags</code> — request/response example</summary>
+
+Source: `backend/src/config/api/routes/release_flags.py`
+
+**Request**
+
+```http
+POST /config/ofrep/v1/evaluate/flags HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by Response(status_code=304, content_type=content_types.APPLICATION_JSON, headers=headers, body='') or Response(status_code=200, content_type=content_types.APPLICATION_JSON, headers=headers, body=json.d…>
+```
+
+Implementation result: `Response(status_code=304, content_type=content_types.APPLICATION_JSON, headers=headers, body='') or Response(status_code=200, content_type=content_types.APPLICATION_JSON, headers=headers, body=json.d…`.
+
+</details>
 
 <details>
 <summary><code>GET /config/onboarding</code> — request/response example</summary>
@@ -219,6 +247,131 @@ Body model: `UpdateTenantOnboardingPolicyRequest` from `backend/src/config/api/m
 ```
 
 Implementation result: `TenantOnboardingPolicyResponse.from_domain(policy).model_dump(mode='json', by_alias=True)`.
+
+</details>
+
+<details>
+<summary><code>GET /config/policy</code> — request/response example</summary>
+
+Source: `backend/src/config/api/routes/tenant_policy.py`
+
+**Request**
+
+```http
+GET /config/policy HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of _serialize(_effective(require_tenant_id(ctx)))>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `_serialize(_effective(require_tenant_id(ctx)))`.
+
+</details>
+
+<details>
+<summary><code>PUT /config/policy</code> — request/response example</summary>
+
+Source: `backend/src/config/api/routes/tenant_policy.py`
+
+**Request**
+
+```http
+PUT /config/policy HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{}
+```
+
+Body model: `UpdateTenantPolicyRequest` from `backend/src/config/api/models.py`. Required fields are shown above.
+Optional fields: `featureFlags`, `costConfirmation`.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of _serialize(_effective(tenant_id))>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `_serialize(_effective(tenant_id))`.
+
+</details>
+
+<details>
+<summary><code>GET /config/release-flags</code> — request/response example</summary>
+
+Source: `backend/src/config/api/routes/release_flags.py`
+
+**Request**
+
+```http
+GET /config/release-flags HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'flags': _effective_flags()}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'flags': _effective_flags()}`.
+
+</details>
+
+<details>
+<summary><code>PATCH /config/release-flags</code> — request/response example</summary>
+
+Source: `backend/src/config/api/routes/release_flags.py`
+
+**Request**
+
+```http
+PATCH /config/release-flags HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"flags":{}}
+```
+
+Body model: `UpdateReleaseFlagsRequest` from `backend/src/config/api/models.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'flags': _effective_flags()}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'flags': _effective_flags()}`.
 
 </details>
 
@@ -1004,7 +1157,7 @@ Content-Type: application/json
 ```
 
 Body model: `UpdateSystemSettingsRequest` from `backend/src/config/api/models.py`. Required fields are shown above.
-Optional fields: `featureFlags`.
+Optional fields: `tenantDefaults`.
 
 **Response — 200 (standard envelope)**
 

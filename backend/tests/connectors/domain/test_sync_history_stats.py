@@ -27,6 +27,27 @@ def test_the_jobs_counts_replace_the_completion_copy():
     }
 
 
+def test_a_counts_live_objects_and_bytes_are_shown():
+    job = {"stats": {"total_objects_scanned": 40, "total_bytes_scanned": 123456}}
+    shown = history_stats({}, job)
+    assert (shown["total_objects_scanned"], shown["total_bytes_scanned"]) == (40, 123456)
+
+
+def test_a_copy_job_is_unchanged_apart_from_the_two_optional_totals():
+    job = {"stats": {"total_objects_to_process": 5, "total_objects_processed": 5}}
+    assert set(history_stats({}, job)) == {
+        "objects_processed",
+        "objects_total",
+        "objects_created",
+        "objects_updated",
+        "objects_skipped",
+        "errors",
+    }
+    reported = {"stats": {**job["stats"], "total_objects_scanned": 9, "total_bytes_scanned": 99}}
+    shown = history_stats({}, reported)
+    assert shown["objects_total"] == 5 and shown["total_bytes_scanned"] == 99
+
+
 def test_the_total_falls_back_to_batchs_task_count_while_running():
     job = {
         "stats": {

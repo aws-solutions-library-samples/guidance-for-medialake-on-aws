@@ -13,6 +13,7 @@ from domain.redrive import (
     is_abort_eligible,
     is_redrive_eligible,
     offered_modes,
+    resume_blocker,
     succeeded_rerun_warning,
     validate_redrive,
     within_redrive_window,
@@ -35,6 +36,51 @@ class TestEligibility:
     def test_abort_only_running(self):
         assert is_abort_eligible(ExecutionStatus.RUNNING) is True
         assert is_abort_eligible(ExecutionStatus.FAILED) is False
+
+
+def _event(kind: str, state: str | None = None) -> dict:
+    event: dict = {"type": kind}
+    if state:
+        event["stateEnteredEventDetails"] = {"name": state}
+    return event
+
+
+class TestResumeBlocker:
+    """A redrive restarts at the state that failed last; a Fail state would fail again."""
+
+    def test_a_run_that_ended_in_a_fail_state_cannot_resume(self):
+        events = [
+            _event("ExecutionFailed"),
+            _event("FailStateEntered", "tx__failed"),
+            _event("PassStateExited"),
+            _event("ExecutionStarted"),
+        ]
+        reason = resume_blocker(events)
+        assert reason is not None
+        assert "tx__failed" in reason
+        assert "Re-run" in reason
+
+    def test_a_run_that_failed_at_a_task_can_resume(self):
+        events = [
+            _event("ExecutionFailed"),
+            _event("TaskFailed"),
+            _event("TaskStateEntered", "transcode"),
+            _event("ExecutionStarted"),
+        ]
+        assert resume_blocker(events) is None
+
+    def test_a_fail_state_of_an_earlier_attempt_does_not_count(self):
+        events = [
+            _event("ExecutionFailed"),
+            _event("TaskFailed"),
+            _event("ExecutionRedriven"),
+            _event("FailStateEntered", "old__failed"),
+            _event("ExecutionStarted"),
+        ]
+        assert resume_blocker(events) is None
+
+    def test_no_events_is_not_a_blocker(self):
+        assert resume_blocker([]) is None
 
 
 class TestOfferedModes:

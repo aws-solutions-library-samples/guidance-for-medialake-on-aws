@@ -55,6 +55,7 @@ vi.mock('../../store', () => ({
 vi.mock('@assistant-ui/react', () => ({ useAuiEvent: () => undefined }));
 
 import { ChatRunNotifier } from '../ChatRunNotifier';
+import { getAuthActions } from '@/features/auth/store/authStore';
 
 /** A stand-in agent that records the subscriber so tests can fire events. */
 function makeAgent() {
@@ -99,6 +100,19 @@ describe('ChatRunNotifier — run outcome gating', () => {
     await h.fire().onRunFinishedEvent!(params({ event: finishedEvent, outcome: 'success' }));
     expect(markSessionUnread).toHaveBeenCalledWith('sess-1');
     expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('flags nothing when the tenant changed after the run began', async () => {
+    const signed = (tenantId: string) =>
+      ({ id: 'u1', email: 'u@example.org', tenantId, teams: [], roles: [] }) as never;
+    const tokens = { accessToken: 'a', idToken: 'i', refreshToken: 'r', expiresAt: 1 } as never;
+    getAuthActions().setAuthenticated(signed('tA'), tokens);
+    const h = mount();
+    getAuthActions().refreshAuthenticated(signed('tB'), tokens);
+    await h.fire().onRunFinishedEvent!(params({ event: finishedEvent, outcome: 'success' }));
+    expect(markSessionUnread).not.toHaveBeenCalled();
+    expect(updateSessionMeta).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('flags OUR session id, not the runtime internal thread id', async () => {

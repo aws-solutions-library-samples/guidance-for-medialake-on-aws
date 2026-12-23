@@ -35,6 +35,7 @@ _NODES = _REPO / "extensions/nodes"
 #: (resource, version, alias of the node whose event means "done" for a consumer)
 DECOMPOSED = [
     ("native-diarization-pipeline", "1.0.0", "diarization_meta"),
+    ("native-diarization-pipeline", "1.0.1", "diarization_meta"),
     ("news-interview-extraction-pipeline", "1.0.0", None),
     ("news-interview-lower-third-pipeline", "1.0.0", None),
     ("news-interview-lower-third-routed-pipeline", "1.0.0", None),
@@ -64,7 +65,7 @@ def _substitute(value, defaults: dict[str, object]):
 
 def _load(
     resource: str, version: str
-) -> tuple[list[NodeConfig], list[EdgeConfig], dict[str, CatalogNodeDefinition]]:
+) -> tuple[list[NodeConfig], list[EdgeConfig], dict[str, CatalogNodeDefinition], PipelineSettings]:
     root = _PIPELINES / resource / version
     body = json.loads((root / "body.json").read_text())
     manifest = yaml.safe_load((root / "manifest.yaml").read_text())
@@ -106,24 +107,29 @@ def _load(
         )
         for e in body["edges"]
     ]
-    return nodes, edges, definitions
+    settings = PipelineSettings(
+        parallel_branches=bool((body.get("settings") or {}).get("parallelBranches"))
+    )
+    return nodes, edges, definitions, settings
 
 
 @pytest.fixture(scope="module", params=DECOMPOSED, ids=lambda p: f"{p[0]}@{p[1]}")
 def loaded(request):
     resource, version, terminal_alias = request.param
-    nodes, edges, definitions = _load(resource, version)
-    return nodes, edges, definitions, terminal_alias
+    nodes, edges, definitions, settings = _load(resource, version)
+    return nodes, edges, definitions, terminal_alias, settings
 
 
 def test_the_graph_validates(loaded):
-    nodes, edges, _, _ = loaded
-    result = validate_graph(nodes, edges)
+    nodes, edges, _, _, settings = loaded
+    # The deploy validates with the body's own settings: a branching body that opts into
+    # parallel regions is checked the way it will compile.
+    result = validate_graph(nodes, edges, parallel_branches=settings.parallel_branches)
     assert result.is_valid, [(e.code, e.message) for e in result.errors]
 
 
 def test_every_connection_validates_against_the_shipped_manifests(loaded):
-    nodes, edges, definitions, _ = loaded
+    nodes, edges, definitions, _, _ = loaded
     result = validate_connections(nodes, edges, definitions)
     assert result.is_valid, [(e.code, e.message) for e in result.errors]
 
@@ -133,7 +139,7 @@ def test_no_body_triggers_on_what_it_writes(loaded):
     analysis/speech off a connector-ingest trigger; the consumers trigger on
     speech.diarization + proxy/viewing and write editorial.interviews. No self-loop
     (PIPE_SELF_LOOP) anywhere — the deploy would refuse it."""
-    nodes, _, _, _ = loaded
+    nodes, _, _, _, _ = loaded
     triggers = [n for n in nodes if n.category is NodeCategory.TRIGGER]
     body = [n for n in nodes if n.category is not NodeCategory.TRIGGER]
     result = validate_no_self_loop(triggers, body)
@@ -141,16 +147,14 @@ def test_no_body_triggers_on_what_it_writes(loaded):
 
 
 def test_it_compiles_to_asl_with_the_namespace_write_last(loaded):
-    nodes, edges, _, terminal_alias = loaded
+    nodes, edges, _, terminal_alias, settings = loaded
     body_nodes = [n for n in nodes if n.category is not NodeCategory.TRIGGER]
     body_edges = [e for e in edges if {e.source, e.target} <= {n.instance_id for n in body_nodes}]
     # lambda_arns is keyed by ALIAS (the map processor lookup reads it that way).
     arns = {
         n.alias: f"arn:aws:lambda:us-east-1:123456789012:function:{n.alias}" for n in body_nodes
     }
-    asl = SfnDefinitionGenerator().generate(
-        body_nodes, body_edges, PipelineSettings(), lambda_arns=arns
-    )
+    asl = SfnDefinitionGenerator().generate(body_nodes, body_edges, settings, lambda_arns=arns)
     assert asl["StartAt"]
     states = asl["States"]
 
@@ -180,3 +184,43 @@ def test_it_compiles_to_asl_with_the_namespace_write_last(loaded):
         )
         for name, _ in hits
     ), (hits, terminal_names)
+
+
+#: The three places a file with no speech used to fail the producer, the step that now
+#: reports it, and the step it routes to instead. Each ends the run as a success.
+NO_SPEECH_ROUTES = [
+    ("align_plan", "route_transcript", "no_transcript"),
+    ("align", "route_alignment", "no_alignment"),
+    ("embed", "route_voices", "no_voices"),
+]
+
+
+@pytest.mark.parametrize(("reporter", "router", "ending"), NO_SPEECH_ROUTES)
+def test_a_file_with_no_speech_ends_the_producer_as_a_success(reporter, router, ending):
+    nodes, edges, _, settings = _load("native-diarization-pipeline", "1.0.1")
+    by_alias = {n.alias: n for n in nodes}
+    by_id = {n.instance_id: n for n in nodes}
+    route = by_alias[router]
+    (rule,) = route.configuration["branches"]
+    assert (rule["field"], rule["operator"], rule["value"]) == ("no_speech", "eq", True)
+    inbound = [e for e in edges if e.target == route.instance_id]
+    assert [by_id[e.source].alias for e in inbound] == [reporter]
+    taken = [e for e in edges if e.source == route.instance_id and e.source_handle != "default"]
+    assert [by_id[e.target].alias for e in taken] == [ending]
+    end = by_alias[ending]
+    assert end.node_type == "transform" and "note" in end.configuration["expression"]
+    # nothing follows the ending: no lane, no namespace and no representation is written
+    assert not [e for e in edges if e.source == end.instance_id]
+
+    body_nodes = [n for n in nodes if n.category is not NodeCategory.TRIGGER]
+    ids = {n.instance_id for n in body_nodes}
+    body_edges = [e for e in edges if {e.source, e.target} <= ids]
+    arns = {
+        n.alias: f"arn:aws:lambda:us-east-1:123456789012:function:{n.alias}" for n in body_nodes
+    }
+    states = SfnDefinitionGenerator().generate(body_nodes, body_edges, settings, lambda_arns=arns)[
+        "States"
+    ]
+    # the ending's Task state ends the run (its own error handler is a separate Fail state)
+    tasks = [st for name, st in states.items() if ending in name and st["Type"] == "Task"]
+    assert len(tasks) == 1 and tasks[0].get("End") is True, tasks

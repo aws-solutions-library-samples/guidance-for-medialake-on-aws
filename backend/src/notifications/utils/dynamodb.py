@@ -244,7 +244,7 @@ class NotificationRepository:
             filter_expressions.append(Attr("read").eq(filters["read"]))
         if filters.get("type"):
             filter_expressions.append(Attr("type").eq(filters["type"]))
-        # Exclude soft-dismissed rows (WST-5). ``attribute_not_exists`` keeps
+        # Exclude soft-dismissed rows. ``attribute_not_exists`` keeps
         # already-stored items (no ``dismissed`` attribute) visible; only rows
         # explicitly marked ``dismissed = true`` are hidden.
         filter_expressions.append(Attr("dismissed").not_exists() | Attr("dismissed").eq(False))

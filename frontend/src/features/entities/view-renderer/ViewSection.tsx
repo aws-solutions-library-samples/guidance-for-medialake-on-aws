@@ -51,9 +51,10 @@ import type { ContextSummary, ContextSummaryActionSlot } from '../api';
 import { slotsForSection } from './actionSlots';
 import { anchorScrollStyle, sectionAnchorId } from './anchors';
 import { resolveComponent } from './registry';
-import { relationshipSectionHeading } from './relationships/relationshipSectionModel';
+import { sectionHeading } from './sectionHeading';
 import { markSectionComplete, markSectionStart, type ViewTelemetryContext } from './telemetry';
 import type { ViewSectionDefinition } from './types';
+import { useHiddenSectionIds } from './SectionVisibilityContext';
 import { useViewSurface } from './ViewSurfaceContext';
 import { WorkflowActionsMenu } from './WorkflowActionsMenu';
 
@@ -114,8 +115,12 @@ export function ViewSection({
   const { t } = useI18n('entities');
   const { launchWorkflow } = useViewSurface();
   const Component = resolveComponent(section.component);
-  // A story relationship section ships without a label and reads its default heading.
-  const label = relationshipSectionHeading(section, t, t('VIEW_RENDERER.UNTITLED_SECTION'));
+  // Taken off the page by `hideWhenEmpty` but kept mounted, so it can come back (see
+  // `SectionVisibilityContext`). The lazy wrapper hides its own box for the content region;
+  // this covers the rail, which renders sections without one.
+  const hidden = useHiddenSectionIds().has(section.id);
+  // A section that ships without a label reads its default heading (`sectionHeading`).
+  const label = sectionHeading(section, t, t('VIEW_RENDERER.UNTITLED_SECTION'));
 
   // Section-placement slots this section owns. Already the server's effective set.
   const sectionSlots = slotsForSection(summary, 'section', section.id);
@@ -146,6 +151,7 @@ export function ViewSection({
         'relative surface-backdrop surface-noise space-y-2 rounded-xl border p-4',
         'bg-[var(--surface-bg)] border-[var(--surface-border)]'
       )}
+      hidden={hidden}
       data-testid={`view-section-${section.id}`}
       data-section-component={section.component}
       aria-label={label}

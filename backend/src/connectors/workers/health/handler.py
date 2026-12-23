@@ -96,6 +96,7 @@ def _process_alarm(alarm_message: dict[str, Any]) -> dict[str, str]:
             ":inactive": "inactive",
             ":deleted": "deleted",
             ":provisioning": "provisioning",
+            ":awaiting": "awaiting_setup",
         }
         expr_names = {"#s": "status"}
 
@@ -123,7 +124,7 @@ def _process_alarm(alarm_message: dict[str, Any]) -> dict[str, str]:
             # decides what status it leaves ``provisioning`` for.
             ConditionExpression=(
                 "attribute_exists(PK) AND #s <> :inactive AND #s <> :deleted "
-                "AND #s <> :provisioning"
+                "AND #s <> :provisioning AND #s <> :awaiting"
             ),
         )
 

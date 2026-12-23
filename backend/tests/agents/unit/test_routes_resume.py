@@ -203,6 +203,39 @@ def test_a_task_run_is_resumed_by_the_worker(invoke, agents_backend, claims, mon
     assert sent == [("run-1", "resume-worker")]
 
 
+def test_the_resume_worker_message_is_stamped_with_the_requests_tenant(monkeypatch):
+    import json
+    from unittest.mock import MagicMock
+
+    import routes._factory as factory
+
+    client = MagicMock()
+    monkeypatch.setattr("shared_utilities.sqs_send._client", client)
+    monkeypatch.setattr(factory, "_current_tenant", lambda: "t-1")
+    monkeypatch.setenv("AGENTS_RESUME_QUEUE_URL", "https://sqs/resume")
+
+    factory._ResumeWorkerPort().resume("run-1", via="resume-worker")
+
+    kwargs = client.send_message.call_args.kwargs
+    assert kwargs["QueueUrl"] == "https://sqs/resume"
+    assert json.loads(kwargs["MessageBody"]) == {"run_id": "run-1", "via": "resume-worker"}
+    assert kwargs["MessageAttributes"]["tenant_id"]["StringValue"] == "t-1"
+
+
+def test_a_chat_run_sends_nothing_to_the_resume_worker(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import routes._factory as factory
+
+    client = MagicMock()
+    monkeypatch.setattr("shared_utilities.sqs_send._client", client)
+    monkeypatch.setenv("AGENTS_RESUME_QUEUE_URL", "https://sqs/resume")
+
+    factory._ResumeWorkerPort().resume("run-1", via="run-input")
+
+    client.send_message.assert_not_called()
+
+
 def test_a_message_answers_an_input_interrupt(invoke, agents_backend, claims):
     _seed(agents_backend, status="awaiting-input", interrupt_kind="input")
     user = claims(tenant="t-1", user="u-1")

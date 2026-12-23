@@ -122,7 +122,7 @@
       "required": true,
       "default": {
         "promptId": "",
-        "alias": "latest"
+        "range": "^1"
       },
       "face": false,
       "value_schema": {
@@ -132,24 +132,20 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
-        },
-        "required": [
-          "promptId"
-        ],
-        "filledSlots": [
-          "transcript",
-          "participants",
-          "organizations",
-          "topics",
-          "locations",
-          "subject",
-          "start_time",
-          "end_time"
-        ]
+        }
       },
       "source": "prompts-service"
     },
@@ -160,7 +156,7 @@
       "description": "1.1.0: the story summary prompt, normally Story Summary (Live) (story-summary-live-prompt), whose segments cache nothing. Required when a batch carries a summarize_story action and Summarize Stories is on.",
       "default": {
         "promptId": "",
-        "alias": "latest"
+        "range": "^1"
       },
       "face": false,
       "value_schema": {
@@ -170,19 +166,20 @@
             "type": "string",
             "minLength": 1
           },
-          "alias": {
+          "range": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\^[0-9]+(\\.[0-9]+){0,2}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
           }
-        },
-        "required": [
-          "promptId"
-        ],
-        "filledSlots": [
-          "title",
-          "parts",
-          "key_entities"
-        ]
+        }
       },
       "source": "prompts-service"
     },
@@ -367,5 +364,62 @@
     "outbox",
     "story",
     "summary"
+  ],
+  "supplied_variables": [
+    {
+      "name": "transcript",
+      "type": "text",
+      "description": "Filled by the node from its own input (transcript)."
+    },
+    {
+      "name": "participants",
+      "type": "text",
+      "description": "Filled by the node from its own input (participants)."
+    },
+    {
+      "name": "organizations",
+      "type": "text",
+      "description": "Filled by the node from its own input (organizations)."
+    },
+    {
+      "name": "topics",
+      "type": "text",
+      "description": "Filled by the node from its own input (topics)."
+    },
+    {
+      "name": "locations",
+      "type": "text",
+      "description": "Filled by the node from its own input (locations)."
+    },
+    {
+      "name": "subject",
+      "type": "text",
+      "description": "Filled by the node from its own input (subject)."
+    },
+    {
+      "name": "start_time",
+      "type": "text",
+      "description": "Filled by the node from its own input (start_time)."
+    },
+    {
+      "name": "end_time",
+      "type": "text",
+      "description": "Filled by the node from its own input (end_time)."
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "description": "Filled by the node from its own input (title)."
+    },
+    {
+      "name": "parts",
+      "type": "text",
+      "description": "Filled by the node from its own input (parts)."
+    },
+    {
+      "name": "key_entities",
+      "type": "text",
+      "description": "Filled by the node from its own input (key_entities)."
+    }
   ]
 }

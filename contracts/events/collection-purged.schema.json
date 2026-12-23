@@ -51,6 +51,9 @@
         },
         "purged_at": {
           "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "activity": {
+          "$ref": "common.defs.schema.json#/$defs/activity"
         }
       }
     }

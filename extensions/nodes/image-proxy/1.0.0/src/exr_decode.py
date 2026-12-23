@@ -190,7 +190,7 @@ def _grouped_channel_map(header: dict[str, Any]) -> dict[str, int]:
     for name in names:
         prefix, _, base = name.rpartition(".")
         bases = bases_by_prefix[prefix]
-        if base in _RGBA_BASES and _RGB_BASES <= bases:
+        if base in _RGBA_BASES and bases >= _RGB_BASES:
             count = 4 if "A" in bases else 3
             grouped[prefix or ("RGBA" if count == 4 else "RGB")] = count
         else:

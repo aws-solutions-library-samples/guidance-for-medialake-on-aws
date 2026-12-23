@@ -288,3 +288,146 @@ def test_matching_or_unknown_account_is_not_refused():
     assert module.account_mismatch({"111111111111"}, "111111111111") is None
     # Environment-agnostic synth: no account to compare, so the check proceeds.
     assert module.account_mismatch(set(), "222222222222") is None
+
+
+# --- Freshness: a partial `cdk deploy --all` -----------------------------------------
+# A stack left over from an EARLIER deploy is COMPLETE and present, so presence and
+# status alone pass a deploy that never reached it. The gate also needs the stack to have
+# been written by THIS deploy: updated inside the window, or (cdk skips a stack whose
+# template has not changed) still carrying the synthesized template.
+
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
+_SINCE = datetime(2026, 12, 22, 1, 0, tzinfo=UTC)
+
+
+def _stack(status="UPDATE_COMPLETE", minutes=5):
+    """A DescribeStacks-shaped stack updated ``minutes`` after (negative: before) _SINCE."""
+    return {"StackStatus": status, "LastUpdatedTime": _SINCE + timedelta(minutes=minutes)}
+
+
+def _never_same(_name):
+    return False
+
+
+def test_a_stack_updated_in_this_deploy_window_passes():
+    module = _load_checker()
+    verdict = module.evaluate(["s"], {"s": _stack(minutes=5)}, _SINCE, _never_same)
+    assert verdict.ok
+    assert (verdict.missing, verdict.unhealthy, verdict.stale) == ([], [], [])
+
+
+def test_a_complete_stack_from_an_earlier_deploy_fails():
+    module = _load_checker()
+    verdict = module.evaluate(["s"], {"s": _stack(minutes=-90)}, _SINCE, _never_same)
+    assert not verdict.ok
+    assert [name for name, _ in verdict.stale] == ["s"]
+
+
+def test_an_unchanged_stack_that_cdk_skipped_passes():
+    """cdk deploys nothing for a stack whose template is unchanged, so its timestamp stays
+    old. The deployed template matching the synthesized one is the proof it is current."""
+    module = _load_checker()
+    verdict = module.evaluate(["s"], {"s": _stack(minutes=-90)}, _SINCE, lambda n: n == "s")
+    assert verdict.ok
+
+
+def test_a_missing_stack_fails():
+    module = _load_checker()
+    verdict = module.evaluate(["s", "t"], {"s": _stack()}, _SINCE, _never_same)
+    assert not verdict.ok
+    assert verdict.missing == ["t"]
+
+
+def test_an_unhealthy_stack_fails_whatever_its_age():
+    module = _load_checker()
+    verdict = module.evaluate(
+        ["s"], {"s": _stack("ROLLBACK_COMPLETE", minutes=5)}, _SINCE, _never_same
+    )
+    assert verdict.unhealthy == [("s", "ROLLBACK_COMPLETE")]
+
+
+def test_without_a_window_freshness_is_not_checked():
+    """`make deploy-completeness-check` runs outside a deploy and has no window."""
+    module = _load_checker()
+    verdict = module.evaluate(["s"], {"s": _stack(minutes=-9000)}, None, _never_same)
+    assert verdict.ok
+
+
+def test_a_new_stack_uses_its_creation_time():
+    """A stack never updated since creation has no LastUpdatedTime."""
+    module = _load_checker()
+    created = {"StackStatus": "CREATE_COMPLETE", "CreationTime": _SINCE + timedelta(minutes=2)}
+    assert module.evaluate(["s"], {"s": created}, _SINCE, _never_same).ok
+
+
+def test_deployed_stacks_keeps_status_and_times():
+    module = _load_checker()
+    page = {
+        "Stacks": [
+            {"StackName": "s", **_stack(minutes=1), "CreationTime": _SINCE},
+            {"StackName": "t", "StackStatus": "CREATE_COMPLETE", "CreationTime": _SINCE},
+        ]
+    }
+
+    class _Client:
+        def get_paginator(self, name):
+            assert name == "describe_stacks"
+            return type("P", (), {"paginate": lambda self: iter([page])})()
+
+    session = type("S", (), {"client": lambda self, svc: _Client()})()
+    stacks = module.deployed_stacks(session)
+    assert stacks["s"]["StackStatus"] == "UPDATE_COMPLETE"
+    assert module.last_written(stacks["s"]) == _SINCE + timedelta(minutes=1)
+    assert module.last_written(stacks["t"]) == _SINCE
+
+
+def test_same_template_compares_parsed_json(tmp_path):
+    module = _load_checker()
+    (tmp_path / "s.template.json").write_text(json.dumps({"Resources": {"A": {"Type": "X"}}}))
+
+    class _Cfn:
+        def __init__(self, body):
+            self.body = body
+
+        def get_template(self, StackName, TemplateStage):
+            assert TemplateStage == "Original"
+            return {"TemplateBody": self.body}
+
+    path = tmp_path / "s.template.json"
+    assert module.same_template(_Cfn({"Resources": {"A": {"Type": "X"}}}), "s", path)
+    assert module.same_template(_Cfn('{"Resources": {"A": {"Type": "X"}}}'), "s", path)
+    assert not module.same_template(_Cfn({"Resources": {"A": {"Type": "Y"}}}), "s", path)
+
+
+def test_same_template_ignores_non_ascii_that_cloudformation_stored_as_question_marks(tmp_path):
+    """CloudFormation returns a stored template with each non-ASCII character as '?'."""
+    module = _load_checker()
+    path = tmp_path / "s.template.json"
+    path.write_text(
+        json.dumps({"Description": "Auth \u2014 users", "Resources": {}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    class _Cfn:
+        def __init__(self, body):
+            self.body = body
+
+        def get_template(self, StackName, TemplateStage):
+            return {"TemplateBody": self.body}
+
+    assert module.same_template(_Cfn('{"Description": "Auth ? users", "Resources": {}}'), "s", path)
+    assert module.same_template(
+        _Cfn({"Description": "Auth \u2014 users", "Resources": {}}), "s", path
+    )
+    assert not module.same_template(
+        _Cfn('{"Description": "Auth - users", "Resources": {}}'), "s", path
+    )
+
+
+def test_the_wrapper_passes_the_deploy_start_time(sandbox):
+    before = datetime.now(UTC).replace(microsecond=0)
+    _proc, marker = _run(sandbox, "--all")
+    argv = json.loads(marker.read_text())
+    since = datetime.fromisoformat(argv[argv.index("--since") + 1])
+    assert before - timedelta(seconds=5) <= since <= datetime.now(UTC)

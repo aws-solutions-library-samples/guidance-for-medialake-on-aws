@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Makes speech or sound from a prompt with a Models Service audio model,
+  inline or through Wait for Async Job. Several generations in one step with a count. The
+  tenant's per-run generation cap is checked before any call and enforced by the Models
+  Service; a dry run reports the estimate and submits nothing.

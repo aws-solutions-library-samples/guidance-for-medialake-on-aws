@@ -32,30 +32,37 @@ and [usage](usage.md).
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
-| GET | `/prompts` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | query: `pageSize`, `cursor`, `q`, `category`, `inputModality`, `outputModality`, `capability`, `tags`, `status`, `owner`, `sort` | defined by return path; delegated/direct |
+| GET | `/prompts` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | query: `pageSize`, `cursor`, `q`, `promptType`, `worksWith`, `produces`, `tags`, `archived`, `owner`, `sort` | defined by return path; delegated/direct |
 | POST | `/prompts` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | body: `CreatePromptRequest` | 201; standard envelope |
 | PATCH | `/prompts/<prompt_id>` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | path: `prompt_id`<br>body: `UpdatePromptRequest` | 200; standard envelope |
-| DELETE | `/prompts/<prompt_id>` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | path: `prompt_id` | 200; standard envelope |
-| PUT | `/prompts/<prompt_id>/aliases/<alias>` | Alias routes — list, set, delete. | path: `prompt_id`, `alias`<br>body: `SetAliasRequest` | 200; standard envelope |
-| DELETE | `/prompts/<prompt_id>/aliases/<alias>` | Alias routes — list, set, delete. | path: `prompt_id`, `alias` | 200; standard envelope |
-| PUT | `/prompts/<prompt_id>/draft` | Draft routes — get, replace (optimistic-locked), validate, preview-compile. | path: `prompt_id`<br>body: `DraftContentRequest` | 200; standard envelope |
+| POST | `/prompts/<prompt_id>/archive` | Archive replaces ``DELETE``; refused while pipeline bindings exist. | path: `prompt_id` | 200; standard envelope |
+| PUT | `/prompts/<prompt_id>/draft` | Draft routes — get, replace (optimistic-locked), validate, preview-compile. | path: `prompt_id`<br>body: `ContentRequest` | 200; standard envelope |
 | POST | `/prompts/<prompt_id>/draft/compile` | Draft routes — get, replace (optimistic-locked), validate, preview-compile. | path: `prompt_id`<br>body: `DraftCompileRequest` | 200; standard envelope |
 | POST | `/prompts/<prompt_id>/draft/validate` | Draft routes — get, replace (optimistic-locked), validate, preview-compile. | path: `prompt_id` | 200; standard envelope |
 | POST | `/prompts/<prompt_id>/duplicate` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | path: `prompt_id`<br>body: `DuplicatePromptRequest` | 201; standard envelope |
+| PUT | `/prompts/<prompt_id>/labels/<label>` | Label routes — list, set (create or move), delete. | path: `prompt_id`, `label`<br>body: `SetLabelRequest` | 200; standard envelope |
+| DELETE | `/prompts/<prompt_id>/labels/<label>` | Label routes — list, set (create or move), delete. | path: `prompt_id`, `label` | 200; standard envelope |
 | POST | `/prompts/<prompt_id>/restore` | Prompt catalog routes — create, list, get, update, archive, restore, duplicate. | path: `prompt_id` | 200; standard envelope |
-| POST | `/prompts/<prompt_id>/versions` | Version routes — list, get, publish, deprecate. | path: `prompt_id`<br>body: `PublishVersionRequest` | 201; standard envelope |
-| POST | `/prompts/<prompt_id>/versions/<version>/deprecate` | Version routes — list, get, publish, deprecate. | path: `prompt_id`, `version`<br>body: `DeprecateVersionRequest` | 200; standard envelope |
+| POST | `/prompts/<prompt_id>/versions` | Publish the draft. ``bump`` may raise the computed bump (a smaller one is 422); | path: `prompt_id`<br>body: `PublishVersionRequest` | 201; standard envelope |
+| POST | `/prompts/<prompt_id>/versions/preview` | The computed bump, the plain-language signature diff and the bindings a major | path: `prompt_id` | 200; standard envelope |
 | GET | `/prompts/<prompt_ref>` | ``prompt_ref`` is a prompt id or a slug — see ``PromptService.resolve_prompt_id``. | path: `prompt_ref` | 200; standard envelope |
-| GET | `/prompts/<prompt_ref>/aliases` | ``prompt_ref`` is a prompt id or a slug — reads accept either (writes stay id-addressed). | path: `prompt_ref` | 200; standard envelope |
-| POST | `/prompts/<prompt_ref>/bindings/validate` | ``prompt_ref`` is a prompt id or a slug — see ``PromptService.resolve_prompt_id``. | path: `prompt_ref`<br>body: `ValidateBindingsRequest` | 200; standard envelope |
+| GET | `/prompts/<prompt_ref>/bindings` | Bindings routes — validate a node's variable names, write the binding, remove it. | path: `prompt_ref` | 200; standard envelope |
+| POST | `/prompts/<prompt_ref>/bindings/remove` | Bindings routes — validate a node's variable names, write the binding, remove it. | path: `prompt_ref`<br>body: `RemoveBindingsRequest` | 200; standard envelope |
+| POST | `/prompts/<prompt_ref>/bindings/validate` | Bindings routes — validate a node's variable names, write the binding, remove it. | path: `prompt_ref`<br>body: `ValidateBindingsRequest` | 200; standard envelope |
 | POST | `/prompts/<prompt_ref>/compile` | ``prompt_ref`` is a prompt id or a slug — see ``PromptService.resolve_prompt_id``. | path: `prompt_ref`<br>body: `CompileRequest` | 200; standard envelope |
 | GET | `/prompts/<prompt_ref>/draft` | ``prompt_ref`` is a prompt id or a slug — reads accept either (writes stay id-addressed). | path: `prompt_ref` | 200; standard envelope |
 | GET | `/prompts/<prompt_ref>/executions` | ``prompt_ref`` is a prompt id or a slug — reads accept either (writes stay id-addressed). | path: `prompt_ref`<br>query: `pageSize`, `cursor`, `pipelineExecutionId` | defined by return path; delegated/direct |
+| POST | `/prompts/<prompt_ref>/executions` | Record an **Apply**: the chat assistant or an agent followed the | path: `prompt_ref`<br>body: `RecordExecutionRequest` | 201; standard envelope |
 | GET | `/prompts/<prompt_ref>/executions/<execution_id>` | One execution, including the compiled prompt it sent. | path: `prompt_ref`, `execution_id` | 200; standard envelope |
+| GET | `/prompts/<prompt_ref>/export` | Export and import — the whole prompt as YAML in the template ``body.yaml`` shape. | path: `prompt_ref`<br>query: `version` | defined by return path; delegated/direct |
+| GET | `/prompts/<prompt_ref>/labels` | Label routes — list, set (create or move), delete. | path: `prompt_ref` | 200; standard envelope |
 | GET | `/prompts/<prompt_ref>/name-history` | Every display name the prompt has had, oldest first. | path: `prompt_ref` | 200; standard envelope |
+| GET | `/prompts/<prompt_ref>/resolve` | The exact version a reference names, without rendering (pinning). | path: `prompt_ref` | 200; standard envelope |
 | GET | `/prompts/<prompt_ref>/usage` | ``prompt_ref`` is a prompt id or a slug — reads accept either (writes stay id-addressed). | path: `prompt_ref`<br>query: `period` | 200; standard envelope |
 | GET | `/prompts/<prompt_ref>/versions` | ``prompt_ref`` is a prompt id or a slug — reads accept either (writes stay id-addressed). | path: `prompt_ref` | 200; standard envelope |
-| GET | `/prompts/<prompt_ref>/versions/<version>` | ``prompt_ref`` is a prompt id or a slug — reads accept either (writes stay id-addressed). | path: `prompt_ref`, `version` | 200; standard envelope |
+| GET | `/prompts/<prompt_ref>/versions/<version>` | Version routes — list, get, publish preview, publish. | path: `prompt_ref`, `version` | 200; standard envelope |
+| GET | `/prompts/followers` | Everything that follows a model alias: the prompts whose latest version | query: `alias` | 200; standard envelope |
+| POST | `/prompts/import` | Export and import — the whole prompt as YAML in the template ``body.yaml`` shape. | none | 201; standard envelope |
 | POST | `/prompts/update-availability` | Answer update-availability for up to a page of prompt references. | body: `_Request` | 200; standard envelope |
 
 <details>
@@ -66,7 +73,7 @@ Source: `backend/src/prompts/api/routes/prompts.py`
 **Request**
 
 ```http
-GET /prompts?pageSize=<pageSize>&cursor=<cursor>&q=<q>&category=<category>&inputModality=<inputModality>&outputModality=<outputModality>&capability=<capability>&tags=<tags>&status=<status>&owner=<owner>&sort=<sort> HTTP/1.1
+GET /prompts?pageSize=<pageSize>&cursor=<cursor>&q=<q>&promptType=<promptType>&worksWith=<worksWith>&produces=<produces>&tags=<tags>&archived=<archived>&owner=<owner>&sort=<sort> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -97,7 +104,7 @@ Content-Type: application/json
 ```
 
 Body model: `CreatePromptRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `slug`, `description`, `tags`, `teamId`, `draft`.
+Optional fields: `slug`, `description`, `tags`, `teamId`, `promptType`, `draft`, `sourceTemplateId`, `sourceTemplateVersion`.
 
 **Response — 201 (standard envelope)**
 
@@ -150,14 +157,14 @@ Implementation result: `PromptResponse.from_domain(meta)`.
 </details>
 
 <details>
-<summary><code>DELETE /prompts/&lt;prompt_id&gt;</code> — request/response example</summary>
+<summary><code>POST /prompts/&lt;prompt_id&gt;/archive</code> — request/response example</summary>
 
 Source: `backend/src/prompts/api/routes/prompts.py`
 
 **Request**
 
 ```http
-DELETE /prompts/prompt-id-123 HTTP/1.1
+POST /prompts/prompt-id-123/archive HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -179,68 +186,6 @@ Implementation result: `PromptResponse.from_domain(meta)`.
 </details>
 
 <details>
-<summary><code>PUT /prompts/&lt;prompt_id&gt;/aliases/&lt;alias&gt;</code> — request/response example</summary>
-
-Source: `backend/src/prompts/api/routes/aliases.py`
-
-**Request**
-
-```http
-PUT /prompts/prompt-id-123/aliases/alias-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{"version":1}
-```
-
-Body model: `SetAliasRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of AliasResponse(prompt_id=prompt_id, alias=alias, version=body.version, previous_version=previous)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `AliasResponse(prompt_id=prompt_id, alias=alias, version=body.version, previous_version=previous)`.
-
-</details>
-
-<details>
-<summary><code>DELETE /prompts/&lt;prompt_id&gt;/aliases/&lt;alias&gt;</code> — request/response example</summary>
-
-Source: `backend/src/prompts/api/routes/aliases.py`
-
-**Request**
-
-```http
-DELETE /prompts/prompt-id-123/aliases/alias-123 HTTP/1.1
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-**Response — 200 (standard envelope)**
-
-```json
-{
-  "data": "<result of AliasResponse(prompt_id=prompt_id, alias=alias, version=None)>",
-  "meta": {
-    "requestId": "<request-id>",
-    "timestamp": "<ISO-8601>"
-  }
-}
-```
-
-Implementation result: `AliasResponse(prompt_id=prompt_id, alias=alias, version=None)`.
-
-</details>
-
-<details>
 <summary><code>PUT /prompts/&lt;prompt_id&gt;/draft</code> — request/response example</summary>
 
 Source: `backend/src/prompts/api/routes/draft.py`
@@ -252,11 +197,11 @@ PUT /prompts/prompt-id-123/draft HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"category":"<category>","modalityIo":{}}
+{}
 ```
 
-Body model: `DraftContentRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `segments`, `templateVariables`, `slots`, `outputContract`, `invocationContext`, `metadata`.
+Body model: `ContentRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
+Optional fields: `promptType`, `variables`, `cache`, `recommended`, `body`, `produces`, `output`, `variants`, `timeSource`, `instructions`, `segmentDuration`, `definitions`.
 
 **Response — 200 (standard envelope)**
 
@@ -290,7 +235,7 @@ Content-Type: application/json
 ```
 
 Body model: `DraftCompileRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `slots`, `history`.
+Optional fields: `variables`.
 
 **Response — 200 (standard envelope)**
 
@@ -353,8 +298,72 @@ Content-Type: application/json
 ```
 
 Body model: `DuplicatePromptRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
+Optional fields: `version`.
 
 **Response — 201 (standard envelope)**
+
+```json
+{
+  "data": "<result of PromptResponse.from_domain(meta)>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `PromptResponse.from_domain(meta)`.
+
+</details>
+
+<details>
+<summary><code>PUT /prompts/&lt;prompt_id&gt;/labels/&lt;label&gt;</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/labels.py`
+
+**Request**
+
+```http
+PUT /prompts/prompt-id-123/labels/label-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"version":"<version>"}
+```
+
+Body model: `SetLabelRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
+Optional fields: `confirm`.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of PromptResponse.from_domain(meta)>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `PromptResponse.from_domain(meta)`.
+
+</details>
+
+<details>
+<summary><code>DELETE /prompts/&lt;prompt_id&gt;/labels/&lt;label&gt;</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/labels.py`
+
+**Request**
+
+```http
+DELETE /prompts/prompt-id-123/labels/label-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
 
 ```json
 {
@@ -415,7 +424,7 @@ Content-Type: application/json
 ```
 
 Body model: `PublishVersionRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `releaseNotes`.
+Optional fields: `releaseNotes`, `bump`, `moveLabels`, `version`, `sourceTemplateVersion`.
 
 **Response — 201 (standard envelope)**
 
@@ -434,28 +443,23 @@ Implementation result: `VersionResponse.from_domain(version)`.
 </details>
 
 <details>
-<summary><code>POST /prompts/&lt;prompt_id&gt;/versions/&lt;version&gt;/deprecate</code> — request/response example</summary>
+<summary><code>POST /prompts/&lt;prompt_id&gt;/versions/preview</code> — request/response example</summary>
 
 Source: `backend/src/prompts/api/routes/versions.py`
 
 **Request**
 
 ```http
-POST /prompts/prompt-id-123/versions/version-123/deprecate HTTP/1.1
+POST /prompts/prompt-id-123/versions/preview HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
-
-{}
 ```
-
-Body model: `DeprecateVersionRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `message`.
 
 **Response — 200 (standard envelope)**
 
 ```json
 {
-  "data": "<result of VersionResponse.from_domain(deprecated)>",
+  "data": "<result of PublishPreviewResponse.model_validate(service.preview_publish(prompt_id))>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -463,7 +467,7 @@ Optional fields: `message`.
 }
 ```
 
-Implementation result: `VersionResponse.from_domain(deprecated)`.
+Implementation result: `PublishPreviewResponse.model_validate(service.preview_publish(prompt_id))`.
 
 </details>
 
@@ -497,14 +501,14 @@ Implementation result: `PromptResponse.from_domain(meta)`.
 </details>
 
 <details>
-<summary><code>GET /prompts/&lt;prompt_ref&gt;/aliases</code> — request/response example</summary>
+<summary><code>GET /prompts/&lt;prompt_ref&gt;/bindings</code> — request/response example</summary>
 
-Source: `backend/src/prompts/api/routes/aliases.py`
+Source: `backend/src/prompts/api/routes/bindings.py`
 
 **Request**
 
 ```http
-GET /prompts/prompt-ref-123/aliases HTTP/1.1
+GET /prompts/prompt-ref-123/bindings HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -513,7 +517,7 @@ Content-Type: application/json
 
 ```json
 {
-  "data": "<result of {'aliases': aliases}>",
+  "data": "<result of {'items': items}>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -521,7 +525,40 @@ Content-Type: application/json
 }
 ```
 
-Implementation result: `{'aliases': aliases}`.
+Implementation result: `{'items': items}`.
+
+</details>
+
+<details>
+<summary><code>POST /prompts/&lt;prompt_ref&gt;/bindings/remove</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/bindings.py`
+
+**Request**
+
+```http
+POST /prompts/prompt-ref-123/bindings/remove HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"pipelineId":"pipeline-123"}
+```
+
+Body model: `RemoveBindingsRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'removed': removed}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'removed': removed}`.
 
 </details>
 
@@ -541,7 +578,7 @@ Content-Type: application/json
 ```
 
 Body model: `ValidateBindingsRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `alias`, `version`, `slotNames`.
+Optional fields: `version`, `label`, `range`, `variableNames`, `model`, `binding`.
 
 **Response — 200 (standard envelope)**
 
@@ -575,7 +612,7 @@ Content-Type: application/json
 ```
 
 Body model: `CompileRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
-Optional fields: `alias`, `version`, `slots`, `history`.
+Optional fields: `version`, `label`, `range`, `draft`, `inline`, `variables`.
 
 **Response — 200 (standard envelope)**
 
@@ -646,6 +683,40 @@ Implementation result: `paginated_response(items=items, preserve_keys=_VERBATIM,
 </details>
 
 <details>
+<summary><code>POST /prompts/&lt;prompt_ref&gt;/executions</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/usage.py`
+
+**Request**
+
+```http
+POST /prompts/prompt-ref-123/executions HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"source":"<source>","version":"<version>"}
+```
+
+Body model: `RecordExecutionRequest` from `backend/src/prompts/api/models.py`. Required fields are shown above.
+Optional fields: `modelId`, `providerId`, `invocationId`, `promptTokens`, `completionTokens`, `latencyMs`, `status`, `variables`, `compiledPrompt`, `contentDigest`, `agentId`, `conversationId`.
+
+**Response — 201 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'execution_id': execution_id, 'created': created}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'execution_id': execution_id, 'created': created}`.
+
+</details>
+
+<details>
 <summary><code>GET /prompts/&lt;prompt_ref&gt;/executions/&lt;execution_id&gt;</code> — request/response example</summary>
 
 Source: `backend/src/prompts/api/routes/usage.py`
@@ -675,6 +746,58 @@ Implementation result: `record`.
 </details>
 
 <details>
+<summary><code>GET /prompts/&lt;prompt_ref&gt;/export</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/transfer.py`
+
+**Request**
+
+```http
+GET /prompts/prompt-ref-123/export?version=<version> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by Response(status_code=200, content_type='application/yaml', body=body)>
+```
+
+Implementation result: `Response(status_code=200, content_type='application/yaml', body=body)`.
+
+</details>
+
+<details>
+<summary><code>GET /prompts/&lt;prompt_ref&gt;/labels</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/labels.py`
+
+**Request**
+
+```http
+GET /prompts/prompt-ref-123/labels HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of LabelsResponse(prompt_id=prompt_id, labels=service.list_labels(prompt_id))>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `LabelsResponse(prompt_id=prompt_id, labels=service.list_labels(prompt_id))`.
+
+</details>
+
+<details>
 <summary><code>GET /prompts/&lt;prompt_ref&gt;/name-history</code> — request/response example</summary>
 
 Source: `backend/src/prompts/api/routes/prompts.py`
@@ -700,6 +823,35 @@ Content-Type: application/json
 ```
 
 Implementation result: `{'prompt_id': prompt_id, 'revisions': service.name_history(prompt_id)}`.
+
+</details>
+
+<details>
+<summary><code>GET /prompts/&lt;prompt_ref&gt;/resolve</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/compile.py`
+
+**Request**
+
+```http
+GET /prompts/prompt-ref-123/resolve HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of ResolveReferenceResponse(prompt_id=prompt_id, slug=meta.slug, version=resolved, content_digest=vers\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `ResolveReferenceResponse(prompt_id=prompt_id, slug=meta.slug, version=resolved, content_digest=vers…`.
 
 </details>
 
@@ -791,6 +943,64 @@ Implementation result: `VersionResponse.from_domain(resolved)`.
 </details>
 
 <details>
+<summary><code>GET /prompts/followers</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/bindings.py`
+
+**Request**
+
+```http
+GET /prompts/followers?alias=<alias> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'alias': alias, 'prompts': [{'promptId': m.prompt_id, 'slug': m.slug, 'name': m.name, 'version': m\u2026>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'alias': alias, 'prompts': [{'promptId': m.prompt_id, 'slug': m.slug, 'name': m.name, 'version': m…`.
+
+</details>
+
+<details>
+<summary><code>POST /prompts/import</code> — request/response example</summary>
+
+Source: `backend/src/prompts/api/routes/transfer.py`
+
+**Request**
+
+```http
+POST /prompts/import HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 201 (standard envelope)**
+
+```json
+{
+  "data": "<result of PromptResponse.from_domain(meta)>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `PromptResponse.from_domain(meta)`.
+
+</details>
+
+<details>
 <summary><code>POST /prompts/update-availability</code> — request/response example</summary>
 
 Source: `backend/src/prompts/api/routes/update_availability.py`
@@ -802,7 +1012,7 @@ POST /prompts/update-availability HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 
-{"refs":[{"promptId":"prompt-123","version":1}]}
+{"refs":[{"promptId":"prompt-123"}]}
 ```
 
 Body model: `_Request` from `backend/src/prompts/api/routes/update_availability.py`. Required fields are shown above.

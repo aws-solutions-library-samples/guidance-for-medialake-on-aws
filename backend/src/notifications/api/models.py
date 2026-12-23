@@ -11,7 +11,7 @@ Provides:
 
 from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from shared_utilities.models import BaseRequest, BaseResponse
 
 from models import NotificationPriority, NotificationType
@@ -24,12 +24,27 @@ from models import NotificationPriority, NotificationType
 class SendNotificationRequest(BaseRequest):
     """Request body for POST /notifications/send.
 
-    Writes one notification into a member's inbox. There is no ``tenantId``: the
+    Writes one notification into each recipient's inbox. There is no ``tenantId``: the
     notification lands in the caller's own tenant, taken from the token, so a
     caller cannot address another tenant's inboxes. An unknown field is a 400.
+
+    Recipients are people (``recipientUserIds``) and teams (``recipientTeamIds``), at least
+    one of the two. The route expands the teams and sends once per distinct person.
     """
 
-    recipient_user_id: str = Field(..., min_length=1, description="Target user ID")
+    # shortcut: the lists are capped at 1000 users and 100 teams to bound the request;
+    # the recipient limit itself (``max_recipients``) is checked after teams are expanded.
+    recipient_user_ids: list[str] = Field(
+        default_factory=list, max_length=1000, description="Target user IDs"
+    )
+    recipient_team_ids: list[str] = Field(
+        default_factory=list, max_length=100, description="Target team IDs, expanded to members"
+    )
+    #: The most distinct people one call may reach, after teams are expanded and duplicates
+    #: removed. Over it the call answers 422 and sends nothing. Absent means 200.
+    max_recipients: int | None = Field(
+        default=None, ge=1, le=200, description="Most recipients this call may reach"
+    )
     notification_type: NotificationType = Field(..., description="Type of notification")
     #: The caller's stable id for the occurrence this notification is about (a job
     #: id, an event id). Sending the same key twice for the same recipient and
@@ -57,6 +72,19 @@ class SendNotificationRequest(BaseRequest):
     group_key: str | None = Field(
         default=None, description="Grouping key for notification batching"
     )
+
+    @field_validator("recipient_user_ids", "recipient_team_ids")
+    @classmethod
+    def _ids_are_not_blank(cls, value: list[str]) -> list[str]:
+        if any(not item or not item.strip() for item in value):
+            raise ValueError("ids must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def _has_a_recipient(self) -> "SendNotificationRequest":
+        if not self.recipient_user_ids and not self.recipient_team_ids:
+            raise ValueError("recipientUserIds or recipientTeamIds must name at least one")
+        return self
 
     @field_validator("action_url")
     @classmethod
@@ -150,12 +178,6 @@ class NotificationPreferencesResponse(BaseResponse):
     toast_disabled_types: list[NotificationType] = Field(default_factory=list)
     email_enabled: bool = True
     push_enabled: bool = True
-
-
-class SendNotificationResponse(BaseResponse):
-    """Response body for POST /notifications/send."""
-
-    notification_id: str
 
 
 class UnreadCountResponse(BaseResponse):

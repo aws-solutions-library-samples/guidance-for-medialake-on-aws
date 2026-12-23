@@ -348,6 +348,19 @@ export const SKELETON_GRIDS = {
       'grid-cols-3 @min-[640px]:grid-cols-4 @min-[1000px]:grid-cols-6 @min-[1500px]:grid-cols-8 @min-[2000px]:grid-cols-10',
   },
   /**
+   * `relationship-list`'s `tiles` grid: small square tiles, about TWICE the density of the
+   * `cards` ladder at every tier (cards 2 / 3 / 4 / 5 / 6 / 7 / 8 across, tiles 4 / 6 / 8 /
+   * 10 / 12 / 14 / 16), so a counterpart with art of its own still reads as a picture but
+   * a long list of them is a glance rather than a scroll.
+   */
+  relationshipTiles: {
+    narrowColumns: 4,
+    wideColumns: 6,
+    maxColumns: 16,
+    className:
+      'grid-cols-4 @min-[640px]:grid-cols-6 @min-[900px]:grid-cols-8 @min-[1200px]:grid-cols-10 @min-[1600px]:grid-cols-12 @min-[1900px]:grid-cols-14 @min-[2200px]:grid-cols-16',
+  },
+  /**
    * `hierarchy-cards`' ancestor-card grid.
    *
    * The SAME ladder as the relationship cards, because it draws the same card: an ancestor
@@ -456,6 +469,14 @@ export const SECTION_SKELETONS: Record<ViewComponentKey, SkeletonSpec> = {
     itemWeight: WEIGHT_METADATA_LINE,
     staticWeight: WEIGHT_STATIC_DEFAULT,
   },
+  // One row of label-over-value facts: `micro-1` label + `text-xs` value + the flex gap,
+  // reserved as ONE row (a narrow width wraps and settles inside the section).
+  'facts-strip': {
+    mode: 'static',
+    height: MICRO_1_LINE + TEXT_XS_LINE + 2,
+    itemWeight: WEIGHT_METADATA_LINE,
+    staticWeight: WEIGHT_STATIC_DEFAULT,
+  },
   // A GRID, not a list: four tiles are two ~200px rows at the narrow tier
   // and one at the design width, never the four `mode: 'items'` reserved.
   'asset-gallery': {
@@ -503,6 +524,17 @@ export const SECTION_SKELETONS: Record<ViewComponentKey, SkeletonSpec> = {
     mode: 'static',
     height: 120,
     itemWeight: WEIGHT_TIMELINE_MARKER,
+    staticWeight: WEIGHT_STATIC_DEFAULT,
+  },
+  // One 28px track (name line + 12px lane + gap) per link, preview default 8, plus the
+  // count-free list chrome and the 14px axis line above the tracks.
+  'segment-bar': {
+    mode: 'items',
+    height: 28,
+    itemSource: 'previewSize',
+    defaultItemCount: 8,
+    chrome: RELATIONSHIP_FOOTER + MICRO_1_LINE,
+    itemWeight: WEIGHT_LIST_ROW,
     staticWeight: WEIGHT_STATIC_DEFAULT,
   },
   // Hole #1 in the source table — see the module doc.
@@ -578,6 +610,21 @@ export const RELATIONSHIP_CHIPS_SKELETON: SkeletonSpec = {
 };
 
 /**
+ * `relationship-list` rendered as tiles: a ~104px square tile (thumbnail over a name and one
+ * subtitle line), preview default 12. At the narrow tier that is three rows.
+ */
+export const RELATIONSHIP_TILES_SKELETON: SkeletonSpec = {
+  mode: 'grid',
+  height: 104,
+  grid: SKELETON_GRIDS.relationshipTiles,
+  itemSource: 'previewSize',
+  defaultItemCount: 12,
+  chrome: RELATIONSHIP_LIST_CHROME,
+  itemWeight: WEIGHT_LIST_ROW,
+  staticWeight: WEIGHT_STATIC_DEFAULT,
+};
+
+/**
  * `relationship-list`'s `parts` renderer: one row per story part with a kind badge, the
  * time range, the name and two clamped description lines, so taller than a list row.
  * `proposals` rows are list rows and keep the list skeleton.
@@ -610,6 +657,9 @@ export function sectionSkeletonSpec(section: ViewSectionDefinition): SkeletonSpe
   }
   if (section.component === 'relationship-list' && renderer === 'chips') {
     return RELATIONSHIP_CHIPS_SKELETON;
+  }
+  if (section.component === 'relationship-list' && renderer === 'tiles') {
+    return RELATIONSHIP_TILES_SKELETON;
   }
   if (section.component === 'relationship-list' && renderer === 'parts') {
     return RELATIONSHIP_PARTS_SKELETON;

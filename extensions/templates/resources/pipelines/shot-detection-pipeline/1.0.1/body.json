@@ -1,0 +1,306 @@
+{
+  "description": "Native shot detection on DINOv2: extract frames from the asset's existing viewing proxy, embed a coarse grid through the Models Service, and publish the video.shots lane. Runs no MediaConvert job of its own — frame-extract-plan resolves the proxy the default video pipeline already registered, so the same transcode is not paid for twice.",
+  "nodes": [
+    {
+      "instanceId": "n_trigger",
+      "nodeType": "manual-trigger",
+      "alias": "manual_trigger",
+      "label": "Detect Shots",
+      "category": "trigger",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 0,
+        "y": 220
+      },
+      "configuration": {
+        "accepts": [
+          "video"
+        ],
+        "trigger_form": [],
+        "payload": {}
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_plan",
+      "nodeType": "frame-extract-plan",
+      "alias": "extract_plan",
+      "label": "Plan Extraction Windows",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "fps": "${coarse_fps}",
+        "windowSeconds": "${extract_window_seconds}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract_windows",
+      "nodeType": "map-items",
+      "alias": "extract_windows",
+      "label": "Fan Out Over Windows",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "windows",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${extract_concurrency}",
+        "max_iterations": 500,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_extract"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_extract",
+      "nodeType": "extract-frames",
+      "alias": "extract_frames",
+      "label": "Extract Window",
+      "category": "media_processing",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 380
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "jpegQuality": 3
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_shot_plan",
+      "nodeType": "shot-plan",
+      "alias": "shot_plan",
+      "label": "Plan Embed Batches",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1120,
+        "y": 220
+      },
+      "configuration": {
+        "sourceFps": "{{nodes.extract_plan.output.extracted_fps}}",
+        "acknowledgeUncalibratedGrid": false,
+        "framesPrefix": "{{nodes.extract_plan.output.frames_prefix}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_batches",
+      "nodeType": "map-items",
+      "alias": "embed_batches",
+      "label": "Fan Out Over Batches",
+      "category": "flow",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1400,
+        "y": 220
+      },
+      "configuration": {
+        "execution_mode": "inline",
+        "items_path": "batches",
+        "chunking": {
+          "strategy": "size",
+          "chunk_size": 1
+        },
+        "max_concurrency": "${max_concurrency}",
+        "max_iterations": 1000,
+        "min_items": 1,
+        "processor": {
+          "node_instance_id": "n_shot_embed"
+        },
+        "failure_policy": {
+          "mode": "fail_fast"
+        },
+        "reduce": {
+          "strategy": "manifest"
+        }
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_shot_embed",
+      "nodeType": "shot-embed",
+      "alias": "shot_embed",
+      "label": "Embed Frames",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1680,
+        "y": 220
+      },
+      "configuration": {},
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_shot_detect",
+      "nodeType": "shot-detect",
+      "alias": "shot_detect",
+      "label": "Detect Shot Boundaries",
+      "category": "content_analysis",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 1960,
+        "y": 220
+      },
+      "configuration": {
+        "mapManifestUri": "{{nodes.embed_batches.output.manifest_uri}}",
+        "frameStride": "{{nodes.shot_plan.output.frame_stride}}",
+        "sourceFps": "{{nodes.shot_plan.output.source_fps}}",
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_write_shots",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_shots",
+      "label": "Publish Shots Lane",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 220
+      },
+      "configuration": {
+        "assetId": "{{nodes.manual_trigger.output.asset_id}}",
+        "grain": "segments",
+        "segmentsNamespace": "video.shots",
+        "itemsSourceUri": "{{nodes.shot_detect.output.shots.uri}}",
+        "commit": true,
+        "skipIfEmpty": true,
+        "fail_on_invalid": true
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
+      "instanceId": "n_store_centroids",
+      "nodeType": "store-embeddings",
+      "alias": "store_centroids",
+      "label": "Store Shot Centroids",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 2240,
+        "y": 420
+      },
+      "configuration": {
+        "replaceAssetVectors": true,
+        "failOnEmpty": false,
+        "modelId": "dinov2-vits14-reg-cls",
+        "routes": [
+          {
+            "representation": "visual",
+            "granularity": "segment",
+            "routeAlias": "${shot_centroid_route_alias}"
+          }
+        ],
+        "onUnmapped": "fail"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_trigger_plan",
+      "source": "n_trigger",
+      "sourceHandle": "trigger",
+      "target": "n_extract_plan",
+      "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_windows",
+      "source": "n_extract_plan",
+      "sourceHandle": "plan",
+      "target": "n_extract_windows",
+      "targetHandle": "input",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_windows_shotplan",
+      "source": "n_extract_windows",
+      "sourceHandle": "output",
+      "target": "n_shot_plan",
+      "targetHandle": "frames_output",
+      "dataType": "data",
+      "isPrimary": true
+    },
+    {
+      "id": "e_plan_batches",
+      "source": "n_shot_plan",
+      "sourceHandle": "embed_plan",
+      "target": "n_batches",
+      "targetHandle": "input",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_batches_detect",
+      "source": "n_batches",
+      "sourceHandle": "output",
+      "target": "n_shot_detect",
+      "targetHandle": "embed_manifest",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_shot_detect_store",
+      "source": "n_shot_detect",
+      "sourceHandle": "centroids",
+      "target": "n_store_centroids",
+      "targetHandle": "embeddings",
+      "dataType": "any",
+      "isPrimary": false
+    },
+    {
+      "id": "e_store_write_shots",
+      "source": "n_store_centroids",
+      "sourceHandle": "stored",
+      "target": "n_write_shots",
+      "targetHandle": "upstream_result",
+      "dataType": "any",
+      "isPrimary": true
+    }
+  ],
+  "settings": {
+    "autoStart": false,
+    "timeout": 28800,
+    "maxConcurrentExecutions": 10
+  },
+  "variables": null
+}

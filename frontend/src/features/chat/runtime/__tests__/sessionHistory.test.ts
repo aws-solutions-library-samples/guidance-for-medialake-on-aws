@@ -21,6 +21,17 @@ const media = {
   payload: { jobId: 'j1', jobStatus: 'queued', toolCallId: 'c1', sourceAssetIds: [] },
 };
 
+describe('loadSessionHistory for a conversation that exists in the page only', () => {
+  it('reads nothing from the server and restores nothing', async () => {
+    loadAgUiHistory.mockReset();
+    const { getChatState } = await import('../../store/chatStore');
+    const id = getChatState().actions.openLaunchConversation();
+    const repository = await loadSessionHistory(id);
+    expect(loadAgUiHistory).not.toHaveBeenCalled();
+    expect(repository.messages).toEqual([]);
+  });
+});
+
 describe('loadSessionHistory', () => {
   it('restores media.generated parts as ml.part data parts, ahead of the text', async () => {
     loadAgUiHistory.mockResolvedValue([

@@ -35,12 +35,15 @@
  */
 
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ChevronRight, Link2 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Button, Chip, Skeleton } from '@/shared/components/ui/primitives';
 import { formatDate } from '@/shared/utils';
+import { usePermission } from '@/authorization';
 import type { RelationshipSectionRow } from '../../api';
+import { usePersonName } from '../../api/people';
+import { useCountRepeatsBand } from '../bandCounts';
 import { AUTHORING_GAP_CLASS, DESIGNED_EMPTY_CLASS } from '../emptyBlocks';
 import { sectionSkeletonHeight } from '../sectionSkeletons';
 import { edgeDateText } from '../edgeDates';
@@ -50,6 +53,8 @@ import { useViewSurface } from '../ViewSurfaceContext';
 import {
   isInTrash,
   isTombstone,
+  linkedByLabel,
+  linkedByNeedsDirectory,
   type EdgeCell,
   type OverflowFooter,
 } from './relationshipSectionModel';
@@ -202,6 +207,10 @@ export function RelationshipEmpty({
  * `sectionPrimaryCount`, which is summary-only, and is therefore on screen while
  * the section query is still pending.
  *
+ * It is left out when the section is the only counted member of a drawn group band and
+ * the band already shows the same number (`bandCounts.ts`): the same figure twice, one
+ * above the other, reads as two different facts.
+ *
  * `null` = countless, which renders nothing. `0` is a REAL zero and renders — the
  * same rule the jump-chip badge keeps ("a gap, not a hidden section").
  */
@@ -213,7 +222,8 @@ export function RelationshipCount({
   count: number | null;
 }) {
   const { t } = useI18n('entities');
-  if (count === null) return null;
+  const repeatsBand = useCountRepeatsBand(sectionId, count);
+  if (count === null || repeatsBand) return null;
   return (
     <p
       data-testid={`relationship-count-${sectionId}`}
@@ -375,6 +385,7 @@ export function CounterpartLink({
  * is itself an anchor. Never an `onClose` chip in here.
  */
 export function EdgeValue({ cell }: { cell: EdgeCell }) {
+  const { t } = useI18n('entities');
   switch (cell.kind) {
     case 'date':
       return (
@@ -400,8 +411,11 @@ export function EdgeValue({ cell }: { cell: EdgeCell }) {
       // An em-dash, not an empty cell: the column exists because the author asked
       // for it, so the row has to say "nothing here" rather than look broken.
       return (
-        <span aria-hidden="true" className="text-ev-micro-muted">
-          {'\u2014'}
+        // The dash alone reads as "none", "unknown" or "not applicable". The words say
+        // which: nothing was recorded here.
+        <span className="text-ev-micro-muted" title={t('VIEW_RENDERER.RELATIONSHIP_VALUE_ABSENT')}>
+          <span aria-hidden="true">{'\u2014'}</span>
+          <span className="sr-only">{t('VIEW_RENDERER.RELATIONSHIP_VALUE_ABSENT')}</span>
         </span>
       );
   }
@@ -410,22 +424,66 @@ export function EdgeValue({ cell }: { cell: EdgeCell }) {
 /**
  * The trailing provenance cell — who made the link, and when.
  *
- * `createdBy` reaches the row because the read-plane projection already
- * carries `created_by` (a mapped `keyword` on `entities-relationships-*`), so
- * the route only had to surface it on the row shape. What does NOT reach a
- * relationship row: `modelId`, `confidence` and any run id — so this deliberately
- * does not reuse `metadataSectionModel.provenanceOf`, which needs five fields none
- * of which arrive here, and it invents no ✦ system marker.
+ * The row's `linkedBy` names the actor (see `linkedByLabel`): a pipeline by its name at
+ * write time, as a link to its run for a caller who may open runs; an agent by name; a
+ * person by their directory name; anything else as the platform. The raw actor id is
+ * never the visible text. It stays reachable as the cell's `title`, for support.
+ *
+ * What still does NOT reach a relationship row: `modelId` and `confidence`. Those live on
+ * a metadata VERSION, not on an edge, so nothing here claims them.
  */
 export function RelationshipProvenance({ row }: { row: RelationshipSectionRow }) {
   const { t } = useI18n('entities');
-  const author = row.createdBy?.trim();
+  const { can } = usePermission();
+  // The directory is read only for a row whose writer is, or may be, a person.
+  const resolvePerson = usePersonName({ enabled: linkedByNeedsDirectory(row) });
+  const who = linkedByLabel(row, resolvePerson);
   const linkedAt = row.createdAt ? formatDate(row.createdAt) : '';
+  const actorId = row.linkedBy?.id || row.createdBy?.trim() || undefined;
+
+  let label: string;
+  switch (who.kind) {
+    case 'pipeline':
+      label = who.name
+        ? t('ACTIVITY.ACTOR_PIPELINE', { name: who.name })
+        : t('VIEW_RENDERER.LINKED_BY_PIPELINE');
+      break;
+    case 'agent':
+      label = who.name
+        ? t('ACTIVITY.ACTOR_AGENT', { name: who.name })
+        : t('VIEW_RENDERER.LINKED_BY_AGENT');
+      break;
+    case 'person':
+      label =
+        who.name === ''
+          ? t('ACTIVITY.ACTOR_FORMER_USER')
+          : (who.name ?? t('ACTIVITY.ACTOR_PERSON'));
+      break;
+    case 'system':
+      label = t('ACTIVITY.ACTOR_SYSTEM');
+      break;
+    default:
+      label = t('VIEW_RENDERER.METADATA_UNKNOWN_AUTHOR');
+  }
+
+  const runId = who.kind === 'pipeline' ? who.executionId : '';
   return (
-    <span className="flex min-w-0 flex-col">
-      <span className="truncate text-micro-1 text-text-secondary">
-        {author || t('VIEW_RENDERER.METADATA_UNKNOWN_AUTHOR')}
-      </span>
+    <span className="flex min-w-0 flex-col" data-linked-by={who.kind}>
+      {runId && can('read', 'PipelineExecution') ? (
+        <Link
+          to="/workflows/executions"
+          search={{ executionId: runId }}
+          title={actorId}
+          data-testid={`relationship-linked-by-run-${row.relationshipId}`}
+          className="truncate text-micro-1 text-primary underline-offset-2 hover:underline"
+        >
+          {label}
+        </Link>
+      ) : (
+        <span className="truncate text-micro-1 text-text-secondary" title={actorId}>
+          {label}
+        </span>
+      )}
       {linkedAt ? (
         <span className="font-mono text-micro-2 text-ev-micro-muted">
           {t('VIEW_RENDERER.RELATIONSHIP_LINKED_ON', { date: linkedAt })}

@@ -19,10 +19,9 @@ than the two names that happened to break.
 from __future__ import annotations
 
 import json
-import pathlib
 from collections import defaultdict
 
-import pytest
+from tests._app_synth import shared_app_assembly
 
 #: ``resource type -> property holding its physical name``.
 #:
@@ -55,21 +54,18 @@ def _physical_name(resource_type: str, properties: dict) -> str | None:
 
 
 def _templates() -> list[tuple[str, dict]]:
-    out = pathlib.Path(__file__).resolve().parent.parent.parent / "cdk.out"
-    templates: list[tuple[str, dict]] = []
-    for path in sorted(out.glob("*.template.json")):
-        try:
-            templates.append((path.name, json.loads(path.read_text())))
-        except (OSError, json.JSONDecodeError):  # pragma: no cover - defensive
-            continue
+    """Every stack template of the run's shared app synth (no ``cdk synth`` needed)."""
+    templates = [
+        (path.name, json.loads(path.read_text()))
+        for path in sorted(shared_app_assembly().glob("*.template.json"))
+    ]
+    assert templates, "the shared synth produced no stack templates"
     return templates
 
 
 class TestPhysicalNamesDoNotCollide:
     def test_no_two_resources_in_a_stack_share_a_physical_name(self) -> None:
         templates = _templates()
-        if not templates:
-            pytest.skip("no synthesised templates; run `cdk synth` first")
 
         problems: list[str] = []
         for stack_name, template in templates:
@@ -95,15 +91,11 @@ class TestPhysicalNamesDoNotCollide:
         """S3 bucket names are GLOBAL, so two stacks in one account collide too — and that
         failure names the other stack, which at least points somewhere."""
         templates = _templates()
-        if not templates:
-            pytest.skip("no synthesised templates; run `cdk synth` first")
 
         owners: dict[str, list[str]] = defaultdict(list)
         for stack_name, template in templates:
-            # Only the environment being deployed. cdk.out can hold templates from a
-            # previous synth under a different prefix, and those are not a real conflict.
-            if not stack_name.startswith("m2-dev"):
-                continue
+            # The shared assembly is a fresh synth, so every stack in it is one real
+            # deployment's stack set (the old cdk.out filter on "m2-dev" is not needed).
             for logical_id, resource in template.get("Resources", {}).items():
                 if resource.get("Type") != "AWS::S3::Bucket":
                     continue

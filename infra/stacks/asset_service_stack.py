@@ -418,6 +418,7 @@ class AssetServiceStack(Stack):
                 "REVIEWS_TABLE_NAME": reviews_table_name,
                 # Resolver caps and the comment engine's caps.
                 **props.limits.assets_env(),
+                **props.limits.lane_maintenance_env(),
             },
             exclude=[*COMMON_EXCLUDE],
             # Provisioned concurrency comes from the config hierarchy
@@ -473,8 +474,8 @@ class AssetServiceStack(Stack):
         )
         # The sanctioned verification read — resolve
         # created_by_run_id == node_run_id → owning execution's true
-        # is_test/draft binding via the Pipelines Service internal route
-        # (IAM SigV4). Failures in the write path fail closed to candidate.
+        # is_test/draft binding via the public Pipelines route (pipelines:read,
+        # SigV4). Failures in the write path fail closed to candidate.
         self._api_fn.function.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["execute-api:Invoke"],
@@ -495,10 +496,6 @@ class AssetServiceStack(Stack):
                 resources=[
                     f"arn:aws:execute-api:{self.region}:{self.account}:"
                     "*/*/GET/v1/connectors/*/storage-root",
-                    # The connectors that copy into a connector, checked before a copy's
-                    # tags record an asset's source (create_asset).
-                    f"arn:aws:execute-api:{self.region}:{self.account}:"
-                    "*/*/GET/v1/connectors/*/copy-targets",
                 ],
             )
         )
@@ -669,10 +666,11 @@ class AssetServiceStack(Stack):
         # find a live-source asset's store credential. Bound on THIS role only (its own
         # ``medialake:service-ids`` tag, overriding the stack-wide AssetServiceStack
         # ids at a higher priority), so no other role of this stack may act as
-        # media-service and the media Lambda acts as no assets identity.
+        # media-service and the media Lambda acts as no assets identity. It keeps the
+        # release flags reader, which every role of the stack carries.
         Tags.of(self._media_api_fn.function.role).add(
             ServiceIdentity.SERVICE_IDS_TAG,
-            ServiceIdentity.tag_value(ServiceIdentity.BY_ROLE["MediaApiFn"]),
+            ServiceIdentity.tag_value(ServiceIdentity.ids_for_role("MediaApiFn")),
             include_resource_types=["AWS::IAM::Role"],
             priority=ServiceIdentity.ROLE_TAG_PRIORITY,
         )
@@ -799,7 +797,11 @@ class AssetServiceStack(Stack):
             handler="handler.handler",
             description="Lane Maintenance Worker — split-commit finisher and purge sweep",
             domain_layer=assets_domain_layer,
-            environment_variables=common_env,
+            environment_variables={
+                **common_env,
+                **lane_maintenance_env,
+                **props.limits.lane_maintenance_env(),
+            },
             exclude=COMMON_EXCLUDE,
         )
         lane_maintenance_fn.function.add_event_source(
@@ -809,6 +811,8 @@ class AssetServiceStack(Stack):
                 report_batch_item_failures=True,
             )
         )
+        # An unfinished version is looked at again: the worker re-sends its own message.
+        lane_maintenance_queue.grant_send_messages(lane_maintenance_fn.function)
         # The finisher emits the `written` event the request would have (AssetMetadataUpdated).
         events.EventBus.from_event_bus_name(
             self, "LaneMaintenanceAppBus", props.event_bus_name
@@ -861,6 +865,46 @@ class AssetServiceStack(Stack):
                     )
                 ],
             )
+        )
+
+        # 2c. A removed representation's files (EventBridge → SQS → Trash Purge Worker).
+        # POST /assets/{id}/representations/{rep}/remove deletes the rows and records
+        # RepresentationRemoved (naming the managed files) in one transaction; the outbox
+        # publishes it. The files are deleted by the trash purge worker, the one role the
+        # derived bucket exempts for deletes, never by the assets API role. A refused delete
+        # is redelivered, then dead-lettered, and the DLQ alarms (ManagedQueue).
+        removed_files_mq = ManagedQueue(
+            self,
+            "RemovedRepresentationFiles",
+            ManagedQueueProps(
+                name="assets-removed-representation-files",
+                environment=environment,
+                resource_prefix=resource_prefix,
+                domain="assets",
+                alarm_topic=observability.alarm_topic,
+                escalator_function_arn=observability.escalator_function_arn,
+                visibility_timeout=Duration.seconds(360),
+                removal_policy=props.removal_policy,
+            ),
+        )
+        trash_purge_fn.function.add_event_source(
+            lambda_events.SqsEventSource(
+                removed_files_mq.queue,
+                batch_size=10,
+                report_batch_item_failures=True,
+            )
+        )
+        app_bus_rule(
+            self,
+            "RemovedRepresentationFilesRule",
+            event_bus=events.EventBus.from_event_bus_name(
+                self, "RemovedRepresentationFilesBus", props.event_bus_name
+            ),
+            event_pattern=events.EventPattern(
+                source=["media-lake.assets"],
+                detail_type=["RepresentationRemoved"],
+            ),
+            targets=[AppBusTarget.queue(removed_files_mq.queue)],
         )
 
         # 3. Connector Deletion Worker (EventBridge → SQS → Lambda)
@@ -1065,59 +1109,10 @@ class AssetServiceStack(Stack):
             environment=environment,
         )
 
-        # 4b. Apply Technical Metadata Worker (EventBridge → SQS → Lambda)
-        # Persists technical media info extracted by the source-media-info
-        # pipeline node onto the asset's metadata (default 'technical' namespace).
-        apply_tech_metadata_mq = ManagedQueue(
-            self,
-            "ApplyTechnicalMetadata",
-            ManagedQueueProps(
-                name="assets-apply-tech-metadata",
-                environment=environment,
-                resource_prefix=resource_prefix,
-                domain="assets",
-                alarm_topic=observability.alarm_topic,
-                escalator_function_arn=observability.escalator_function_arn,
-                visibility_timeout=Duration.seconds(360),
-                removal_policy=props.removal_policy,
-            ),
+        # The app bus, for the rules below that consume what pipeline nodes publish.
+        node_events_bus = events.EventBus.from_event_bus_name(
+            self, "NodeEventsBus", props.event_bus_name
         )
-        apply_tech_metadata_queue = apply_tech_metadata_mq.queue
-
-        apply_tech_metadata_fn = factory.worker_function(
-            "ApplyTechnicalMetadataFn",
-            execution_role=factory.role_class("asset-event-workers"),
-            entry="backend/src/assets/workers/apply_technical_metadata",
-            handler="handler.handler",
-            description="Applies source-media-info technical metadata onto assets",
-            domain_layer=assets_domain_layer,
-            environment_variables=common_env,
-            exclude=COMMON_EXCLUDE,
-        )
-        apply_tech_metadata_fn.function.add_event_source(
-            lambda_events.SqsEventSource(
-                apply_tech_metadata_queue,
-                batch_size=10,
-                report_batch_item_failures=True,
-            )
-        )
-
-        # EventBridge rule: media-lake.nodes / SourceMediaInfoExtracted → SQS queue
-        tech_meta_bus = events.EventBus.from_event_bus_name(
-            self, "TechMetaBus", props.event_bus_name
-        )
-        app_bus_rule(
-            self,
-            "SourceMediaInfoExtractedRule",
-            event_bus=tech_meta_bus,
-            event_pattern=events.EventPattern(
-                source=["media-lake.nodes"],
-                detail_type=["SourceMediaInfoExtracted"],
-            ),
-            targets=[AppBusTarget.queue(apply_tech_metadata_queue)],
-        )
-        # The worker republishes AssetMetadataUpdated so the asset is re-indexed.
-        tech_meta_bus.grant_put_events_to(apply_tech_metadata_fn.function)
 
         # 4b'. Review Decision Worker (EventBridge → SQS → Lambda): an approved
         # review publishes the lane versions it reviewed (a crop plan held for review).
@@ -1154,7 +1149,7 @@ class AssetServiceStack(Stack):
         events.Rule(
             self,
             "ReviewDecisionRule",
-            event_bus=tech_meta_bus,
+            event_bus=node_events_bus,
             event_pattern=events.EventPattern(
                 source=[ReviewService.EVENT_SOURCE],
                 detail_type=["ReviewDecisionSubmitted"],
@@ -1165,7 +1160,7 @@ class AssetServiceStack(Stack):
             targets=[events_targets.SqsQueue(review_decision_mq.queue)],
         )
         # It republishes MetadataAliasUpdated, and re-reads the decision from the review.
-        tech_meta_bus.grant_put_events_to(review_decision_fn.function)
+        node_events_bus.grant_put_events_to(review_decision_fn.function)
         for statement in self._reviews_read_statements(reviews_table_name, kms_key_arn):
             review_decision_fn.function.add_to_role_policy(statement)
 
@@ -1216,11 +1211,31 @@ class AssetServiceStack(Stack):
                 report_batch_item_failures=True,
             )
         )
+        # The worker also fills the named fields of every per-file block from the tags it
+        # stores: it lists the active ``representation`` blocks and reads each one's compiled
+        # artifact (two GET routes, both signed), and it announces the source file's written
+        # namespaces with AssetMetadataUpdated so the asset is reindexed. publish_events reports
+        # a failed PutEvents by returning None, so without the grant the reindex never fires.
+        apply_embedded_fn.function.add_environment(
+            EnvVars.PLATFORM_API_BASE_URL, api_gateway_endpoint
+        )
+        apply_embedded_fn.function.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["execute-api:Invoke"],
+                resources=[
+                    f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/v1/schemas/blocks",
+                    f"arn:aws:execute-api:{self.region}:{self.account}:*/*/GET/v1/schemas/blocks/*",
+                ],
+            )
+        )
+        events.EventBus.from_event_bus_name(
+            self, "AppBusEmbeddedMetadataPublish", props.event_bus_name
+        ).grant_put_events_to(apply_embedded_fn.function)
 
         app_bus_rule(
             self,
             "EmbeddedMetadataExtractedRule",
-            event_bus=tech_meta_bus,
+            event_bus=node_events_bus,
             event_pattern=events.EventPattern(
                 source=["media-lake.nodes"],
                 detail_type=["EmbeddedMetadataExtracted"],
@@ -1275,7 +1290,11 @@ class AssetServiceStack(Stack):
             ),
             event_pattern=events.EventPattern(
                 source=[SchemaService.EVENT_SOURCE],
-                detail_type=[SchemaService.EventTypes.BLOCK_VERSION_PUBLISHED],
+                detail_type=[
+                    SchemaService.EventTypes.BLOCK_VERSION_PUBLISHED,
+                    # An in-place change of the loose-blob switch moves the stored row.
+                    SchemaService.EventTypes.BLOCK_SETTINGS_UPDATED,
+                ],
             ),
             targets=[AppBusTarget.queue(project_eligibility_queue)],
         )
@@ -1722,19 +1741,18 @@ class AssetServiceStack(Stack):
             trash_purge_fn,
             connector_deleted_fn,
             storage_roots_fn,
-            apply_tech_metadata_fn,
             review_decision_fn,
             apply_embedded_fn,
             project_eligibility_fn,
             tier_bulk_fn,
         ]
         for fn in all_fns:
-            assets_table.grant_read_write_data(fn.function)  # type: ignore[attr-defined]
+            assets_table.grant_read_write_data(fn.function)
 
         # The functions that run lifecycle commands write their events to the outbox and
         # clear them once published; nothing else touches it.
         for fn in (self._api_fn, connector_deleted_fn):
-            self._outbox.grant_writer(fn.function)  # type: ignore[attr-defined]
+            self._outbox.grant_writer(fn.function)
 
         # The asset indexer reads the asset rows, and writes exactly one: every full
         # (re)index allocates the asset's next search sequence with an atomic UpdateItem
@@ -2293,7 +2311,7 @@ class AssetServiceStack(Stack):
             # 15 minutes cover a 4K long-GOP source. A PDF is read whole into /tmp.
             profile=LambdaProfiles.HEAVY,
         )
-        cut_fn.function.node.default_child.add_property_override(  # type: ignore[union-attr]
+        cut_fn.function.node.default_child.add_property_override(
             "EphemeralStorage", {"Size": 10240}
         )
         cut_fn.function.add_event_source(

@@ -72,11 +72,27 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "aliases", "show": "card" },
+      { "name": "description", "show": "card" },
+      { "name": "externalIds", "show": "card" },
+      { "name": "format", "show": "card", "job": "subtitle" },
+      { "name": "recordedDate", "show": "card" },
+      { "name": "durationMinutes", "show": "card" },
+      { "name": "interviewer", "show": "card" },
+      { "name": "analysisStatus", "show": "card" },
+      { "name": "closedReason", "show": "card" },
+      { "name": "startTime", "show": "card" },
+      { "name": "endTime", "show": "card" },
+      { "name": "lastAnalysedAt", "show": "card" },
+      { "name": "hourAssetId", "show": "card" },
+      { "name": "guestStartTime", "show": "card" }
+    ],
     "icon": "microphone",
     "color": "cyan",
     "pluralDisplayName": "Interviews",
-    "titleField": "name",
-    "subtitleField": "format",
     "listColumns": [
       "name",
       "analysisStatus",

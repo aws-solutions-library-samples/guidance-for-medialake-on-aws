@@ -503,12 +503,32 @@ class TestActivateAndRotate:
         from tests._support.connector_templates import template
 
         tams = webhook_routes
-        declared = declaration_of(template("box", "1.0.0"), strict=True)
+        declared = declaration_of(template("box", "2.0.0"), strict=True)
         tams.webhook.declaration_for = lambda item: declared
         tams.repository.get_connector.return_value = _item("active")
         response = tams.webhook.rotate_webhook_key("connector-1")
         assert response.status_code == 409
         assert _error(response)["code"] == "WEBHOOK_KEY_ON_INTEGRATION"
+        tams.invoke.assert_not_called()
+
+    @pytest.mark.parametrize("connector_type", ["gcs", "azure-blob"])
+    def test_a_type_with_a_setup_has_no_key_to_rotate_here(
+        self, webhook_routes, connector_type
+    ) -> None:
+        # Found on a live Google connector: the page offered "Rotate key" and the route
+        # sent the worker an action it does not answer. Google proves its sender with a
+        # signed token; Azure's key is made on the setup route.
+        from connectors.domain.declaration import declaration_of
+        from tests._support.connector_templates import template
+
+        tams = webhook_routes
+        declared = declaration_of(template(connector_type, "1.0.0"), strict=True)
+        assert declared.setup is not None
+        tams.webhook.declaration_for = lambda item: declared
+        tams.repository.get_connector.return_value = _item("active")
+        response = tams.webhook.rotate_webhook_key("connector-1")
+        assert response.status_code == 409
+        assert _error(response)["code"] == "WEBHOOK_KEY_IN_SETUP"
         tams.invoke.assert_not_called()
 
     @pytest.mark.parametrize(

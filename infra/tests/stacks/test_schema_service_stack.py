@@ -6,7 +6,7 @@ Pins the Schema Service infrastructure contract:
   two GSIs; reverse adjacency is a base-table scan, never a third index), plus
   the ``ttl`` time-to-live attribute.
 - The Schema API Lambda: outside the VPC, on its own role, with only the table env var.
-- The path-removal recorder's rule and queue.
+- No path-removal recorder, rule or queue: profiles and mounts are gone.
 - The legacy schema model's wiring stays gone: no ``index_schemas`` worker or rule, no V1
   seeder custom resources, no deprecate→archive scheduler role.
 
@@ -181,22 +181,14 @@ class TestSchemaApiLambdaEnvVars:
 class TestEventBridgeRules:
     """Validates the schema lifecycle EventBridge rule."""
 
-    def test_the_path_removal_rule_routes_mount_removals(self, template: Template) -> None:
-        template.has_resource_properties(
-            "AWS::Events::Rule",
-            Match.object_like(
-                {
-                    "EventPattern": {
-                        "source": ["media-lake.schema"],
-                        "detail-type": ["PathRemovalRequested"],
-                    }
-                }
-            ),
-        )
+    def test_no_rule_names_path_removal(self, template: Template) -> None:
+        for rule in template.find_resources("AWS::Events::Rule").values():
+            pattern = rule["Properties"].get("EventPattern", {})
+            assert "PathRemovalRequested" not in pattern.get("detail-type", []), pattern
 
-    def test_the_path_removal_recorder_exists(self, template: Template) -> None:
+    def test_the_path_removal_recorder_is_gone(self, template: Template) -> None:
         fns = template.find_resources("AWS::Lambda::Function")
-        assert [lid for lid in fns if "SchemaPathRemovalFn" in lid]
+        assert not [lid for lid in fns if "SchemaPathRemovalFn" in lid]
 
     def test_no_rule_names_a_legacy_schema_event(self, template: Template) -> None:
         legacy = {
@@ -311,7 +303,7 @@ class TestTheLegacyWiringIsGone:
 
 class TestQueueObservabilityAlarms:
     """Validates the observability alarms on this stack's managed queues
-    (mapping rollout, path removal). No silent failure modes."""
+    (mapping rollout). No silent failure modes."""
 
     def _alarms(self, template: Template) -> dict:
         return template.find_resources("AWS::CloudWatch::Alarm")
@@ -360,9 +352,9 @@ class TestApiGateway:
         )
 
 
-class TestTheCatalogSeederCanRetireButOnlyInTheSystemPartition:
-    """The seeder deletes exactly what ``catalog.RETIRED_PROFILES`` names. DeleteItem is new to
-    its role; the LeadingKeys fence is what keeps that from ever reaching a tenant's rows."""
+class TestTheCatalogSeederWritesOnlyTheSystemPartition:
+    """The seeder only reads and writes, and the LeadingKeys fence keeps that from ever
+    reaching a tenant's rows."""
 
     def _statement(self, template: Template) -> dict:
         for policy in template.find_resources("AWS::IAM::Policy").values():
@@ -371,12 +363,21 @@ class TestTheCatalogSeederCanRetireButOnlyInTheSystemPartition:
                     return stmt
         raise AssertionError("CatalogSeederSystemPartitionOnly statement not found")
 
-    def test_delete_is_granted(self, template: Template) -> None:
-        assert "dynamodb:DeleteItem" in self._statement(template)["Action"]
+    def test_delete_is_not_granted(self, template: Template) -> None:
+        assert "dynamodb:DeleteItem" not in self._statement(template)["Action"]
 
     def test_every_action_stays_fenced_to_the_system_partition(self, template: Template) -> None:
         condition = self._statement(template)["Condition"]["ForAllValues:StringEquals"]
         assert condition["dynamodb:LeadingKeys"] == ["TENANT#SYSTEM"]
+
+    def test_the_seeder_may_raise_a_block_to_a_new_catalog_major(self, template: Template) -> None:
+        """A catalog major bump is one conditional update of the block row.
+
+        The seeder publishes the new major, then raises the block's latest major with
+        UpdateItem (advance_seeded_major). Without the grant the first deploy of a
+        bumped major was refused by IAM and the hydration stack rolled back.
+        """
+        assert "dynamodb:UpdateItem" in self._statement(template)["Action"]
 
 
 class TestEveryAlarmNotifies:

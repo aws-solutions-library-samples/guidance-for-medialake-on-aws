@@ -1,6 +1,4 @@
-"""Agent Fabric alarms and the ``{prefix}-{env}-agents-fabric`` dashboard.
-
-Alerts, SLIs / SLOs and dashboards.
+"""Agent Fabric alarms.
 
 Every alarm is named ``{prefix}-{env}-agents-<signal>``, publishes to the
 platform alarm topic, and treats missing data as ``NOT_BREACHING``. Ratio alarms
@@ -97,7 +95,6 @@ class AgentsFabricMonitoring(Construct):
         self._a17_price_unavailable()
         self._a18_missing_terminal_records()
         self._unhealthy_deployments()
-        self.dashboard = self._dashboard()
 
     # ------------------------------------------------------------------
 
@@ -300,10 +297,6 @@ class AgentsFabricMonitoring(Construct):
             ),
         )
 
-    # ------------------------------------------------------------------
-    # Dashboard: the ten groups
-    # ------------------------------------------------------------------
-
     def _unhealthy_deployments(self) -> None:
         """Deployment health: an unhealthy deployment for two
         health cycles in a row. Router already sends no runs to it; the
@@ -318,142 +311,4 @@ class AgentsFabricMonitoring(Construct):
                 "One or more agent deployments unhealthy for 2 health cycles: the runtime "
                 "is not READY, or its last 5 run starts failed. Router sends it no new runs."
             ),
-        )
-
-    def _dashboard(self) -> cloudwatch.Dashboard:
-        def insights(
-            query: str, label: str, period: Duration = FIVE_MINUTES
-        ) -> cloudwatch.MathExpression:
-            return cloudwatch.MathExpression(expression=query, period=period, label=label)
-
-        def graph(title: str, metrics: list[cloudwatch.IMetric], **kw) -> cloudwatch.GraphWidget:
-            return cloudwatch.GraphWidget(title=title, left=metrics, width=12, height=6, **kw)
-
-        ns = f'"{NAMESPACE}"'
-        widgets = [
-            graph(
-                "1. Runs ended by status and kind",
-                [
-                    insights(
-                        f"SELECT SUM(RunsEnded) FROM SCHEMA({ns}, Kind, Status, Reason) GROUP BY Kind, Status",
-                        "RunsEnded",
-                    )
-                ],
-            ),
-            graph(
-                "2. Overheads (p50, p95) and model first token",
-                [
-                    _metric("FirstTokenOverheadMs", stat="p50"),
-                    _metric("FirstTokenOverheadMs", stat="p95"),
-                    insights(
-                        f"SELECT AVG(ModelFirstTokenMs) FROM SCHEMA({ns}, ModelProfileId) GROUP BY ModelProfileId",
-                        "ModelFirstTokenMs",
-                    ),
-                ],
-                right=[
-                    insights(
-                        f"SELECT AVG(ToolCallOverheadMs) FROM SCHEMA({ns}, Gateway)",
-                        "ToolCallOverheadMs",
-                    )
-                ],
-            ),
-            graph(
-                "3. Tool calls allowed and denied per minute",
-                [
-                    insights(
-                        f"SELECT SUM(ToolCallsAllowed) FROM SCHEMA({ns}, TenantId, Gateway)",
-                        "Allowed",
-                        Duration.minutes(1),
-                    ),
-                    insights(
-                        f"SELECT SUM(ToolCallsDenied) FROM SCHEMA({ns}, TenantId, Gateway, Code) GROUP BY Code",
-                        "Denied by code",
-                        Duration.minutes(1),
-                    ),
-                ],
-            ),
-            graph(
-                "4. Interrupts open and oldest age",
-                [_metric("InterruptsOpen", stat="Maximum")],
-                right=[_metric("InterruptOldestAgeSeconds", stat="Maximum")],
-            ),
-            graph(
-                "5. Deployment and server health",
-                [
-                    _metric("UnhealthyDeployments", stat="Maximum"),
-                    _metric("UnhealthyServers", stat="Maximum"),
-                ],
-            ),
-            graph(
-                "6. Quota gauges",
-                [
-                    _metric("RuntimeSessionsStarted"),
-                    insights(
-                        f"SELECT SUM(SemanticSearches) FROM SCHEMA({ns}, Gateway)",
-                        "SemanticSearches",
-                    ),
-                    insights(
-                        f"SELECT MAX(GatewayTargets) FROM SCHEMA({ns}, Gateway)", "GatewayTargets"
-                    ),
-                ],
-                left_annotations=[
-                    cloudwatch.HorizontalAnnotation(
-                        value=RUNTIME_SESSIONS_THRESHOLD, label="Runtime sessions (A11)"
-                    )
-                ],
-            ),
-            graph(
-                "7. Top ten tenants by 7-day run cost",
-                [
-                    insights(
-                        f"SELECT SUM(RunCost) FROM SCHEMA({ns}, TenantId, Currency) "
-                        "GROUP BY TenantId ORDER BY SUM() DESC LIMIT 10",
-                        "RunCost",
-                        Duration.days(7),
-                    )
-                ],
-            ),
-            graph(
-                "8. SLI: run starts reaching running",
-                [self._run_start_sli()],
-            ),
-            graph(
-                "9. Fail-closed and gateway refusals",
-                [
-                    insights(
-                        f"SELECT SUM(FailClosedRefusals) FROM SCHEMA({ns}, Component) GROUP BY Component",
-                        "FailClosed",
-                    ),
-                    insights(
-                        f"SELECT SUM(GatewayAuthRefusals) FROM SCHEMA({ns}, Component, Code) GROUP BY Code",
-                        "GatewayAuthRefusals",
-                    ),
-                ],
-            ),
-            graph(
-                "10. Run content writes refused and reads",
-                [_metric("RunContentWriteRefused"), _metric("RunContentReads")],
-            ),
-        ]
-        dashboard = cloudwatch.Dashboard(
-            self,
-            "FabricDashboard",
-            dashboard_name=f"{self._base}-fabric",
-            default_interval=Duration.days(1),
-        )
-        for i in range(0, len(widgets), 2):
-            dashboard.add_widgets(*widgets[i : i + 2])
-        return dashboard
-
-    def _run_start_sli(self) -> cloudwatch.MathExpression:
-        """SLI 2: run starts not failed ÷ run starts, with the guard and fills."""
-        starts = _by_kind("RunStarts", prefix="s_", period=Duration.hours(1))
-        not_started = _by_kind("RuntimeNotStarted", prefix="ns_", period=Duration.hours(1))
-        total = _filled_sum(starts)
-        failed = _filled_sum(not_started)
-        return cloudwatch.MathExpression(
-            expression=f"IF(({total}) > 0, 100 * (({total}) - ({failed})) / ({total}))",
-            using_metrics={**starts, **not_started},
-            period=Duration.hours(1),
-            label="Run starts reaching running (%)",
         )

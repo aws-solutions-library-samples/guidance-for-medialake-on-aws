@@ -60,10 +60,10 @@ def _flux_model_index() -> str:
 
 
 def test_the_allowlists_equal_the_vetting_profile() -> None:
-    assert mod.ALLOWED_PIPELINES == vetting.DIFFUSERS_ASYNC.diffusers_pipelines
-    assert mod.ALLOWED_COMPONENTS == vetting.DIFFUSERS_ASYNC.diffusers_components
+    assert vetting.DIFFUSERS_ASYNC.diffusers_pipelines == mod.ALLOWED_PIPELINES
+    assert vetting.DIFFUSERS_ASYNC.diffusers_components == mod.ALLOWED_COMPONENTS
     assert mod.PIPELINE_SETTINGS == vetting.DIFFUSERS_PIPELINE_SETTINGS
-    assert mod.ALLOWED_CONTROLNETS == vetting.DIFFUSERS_ASYNC.diffusers_controlnets
+    assert vetting.DIFFUSERS_ASYNC.diffusers_controlnets == mod.ALLOWED_CONTROLNETS
 
 
 def test_a_boolean_pipeline_setting_is_not_a_component(tmp_path) -> None:
@@ -568,10 +568,10 @@ def test_flux_does_not_offload_on_64_gb_of_host_memory() -> None:
 
 def test_the_headroom_rule_equals_vetting() -> None:
     prof = vetting.DIFFUSERS_ASYNC
-    assert (mod.HEADROOM_RATIO, mod.HEADROOM_MIN_BYTES) == (
+    assert (
         prof.headroom_ratio,
         prof.headroom_min_bytes,
-    )
+    ) == (mod.HEADROOM_RATIO, mod.HEADROOM_MIN_BYTES)
 
 
 def test_a_flux2_dev_model_index_passes(tmp_path) -> None:

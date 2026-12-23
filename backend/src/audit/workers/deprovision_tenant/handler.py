@@ -9,8 +9,8 @@ Subscribes to the tenant-deletion cascade bus and handles TWO detail-types:
    The policy is env-driven (``AUDIT_ERASURE_MODE`` = ``erase`` | ``retain``,
    default ``erase``): audit records are frequently subject to a *retention*
    obligation that can outweigh erasure, so compliance may require KEEPING them.
-   In erase mode the tenant's documents in the OpenSearch ``audit-logs`` and
-   ``activity-logs`` indexes are deleted too (``infra/search_erasure.py``).
+   In erase mode the tenant's documents in the OpenSearch ``activity-events``
+   index are deleted too (``infra/search_erasure.py``).
    The tenant's erasure events and acks stay as proof of the wipe, with
    every personal field blanked (``domain/erasure_records.py``); all other rows go.
    Either way the worker acks so the deletion cascade and its verification can complete.
@@ -182,10 +182,28 @@ def _erase_hot_and_cold(tenant_id: str) -> int:
             column="tenant_id", value=tenant_id, keep=("detail_type", KEPT_DETAIL_TYPES)
         )
         _blank_kept_cold_rows(cold, tenant_id)
-    # The audit-logs and activity-logs documents: they hold the same names and emails.
+    # The activity-events documents: they hold the same names and emails.
     # A failure raises here for the same reason: no ack while documents remain.
     records_deleted += erase_tenant_search_documents(_search_client(), tenant_id)
+    # The tenant's export files: each is a snapshot of the same data. The S3
+    # lifecycle rule would delete them within 7 days, but the erasure contract
+    # does not wait — and a failure raises, so no ack while files remain.
+    _erase_export_files(tenant_id)
     return records_deleted
+
+
+def _erase_export_files(tenant_id: str) -> None:
+    """Delete ``activity-exports/<tenant>/`` from the runtime-data bucket."""
+    bucket = os.environ.get("ACTIVITY_EXPORTS_BUCKET")
+    if not bucket:  # not wired in this deployment: nothing was ever written
+        return
+    s3 = boto3.client("s3")
+    prefix = f"activity-exports/{tenant_id}/"
+    paginator = s3.get_paginator("list_objects_v2")
+    for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+        keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+        if keys:
+            s3.delete_objects(Bucket=bucket, Delete={"Objects": keys, "Quiet": True})
 
 
 def _mark_erasing(tenant_id: str) -> None:

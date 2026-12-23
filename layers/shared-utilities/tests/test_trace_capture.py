@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from shared_utilities.log_redaction import REDACTED
 from shared_utilities.trace_capture import (
+    BODY_NOT_TRACED,
     TRACE_METADATA_MAX_BYTES,
+    omit_response_body,
     request_summary,
+    reset_omit_response_body,
     response_summary,
 )
 
@@ -163,6 +167,81 @@ def test_request_summary_never_carries_headers_or_body():
     assert summary["resource"] == "/media/{proxy+}"
     assert summary["query_parameters"]["timerange"] == "[0:0_60:0)"
     assert summary["body_bytes"] == len(event["body"])
+
+
+SHOWN_ONCE = "shownOnceMarker0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKL"
+
+
+@pytest.fixture(autouse=True)
+def _no_omit_carried_between_tests():
+    reset_omit_response_body()
+    yield
+    reset_omit_response_body()
+
+
+def _shown_once_response() -> dict:
+    return _proxy(
+        {"data": {"name": "eventKey", "value": SHOWN_ONCE}},
+        {"Content-Type": "application/json", "Cache-Control": "no-store"},
+    )
+
+
+def test_a_handler_that_asks_keeps_its_body_out_of_the_trace():
+    """A value shown once sits under a plain key (``value``) the redactor does not know."""
+    response = _shown_once_response()
+    omit_response_body()
+
+    summary = response_summary(response)
+
+    assert SHOWN_ONCE not in json.dumps(summary)
+    assert summary["body"] == BODY_NOT_TRACED
+    assert summary["status_code"] == 200
+    assert summary["body_bytes"] == len(response["body"])
+
+
+def test_the_same_body_is_summarised_when_the_handler_did_not_ask():
+    """The redactor goes by key name and lets ``value`` through: why a handler must ask."""
+    summary = response_summary(_shown_once_response())
+
+    assert summary["body"] == {"data": {"name": "eventKey", "value": SHOWN_ONCE}}
+
+
+def test_a_no_store_response_keeps_its_redacted_summary_unless_the_handler_asks():
+    """Media answers are ``no-store`` and keep a summary with their signed URLs masked."""
+    response = _proxy(
+        [_segment(1, SIG_V2_URL)],
+        {"Content-Type": "application/json", "Cache-Control": "private, no-store"},
+    )
+
+    summary = response_summary(response)
+
+    _assert_no_leak(summary)
+    assert summary["body"][0]["object_id"] == "obj-0001"
+
+
+def test_asking_covers_a_response_that_is_not_an_api_answer():
+    omit_response_body()
+
+    summary = response_summary({"ok": True, "result": {"value": SHOWN_ONCE}})
+
+    assert summary == {"value": BODY_NOT_TRACED}
+
+
+def test_asking_with_no_body_says_none():
+    omit_response_body()
+
+    summary = response_summary({"statusCode": 204, "headers": {}})
+
+    assert summary["body"] is None
+
+
+def test_the_ask_is_forgotten_after_a_reset():
+    omit_response_body()
+    reset_omit_response_body()
+
+    summary = response_summary(_shown_once_response())
+
+    assert summary["body"] != BODY_NOT_TRACED
 
 
 def test_summaries_never_raise():

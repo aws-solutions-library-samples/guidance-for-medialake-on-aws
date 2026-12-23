@@ -72,6 +72,12 @@ from constructs.core import (
     core_vpc_subnet_attributes,
     import_observability,
 )
+from constructs.core.private_access import (
+    RUNTIME_VPC_CREATOR_ACTIONS,
+    VPC_ACCESS_ACTIONS,
+    private_deployment,
+    runtime_network_environment,
+)
 from constructs.core.role_import import import_same_account_role
 from constructs.core.s3_grants import outside_platform_buckets
 from constructs.data.app_bus import AppBusTarget, app_bus_rule, aws_service_rule
@@ -301,7 +307,6 @@ class PipelinesServiceStack(Stack):
         self._create_test_cleanup()
         self._create_pipeline_state_erasure()
         self._create_draft_sweep()
-        self._create_fleet_redeploy()
 
         # Create Pipelines API Lambda with API Gateway integration
         if props.deploy_api:
@@ -769,6 +774,18 @@ class PipelinesServiceStack(Stack):
                         }
                     },
                 ),
+                # network.private_deployment: pipeline functions are created in the VPC to
+                # reach the API, so their roles make network interfaces. No Sid, so
+                # it merges with the other "*" statements; absent while the API is
+                # public, so a public boundary is byte-for-byte as before.
+                *(
+                    [iam.PolicyStatement(actions=list(VPC_ACCESS_ACTIONS), resources=["*"])]
+                    if private_deployment(
+                        resource_prefix=self._props.resource_prefix,
+                        environment=self._props.environment,
+                    )
+                    else []
+                ),
                 # Allow EventBridge event publishing (formerly Sid AllowEventBridgePublish).
                 iam.PolicyStatement(
                     actions=["events:PutEvents"],
@@ -1200,6 +1217,27 @@ class PipelinesServiceStack(Stack):
                 iam.ManagedPolicy.from_aws_managed_policy_name("AWSXRayDaemonWriteAccess"),
             ],
         )
+
+        # network.private_deployment: per-pipeline functions are created in the VPC, and
+        # Lambda checks the subnets and security groups with the creator's rights.
+        if private_deployment(resource_prefix=props.resource_prefix, environment=props.environment):
+            # A managed policy of its own, not another statement in the role's inline
+            # policy: found on a deploy (2026-12-17 07:57 UTC), that inline policy is at
+            # IAM's 10,240-byte limit and one more statement failed the update.
+            iam.ManagedPolicy(
+                self,
+                "PipelineProvisionerRuntimeVpc",
+                description="Pipeline provisioner: create per-pipeline functions in the VPC",
+                statements=[
+                    iam.PolicyStatement(
+                        sid="RuntimeVpcCreate",
+                        actions=list(RUNTIME_VPC_CREATOR_ACTIONS),
+                        # EC2 Describe actions do not support resource-level scoping.
+                        resources=["*"],
+                    )
+                ],
+                roles=[self._provisioner_role],
+            )
 
         # Lambda management for per-pipeline functions
         self._provisioner_role.add_to_policy(
@@ -2102,6 +2140,11 @@ class PipelinesServiceStack(Stack):
             EnvVars.PERMISSIONS_BOUNDARY_ARN: self._permissions_boundary.managed_policy_arn,
             "RESOURCE_PREFIX": props.resource_prefix,
             "ENVIRONMENT": props.environment,
+            # network.private_deployment: where the per-pipeline functions join the VPC
+            # (shared_utilities.runtime_network). Empty while the API is public.
+            **runtime_network_environment(
+                self, resource_prefix=props.resource_prefix, environment=props.environment
+            ),
             # EVENT_BUS_NAME is auto-injected by LambdaFactory.
             EnvVars.RUNTIME_DATA_BUCKET: runtime_data_bucket_name,
             EnvVars.NODE_MIDDLEWARE_PYTHON_LAYER_ARN: self._node_middleware_python_layer_arn,
@@ -2925,7 +2968,7 @@ class PipelinesServiceStack(Stack):
             description="Tolerated step failures → the step-failure-handled worker queue",
         ).add_target(AppBusTarget.queue(failure_handled_mq.queue))
 
-        # --- Execution → realtime envelope publisher (WST-1) ---
+        # --- Execution → realtime envelope publisher ---
         # Consumes the domain's execution lifecycle + NodeRun events and
         # republishes them as RealtimePublishRequested envelopes (one per
         # channel, lens-shaped) via shared_utilities.publish_realtime. The shared
@@ -3688,10 +3731,9 @@ class PipelinesServiceStack(Stack):
 
         This is a LATENCY improvement, not new data: ``execution_event_processor``
         already reconstructs the step timeline from ``GetExecutionHistory`` when
-        the execution reaches a terminal status, and ``execution_reconciler``
-        repairs gaps. Both write through the same epoch-guarded
-        ``advance_step_lifecycle`` upsert, so the three writers converge rather
-        than clobber, and losing this one degrades freshness only.
+        the execution reaches a terminal status. Both write through the same
+        epoch-guarded ``advance_step_lifecycle`` upsert, so the two writers
+        converge rather than clobber, and losing this one degrades freshness only.
 
         The invoke grant is declared here, statically, for the whole vended
         log-group family — the alternative is the deploy worker calling
@@ -4000,55 +4042,6 @@ class PipelinesServiceStack(Stack):
             schedule=events.Schedule.rate(Duration.hours(1)),
             description="Runs the pipeline draft retention sweep hourly",
             targets=[events_targets.LambdaFunction(self._draft_sweep.function)],
-        )
-
-    def _create_fleet_redeploy(self) -> None:
-        """The worker that redeploys every deployed pipeline (service identity migration).
-
-        A pipeline's node and trigger Lambdas keep the layer versions and trigger
-        artifact they were deployed with, so a change in those reaches running
-        pipelines only by a redeploy. The service-identity migration invokes this
-        once, at the end of the deploy that introduces the signed identity proof.
-        Exactly what ``POST /pipelines/{id}/deploy`` does, per pipeline. Runs on the
-        provisioner role, like the node-patch adoption worker that also redeploys: a
-        shared permission class may not hold ``lambda:InvokeFunction``.
-        """
-        props = self._props
-        self._fleet_redeploy = self._factory.worker_function(
-            "PipelineFleetRedeploy",
-            execution_role=self._provisioner_role,
-            function_name="pipeline-fleet-redeploy",
-            entry="backend/src/pipelines/workers/fleet_redeploy",
-            handler="handler.handler",
-            profile=LambdaProfiles.BACKGROUND,
-            domain_layer=self._pipelines_domain_layer,
-            description="Redeploys every deployed pipeline (platform migrations)",
-            environment_variables={
-                "PIPELINES_TABLE": self._pipelines_table.table.table_name,
-                "DEPLOY_PIPELINE_FN_ARN": self._deploy_worker.function.function_arn,
-            },
-            log_retention=props.log_retention or logs.RetentionDays.TWO_WEEKS,
-            exclude=["**/__pycache__", "**/*.pyc", "**/tests/**"],
-        )
-        self._pipelines_table.table.grant_read_write_data(self._fleet_redeploy.function)
-        # By name pattern, not grant_invoke: the role is the Deploy Lambda's own, so a
-        # grant naming its ARN would be a CloudFormation cycle (see the adoption worker).
-        self._provisioner_role.add_to_policy(
-            iam.PolicyStatement(
-                actions=["lambda:InvokeFunction"],
-                resources=[
-                    f"arn:aws:lambda:{self.region}:{self.account}:function:"
-                    f"{props.resource_prefix}-{props.environment}-pipeline-deploy*"
-                ],
-            )
-        )
-        ssm.StringParameter(
-            self,
-            "FleetRedeployArnParam",
-            parameter_name=PipelinesService.SSMPaths.fleet_redeploy_arn(
-                props.resource_prefix, props.environment
-            ),
-            string_value=self._fleet_redeploy.function.function_arn,
         )
 
     def _create_authorizer(self) -> str:
@@ -4453,9 +4446,6 @@ class PipelinesServiceStack(Stack):
         )
 
     # TODO: Observability CDK infrastructure
-    # - Create CDK-deployed CloudWatch dashboard with key pipeline metrics
-    #   (deployment count, deployment duration, deployment failures,
-    #    execution success rate, DLQ depth, avg latency)
     # - Configure log group retention (30 days default) for all pipeline Lambdas
     # - Publish domain events to central EventBridge bus with source
     #   `media-lake.pipelines` for all pipeline events
@@ -4594,8 +4584,9 @@ class PipelinesServiceStack(Stack):
         )
         route_dlq.queue.grant_send_messages(delivery_role)
 
+        schedule_group_name = f"{prefix}-pipelines"
         schedule_group = scheduler.CfnScheduleGroup(
-            self, "PipelineScheduleGroup", name=f"{prefix}-pipelines"
+            self, "PipelineScheduleGroup", name=schedule_group_name
         )
 
         self._provisioner_role.add_to_policy(
@@ -4618,7 +4609,7 @@ class PipelinesServiceStack(Stack):
         env = {
             "PIPELINE_TRIGGER_DELIVERY_ROLE_ARN": delivery_role.role_arn,
             "PIPELINE_TRIGGER_ROUTE_DLQ_ARN": route_dlq.queue.queue_arn,
-            "PIPELINE_SCHEDULE_GROUP": schedule_group.name,
+            "PIPELINE_SCHEDULE_GROUP": schedule_group_name,
         }
 
         if EventsV2.supported(self.region):

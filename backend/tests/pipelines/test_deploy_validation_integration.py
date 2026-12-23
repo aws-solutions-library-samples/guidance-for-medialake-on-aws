@@ -468,3 +468,41 @@ class TestValidPipelineDeploysSuccessfully:
             assert result["status"] == "deployed"
             pipeline = env.repo.get(TENANT, pipeline_id)
             assert pipeline.status.value == "deployed"
+
+
+class TestSelfReviewWarningDoesNotBlockDeploy:
+    """PIPE_SELF_REVIEW is logged at deploy and never refuses it (Q28)."""
+
+    def test_review_trigger_plus_human_review_still_deploys(self) -> None:
+        from unittest.mock import patch
+
+        with mock_aws():
+            from domain.models import ExecutionPattern, NodeCategory, NodeConfig
+
+            import pipelines.workers.deploy_pipeline.handler as handler
+
+            env = build_deploy_env(["human-review"])
+            pipeline_id = "pipe-self-review"
+            trigger = make_trigger_node("n_trig", alias="reviews")
+            trigger = NodeConfig(
+                instance_id=trigger.instance_id,
+                node_type="service-event-trigger",
+                alias=trigger.alias,
+                category=NodeCategory.TRIGGER,
+                execution_pattern=ExecutionPattern.LAMBDA,
+                configuration={
+                    **trigger.configuration,
+                    "service": "media-lake.reviews",
+                    "event_types": ["ReviewCreated"],
+                },
+            )
+            nodes = [trigger, make_action_node("n_qc", alias="qc", node_type="human-review")]
+            edges = [make_edge("e1", "n_trig", "n_qc")]
+
+            with patch.object(handler.logger, "warning") as warn:
+                result = _seed_and_deploy(env, pipeline_id, nodes, edges)
+
+            assert result["status"] == "deployed"
+            assert env.repo.get(TENANT, pipeline_id).status.value == "deployed"
+            codes = [c.kwargs.get("extra", {}).get("code") for c in warn.call_args_list]
+            assert "PIPE_SELF_REVIEW" in codes

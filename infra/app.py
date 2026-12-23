@@ -37,17 +37,13 @@ Usage:
 
 Context Parameters:
     environment: Comma-separated environment names to synthesize (optional)
-    custom_domain_name: DEPRECATED - use cloudfront.custom_domain.domain_name
-    hosted_zone_id: DEPRECATED - use cloudfront.custom_domain.hosted_zone_id
-    hosted_zone_name: DEPRECATED - use cloudfront.custom_domain.hosted_zone_name
-    certificate_arn: DEPRECATED - use cloudfront.custom_domain.certificate_arn
     cognito_user_pool_id: Cognito User Pool ID (optional, overrides per-env config)
     cognito_user_pool_client_id: Cognito User Pool Client ID (optional)
     cognito_identity_pool_id: Cognito Identity Pool ID (optional)
     api_endpoint: API Gateway endpoint URL (optional)
-    web_acl_arn: DEPRECATED - use cloudfront.waf.web_acl_arn
-    (The deprecated keys apply to every environment, so they are refused unless a
-    single environment is synthesized.)
+    (custom_domain_name, hosted_zone_id, hosted_zone_name, certificate_arn and
+    web_acl_arn are no longer accepted: set cloudfront.custom_domain and
+    cloudfront.waf in deploy-config.yaml.)
 """
 
 # ruff: noqa: E402
@@ -67,7 +63,7 @@ from pathlib import Path
 # ~116 repo-root-relative asset paths against the invocation directory —
 # "Cannot find asset at <cwd>/layers". Anchoring first is what makes `cdk`
 # work from any directory. See infra/repo_paths.py.
-from repo_paths import normalize_cwd
+from repo_paths import REPO_ROOT, normalize_cwd
 
 normalize_cwd()
 
@@ -96,6 +92,7 @@ from config.limits import DeploymentLimits
 from config.models.merged_models import MergedConfig
 from config.models.yaml_models import (
     AssetVersionsConfig,
+    ConnectorsConfig,
     ConnectorSyncConfig,
     DownloadsConfig,
     MediaConvertConfig,
@@ -121,12 +118,18 @@ from constants import OpenSearch as OsConst
 from constructs import IConstruct
 from constructs.access_logging import ServerAccessLoggingAspect
 from constructs.compute.lambda_settings import LambdaSettings
+from constructs.compute.platform_api_address import (
+    hand_out_api_address,
+    register_api_address_handout,
+)
 from constructs.compute.sdk_retry import SdkRetryDefaults
 from constructs.compute.service_caller_tags import ServiceCallerTags
 from constructs.core.domain_tags import DomainTagAspect
+from constructs.core.private_access import register_private_deployment
 from constructs.core.vpc_import import register_subnet_count
 from constructs.data.eventsv2 import EventsV2PublishGrantMirror
 from nag import apply_nag
+from space_sync import spaces_exclude_examples, sync_spaces
 from stacks.agents_service_stack import AgentsServiceStack, AgentsServiceStackProps
 from stacks.api_stack import ApiStack, ApiStackProps
 from stacks.asset_service_stack import AssetServiceStack, AssetServiceStackProps
@@ -148,10 +151,6 @@ from stacks.config_service_stack import ConfigServiceStack, ConfigServiceStackPr
 from stacks.conformed_view_stack import ConformedViewStack, ConformedViewStackProps
 from stacks.connector_build_stack import ConnectorBuildStack, ConnectorBuildStackProps
 from stacks.connector_service_stack import ConnectorServiceStack, ConnectorServiceStackProps
-from stacks.connector_settings_migration_stack import (
-    ConnectorSettingsMigrationStack,
-    ConnectorSettingsMigrationStackProps,
-)
 from stacks.core_stack import CoreStack, CoreStackProps, ExistingNetworkProps
 from stacks.dashboard_service_stack import DashboardServiceStack, DashboardServiceStackProps
 from stacks.data_plane_stack import DataPlaneStack, DataPlaneStackProps
@@ -194,10 +193,6 @@ from stacks.prompts_service_stack import PromptsServiceStack, PromptsServiceStac
 from stacks.review_service_stack import ReviewServiceStack, ReviewServiceStackProps
 from stacks.schema_service_stack import SchemaServiceStack, SchemaServiceStackProps
 from stacks.search_service_stack import SearchServiceStack, SearchServiceStackProps
-from stacks.service_identity_migration_stack import (
-    ServiceIdentityMigrationStack,
-    ServiceIdentityMigrationStackProps,
-)
 from stacks.teams_service_stack import TeamsServiceStack, TeamsServiceStackProps
 from stacks.templates_service_stack import TemplatesServiceStack, TemplatesServiceStackProps
 from stacks.tenants_service_stack import TenantsServiceStack, TenantsServiceStackProps
@@ -287,6 +282,7 @@ def _existing_network_props(config: "MergedConfig | None") -> ExistingNetworkPro
         model_subnet_ids=list(existing.model_subnet_ids),
         model_subnet_cidrs=list(existing.model_subnet_cidrs),
         model_subnet_mask=existing.model_subnet_mask,
+        models_use_private_subnets=existing.models_use_private_subnets,
         endpoints=config.network.endpoints.enabled(),
         flow_logs=config.network.flow_logs_enabled,
     )
@@ -332,6 +328,20 @@ def create_environment_stacks(
         environment=environment,
         count=config.network.subnet_count if config else VPC.AZ_COUNT,
     )
+    # The private-deployment switch (network.private_deployment): the REST API and the
+    # web UI go private together. Registered the same way, for the same reason: a
+    # private API changes how every
+    # function that calls the shared API is attached to the VPC.
+    private_on = bool(config and config.network.private_deployment.enabled)
+    register_private_deployment(
+        resource_prefix=resource_prefix,
+        environment=environment,
+        enabled=private_on,
+    )
+    # Every function that can read a release flag is handed the shared API's address.
+    # Registered here, before any stack exists, so LambdaFactory gives it to each
+    # function it builds; the per-stack loop below covers the functions it does not.
+    register_api_address_handout(resource_prefix=resource_prefix, environment=environment)
     # Stack name prefix: {resource_prefix}-{environment} (e.g., "mlake-dev")
 
     stack_prefix = f"{resource_prefix}-{environment}"
@@ -398,6 +408,7 @@ def create_environment_stacks(
             alarm_email=(config.deployment.alarm_email if config else None),
             existing_network=_existing_network_props(config),
             extra_endpoints=config.network.endpoints.enabled_extra() if config else [],
+            private_deployment=private_on,
         ),
         env=env,
         description=f"Media Lake core infrastructure ({environment})",
@@ -498,12 +509,12 @@ def create_environment_stacks(
             ),
             # Audit retention is a compliance choice per deployment (``audit`` config).
             audit_index_hot_days=(
-                config.audit.index_hot_days if config else OsConst.AUDIT_LOGS_DEFAULT_HOT_DAYS
+                config.audit.index_hot_days if config else OsConst.ACTIVITY_EVENTS_DEFAULT_HOT_DAYS
             ),
             audit_index_retention_days=(
                 config.audit.index_retention_days
                 if config
-                else OsConst.AUDIT_LOGS_DEFAULT_TOTAL_DAYS
+                else OsConst.ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS
             ),
         ),
         env=env,
@@ -640,6 +651,7 @@ def create_environment_stacks(
             log_retention=lambda_log_retention,
             federated_idps=federated_idps,
             mfa=config.cognito.mfa,
+            password_min_length=config.cognito.password_min_length,
             waf_enabled=config.cognito.waf.enabled,
             waf_rate_limit_per_5min=config.cognito.waf.rate_limit_per_5min,
             waf_logging_enabled=config.cognito.waf.logging.enabled,
@@ -794,6 +806,7 @@ def create_environment_stacks(
             # A poll connector's role decrypts its integration secret with this key.
             integrations_cmk_arn=(config.integrations.cmk_arn if config else ""),
             connector_sync=config.connector_sync if config else ConnectorSyncConfig(),
+            connectors=config.connectors if config else ConnectorsConfig(),
             asset_versions_env=asset_versions_env,
         ),
         env=env,
@@ -806,31 +819,38 @@ def create_environment_stacks(
     # DLQ escalator in DataPlaneStack — the target function must exist first.
     connector_service_stack.add_dependency(data_plane_stack)
 
-    # Create the shared WebSocket transport stack (WST-3). Owns the WS API,
+    # Create the shared WebSocket transport stack. Owns the WS API,
     # the websocket-connections table, and the RealtimePublishRequested
     # envelope fan-out. It publishes the WS endpoint at the SAME SSM path
     # NotificationsStack used, so consumers (UI, uploads, connectors) are
     # unchanged.
-    websocket_transport_stack = WebsocketTransportStack(
-        app,
-        f"{stack_prefix}-WebsocketTransportStack",
-        props=WebsocketTransportStackProps(
-            environment=environment,
-            resource_prefix=resource_prefix,
-            event_bus_name=event_bus_name,
-            log_retention=lambda_log_retention,
-        ),
-        env=env,
-        description=f"Media Lake WebSocket transport ({environment})",
-    )
-    websocket_transport_stack.add_dependency(validation_stack)
-    websocket_transport_stack.add_dependency(auth_stack)
-    websocket_transport_stack.add_dependency(data_plane_stack)
-    # The WS stage enables access logging, which API Gateway refuses to create
-    # until the account-level CloudWatch Logs role exists — provisioned only by
-    # ApiStack. This edge is load-bearing on a brand-new account/region (see the
-    # long note formerly on NotificationsStack).
-    websocket_transport_stack.add_dependency(api_stack)
+    #
+    # Not created with network.private_deployment: an API Gateway WebSocket API cannot be
+    # private, so it would be the one front door of a private deployment that
+    # answers on the internet. The web app polls instead (it is built with no
+    # WebSocket endpoint), and RealtimePublishRequested events have no consumer.
+    websocket_transport_stack: WebsocketTransportStack | None = None
+    if not private_on:
+        websocket_transport_stack = WebsocketTransportStack(
+            app,
+            f"{stack_prefix}-WebsocketTransportStack",
+            props=WebsocketTransportStackProps(
+                environment=environment,
+                resource_prefix=resource_prefix,
+                event_bus_name=event_bus_name,
+                log_retention=lambda_log_retention,
+            ),
+            env=env,
+            description=f"Media Lake WebSocket transport ({environment})",
+        )
+        websocket_transport_stack.add_dependency(validation_stack)
+        websocket_transport_stack.add_dependency(auth_stack)
+        websocket_transport_stack.add_dependency(data_plane_stack)
+        # The WS stage enables access logging, which API Gateway refuses to create
+        # until the account-level CloudWatch Logs role exists — provisioned only by
+        # ApiStack. This edge is load-bearing on a brand-new account/region (see the
+        # long note formerly on NotificationsStack).
+        websocket_transport_stack.add_dependency(api_stack)
 
     # Create the notifications stack
     notifications_stack = NotificationsStack(
@@ -904,7 +924,9 @@ def create_environment_stacks(
         mcp_vendor_cidrs=tuple(mcp_access_config.vendor_cidrs) if mcp_access_config.enabled else (),
     )
     edge_stack = None
-    if edge_props.has_resources:
+    # network.private_deployment replaces CloudFront, so there is no CLOUDFRONT-scope ACL or
+    # us-east-1 certificate to make.
+    if edge_props.has_resources and not private_on:
         edge_stack = EdgeStack(
             app,
             Edge.stack_name(resource_prefix, environment),
@@ -913,6 +935,18 @@ def create_environment_stacks(
             description=f"Media Lake us-east-1 CloudFront edge (WAF, certificate) ({environment})",
         )
         edge_stack.add_dependency(validation_stack)
+
+    # Copy the Spaces into the UI source folder BEFORE the UI stack creates its source asset:
+    # the asset packages and hashes ``frontend/`` as it is at that moment, so the copy is what
+    # makes a changed Space change the hash and trigger the UI build. Every deploy path ends in
+    # ``cdk synth``, so this covers all of them. A bad manifest fails the synth.
+    sync_spaces(
+        str(REPO_ROOT / "frontend"),
+        exclude_examples=spaces_exclude_examples(
+            app.node.try_get_context("spaces_exclude_examples"),
+            config.deployment.spaces_exclude_examples if config else None,
+        ),
+    )
 
     # Create the user interface stack
     ui_stack = UserInterfaceStack(
@@ -941,14 +975,16 @@ def create_environment_stacks(
             # ACL EdgeStack created is read from its us-east-1 SSM parameter.
             web_acl_arn=cloudfront_inputs.web_acl_arn if waf_config.enabled else None,
             mcp_access_enabled=mcp_access_config.enabled,
+            private_deployment=config.network.private_deployment if private_on else None,
+            websocket_enabled=websocket_transport_stack is not None,
             edge_web_acl_arn_parameter=(
                 Edge.SSMPaths.cloudfront_waf_acl_arn(resource_prefix, environment)
-                if edge_props.create_waf
+                if edge_props.create_waf and not private_on
                 else None
             ),
             edge_certificate_arn_parameter=(
                 Edge.SSMPaths.cloudfront_certificate_arn(resource_prefix, environment)
-                if edge_props.create_certificate
+                if edge_props.create_certificate and not private_on
                 else None
             ),
             edge_region=Edge.REGION,
@@ -981,7 +1017,8 @@ def create_environment_stacks(
     # CloudFormation deploy time (value_for_string_parameter). WebsocketTransportStack
     # now creates that SSM parameter (at the same path), so it must deploy first —
     # otherwise the dynamic reference fails with "Unable to fetch parameters".
-    ui_stack.add_dependency(websocket_transport_stack)
+    if websocket_transport_stack is not None:
+        ui_stack.add_dependency(websocket_transport_stack)
     # The ACL/certificate ARNs are read from EdgeStack's SSM parameters, which
     # creates no CloudFormation edge — order it explicitly. It also makes
     # `cdk destroy` remove UIStack (releasing the ACL) before EdgeStack.
@@ -1416,6 +1453,11 @@ def create_environment_stacks(
             environment=environment,
             resource_prefix=resource_prefix,
             event_bus_name=event_bus_name,
+            # Retention follows the invocation lifecycle as a whole.
+            execution_retention_days=(
+                config.cost_retention.invocations_warm_total_days if config else 90
+            ),
+            usage_rollup_days=(config.cost_retention.prompt_usage_rollup_days if config else 400),
         ),
         env=env,
         description=f"Media Lake Prompts Service ({environment})",
@@ -1568,6 +1610,11 @@ def create_environment_stacks(
             location_organization_id=(
                 model_runtime_config.locations.organization_id if model_runtime_config else None
             ),
+            models_use_private_subnets=bool(
+                config
+                and config.network.existing_vpc
+                and config.network.existing_vpc.models_use_private_subnets
+            ),
         ),
         env=env,
         description=f"Media Lake model runtime control plane ({environment})",
@@ -1628,6 +1675,9 @@ def create_environment_stacks(
                 config.agents.live_check_fixtures_enabled if config else False
             ),
             mcp_access_enabled=mcp_access_config.enabled,
+            private_site_domain=(
+                config.network.private_deployment.domain_name if config and private_on else None
+            ),
         ),
         env=env,
         description=f"Media Lake Agents Service ({environment})",
@@ -1857,7 +1907,8 @@ def create_environment_stacks(
         users_service_stack,
         config_service_stack,
         notifications_stack,
-        websocket_transport_stack,
+        # None with network.private_deployment (no WebSocket in a private deployment).
+        *([websocket_transport_stack] if websocket_transport_stack is not None else []),
         ui_stack,
         core_stack,
         data_plane_stack,
@@ -1885,57 +1936,20 @@ def create_environment_stacks(
     for _stack in _all_other_stacks:
         deprovision_stack.add_dependency(_stack)
 
-    # The connector settings migration moves S3 connectors written before declared
-    # settings onto them (and their Workers onto the current S3 version). It runs after
-    # every other stack: it needs the connectors service, the version catalog and the
-    # managed-intake connector seed, and it runs before the service identity migration,
-    # which only enforces once the Workers send the proof.
-    connector_settings_migration_stack = ConnectorSettingsMigrationStack(
-        app,
-        f"{stack_prefix}-ConnectorSettingsMigrationStack",
-        props=ConnectorSettingsMigrationStackProps(
-            environment=environment,
-            resource_prefix=resource_prefix,
-            connectors_table=connector_service_stack.connectors_table,
-            log_retention=lambda_log_retention,
-        ),
-        env=env,
-        description=f"Media Lake connector settings migration ({environment})",
-    )
-    for _node in app.node.children:
-        if (
-            isinstance(_node, cdk.Stack)
-            and _node not in (connector_settings_migration_stack, deprovision_stack)
-            and _node.node.id.startswith(f"{stack_prefix}-")
-        ):
-            connector_settings_migration_stack.add_dependency(_node)
-
-    # The service identity migration runs after every other stack has deployed —
-    # it redeploys pipelines and upgrades connectors onto code the deploy just
-    # published, then switches the authorizer to enforcing the signed identity.
-    service_identity_migration_stack = ServiceIdentityMigrationStack(
-        app,
-        f"{stack_prefix}-ServiceIdentityMigrationStack",
-        props=ServiceIdentityMigrationStackProps(
-            environment=environment,
-            resource_prefix=resource_prefix,
-            log_retention=lambda_log_retention,
-        ),
-        env=env,
-        description=f"Media Lake signed service identity migration ({environment})",
-    )
-    # Every other stack of this environment, derived from the construct tree rather
-    # than listed: enforcement is one-way, so a stack missing from a hand list (one
-    # whose callers start sending the proof only with their own deploy) would be
-    # refused if the migration reached `enforcing` first.
-    for _node in app.node.children:
-        if (
-            isinstance(_node, cdk.Stack)
-            and _node not in (service_identity_migration_stack, deprovision_stack)
-            and _node.node.id.startswith(f"{stack_prefix}-")
-        ):
-            service_identity_migration_stack.add_dependency(_node)
-    deprovision_stack.add_dependency(service_identity_migration_stack)
+    # With network.private_deployment on, LambdaFactory attaches every function that calls the
+    # API to the core VPC, reading its ids from SSM at deploy time, so each of those
+    # stacks must deploy after CoreStack. Derived the same way, from the construct tree.
+    if private_on:
+        for _node in app.node.children:
+            if (
+                isinstance(_node, cdk.Stack)
+                and _node is not core_stack
+                and _node.node.id.startswith(f"{stack_prefix}-")
+                and core_stack not in _node.dependencies
+                and _node not in core_stack.dependencies
+                and not _node.node.id.endswith(("-ValidationStack", "-EdgeStack"))
+            ):
+                _node.add_dependency(core_stack)
 
     return EnvironmentStacks(
         validation=validation_stack,
@@ -2055,11 +2069,7 @@ try:
         # Get validated configuration for this environment
         config = config_manager.get_config(environment)
         region = config_manager.get_environment_region(environment)
-        cloudfront_inputs = resolve_cloudfront_inputs(
-            config,
-            app.node.try_get_context,
-            environment_count=len(selected_environments),
-        )
+        cloudfront_inputs = resolve_cloudfront_inputs(config, app.node.try_get_context)
 
         # Get prefix from deployment config
         resource_prefix = config.deployment.resource_prefix
@@ -2120,11 +2130,6 @@ try:
 
         print(f"Creating stacks for environment: {environment}")
         print(f"  Region: {region} (CloudFront edge: {Edge.REGION})")
-        if cloudfront_inputs.legacy_keys_used:
-            print(
-                f"  ⚠ -c {', '.join(cloudfront_inputs.legacy_keys_used)} is deprecated; "
-                "move it to cloudfront.custom_domain / cloudfront.waf in deploy-config.yaml"
-            )
         for feature in Regions.unavailable_features(region):
             print(f"  ⚠ {feature} is not available in {region}; it deploys inert")
         extra_endpoints = config.network.endpoints.enabled_extra()
@@ -2196,7 +2201,8 @@ try:
                     cdk.Tags.of(stack).add(tag_key, tag_value)
                 # The service identities this stack's roles may act as (signed
                 # caller identity, signed service identity). The two tags
-                # above double as the authorizer's deployment binding.
+                # above double as the authorizer's deployment binding. Every stack
+                # that deploys after the API carries at least the release flags reader.
                 service_ids = ServiceIdentity.ids_for_stack(type(stack).__name__)
                 if service_ids:
                     cdk.Tags.of(stack).add(
@@ -2204,6 +2210,11 @@ try:
                         ServiceIdentity.tag_value(service_ids),
                         include_resource_types=["AWS::IAM::Role"],
                     )
+                # The other half of a flag read: the API address, for the functions
+                # LambdaFactory did not build (it hands the address to its own).
+                hand_out_api_address(
+                    stack, resource_prefix=resource_prefix, environment=environment
+                )
                 if custom_tags_aspect is not None:
                     cdk.Aspects.of(stack).add(custom_tags_aspect)
                 if access_logging_aspect is not None:

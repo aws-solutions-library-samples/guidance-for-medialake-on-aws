@@ -74,7 +74,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `timeBudgetSeconds` | Time Budget (seconds) | `number` | config | `120` |  | Queries not reached in this time come back with error time_budget. |
 | `answer` | Answer | `boolean` | config | `false` |  | Send each query's results to a model and return its answer with the citations. The prompt gets {{query}} and {{results}} (JSON: n, title, url, publishedAt, text). |
 | `model` | Answer Model | `model_reference` | config |  |  | Model that answers from the results. |
-| `prompt` | Answer Prompt | `prompt_reference` | config |  |  | Prompt with query and results slots. The answer is the model's object or text. |
+| `prompt` | Answer Prompt | `prompt_reference` | config |  |  | Prompt with query and results variables. The answer is the model's object or text. |
 | `maxTokens` | Max Tokens | `number (integer)` | config | `2000` |  | Most tokens per answer. |
 | `reasoningEffort` | Reasoning Effort | `select` | config | `none` |  | How much the model may think before it answers. None sends no reasoning setting. |
 

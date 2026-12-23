@@ -1,0 +1,253 @@
+{
+  "node_id": "get-asset",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Get Asset",
+  "summary": "Reads assets and passes their details to the next step.",
+  "description": "Reads assets from the asset service: name, type, lifecycle state, revision, and optionally metadata, representations, relationships and storage. Up to 100 assets a step.",
+  "icon": "eye",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 900
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "A batch's produced list, a representations[] output, or a trigger payload naming the asset.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "asset",
+        "kinds": [
+          "data"
+        ],
+        "label": "Asset",
+        "description": "The assets read and their details.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "assets",
+            "type": "array",
+            "description": "One entry per asset read, in the order asked."
+          },
+          {
+            "path": "assets[].asset_id",
+            "type": "string",
+            "description": "The asset id."
+          },
+          {
+            "path": "assets[].name",
+            "type": "string",
+            "description": "The asset's title, as the service holds it."
+          },
+          {
+            "path": "assets[].media_type",
+            "type": "string",
+            "description": "The asset type, such as video or image.",
+            "example": "video"
+          },
+          {
+            "path": "assets[].lifecycle_state",
+            "type": "string",
+            "description": "The lifecycle state, such as active, archived or trashed.",
+            "example": "active"
+          },
+          {
+            "path": "assets[].rev",
+            "type": "number",
+            "description": "The asset revision."
+          },
+          {
+            "path": "assets[].metadata",
+            "type": "object",
+            "description": "Metadata by namespace. Present when include has metadata."
+          },
+          {
+            "path": "assets[].representations",
+            "type": "array",
+            "description": "Representations as the service sends them. Present when include has representations."
+          },
+          {
+            "path": "assets[].relationships",
+            "type": "array",
+            "description": "Relationships as the service sends them. Present when include has relationships."
+          },
+          {
+            "path": "assets[].lifecycle",
+            "type": "object",
+            "description": "The lifecycle block with state and its details. Present when include has lifecycle."
+          },
+          {
+            "path": "assets[].storage",
+            "type": "object",
+            "description": "Storage class, tier and readability per representation. Present when include has storage."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "The assets read, or the picked representations, as {asset_id, representation_id?}."
+          },
+          {
+            "path": "missing",
+            "type": "array",
+            "description": "Assets or picked representations the service does not hold, each with asset_id."
+          }
+        ]
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "Assets or representations to act on. Empty reads the previous step's output.",
+      "help": "Assets or representations to act on. Empty reads the previous step's output.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, asset id strings, or an object holding one under produced/representations."
+      }
+    },
+    {
+      "name": "scope",
+      "type": "select",
+      "label": "Act On",
+      "description": "Act on whole assets or on picked representations.",
+      "help": "Act on whole assets or on picked representations.",
+      "required": false,
+      "default": "asset",
+      "face": true,
+      "options": [
+        {
+          "value": "asset",
+          "label": "Whole asset"
+        },
+        {
+          "value": "representations",
+          "label": "Picked representations"
+        }
+      ]
+    },
+    {
+      "name": "purposes",
+      "type": "representation_type",
+      "label": "Purposes",
+      "description": "Keep representations with one of these purposes.",
+      "help": "Keep representations with one of these purposes.",
+      "required": false,
+      "face": false,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      },
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "name": "representation_ids",
+      "type": "array",
+      "label": "Representation IDs",
+      "description": "Exact representation ids. Wins over purposes.",
+      "help": "Exact representation ids. Wins over purposes.",
+      "required": false,
+      "face": false,
+      "input_mode": "either",
+      "allow_expression": true,
+      "visible_when": {
+        "field": "scope",
+        "equals": "representations"
+      }
+    },
+    {
+      "name": "include",
+      "type": "multiselect",
+      "label": "Include",
+      "description": "What to read besides the base details: metadata, representations, relationships, lifecycle, storage.",
+      "help": "What to read besides name, type, state and revision.",
+      "required": false,
+      "default": [
+        "metadata",
+        "representations"
+      ],
+      "face": true,
+      "options": [
+        {
+          "value": "metadata",
+          "label": "Metadata"
+        },
+        {
+          "value": "representations",
+          "label": "Representations"
+        },
+        {
+          "value": "relationships",
+          "label": "Relationships"
+        },
+        {
+          "value": "lifecycle",
+          "label": "Lifecycle"
+        },
+        {
+          "value": "storage",
+          "label": "Storage"
+        }
+      ]
+    },
+    {
+      "name": "namespaces",
+      "type": "array",
+      "label": "Metadata Namespaces",
+      "description": "Keep only these metadata namespaces. Empty keeps every namespace.",
+      "help": "Keep only these metadata namespaces. Empty keeps all.",
+      "required": false,
+      "face": false
+    },
+    {
+      "name": "fail_when_missing",
+      "type": "boolean",
+      "label": "Fail When Missing",
+      "description": "Fail the step when an asset or a picked representation does not exist.",
+      "help": "Fail the step when an asset or picked representation is gone.",
+      "default": false,
+      "face": false
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when no items are given (the default). Off: the step succeeds with an empty items list, zero counts and nothing changed.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "asset",
+    "read",
+    "metadata",
+    "representations",
+    "lifecycle"
+  ]
+}

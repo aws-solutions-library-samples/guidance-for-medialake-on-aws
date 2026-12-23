@@ -62,8 +62,8 @@ def test_fields_the_builder_never_writes_are_not_offered(field_id):
         (ASSET, "rendition_bit_rates", "rendition_bit_rates", FieldType.INTEGER),
         (
             ASSET,
-            "metadata.technical.video.frame_rate",
-            "metadata.technical.video.frame_rate",
+            "metadata.technical.video.frameRate",
+            "metadata.technical.video.frameRate",
             FieldType.FLOAT,
         ),
         (

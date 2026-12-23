@@ -15,6 +15,7 @@ from domain.models import EdgeConfig, NodeConfig
 from domain.trigger_loops import (
     governed_namespace_warnings,
     listened_namespaces,
+    self_review_warnings,
     split_triggers,
     validate_no_self_loop,
 )
@@ -273,6 +274,12 @@ def register_validate_pipeline_route(app: APIGatewayRestResolver) -> None:
                 trigger_nodes, lambda ns: namespace_write_mode(tenant_id, ns)
             )
             warnings = [{"code": w.code, "message": w.message} for w in advice.errors]
+        # Self-review (PIPE_SELF_REVIEW) — advisory: the trigger worker drops review
+        # events from this pipeline's own reviews, so they never start it.
+        warnings.extend(
+            {"code": w.code, "message": w.message}
+            for w in self_review_warnings(trigger_nodes, body_nodes).errors
+        )
         # References that resolve only because of run order (PIPE_025) — advisory.
         warnings.extend(
             {"code": w.code, "message": w.message}

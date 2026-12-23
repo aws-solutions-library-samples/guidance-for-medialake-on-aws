@@ -14,6 +14,7 @@ Import-lifecycle events (``ImportStarted`` etc.) are added with the import engin
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 _SOURCE = "media-lake.templates"
 
@@ -27,6 +28,11 @@ class PackagePublished:
     publication_state: str = "published"
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="PackagePublished", init=False)
+    activity: ClassVar[dict] = {
+        "action": "published",
+        "resource_type": "package",
+        "resource_id": "package_id",
+    }
 
 
 @dataclass
@@ -38,6 +44,11 @@ class StandaloneResourcePublished:
     kind: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="StandaloneResourcePublished", init=False)
+    activity: ClassVar[dict] = {
+        "action": "published",
+        "resource_type": "standalone_resource",
+        "resource_id": "standalone_resource_id",
+    }
 
 
 @dataclass
@@ -51,6 +62,11 @@ class TemplatePublished:
     is_breaking: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="TemplatePublished", init=False)
+    activity: ClassVar[dict] = {
+        "action": "published",
+        "resource_type": "template",
+        "resource_id": "template_id",
+    }
 
 
 @dataclass
@@ -69,3 +85,9 @@ class TenantDataErased:
     erasure_contract_version: str = "1"
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

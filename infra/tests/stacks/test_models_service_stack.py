@@ -333,6 +333,19 @@ class TestLambdaFunctions:
             },
         )
 
+    def test_catalog_sync_queue_sources_set_no_concurrency_cap(self, template):
+        """Lambda rejects an SQS MaximumConcurrency below 2, and the function is
+        reserved at 1 (the deploy on dev14 rolled back on exactly that), so the
+        library queues feeding catalog-sync must leave ScalingConfig unset."""
+        mappings = template.find_resources("AWS::Lambda::EventSourceMapping")
+        sync_sources = [
+            m["Properties"]
+            for m in mappings.values()
+            if "CatalogSync" in str(m["Properties"].get("FunctionName"))
+        ]
+        assert len(sync_sources) == 2, "two library queues feed catalog-sync"
+        assert all("ScalingConfig" not in p for p in sync_sources)
+
     def test_node_lambdas_use_arm64(self, template):
         """Node.js Lambdas use ARM64 architecture."""
         app_lambdas = self._get_app_lambdas(template)

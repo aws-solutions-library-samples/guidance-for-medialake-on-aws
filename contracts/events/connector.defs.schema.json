@@ -32,8 +32,10 @@
         "ownership": {
           "enum": [
             "customer",
-            "managed"
-          ]
+            "managed",
+            "landing"
+          ],
+          "description": "customer: the customer's own bucket. managed: the deployment's own bucket. landing: a bucket Media Lake made for a connector that copies files in from another system; the connector's record stays customer-owned."
         },
         "account_id": {
           "type": "string",
@@ -41,6 +43,32 @@
         },
         "deployment_region": {
           "type": "string"
+        }
+      }
+    },
+    "source_storage": {
+      "type": "object",
+      "description": "Where the connector's files come from, when that is a storage system other than the connector's own S3 storage. Recorded by the assets domain as a record-only source root; nothing is read through it.",
+      "required": [
+        "provider"
+      ],
+      "properties": {
+        "provider": {
+          "enum": [
+            "gcs",
+            "azure-blob",
+            "box"
+          ]
+        },
+        "bucket": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source bucket or container."
+        },
+        "account": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The source project or storage account."
         }
       }
     },
@@ -71,7 +99,10 @@
         "connector_type": {
           "enum": [
             "s3",
-            "tams"
+            "tams",
+            "box",
+            "gcs",
+            "azure-blob"
           ]
         },
         "name": {
@@ -97,7 +128,11 @@
               "type": "null"
             }
           ],
-          "description": "Absent or null for a connector with no bucket (TAMS)."
+          "description": "Absent or null for a connector with no S3 bucket (TAMS). For a connector that copies into a landing bucket, the landing bucket, with ownership landing."
+        },
+        "source_storage": {
+          "$ref": "#/$defs/source_storage",
+          "description": "Absent for a connector whose files do not come from another storage system."
         },
         "upload_permission": {
           "enum": [

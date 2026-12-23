@@ -51,8 +51,8 @@ class TestServiceBaseUrl:
     def test_composed_url_has_exactly_one_stage_prefix(self):
         """The bug this guards: /v1/v1/... 403s and reads as 'dependency down'."""
         base = service_base_url("https://api.example.com/v1/")
-        url = f"{base}/v1/pipelines/prompt-references/p-1"
-        assert url == "https://api.example.com/v1/pipelines/prompt-references/p-1"
+        url = f"{base}/v1/schemas/blocks/b-1/resolve"
+        assert url == "https://api.example.com/v1/schemas/blocks/b-1/resolve"
         assert "/v1/v1/" not in url
 
 
@@ -101,7 +101,7 @@ class TestSignedRequestSourceService:
         from prompts.infra.sigv4 import signed_request
 
         sent, _ = self._capture(monkeypatch)
-        signed_request("GET", "https://api.example.com/v1/pipelines")
+        signed_request("GET", "https://api.example.com/v1/schemas")
         assert sent["headers"].get("X-Source-Service") == "prompts-api"
 
     def test_source_service_is_present_before_signing(self, monkeypatch):
@@ -109,16 +109,14 @@ class TestSignedRequestSourceService:
         from prompts.infra.sigv4 import signed_request
 
         _, at_sign_time = self._capture(monkeypatch)
-        signed_request("GET", "https://api.example.com/v1/pipelines")
+        signed_request("GET", "https://api.example.com/v1/schemas")
         assert at_sign_time["headers"].get("X-Source-Service") == "prompts-api"
 
     def test_caller_supplied_headers_are_preserved(self, monkeypatch):
         from prompts.infra.sigv4 import signed_request
 
         sent, _ = self._capture(monkeypatch)
-        signed_request(
-            "GET", "https://api.example.com/v1/pipelines", headers={"X-Tenant-ID": "t-1"}
-        )
+        signed_request("GET", "https://api.example.com/v1/schemas", headers={"X-Tenant-ID": "t-1"})
         assert sent["headers"].get("X-Tenant-ID") == "t-1"
         assert sent["headers"].get("X-Source-Service") == "prompts-api"
 
@@ -128,7 +126,7 @@ class TestSignedRequestSourceService:
         sent, _ = self._capture(monkeypatch)
         signed_request(
             "GET",
-            "https://api.example.com/v1/pipelines",
+            "https://api.example.com/v1/schemas",
             headers={"x-source-service": "other-caller"},
         )
         # Case-insensitive check, so no duplicate/conflicting header is added.
@@ -210,7 +208,7 @@ class TestSignedRequestTenant:
         self._in_request("t-context")
         try:
             signed_request(
-                "GET", "https://api.example.com/v1/pipelines", headers={"x-tenant-id": "t-header"}
+                "GET", "https://api.example.com/v1/schemas", headers={"x-tenant-id": "t-header"}
             )
         finally:
             self._no_request()
@@ -303,51 +301,6 @@ class TestSchemaGatewaySendsTheTenant:
         values = {k.lower(): v for k, v in captured["headers"].items()}
         assert values["x-tenant-id"] == "default"
         assert values["x-source-service"] == "prompts-api"
-
-
-class TestPipelinesGatewayUrl:
-    """The gateway composes the public route off the normalized base."""
-
-    def test_endpoint_with_stage_suffix_yields_a_single_v1(self, monkeypatch):
-        from prompts.infra.pipelines_gateway import PipelinesGateway
-
-        gw = PipelinesGateway(endpoint="https://api.example.com/v1/")
-        # The base URL now KEEPS its ``/v1`` stage and route paths are bare, so
-        # there is no strip-then-re-append round trip to get wrong. Only the
-        # trailing slash is trimmed.
-        assert gw._endpoint == "https://api.example.com/v1"
-
-    def test_unconfigured_endpoint_fails_closed(self):
-        from prompts.infra.pipelines_gateway import PipelinesGateway
-        from shared_utilities.exceptions import CircuitBreakerOpenError
-
-        gw = PipelinesGateway(endpoint="")
-        with pytest.raises(CircuitBreakerOpenError):
-            gw.references_prompt("t-1", "p-1")
-
-    def test_calls_the_public_prompt_references_route(self, monkeypatch):
-        """No internal API: the lookup is the public ``pipelines:read`` route, not a
-        filter bolted onto ``GET /pipelines`` and not an ``/internal`` path."""
-        import prompts.infra.pipelines_gateway as pg
-
-        captured: dict[str, str] = {}
-
-        class _Response:
-            status_code = 200
-            text = '{"data": {"items": []}}'
-
-        def _signed(method, url, **kwargs):
-            captured["url"] = url
-            captured["method"] = method
-            return _Response()
-
-        monkeypatch.setattr(pg, "signed_request", _signed)
-        gw = pg.PipelinesGateway(endpoint="https://api.example.com/v1/")
-        assert gw.references_prompt("t-1", "p-1") == []
-        assert captured["url"] == "https://api.example.com/v1/pipelines/prompt-references/p-1"
-        assert "referencesPrompt" not in captured["url"]
-        assert "/internal/" not in captured["url"]
-        assert "/v1/v1/" not in captured["url"]
 
 
 class TestSchemaGatewayResolve:

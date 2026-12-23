@@ -41,7 +41,10 @@
       }
     ],
     "contentHash": "sha256:5f2c9a1e7b83d4460af1c2e6d9b70e5813a4c6f28d0b9e7a1c3f5d8b2e4a6c90",
-    "publishedAt": "2026-08-25T09:00:00Z"
+    "publishedAt": "2026-08-25T09:00:00Z",
+    "minor": 0,
+    "patch": 0,
+    "version": "3.0.0"
   },
   "meta": {
     "requestId": "req-01J8Z4K2QW",

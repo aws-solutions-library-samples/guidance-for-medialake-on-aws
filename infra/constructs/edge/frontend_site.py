@@ -14,6 +14,43 @@ from aws_cdk import aws_secretsmanager as secretsmanager
 
 from .._cdk import Construct
 
+#: The page's content security policy. One string for both fronts: the CloudFront
+#: response headers policy and the private UI's load balancer set the same header.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    # blob: is REQUIRED by the Omakase player's audio
+    # peak-processor AudioWorklet (waveform visualization
+    # + VU meters): the library inlines the worklet module
+    # and loads it via URL.createObjectURL(Blob).
+    # AudioWorklet module loads are governed by worker-src
+    # (falling back to script-src in older engines), so
+    # blob: rides on both directives.
+    "script-src 'self' blob:; "
+    "worker-src 'self' blob:; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "img-src 'self' data: https: blob:; "
+    "font-src 'self' data: https://fonts.gstatic.com; "
+    # data: is REQUIRED by the Omakase player's audio
+    # bootstrap — it primes its Web Audio output pipeline
+    # by loading a bundled silent WAV data-URI. Without it
+    # the audio subsystem never initializes and every
+    # volume/mute control throws "Audio not set up".
+    "media-src 'self' data: https: blob:; "
+    # blob: is REQUIRED by the live-source player's scrub
+    # track: it shifts the hour's filmstrip VTT into player
+    # time and hands Omakase a URL.createObjectURL(Blob),
+    # which Omakase reads with fetch(), a connect-src load.
+    # A blob: URL is minted by this page, so it reaches no
+    # new origin.
+    "connect-src 'self' blob: https://*.amazonaws.com https://*.amazoncognito.com "
+    "https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com wss://*.amazonaws.com; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "object-src 'none'; "
+    "upgrade-insecure-requests"
+)
+
 
 @dataclass
 class CloudFrontDistributionProps:
@@ -385,40 +422,7 @@ class CloudFrontDistribution(Construct):
             "SecurityHeadersPolicy",
             security_headers_behavior=cloudfront.ResponseSecurityHeadersBehavior(
                 content_security_policy=cloudfront.ResponseHeadersContentSecurityPolicy(
-                    content_security_policy=(
-                        "default-src 'self'; "
-                        # blob: is REQUIRED by the Omakase player's audio
-                        # peak-processor AudioWorklet (waveform visualization
-                        # + VU meters): the library inlines the worklet module
-                        # and loads it via URL.createObjectURL(Blob).
-                        # AudioWorklet module loads are governed by worker-src
-                        # (falling back to script-src in older engines), so
-                        # blob: rides on both directives.
-                        "script-src 'self' blob:; "
-                        "worker-src 'self' blob:; "
-                        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                        "img-src 'self' data: https: blob:; "
-                        "font-src 'self' data: https://fonts.gstatic.com; "
-                        # data: is REQUIRED by the Omakase player's audio
-                        # bootstrap — it primes its Web Audio output pipeline
-                        # by loading a bundled silent WAV data-URI. Without it
-                        # the audio subsystem never initializes and every
-                        # volume/mute control throws "Audio not set up".
-                        "media-src 'self' data: https: blob:; "
-                        # blob: is REQUIRED by the live-source player's scrub
-                        # track: it shifts the hour's filmstrip VTT into player
-                        # time and hands Omakase a URL.createObjectURL(Blob),
-                        # which Omakase reads with fetch(), a connect-src load.
-                        # A blob: URL is minted by this page, so it reaches no
-                        # new origin.
-                        "connect-src 'self' blob: https://*.amazonaws.com https://*.amazoncognito.com "
-                        "https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com wss://*.amazonaws.com; "
-                        "frame-ancestors 'none'; "
-                        "base-uri 'self'; "
-                        "form-action 'self'; "
-                        "object-src 'none'; "
-                        "upgrade-insecure-requests"
-                    ),
+                    content_security_policy=CONTENT_SECURITY_POLICY,
                     override=True,
                 ),
                 strict_transport_security=cloudfront.ResponseHeadersStrictTransportSecurity(

@@ -18,10 +18,7 @@ import type { AssetType } from './types';
  * - `comments-reviews` → merged conversation tab (service deferred — chrome only)
  */
 export type RightPanelTabId =
-  | 'asset-metadata'
-  | 'entities'
-  | 'segment-metadata'
-  | 'comments-reviews';
+  'asset-metadata' | 'entities' | 'segment-metadata' | 'comments-reviews';
 
 /** Canonical, ordered list of right-panel tab ids. */
 export const RIGHT_PANEL_TAB_IDS = [

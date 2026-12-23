@@ -116,6 +116,13 @@ class AssetCreated:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "resource_label": "title",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -143,6 +150,13 @@ class AssetUpdated:
     updated_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ASSET_UPDATED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "resource_label": "title",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -182,6 +196,9 @@ class AssetSourceRenditionsChanged:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ASSET_SOURCE_RENDITIONS_CHANGED, init=False)
+    activity: ClassVar[None] = (
+        None  # connector-observed renditions snapshot fact, not a user action
+    )
 
 
 @dataclass
@@ -213,6 +230,7 @@ class AssetMediaTimelineChanged:
     derived: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ASSET_MEDIA_TIMELINE_CHANGED, init=False)
+    activity: ClassVar[None] = None  # connector-observed live-timeline relay for search projection
 
 
 @dataclass
@@ -256,6 +274,11 @@ class RepresentationRegistered:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="RepresentationRegistered", init=False)
+    activity: ClassVar[dict] = {
+        "action": "registered",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+    }
 
 
 @dataclass
@@ -282,6 +305,35 @@ class ComponentLocationAdded:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ComponentLocationAdded", init=False)
+    activity: ClassVar[None] = (
+        None  # per-object storage-location bookkeeping; RepresentationRegistered is the user-visible fact
+    )
+
+
+@dataclass
+class RepresentationRemoved:
+    """One representation was deleted for good: its catalog rows are gone and its managed
+    files are deleted shortly after by the trash purge worker. Nothing restores it.
+
+    ``rev`` is the asset's revision after the removal. Search rebuilds the asset's
+    document from the tree, so the representation drops out of it.
+    """
+
+    asset_id: str = ""
+    tenant_id: str = ""
+    representation_id: str = ""
+    purposes: list = field(default_factory=list)
+    removed_by: str = ""
+    reason: str = ""
+    rev: int = 0
+    source: str = field(default=_SOURCE, init=False)
+    detail_type: str = field(default=EventTypes.REPRESENTATION_REMOVED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "actor_id": "removed_by",
+    }
 
 
 @dataclass
@@ -295,6 +347,12 @@ class ComponentRemoved:
     removed_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ComponentRemoved", init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "component",
+        "resource_id": "component_id",
+        "actor_id": "removed_by",
+    }
 
 
 @dataclass
@@ -313,6 +371,11 @@ class RepresentationReclassified:
     produced_by: dict = field(default_factory=dict)
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="RepresentationReclassified", init=False)
+    activity: ClassVar[dict] = {
+        "action": "reclassified",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+    }
 
 
 @dataclass
@@ -344,6 +407,9 @@ class RepresentationReaffirmed:
     origin: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="RepresentationReaffirmed", init=False)
+    activity: ClassVar[None] = (
+        None  # no-op re-registration attribution fact; nothing changed for a user
+    )
 
 
 @dataclass
@@ -382,6 +448,12 @@ class RepresentationSuperseded:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="RepresentationSuperseded", init=False)
+    activity: ClassVar[dict] = {
+        "action": "superseded",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -404,6 +476,11 @@ class RepresentationVersionPruned:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="RepresentationVersionPruned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "pruned",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+    }
 
 
 @dataclass
@@ -423,6 +500,7 @@ class EffectiveStorageClassChanged:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="EffectiveStorageClassChanged", init=False)
+    activity: ClassVar[None] = None  # derived storage rollup recompute, projection internal
 
 
 # ---------------------------------------------------------------------------
@@ -447,6 +525,12 @@ class StorageTierRequested:
     bulk_id: str | None = None
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.STORAGE_TIER_REQUESTED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "tier_change_requested",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -464,6 +548,12 @@ class StorageTierChanged:
     bulk_id: str | None = None
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.STORAGE_TIER_CHANGED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "tier_changed",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -480,6 +570,13 @@ class StorageTierRequestFailed:
     bulk_id: str | None = None
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.STORAGE_TIER_REQUEST_FAILED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "tier_change_failed",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "severity": "warning",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -502,6 +599,12 @@ class StorageTierBulkCompleted:
     requested_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.STORAGE_TIER_BULK_COMPLETED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "completed",
+        "resource_type": "storage_tier_bulk",
+        "resource_id": "bulk_id",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -519,6 +622,12 @@ class ArchiveRetrievalStarted:
     requested_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ARCHIVE_RETRIEVAL_STARTED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "retrieval_started",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -534,6 +643,12 @@ class ArchiveRetrievalCompleted:
     requested_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ARCHIVE_RETRIEVAL_COMPLETED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "retrieval_completed",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -548,6 +663,12 @@ class ArchiveRetrievalExpired:
     requested_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ARCHIVE_RETRIEVAL_EXPIRED, init=False)
+    activity: ClassVar[dict] = {
+        # No actor: expiry is S3's doing; requested_by is the original requester, not who expired it.
+        "action": "retrieval_expired",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+    }
 
 
 @dataclass
@@ -562,6 +683,9 @@ class AssetFileDeleteMarkerCreated:
     can_restore: bool = True
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetFileDeleteMarkerCreated", init=False)
+    activity: ClassVar[None] = (
+        None  # storage-plane observation; the user-visible consequence is AssetMovedToTrash
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -586,6 +710,11 @@ class DuplicateReviewRequired:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DuplicateReviewRequired", init=False)
+    activity: ClassVar[dict] = {
+        "action": "flagged",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+    }
 
 
 @dataclass
@@ -620,6 +749,9 @@ class ObjectIngested:
     ingest_origin: str = "duplicate_review_promotion"
     source: str = field(default=EventSources.CONNECTORS, init=False)
     detail_type: str = field(default=EventTypes.OBJECT_INGESTED, init=False)
+    activity: ClassVar[None] = (
+        None  # deferred machine-to-machine connector-ingest relay for pipeline triggers
+    )
 
 
 @dataclass
@@ -643,6 +775,12 @@ class DuplicateReviewResolved:
     connector_id: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DuplicateReviewResolved", init=False)
+    activity: ClassVar[dict] = {
+        "action": "resolved",
+        "resource_type": "duplicate_review",
+        "resource_id": "candidate_id",
+        "actor_id": "resolved_by",
+    }
 
 
 @dataclass
@@ -656,6 +794,11 @@ class DerivativeReviewRequired:
     reason: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DerivativeReviewRequired", init=False)
+    activity: ClassVar[dict] = {
+        "action": "flagged",
+        "resource_type": "representation",
+        "resource_id": "representation_id",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -674,6 +817,12 @@ class AssetMetadataUpdated:
     updated_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ASSET_METADATA_UPDATED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "asset_metadata",
+        "resource_id": "asset_id",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -698,6 +847,12 @@ class AssetReclassified:
     reclassified_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ASSET_RECLASSIFIED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "reclassified",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "reclassified_by",
+    }
 
 
 # (SegmentCreated/Updated/Deleted/Superseded, SegmentBatchApplied and
@@ -728,6 +883,13 @@ class MetadataAliasUpdated:
     performed_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.METADATA_ALIAS_UPDATED, init=False)
+    activity: ClassVar[dict] = {
+        # Static verb: the event's own ``action`` field (promote|rollback) cannot be referenced.
+        "action": "alias_moved",
+        "resource_type": "asset_metadata",
+        "resource_id": "asset_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -742,6 +904,12 @@ class AssetSchemaApplied:
     applied_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetSchemaApplied", init=False)
+    activity: ClassVar[dict] = {
+        "action": "schema_applied",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "applied_by",
+    }
 
 
 @dataclass
@@ -765,6 +933,12 @@ class AssetRelationshipAdded:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetRelationshipAdded", init=False)
+    activity: ClassVar[dict] = {
+        "action": "added",
+        "resource_type": "asset_relationship",
+        "resource_id": "relationship_id",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -781,6 +955,12 @@ class AssetRelationshipRemoved:
     removed_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetRelationshipRemoved", init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "asset_relationship",
+        "resource_id": "relationship_id",
+        "actor_id": "removed_by",
+    }
 
 
 @dataclass
@@ -797,6 +977,12 @@ class AssetStatusChanged:
     rev: int = 0
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetStatusChanged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "status_changed",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "changed_by",
+    }
 
 
 @dataclass
@@ -819,6 +1005,12 @@ class AssetThumbnailCropChanged:
     performed_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default=EventTypes.ASSET_THUMBNAIL_CROP_CHANGED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "asset_thumbnail",
+        "resource_id": "asset_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -833,6 +1025,13 @@ class AssetEditionCreated:
     created_by: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetEditionCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "asset_edition",
+        "resource_id": "asset_id",
+        "resource_label": "label",
+        "actor_id": "created_by",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -854,6 +1053,12 @@ class AssetMovedToTrash:
     rev: int = 0
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetMovedToTrash", init=False)
+    activity: ClassVar[dict] = {
+        "action": "trashed",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "deleted_by",
+    }
 
 
 @dataclass
@@ -867,6 +1072,12 @@ class AssetRestoredFromTrash:
     rev: int = 0
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetRestoredFromTrash", init=False)
+    activity: ClassVar[dict] = {
+        "action": "restored",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "restored_by",
+    }
 
 
 @dataclass
@@ -884,6 +1095,12 @@ class AssetHoldPlaced:
     rev: int = 0
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetHoldPlaced", init=False)
+    activity: ClassVar[dict] = {
+        "action": "hold_placed",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "placed_by",
+    }
 
 
 @dataclass
@@ -898,6 +1115,12 @@ class AssetHoldReleased:
     rev: int = 0
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetHoldReleased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "hold_released",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+        "actor_id": "released_by",
+    }
 
 
 @dataclass
@@ -924,6 +1147,13 @@ class AssetPermanentlyDeleted:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetPermanentlyDeleted", init=False)
+    activity: ClassVar[dict] = {
+        # No actor field: the purge is TTL-driven ("automatic") or a route whose
+        # principal rides the request context ("manual").
+        "action": "purged",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+    }
 
 
 @dataclass
@@ -935,6 +1165,11 @@ class AssetOrphaned:
     former_connector_id: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetOrphaned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "orphaned",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+    }
 
 
 @dataclass
@@ -955,6 +1190,11 @@ class AssetAdopted:
     suppress_triggers: bool = False
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AssetAdopted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "adopted",
+        "resource_type": "asset",
+        "resource_id": "asset_id",
+    }
 
 
 @dataclass
@@ -989,6 +1229,7 @@ class EmbeddingSetReady:
     provenance: dict | None = None
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="EmbeddingSetReady", init=False)
+    activity: ClassVar[None] = None  # index-plane readiness fact for projectors, machine-to-machine
 
 
 # ---------------------------------------------------------------------------
@@ -1012,6 +1253,13 @@ class DownloadRestoreStarted:
     eta_max_minutes: int = 0
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DownloadRestoreStarted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "restore_started",
+        "resource_type": "download",
+        "resource_id": "job_id",
+        "resource_label": "name",
+        "actor_id": "owner_user_id",
+    }
 
 
 @dataclass
@@ -1029,6 +1277,13 @@ class DownloadReady:
     expires_at: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DownloadReady", init=False)
+    activity: ClassVar[dict] = {
+        "action": "completed",
+        "resource_type": "download",
+        "resource_id": "job_id",
+        "resource_label": "name",
+        "actor_id": "owner_user_id",
+    }
 
 
 @dataclass
@@ -1043,6 +1298,14 @@ class DownloadFailed:
     error_message: str = ""
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="DownloadFailed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "failed",
+        "resource_type": "download",
+        "resource_id": "job_id",
+        "resource_label": "name",
+        "severity": "warning",
+        "actor_id": "owner_user_id",
+    }
 
 
 @dataclass
@@ -1065,3 +1328,9 @@ class TenantDataErased:
     event_group_by: ClassVar[str | None] = "tenant_id"
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }

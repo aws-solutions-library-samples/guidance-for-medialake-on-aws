@@ -4,7 +4,7 @@ Publishes every schema event that was recorded with its change but not published
 writer (the bus refused it, the call timed out, the function stopped), then clears its
 row (``shared_utilities.outbox.sweep``). A repeat carries the recorded ``event_id``, so
 EventsV2 deduplicates it. Writers: the schema API (publish, deprecate, archive, block
-status and presentation PATCH, copy, mount delete, crop lanes) and the catalog seeder.
+status and presentation PATCH, copy, delete, crop lanes) and the catalog seeder.
 
 Metrics (namespace from ``POWERTOOLS_METRICS_NAMESPACE``): ``OutboxSwept``,
 ``OutboxPublishFailed``, ``OutboxStuck``, ``OutboxOldestPendingSeconds`` and

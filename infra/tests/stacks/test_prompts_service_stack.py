@@ -1,8 +1,9 @@
-"""CDK assertion tests for PromptsServiceStack.
+"""CDK assertion tests for PromptsServiceStack (prompts v3).
 
-Verifies the stack creates the two DynamoDB tables (with the executions stream),
-the API Lambda + two usage workers, the SQS queue + DLQ, the inbound EventBridge
-rules, the required IAM, the API deployment trigger, and uses SSM-only refs.
+Verifies the stack creates the three DynamoDB tables (prompts, executions with its
+stream, the event outbox), the API Lambda + the workers, the queues and DLQs, the
+inbound EventBridge rules and schedules, the required IAM, the API deployment
+trigger, and uses SSM-only refs.
 
 """
 
@@ -39,10 +40,11 @@ def _template(app: App, env: Environment) -> Template:
 
 
 class TestTables:
-    def test_creates_two_dynamodb_tables(self, app, env):
+    def test_creates_three_dynamodb_tables(self, app, env):
+        """prompts, prompt-executions and the prompt-outbox."""
         template = _template(app, env)
         # The shared DynamoDBTable construct uses TableV2 -> AWS::DynamoDB::GlobalTable.
-        template.resource_count_is("AWS::DynamoDB::GlobalTable", 2)
+        template.resource_count_is("AWS::DynamoDB::GlobalTable", 3)
 
     def test_executions_table_has_stream(self, app, env):
         template = _template(app, env)
@@ -53,8 +55,9 @@ class TestTables:
 
 
 class TestLambdas:
-    def test_creates_api_and_three_workers(self, app, env):
-        """API + usage-ingest + usage-aggregate + name-history relay."""
+    def test_creates_api_and_six_workers(self, app, env):
+        """API + usage-ingest + usage-aggregate + name-history relay + bindings
+        projection + purge + outbox sweep."""
         template = _template(app, env)
         resources = template.find_resources("AWS::Lambda::Function")
         app_lambdas = [
@@ -62,8 +65,9 @@ class TestLambdas:
             for lid, _ in resources.items()
             if not any(x in lid for x in ("Custom", "LogRetention", "Provider", "DeployFn", "Seed"))
         ]
-        assert len(app_lambdas) == 4
-        assert any("NameHistoryRelay" in lid for lid in app_lambdas)
+        assert len(app_lambdas) == 7
+        for needle in ("NameHistoryRelay", "BindingsProjection", "Purge", "SweepFn"):
+            assert any(needle in lid for lid in app_lambdas), needle
 
     def test_api_handler_is_correct(self, app, env):
         template = _template(app, env)
@@ -80,11 +84,41 @@ class TestLambdas:
                             "PROMPTS_TABLE_NAME": Match.any_value(),
                             "PROMPT_EXECUTIONS_TABLE_NAME": Match.any_value(),
                             "PLATFORM_API_BASE_URL": Match.any_value(),
+                            # Retention follows the deploy configuration.
+                            "PROMPT_EXECUTION_RETENTION_DAYS": "90",
+                            "PROMPT_USAGE_ROLLUP_DAYS": "400",
+                            "RUNTIME_DATA_BUCKET": Match.any_value(),
+                            "OUTBOX_TABLE_NAME": Match.any_value(),
+                            "MAX_PROMPT_PASS_COUNT": "10",
                         }
                     )
                 }
             },
         )
+
+    def test_payload_grants_stay_on_the_prompts_prefix(self, app, env):
+        """The only S3 access is object get/put on ``prompts/*``: no bucket-wide, list or delete."""
+        template = _template(app, env)
+
+        def listed(value):
+            return [value] if isinstance(value, (str, dict)) else list(value)
+
+        statements = [
+            st
+            for pol in template.find_resources("AWS::IAM::Policy").values()
+            for st in listed(pol["Properties"]["PolicyDocument"]["Statement"])
+        ]
+        s3_statements = [
+            st for st in statements if any(a.startswith("s3:") for a in listed(st["Action"]))
+        ]
+        assert {st["Sid"] for st in s3_statements} == {"PromptPayloadObjects"}
+        # API reads and writes (applied executions); the ingest worker only writes.
+        assert sorted(sorted(listed(st["Action"])) for st in s3_statements) == [
+            ["s3:GetObject", "s3:PutObject"],
+            ["s3:PutObject"],
+        ]
+        for st in s3_statements:
+            assert str(st["Resource"]).endswith("/prompts/*']]}")  # one Fn::Join, one ARN
 
 
 class TestQueues:
@@ -101,17 +135,34 @@ class TestQueues:
 
         The fifth holds EventsV2 delivery-failure records for the stack's
         subscribers (``app_bus_rule``), which have no source queue either.
+
+        The sixth and seventh are the bindings-projection queue pair, fed by ``PipelinePromptBindingsChanged``.
         """
         template = _template(app, env)
-        template.resource_count_is("AWS::SQS::Queue", 5)
+        template.resource_count_is("AWS::SQS::Queue", 7)
 
 
 class TestEventRules:
-    def test_creates_two_event_rules(self, app, env):
+    def test_creates_two_bus_rules_and_two_schedules(self, app, env):
+        """ModelInvoked and PipelinePromptBindingsChanged on the bus; the outbox
+        sweep (every minute) and the purge (daily) on a schedule."""
         template = _template(app, env)
-        template.resource_count_is("AWS::Events::Rule", 2)
+        template.resource_count_is("AWS::Events::Rule", 4)
+        template.has_resource_properties("AWS::Events::Rule", {"ScheduleExpression": "rate(1 day)"})
+        template.has_resource_properties(
+            "AWS::Events::Rule", {"ScheduleExpression": "rate(1 minute)"}
+        )
 
-    def test_prompt_executed_rule_pattern(self, app, env):
+    def test_no_dead_prompt_executed_rule(self, app, env):
+        """No code ever published ``PromptExecuted``; the rule is gone."""
+        template = _template(app, env)
+        rules = template.find_resources("AWS::Events::Rule")
+        assert not any(
+            "PromptExecuted" in str(r.get("Properties", {}).get("EventPattern", {}))
+            for r in rules.values()
+        )
+
+    def test_bindings_changed_rule_pattern(self, app, env):
         template = _template(app, env)
         template.has_resource_properties(
             "AWS::Events::Rule",
@@ -119,7 +170,7 @@ class TestEventRules:
                 "EventPattern": Match.object_like(
                     {
                         "source": ["media-lake.pipelines"],
-                        "detail-type": ["PromptExecuted"],
+                        "detail-type": ["PipelinePromptBindingsChanged"],
                     }
                 )
             },

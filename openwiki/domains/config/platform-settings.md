@@ -36,12 +36,13 @@ sources:
 
 ## Overview
 
-The Config API stores five kinds of platform and tenant settings in the `config` table. They are
+The Config API stores six kinds of platform and tenant settings in the `config` table. They are
 small records that the web application reads when it loads.
 
 | Setting | Scope | Routes |
 |---|---|---|
 | System settings (the tenant-default feature catalog) | Deployment | `GET /config/system`, `PATCH /config/system` |
+| Release flags (a stored on/off value per catalog flag) | Deployment | `POST /config/ofrep/v1/evaluate/flags`, `GET /config/release-flags`, `PATCH /config/release-flags` |
 | System-setup onboarding state | Deployment | `GET /config/onboarding`, `PATCH /config/onboarding`, `POST /config/onboarding/reset` |
 | Tenant onboarding policy | Tenant | `GET /config/onboarding/tenant`, `PUT /config/onboarding/tenant` |
 | Theme policy | Tenant | `GET /config/theme-policy`, `PUT /config/theme-policy`, `GET /config/theme-runtime` |
@@ -53,7 +54,8 @@ erDiagram
     CONFIG_TABLE ||--o| ONBOARDING_POLICY : "TENANT#id"
     CONFIG_TABLE ||--o| THEME_POLICY : "TENANT#id"
     SYSTEM_SETTINGS {
-        map feature_flags
+        map tenant_defaults
+        map release_flags
         string updated_by
         string updated_at
     }
@@ -84,18 +86,65 @@ record also has a sort key: `SETTINGS`, `STATE`, `ONBOARDING_POLICY` and
 ### System settings
 
 - `GET /config/system` always reads the `default` tenant's record, whichever tenant the caller
-  belongs to. It returns `buckets`, `featureFlags` and `defaultTenantId`.
+  belongs to. It returns `buckets`, `tenantDefaults` and `defaultTenantId`.
 - When no record exists, or when the read fails for any reason, the response carries the model
-  defaults: `semanticSearch`, `workflowCanvas` and `apiKeys` are all `true`, `defaultTenantId` is
+  defaults: `tenantDefaults.apiKeysEnabled` is `true`, `defaultTenantId` is
   `default` and every bucket name is an empty string. A read failure is logged and not reported
-  to the caller.
-- `PATCH /config/system` accepts only `featureFlags`, with any of `semanticSearch`,
-  `workflowCanvas` and `apiKeys`. It sets each supplied flag with its own update expression, so
-  two administrators who toggle different flags do not overwrite each other. It first creates the
-  record and its `feature_flags` map if they are absent, then records `updated_at` and
+  to the caller. A stored record that still holds the removed `semantic_search` or
+  `workflow_canvas` members is read without them. A record that still holds the old
+  `feature_flags` map is read as having no tenant defaults of its own, so the model defaults apply
+  until an administrator saves them again.
+- `PATCH /config/system` accepts only `tenantDefaults`, holding `apiKeysEnabled`. Any other member,
+  the old `featureFlags` and `apiKeys` and the removed `semanticSearch` and `workflowCanvas`
+  included, is refused with a 400.
+  It sets each supplied setting with its own update expression, so
+  two administrators who change different settings do not overwrite each other. It first creates the
+  record and its `tenant_defaults` map if they are absent, then records `updated_at` and
   `updated_by`, and returns the stored settings read back after the write. Unknown body fields
   are rejected.
 - Bucket names and `defaultTenantId` are not writable through the API.
+
+### Release flags
+
+A release flag turns a whole feature on or off for every tenant and is deleted once the feature
+is released. The list of flags is the catalog `contracts/release-flags/flags.json` (empty
+today), mirrored in `shared_utilities.release_flags` and in the frontend. The Config service
+stores only the values a platform admin has set, in the `release_flags` map of the same system
+settings row (`TENANT#default#SYSTEM_SETTINGS`, `SETTINGS`), next to `tenant_defaults`.
+
+- The stored value wins. When none is stored, or the stored value is not a boolean, or the key is
+  not in the catalog, the catalog default applies. Flags are listed in catalog order. `reason` is
+  `STATIC` for a stored value and `DEFAULT` otherwise, and `variant` is `on` or `off`.
+- `POST /config/ofrep/v1/evaluate/flags` is OFREP bulk evaluation. Any signed-in user and any
+  service by SigV4 may call it, so the edge permission is `None`. The body is raw OFREP
+  (`{"flags": [...]}`, no `{data, meta}` envelope). The request context is ignored. The response
+  carries an `ETag` of the flags array and `Cache-Control: no-store`, and a matching
+  `If-None-Match` (weak, listed or `*`) gets `304` with no body. API Gateway CORS does not allow
+  `If-None-Match` or expose `ETag` to other origins, so a browser on another origin never sends
+  the validator and always gets the full body. A failed storage read raises, so a reader keeps its
+  last good value instead of receiving the defaults.
+- `GET /config/release-flags` returns the same entries in the standard envelope
+  (`data.flags`).
+- `PATCH /config/release-flags` takes `{"flags": {"<key>": true | false | null}}` with at
+  least one key and no other member. `null` removes the stored value, which restores the catalog
+  default. A key outside the catalog is a 400 and nothing is written. Each key is set or removed
+  with its own update expression, like `PATCH /config/system`, and `updated_at` and `updated_by`
+  are recorded from the request context. The response is read back after the write.
+- Both admin routes have no edge permission. The handler requires `platform.config:update`
+  through the same `_require_platform_admin` as `PATCH /config/system`, so a tenant admin's
+  `*:*` is refused with a 403.
+- For each key whose effective value or stored state changed, the service publishes one
+  `ReleaseFlagChanged` event (`media-lake.config`, `tenant_id` `default`) with the key, old and
+  new value, old and new source (`stored` or `default`) and the actor. A write that changes
+  nothing publishes nothing. The audit service captures it with every other `media-lake.*` event.
+  The event is the record of the flip: when the bus does not take it (after two tries), the
+  service puts that flag back to its previous stored state and answers 503, or 500 if the
+  put-back fails. The write also drops stored values whose key is not in the catalog.
+- A service other than Config reads through `shared_utilities.release_flags`: a SigV4-signed
+  `POST` to the OFREP route, a 60 second cache, and the last good answer or the catalog default
+  when the call fails. The call is made as `release-flags-reader`, which the deploy binds every
+  role of a stack that deploys after the API to, and it hands the same functions the API
+  address, so a service needs no wiring of its own to read a flag. Procedure: [Release flags: add, flip, remove](../../runbooks/runbook-release-flags.md).
 
 ### System-setup onboarding state
 

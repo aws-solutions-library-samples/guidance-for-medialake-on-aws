@@ -37,17 +37,21 @@ vi.stubGlobal('fetch', mockFetch);
 
 // ── Imports (after mocks) ─────────────────────────────────────────────
 
-const { resolvePrompt, PromptNotFoundError, PromptSlotError } = await import(
+const { resolvePrompt: resolvePromptFor, PromptNotFoundError, PromptVariableError } = await import(
     '../infra/prompt-resolver.js'
 );
+/** `resolvePrompt` with the caller context optional, as most cases here need none. */
+const resolvePrompt = (ref: PromptRef, ctx?: Parameters<typeof resolvePromptFor>[1]) =>
+    resolvePromptFor(ref, ctx);
+const PromptSlotError = PromptVariableError;
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
 function makePromptRef(overrides: Partial<PromptRef> = {}): PromptRef {
     return {
         type: 'prompt_service',
-        promptRef: { promptId: 'p_content_summarizer', alias: 'production' },
-        slots: { content: 'Some text', maxWords: 200 },
+        promptRef: { promptId: 'p_content_summarizer', label: 'production' },
+        variables: { content: 'Some text', maxWords: 200 },
         ...overrides,
     };
 }
@@ -61,8 +65,8 @@ function makePromptRef(overrides: Partial<PromptRef> = {}): PromptRef {
 function minimalCompileBody() {
     return {
         promptId: 'p_content_summarizer',
-        version: 3,
-        category: 'chat',
+        version: '1.2.0',
+        label: 'production',
         ir: {
             messages: [
                 { role: 'system', parts: [{ type: 'text', text: 'You are a summarizer.' }] },
@@ -121,29 +125,24 @@ describe('resolvePrompt', () => {
     it('returns the whole CompileResult, not just its messages', async () => {
         const body = {
             ...minimalCompileBody(),
-            capabilityRequirements: { needsRoles: true, needsMultimodal: true },
-            outputContract: {
-                jsonSchema: { type: 'object' },
-                enforcementMode: 'native_structured_output',
-                onUnsupported: 'degrade_to_prompt_instruction',
-                passCount: 1,
-            },
-            resolvedOutputSchema: { type: 'object', properties: { summary: { type: 'string' } } },
-            redactedSlots: ['content'],
+            produces: 'json',
+            needs: { inputModalities: ['text'], jsonOutput: true, roles: true },
+            output: { resolvedSchema: { type: 'object', properties: { summary: { type: 'string' } } }, strict: true },
+            settings: { temperature: 0.2 },
+            contentDigest: 'sha256:' + 'a'.repeat(64),
         };
         mockFetch.mockResolvedValue(ok(body));
 
         const result: CompileResult = await resolvePrompt(makePromptRef());
 
-        // The gates need `capabilityRequirements`, the executor needs
-        // `resolvedOutputSchema`, and the event needs `version` — v1 returned a
-        // bare message array and every one of those was unreachable.
+        // The fit check needs `needs` and `settings`, the executor needs the
+        // resolved schema, and the event needs `version`.
         expect(result.promptId).toBe('p_content_summarizer');
-        expect(result.version).toBe(3);
-        expect(result.capabilityRequirements.needsRoles).toBe(true);
-        expect(result.outputContract?.enforcementMode).toBe('native_structured_output');
-        expect(result.resolvedOutputSchema).toEqual(body.resolvedOutputSchema);
-        expect(result.redactedSlots).toEqual(['content']);
+        expect(result.version).toBe('1.2.0');
+        expect(result.needs.roles).toBe(true);
+        expect(result.output).toEqual({ resolvedSchema: body.output.resolvedSchema, strict: true });
+        expect(result.settings.temperature).toBe(0.2);
+        expect(result.contentDigest).toBe(body.contentDigest);
         expect(result.ir.messages).toHaveLength(2);
     });
 
@@ -152,26 +151,27 @@ describe('resolvePrompt', () => {
 
         const result = await resolvePrompt(makePromptRef());
 
-        expect(result.capabilityRequirements.needsToolUse).toBe(false);
-        expect(result.outputContract).toBeNull();
-        expect(result.awaitingBindings).toEqual([]);
-        expect(result.toolDefinitions).toEqual([]);
-        expect(result.ir.entityAnchors).toEqual([]);
-        expect(result.ir.estimatedTokens).toBe(0);
-        expect(result.invocationContext.invocationMode).toBe('single_shot');
-        expect(result.invocationContext.historyPolicy.kind).toBe('none');
+        expect(result.needs.inputModalities).toEqual([]);
+        expect(result.needs.mediaByPurpose).toEqual({});
+        expect(result.output).toBeNull();
+        expect(result.segmentation).toBeNull();
+        expect(result.settings).toEqual({});
+        expect(result.estimatedTokens).toBe(0);
+        expect(result.draft).toBe(false);
+        expect(result.ir.messages[0].parts[0]).toEqual({
+            type: 'text',
+            text: 'You are a summarizer.',
+            cacheBoundary: false,
+        });
     });
 
-    it('sends slots, never variables', async () => {
+    it('sends variables', async () => {
         mockFetch.mockResolvedValue(ok(minimalCompileBody()));
 
         await resolvePrompt(makePromptRef());
 
-        const body = sentBody();
-        expect(body.slots).toEqual({ content: 'Some text', maxWords: 200 });
-        // Template variables are frozen into the stored version at import time;
-        // sending them at render time would be a category error.
-        expect(body).not.toHaveProperty('variables');
+        expect(sentBody().variables).toEqual({ content: 'Some text', maxWords: 200 });
+        expect(sentBody()).not.toHaveProperty('slots');
     });
 
     it('posts to the compile route for the prompt id', async () => {
@@ -183,49 +183,53 @@ describe('resolvePrompt', () => {
         expect(url).toContain('/v1/prompts/p_content_summarizer/compile');
     });
 
-    it('sends alias when given an alias', async () => {
+    it('sends the label when given one', async () => {
         mockFetch.mockResolvedValue(ok(minimalCompileBody()));
 
         await resolvePrompt(makePromptRef());
 
         const body = sentBody();
-        expect(body.alias).toBe('production');
+        expect(body.label).toBe('production');
         expect(body).not.toHaveProperty('version');
+        expect(body).not.toHaveProperty('range');
     });
 
-    it('sends version when given a pinned version', async () => {
+    it('sends an exact version or a range when given one', async () => {
         mockFetch.mockResolvedValue(ok(minimalCompileBody()));
-
         await resolvePrompt(
-            makePromptRef({ promptRef: { promptId: 'p_content_summarizer', version: 7 } }),
+            makePromptRef({ promptRef: { promptId: 'p_content_summarizer', version: '1.2.0' } }),
         );
+        expect(sentBody().version).toBe('1.2.0');
 
-        const body = sentBody();
-        expect(body.version).toBe(7);
-        expect(body).not.toHaveProperty('alias');
+        mockFetch.mockClear();
+        mockFetch.mockResolvedValue(ok(minimalCompileBody()));
+        await resolvePrompt(makePromptRef({ promptRef: { promptId: 'p_content_summarizer', range: '^1' } }));
+        expect(sentBody().range).toBe('^1');
     });
 
-    it('omits both when neither alias nor version was given', async () => {
+    it('omits every reference when none was given', async () => {
         mockFetch.mockResolvedValue(ok(minimalCompileBody()));
 
         await resolvePrompt(makePromptRef({ promptRef: { promptId: 'p_content_summarizer' } }));
 
         const body = sentBody();
-        expect(body).not.toHaveProperty('alias');
+        expect(body).not.toHaveProperty('label');
         expect(body).not.toHaveProperty('version');
+        expect(body).not.toHaveProperty('range');
     });
 
-    it('sends history only when the caller supplied turns', async () => {
+    it('sends draft: true for a draft compile and inline content for an inline prompt', async () => {
         mockFetch.mockResolvedValue(ok(minimalCompileBody()));
-
-        await resolvePrompt(makePromptRef({ history: [{ role: 'user', text: 'earlier' }] }));
-
-        expect(sentBody().history).toEqual([{ role: 'user', text: 'earlier' }]);
+        await resolvePrompt(
+            makePromptRef({ promptRef: { promptId: 'p_content_summarizer', draft: true } }),
+        );
+        expect(sentBody().draft).toBe(true);
 
         mockFetch.mockClear();
         mockFetch.mockResolvedValue(ok(minimalCompileBody()));
-        await resolvePrompt(makePromptRef());
-        expect(sentBody()).not.toHaveProperty('history');
+        await resolvePrompt({ type: 'prompt_service', inline: { body: 'Hi {{x}}' }, variables: { x: 1 } });
+        expect(sentBody().inline).toEqual({ body: 'Hi {{x}}' });
+        expect(mockFetch.mock.calls[0][0] as string).toContain('/v1/prompts/inline/compile');
     });
 
     it('forwards the tenant id when one is supplied', async () => {
@@ -238,6 +242,28 @@ describe('resolvePrompt', () => {
         expect(init.headers['X-Source-Service']).toBe('models-api');
     });
 
+    it('forwards the person behind the call inside the signed headers', async () => {
+        mockFetch.mockResolvedValue(ok(minimalCompileBody()));
+
+        await resolvePrompt(makePromptRef(), {
+            tenantId: 't-abc',
+            onBehalfOf: { userId: 'u-1', permissions: ['prompts:execute', 'prompts:update'] },
+        });
+
+        const init = mockFetch.mock.calls[0][1] as { headers: Record<string, string> };
+        expect(init.headers['X-On-Behalf-Of-User']).toBe('u-1');
+        expect(init.headers['X-On-Behalf-Of-Permissions']).toBe('prompts:execute,prompts:update');
+    });
+
+    it('sends no on-behalf-of headers for a pipeline run with no person', async () => {
+        mockFetch.mockResolvedValue(ok(minimalCompileBody()));
+
+        await resolvePrompt(makePromptRef(), { tenantId: 't-abc' });
+
+        const init = mockFetch.mock.calls[0][1] as { headers: Record<string, string> };
+        expect(init.headers).not.toHaveProperty('X-On-Behalf-Of-User');
+    });
+
     it('throws PromptNotFoundError on 404', async () => {
         mockFetch.mockResolvedValue(fail(404, 'PROMPTS-001', 'Prompt not found'));
 
@@ -246,7 +272,7 @@ describe('resolvePrompt', () => {
 
     it('throws PromptSlotError on 422 and carries the prompt error code', async () => {
         mockFetch.mockResolvedValue(
-            fail(422, 'PROMPTS-011', 'Missing required slot: maxWords', {
+            fail(422, 'PROMPTS-011', 'Required variable \'maxWords\' was not provided', {
                 missing: ['maxWords'],
             }),
         );
@@ -255,7 +281,7 @@ describe('resolvePrompt', () => {
         // the wrong envelope depth, so every prompt failure surfaced as generic
         // fallback text and the author never learned which slot was wrong.
         await expect(resolvePrompt(makePromptRef())).rejects.toThrow(
-            'Missing required slot: maxWords',
+            'Required variable \'maxWords\' was not provided',
         );
 
         try {
@@ -269,10 +295,17 @@ describe('resolvePrompt', () => {
         }
     });
 
-    it('throws PromptSlotError on 400', async () => {
-        mockFetch.mockResolvedValue(fail(400, 'PROMPTS-019', 'Slot-owned field'));
-
+    it('throws PromptVariableError on 400, and 403 for a refused caller', async () => {
+        mockFetch.mockResolvedValue(fail(400, 'PROMPTS-032', 'Content invalid'));
         await expect(resolvePrompt(makePromptRef())).rejects.toThrow(PromptSlotError);
+
+        mockFetch.mockResolvedValue(fail(403, 'FORBIDDEN', 'Missing required permission'));
+        try {
+            await resolvePrompt(makePromptRef());
+            expect.unreachable('should have thrown');
+        } catch (error) {
+            expect((error as InstanceType<typeof PromptVariableError>).statusCode).toBe(403);
+        }
     });
 
     it('throws when PLATFORM_API_BASE_URL is not set', async () => {
@@ -287,7 +320,7 @@ describe('resolvePrompt', () => {
         mockFetch.mockResolvedValue(fail(500, 'INTERNAL_ERROR', 'Something went wrong'));
 
         await expect(resolvePrompt(makePromptRef())).rejects.toThrow(
-            /Prompt Service error compiling 'p_content_summarizer' \(production\): 500/,
+            /Prompt Service error compiling 'p_content_summarizer' \(p_content_summarizer@production\): 500/,
         );
     });
 
@@ -308,7 +341,7 @@ describe('resolvePrompt', () => {
         mockFetch.mockRejectedValue(timeout);
 
         await expect(resolvePrompt(makePromptRef())).rejects.toThrow(
-            /compile of 'p_content_summarizer' \(production\) failed: no response within 30000 ms/,
+            /compile of 'p_content_summarizer@production' failed: no response within 30000 ms/,
         );
         const init = mockFetch.mock.calls[0][1] as { signal?: AbortSignal };
         expect(init.signal).toBeInstanceOf(AbortSignal);
@@ -318,7 +351,7 @@ describe('resolvePrompt', () => {
         mockFetch.mockRejectedValue(new Error('ECONNRESET'));
 
         await expect(resolvePrompt(makePromptRef())).rejects.toThrow(
-            /compile of 'p_content_summarizer' \(production\) failed: ECONNRESET/,
+            /compile of 'p_content_summarizer@production' failed: ECONNRESET/,
         );
     });
 

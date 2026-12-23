@@ -22,6 +22,18 @@ from ..compute.buildspec_guards import REFUSE_TO_PUBLISH_AFTER_FAILED_BUILD
 from ..compute.python_build_environment import python_build_environment, python_build_spec
 from ..compute.shared_codebuild_role import shared_codebuild_role
 
+#: The most bytes of a published customer template (the connectors API refuses more).
+CUSTOMER_TEMPLATE_MAX_BYTES = 256 * 1024
+
+#: The build-time check of ``customer/template.json``: a JSON object with a ``parameters``
+#: object, within the cap. Exit status 1 otherwise.
+_CUSTOMER_TEMPLATE_CHECK = (
+    "python3 -c \"import json; raw = open('customer/template.json', 'rb').read(); "
+    f"assert len(raw) <= {CUSTOMER_TEMPLATE_MAX_BYTES}; "
+    "doc = json.loads(raw); "
+    "assert isinstance(doc, dict) and isinstance(doc.get('parameters'), dict)\""
+)
+
 
 def connector_buildspec_hash() -> str:
     """Short digest of the connector buildspec.
@@ -166,6 +178,19 @@ def _get_connector_buildspec() -> dict:
                     'S3_KEY="connectors/$CONNECTOR_TYPE/$VERSION/$S3_HASH/handler.zip"',
                     'aws s3 cp handler.zip "s3://$ARTIFACT_BUCKET/$S3_KEY"',
                     'echo "Uploaded to s3://$ARTIFACT_BUCKET/$S3_KEY"',
+                    # A type whose customer deploys a file (setup.kind "file") publishes it
+                    # beside handler.zip, under a fixed key the connectors API derives from
+                    # the catalog entry's s3_key: <directory of handler.zip>/customer/template.json.
+                    # JSON object only, at most CUSTOMER_TEMPLATE_MAX_BYTES (the API's cap).
+                    # A version without customer/template.json publishes nothing.
+                    # Published before the catalog write so a visible version already has it.
+                    f"if [ -f customer/template.json ]; then {_CUSTOMER_TEMPLATE_CHECK} || "
+                    "{ echo 'ERROR: customer/template.json is not a JSON object within the size cap'; exit 1; }; "
+                    'CUSTOMER_KEY="connectors/$CONNECTOR_TYPE/$VERSION/$S3_HASH/customer/template.json"; '
+                    'aws s3 cp customer/template.json "s3://$ARTIFACT_BUCKET/$CUSTOMER_KEY" '
+                    "--content-type application/json; "
+                    'echo "Uploaded to s3://$ARTIFACT_BUCKET/$CUSTOMER_KEY"; '
+                    "else echo 'No customer/template.json to publish'; fi",
                     'export BREAKING=$(echo "$RELEASE_CONTENT" | python3 -c \'import sys,json; print(str(bool(json.load(sys.stdin).get("breaking", False))).lower())\')',
                     # Write to DynamoDB with conditional expression
                     "echo '=== Writing to Version Catalog ==='",

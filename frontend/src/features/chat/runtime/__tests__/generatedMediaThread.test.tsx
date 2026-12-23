@@ -54,6 +54,7 @@ vi.mock('../ChatAssetCard', async (importOriginal) => {
 });
 
 import { AssistantThread } from '../AssistantThread';
+import { ThreadQueryProvider } from './ThreadQueryProvider';
 
 const JOB = {
   jobId: 'j1',
@@ -109,7 +110,9 @@ function Harness() {
   }, [runtime]);
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <AssistantThread />
+      <ThreadQueryProvider>
+        <AssistantThread />
+      </ThreadQueryProvider>
     </AssistantRuntimeProvider>
   );
 }

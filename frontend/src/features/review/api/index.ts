@@ -54,5 +54,7 @@ export {
 export {
   useIdentityProposals,
   useDecideIdentityProposal,
+  useIdentityQueueCounts,
   IDENTITY_QUEUE_PAGE_SIZE,
+  type IdentityQueueCounts,
 } from './identityProposalHooks';

@@ -2,8 +2,8 @@
  * `relationship-list` — rows, 2:3 poster cards, or type-tinted chips; and a story's
  * `parts` (`StoryPartsList`) and `proposals` (`StoryProposalsSection`, two reads).
  *
- * One registry key, four renderer values, one component: `list` draws hairline
- * rows, `cards` and `map-linked-cards` draw a `SectionEntityCard` grid, and `chips`
+ * One registry key, several renderer values, one component: `list` draws hairline
+ * rows, `tiles` a dense grid of small thumbnail tiles (about twice the density of `cards`), `cards` and `map-linked-cards` draw a `SectionEntityCard` grid, and `chips`
  * draws a pill grid. Each is the same branch `sectionSkeletonSpec` takes (`cards` /
  * `map-linked-cards` → the 190px card row, `chips` → the 40px pill row, everything
  * else → the 44px list row), so the height reserved before mount and the shape that
@@ -89,6 +89,7 @@ import {
   isOutsideBrush,
 } from '../linking/linkedRows';
 import { sectionGridClass } from '../sectionSkeletons';
+import { useSectionFlags } from '../SectionVisibilityContext';
 import { SectionErrorState } from '../ViewSection';
 import {
   CounterpartLink,
@@ -110,6 +111,7 @@ import {
   counterpartSubtitle,
   edgeColumns,
   edgeValueOf,
+  populatedEdgeColumns,
   previewKindOfListRenderer,
   relationshipPreviewSize,
   rendererOf,
@@ -132,7 +134,15 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
   const { t } = useI18n('entities');
   const renderer = rendererOf(section);
   const previewSize = relationshipPreviewSize(section, previewKindOfListRenderer(renderer));
-  const state = useRelationshipSection({ section, entityId, entity, summary, previewSize });
+  const state = useRelationshipSection({
+    section,
+    entityId,
+    entity,
+    summary,
+    previewSize,
+    reportEmpty: true,
+  });
+  const { hideEmptyFields } = useSectionFlags(section);
   // The link bus — `null` key (linking off, or direction undecided) makes
   // every read below `null` and every publish a no-op.
   const link = useSectionLink(
@@ -176,7 +186,7 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
     return (
       <RelationshipUnpublished
         sectionId={section.id}
-        relationshipType={state.profile.relationshipType}
+        relationshipType={state.profile?.relationshipType ?? ''}
       />
     );
   }
@@ -187,7 +197,11 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
   // A story relationship section ships without a label and reads its default heading.
   const label = relationshipSectionHeading(section, t, t('VIEW_RENDERER.UNTITLED_SECTION'));
   const untitled = t('VIEW_RENDERER.UNTITLED_ENTITY');
-  const columns = edgeColumns(state.profile, humanizeFieldName);
+  const columns = populatedEdgeColumns(
+    edgeColumns(state.profile, humanizeFieldName),
+    state.rows,
+    hideEmptyFields
+  );
   const unlinkable = canUnlinkRows(summary, state.direction, Boolean(state.profile.via));
 
   /*
@@ -257,8 +271,8 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
       <StoryPartsList
         sectionId={section.id}
         entityId={entityId}
-        relationshipType={state.profile.relationshipType}
-        direction={state.direction}
+        relationshipType={state.profile?.relationshipType ?? ''}
+        direction={state.direction ?? ''}
         counterpartTypes={state.profile.counterpartTypes}
         rows={state.rows}
         total={state.total}
@@ -328,6 +342,75 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
           );
         })}
       </ul>
+    ) : renderer === 'tiles' ? (
+      <ul
+        className={`grid gap-2 ${sectionGridClass(section)}`}
+        data-testid={`relationship-tiles-${section.id}`}
+      >
+        {cardModels.map(({ row, identity }) => {
+          const model = counterpartCardModel(row, identity, untitled, [], cardContext);
+          const surface = identitySurface(identity.slug);
+          return (
+            <li
+              key={row.relationshipId}
+              className={clsx(
+                'min-w-0 rounded-lg transition-opacity duration-150 motion-reduce:transition-none',
+                outsideBrush(row) && 'opacity-40',
+                link.hover === row.counterpart.entityId && 'ring-2 ring-ev-selection'
+              )}
+              {...linkedState(row)}
+              {...linkHandlers(row.counterpart.entityId)}
+            >
+              <CounterpartLink
+                entityId={entityId}
+                row={row}
+                via="relationship-tile"
+                testId={`relationship-tile-${row.relationshipId}`}
+                className="block min-w-0 rounded-lg hover:brightness-110"
+              >
+                {/* The thumbnail, or the type-tinted monogram when the counterpart has no
+                    art. Decorative: the name below is the tile's accessible name. */}
+                <span
+                  aria-hidden="true"
+                  className={clsx(
+                    'flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg ring-1',
+                    model.thumbnail === null && surface.className
+                  )}
+                  style={model.thumbnail === null ? surface.style : undefined}
+                >
+                  {model.thumbnail !== null ? (
+                    <img
+                      src={model.thumbnail}
+                      alt=""
+                      loading="lazy"
+                      className="size-full object-cover"
+                      data-testid={`relationship-tile-art-${row.relationshipId}`}
+                    />
+                  ) : (
+                    <span
+                      className="text-[13px] font-extrabold text-text"
+                      data-testid={`relationship-tile-monogram-${row.relationshipId}`}
+                    >
+                      {model.monogram}
+                    </span>
+                  )}
+                </span>
+                <span className="mt-1 block truncate text-[11.5px] font-semibold text-text">
+                  {model.title}
+                </span>
+                {model.subtitle ? (
+                  <span
+                    className="block truncate text-micro-1 text-ev-micro-muted"
+                    data-testid={`relationship-tile-subtitle-${row.relationshipId}`}
+                  >
+                    {model.subtitle}
+                  </span>
+                ) : null}
+              </CounterpartLink>
+            </li>
+          );
+        })}
+      </ul>
     ) : renderer === 'list' ? (
       <ul className="divide-y divide-[var(--surface-border)]">
         {state.rows.map((row) => (
@@ -381,6 +464,8 @@ function RelationshipListBody({ section, entityId, entity, summary }: ViewCompon
             {unlinkable ? (
               <UnlinkButton
                 entityId={entityId}
+                relationshipType={state.profile?.relationshipType ?? ''}
+                direction={state.direction ?? ''}
                 relationshipId={row.relationshipId}
                 name={counterpartTitle(row, untitled)}
               />

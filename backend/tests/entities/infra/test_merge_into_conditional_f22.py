@@ -14,7 +14,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 TABLE = "test-entities-table"
 _TENANT = "t-merge"
@@ -62,7 +62,7 @@ def repo():
                     "status": "active",
                     "lifecycle_state": "candidate",
                 },
-                ctx=test_ctx(),
+                ctx=make_test_ctx(),
             )
         yield r
 
@@ -73,7 +73,7 @@ def _merge(repo, loser: str, survivor: str):
         loser,
         survivor,
         {"lifecycle_state": "merged", "merged_into": survivor},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 

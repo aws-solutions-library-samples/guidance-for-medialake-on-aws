@@ -35,6 +35,9 @@ DEPLOYMENT_DEFAULTS: dict[str, Any] = {
     # reprocessing); the pipeline's poster.jpg is the fallback when that lookup finds
     # nothing. Absent -> the frontend's own default of 3.
     "poster_frame_seconds": 3,
+    # Leave the example Spaces (manifest "example": true) out of the UI build. On by
+    # default so a configuration that says nothing ships none; dev opts in.
+    "spaces_exclude_examples": True,
     "enable_encryption": True,
     "enable_versioning": True,
     "enable_cloudtrail": True,
@@ -182,6 +185,12 @@ COST_RETENTION_DEFAULTS: dict[str, Any] = {
     # invocation list is a live operational view whose long tail lives in Iceberg.
     "invocations_warm_hot_days": 30,
     "invocations_warm_total_days": 90,
+    # Prompt execution records and their S3 payloads keep
+    # ``invocations_warm_total_days``; the per-prompt and per-tenant usage rollups
+    # built from them keep this long. Rollups outlive the records
+    # they were built from, so a usage report can span a period whose individual
+    # executions have expired.
+    "prompt_usage_rollup_days": 400,
     # Iceberg cold tier. 0 means never expire — cost history is the audit trail
     # for chargeback, so expiring it silently is not a default anyone should
     # inherit. Set a value explicitly if a retention policy requires one.

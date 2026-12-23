@@ -3,7 +3,7 @@
  *
  * Gives the Settings rail a real destination (the tenant admin's home) instead
  * of dumping onto an arbitrary sub-page: the active tenant's summary
- * (identity / limits / feature flags, read-only) plus quick-links into the main
+ * (identity / limits / settings, read-only) plus quick-links into the main
  * tenant-admin surfaces. Per-resource authorization stays on each sub-page.
  */
 
@@ -25,7 +25,9 @@ import { surfaceClasses } from '@/config/surface';
 import { TenantOverview } from '@/features/config/components/TenantOverview';
 import { useTenant } from '@/features/tenants/api/tenantHooks';
 import { useTenantContext } from '@/features/tenants/hooks/useTenantContext';
-import { usePermission, type Action, type Subject } from '@/authorization';
+import type { Action, Subject } from '@/authorization';
+import { useCanWithTenantSettings } from '@/features/tenants/hooks/useApiKeysEnabled';
+import { useLatchedReleaseFlag } from '@/features/release-flags/LatchedReleaseFlags';
 
 export const Route = createFileRoute('/_layout/settings/')({
   component: SettingsOverviewPage,
@@ -62,6 +64,12 @@ const QUICK_LINKS: QuickLink[] = [
     permission: { action: 'read', subject: 'Permission' },
   },
   {
+    to: '/settings/spaces',
+    label: 'common:SPACES.ASSIGN_TITLE',
+    icon: ShieldCheck,
+    permission: { action: 'read', subject: 'Permission' },
+  },
+  {
     to: '/settings/connectors',
     label: 'settings:CONNECTORS.TITLE',
     icon: LinkIcon,
@@ -85,18 +93,23 @@ const QUICK_LINKS: QuickLink[] = [
     to: '/settings/activity',
     label: 'settings:ACTIVITY.TITLE',
     icon: ScrollText,
-    permission: { action: 'view_audit', subject: 'AuditLog' },
+    permission: { action: 'list', subject: 'Activity' },
   },
 ];
 
 function SettingsOverviewPage() {
   const { t } = useI18n('settings');
   const { currentTenantId } = useTenantContext();
-  const { can } = usePermission();
+  // Also hides the API keys card while the tenant has API keys off.
+  const can = useCanWithTenantSettings();
   // Same affordance-mirror rule the nav lane uses: never offer a card that lands
   // on an access-denied page.
+  // The Spaces assign screen exists only while the `spaces` release flag is on.
+  const spacesOn = useLatchedReleaseFlag('spaces');
   const visibleLinks = QUICK_LINKS.filter(
-    (q) => !q.permission || can(q.permission.action, q.permission.subject)
+    (q) =>
+      (spacesOn || q.to !== '/settings/spaces') &&
+      (!q.permission || can(q.permission.action, q.permission.subject))
   );
   const { data: tenant, isLoading } = useTenant(currentTenantId ?? 'default');
 

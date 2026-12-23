@@ -104,6 +104,35 @@ def register_clone_pipeline_route(app: APIGatewayRestResolver) -> None:
         # Deep-copy configuration
         cloned_config = copy.deepcopy(source.configuration)
 
+        # Prompt bindings (PIPE_018/019/020): the source may bind a prompt that
+        # has since been archived or renamed its variables; the clone is a new save
+        # and gets the same check create and update run. The node versions are the
+        # source's pins, so the definitions are resolved for those exact versions.
+        if cloned_config.nodes:
+            try:
+                from routes import _catalog
+                from routes._prompt_bindings import validate_bindings as _validate_bindings
+            except ImportError:  # pragma: no cover — direct-module test path
+                from . import _catalog
+                from ._prompt_bindings import validate_bindings as _validate_bindings
+
+            node_versions = {n.node_type: n.version for n in cloned_config.nodes if n.version}
+            definitions, _known = _catalog.resolve_catalog_definitions(
+                {n.node_type for n in cloned_config.nodes}, node_versions
+            )
+            binding_errors = _validate_bindings(
+                ctx.tenant_id, cloned_config.nodes, definitions, ctx=ctx
+            ).errors
+            if binding_errors:
+                try:
+                    from routes._validation_errors import validation_failed_response
+                except ImportError:  # pragma: no cover — direct-module test path
+                    from ._validation_errors import validation_failed_response
+
+                return validation_failed_response(binding_errors)
+        else:
+            definitions = {}
+
         # Create new pipeline
         from domain.models import Pipeline
 
@@ -128,6 +157,23 @@ def register_clone_pipeline_route(app: APIGatewayRestResolver) -> None:
         )
 
         repo.create(ctx.tenant_id, pipeline)
+
+        # The id exists now: the clone's own binding rows.
+        if cloned_config.nodes:
+            try:
+                from routes._prompt_bindings import record_bindings as _record_bindings
+            except ImportError:  # pragma: no cover — direct-module test path
+                from ._prompt_bindings import record_bindings as _record_bindings
+
+            _record_bindings(
+                ctx.tenant_id,
+                new_pipeline_id,
+                body.name,
+                cloned_config.nodes,
+                definitions,
+                ctx=ctx,
+                user_id=ctx.user_id,
+            )
 
         logger.info(
             "Pipeline cloned",

@@ -13,7 +13,7 @@
  * lacking platform authority.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Surface,
@@ -39,24 +39,42 @@ interface UserAssignmentPanelProps {
    */
   isPlatformGranting?: boolean;
   readOnly?: boolean;
+  /** Called with the user chosen in the picker (or null), before they are assigned. */
+  onCandidateChange?: (userId: string | null) => void;
+  /**
+   * Resolves the set to assign to, just before the assignment. The Assign screen uses it to
+   * create a Space's set on its first assignment; `permissionSetId` may be empty until then.
+   * A rejection is the caller's to report.
+   */
+  beforeAssign?: () => Promise<string>;
+  /** Shown in place of the picker when the user list could not be read. */
+  pickerError?: string;
 }
 
 export function UserAssignmentPanel({
   permissionSetId,
   isPlatformGranting = false,
   readOnly,
+  onCandidateChange,
+  beforeAssign,
+  pickerError,
 }: UserAssignmentPanelProps) {
   const { t } = useI18n(['permissions', 'common']);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [unassigningUser, setUnassigningUser] = useState<string | null>(null);
+  useEffect(() => onCandidateChange?.(selectedUserId), [onCandidateChange, selectedUserId]);
 
   const { data: assignedIds, isLoading } = usePermissionSetUsers(permissionSetId);
   // Candidates are searched server-side: filtering one loaded page of 60 in the
   // browser answered "no match" for anyone past it. Labels for assigned users
   // need every user, so they come from the bounded full list.
   const debouncedQuery = useDebouncedValue(query);
-  const { data: usersResponse } = useUsers({ pageSize: 60, q: debouncedQuery });
+  const { data: usersResponse, isError: usersFailed } = useUsers({
+    pageSize: 60,
+    q: debouncedQuery,
+  });
+  const [preparing, setPreparing] = useState(false);
   const { data: allUsersResponse } = useAllTenantUsers();
   const assignUser = useAssignUser();
   const unassignUser = useUnassignUser();
@@ -88,10 +106,9 @@ export function UserAssignmentPanel({
       .slice(0, 25);
   }, [allUsers, assigned, query]);
 
-  const handleAssign = () => {
-    if (!selectedUserId) return;
+  const assignTo = (setId: string, userId: string) => {
     assignUser.mutate(
-      { permissionSetId, userId: selectedUserId },
+      { permissionSetId: setId, userId },
       {
         onSuccess: () => {
           setSelectedUserId(null);
@@ -110,6 +127,17 @@ export function UserAssignmentPanel({
         },
       }
     );
+  };
+
+  const handleAssign = () => {
+    if (!selectedUserId) return;
+    if (!beforeAssign) return assignTo(permissionSetId, selectedUserId);
+    const userId = selectedUserId;
+    setPreparing(true);
+    beforeAssign()
+      .then((setId) => assignTo(setId, userId))
+      .catch(() => undefined)
+      .finally(() => setPreparing(false));
   };
 
   const handleUnassign = (userId: string) => {
@@ -143,6 +171,12 @@ export function UserAssignmentPanel({
         </div>
       )}
 
+      {!assignDisabled && usersFailed && pickerError && (
+        <p role="alert" className="text-sm text-danger mb-3">
+          {pickerError}
+        </p>
+      )}
+
       {!assignDisabled && (
         <div className="flex items-center gap-2 mb-3">
           <ComboBox
@@ -163,7 +197,7 @@ export function UserAssignmentPanel({
             size="sm"
             onPress={handleAssign}
             isDisabled={!selectedUserId}
-            isPending={assignUser.isPending}
+            isPending={assignUser.isPending || preparing}
             aria-label={t('USERS.ASSIGN')}
           >
             <Plus className="w-4 h-4" />

@@ -44,6 +44,12 @@ class TenantDataErased:
     event_group_by: ClassVar[str | None] = "tenant_id"
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 logger = Logger()

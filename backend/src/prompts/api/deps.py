@@ -12,24 +12,24 @@ from typing import Any
 
 from domain.services import PromptService
 from domain.validation import DEFAULT_MAX_PASS_COUNT
+from infra.event_outbox import OutboxPublisher
 from infra.executions_repository import ExecutionsRepository
-from infra.pipelines_gateway import PipelinesGateway
+from infra.flags_gateway import FlagsGateway
 from infra.repositories import PromptRepository
 from infra.schema_gateway import SchemaGateway
 
-from shared_utilities.exceptions import ForbiddenError
+from shared_utilities.exceptions import ForbiddenError, UnauthorizedError
 
 PROMPTS_TABLE_NAME = os.environ["PROMPTS_TABLE_NAME"]
 PROMPT_EXECUTIONS_TABLE_NAME = os.environ.get("PROMPT_EXECUTIONS_TABLE_NAME", "")
 
+#: The service principal of the Templates destination: the only caller whose
+#: publish may carry an explicit ``version``.
+TEMPLATES_PRINCIPAL = os.environ.get("TEMPLATES_SERVICE_PRINCIPAL", "templates-service")
+
 
 def _max_pass_count() -> int:
-    """Cost-gate threshold from the environment.
-
-    A malformed or non-positive value falls back to the domain default rather
-    than raising: a typo in a deployment variable must not disable prompt
-    publishing, and a threshold of 0 would reject every output contract.
-    """
+    """Pass ceiling from the environment; a malformed value falls back to the default."""
     raw = os.environ.get("MAX_PROMPT_PASS_COUNT", "")
     try:
         value = int(raw)
@@ -61,17 +61,37 @@ def require_permission(ctx: Any, permission: str) -> None:
         raise ForbiddenError(f"Missing required permission: {permission}")
 
 
+def is_person(ctx: Any) -> bool:
+    """Whether a human stands behind the request: a user token, or a signed service
+    call carrying ``X-On-Behalf-Of-User`` (the authorizer puts that person in ``user_id``)."""
+    return bool(getattr(ctx, "user_id", ""))
+
+
+def require_person(ctx: Any, what: str) -> None:
+    """Refuse a service call that names no person where the spec requires one."""
+    if not is_person(ctx):
+        raise UnauthorizedError(f"{what} must be made by a person or on a person's behalf")
+
+
+def is_templates_destination(ctx: Any) -> bool:
+    return bool(getattr(ctx, "is_service", False)) and (
+        getattr(ctx, "principal_id", "") == TEMPLATES_PRINCIPAL
+        or getattr(ctx, "acting_service", "") == TEMPLATES_PRINCIPAL
+    )
+
+
 def create_service(tenant_id: str) -> PromptService:
     """Build a tenant-scoped :class:`PromptService` with its gateways."""
     repository = PromptRepository(PROMPTS_TABLE_NAME, tenant_id)
     return PromptService(
         repository,
         schema_gateway=SchemaGateway(),
-        pipelines_gateway=PipelinesGateway(),
+        flag_reader=FlagsGateway(tenant_id).is_enabled,
+        event_publisher=OutboxPublisher().publish,
         max_pass_count=MAX_PASS_COUNT,
     )
 
 
 def create_executions_repo() -> ExecutionsRepository:
-    """Build the executions repository for the usage read path."""
+    """Build the executions repository for the usage and executions routes."""
     return ExecutionsRepository(PROMPT_EXECUTIONS_TABLE_NAME)

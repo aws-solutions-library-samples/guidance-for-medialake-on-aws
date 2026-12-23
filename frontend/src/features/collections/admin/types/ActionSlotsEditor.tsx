@@ -249,7 +249,7 @@ function ActionRow({
               onChange={(route) => patch({ route })}
               isInvalid={has('route')}
               isDisabled={isDisabled}
-              placeholder="/collections/all"
+              placeholder="/collections"
               data-testid="action-route"
             />
             {errorText('route', 'ROUTE')}

@@ -48,7 +48,9 @@ import {
   type RepresentationVersion,
   type RestoreRequestState,
 } from '../../../api/versions';
+import { useNamespaceFormats } from '../../../api/namespace-catalog';
 import { managedObjectKey } from '../../../api/playback';
+import { TECHNICAL_PREFIX } from './deck-utils';
 import { restoreErrorMessage, versionNote } from './versionDeckText';
 import { RetrieveDialog } from './RetrieveDialog';
 import { StorageTierDialog } from './StorageTierDialog';
@@ -57,6 +59,7 @@ import { useAssetDetailActions, usePlaybackSelection } from '../../../store/asse
 import type { AssetRepresentation } from '../../../types';
 import type { AssetFocus } from '../../../store/assetDetailStore';
 import {
+  byteLocations,
   compactBytes,
   deckName,
   reframeClipWindow,
@@ -69,6 +72,7 @@ import {
   specEntries,
   stemName,
 } from './deck-utils';
+import { OriginalLocation } from './OriginalLocation';
 import { RenditionDeckBody } from './RenditionDeckBody';
 import { TechnicalTable } from './TechnicalTable';
 import { readTechnicalShape } from './technical-model';
@@ -297,7 +301,7 @@ export const VersionDeck = memo(function VersionDeck({
   const receiving =
     rep.effectiveStorageStatus === RECEIVING_STORAGE_STATUS ||
     (rep.components ?? []).some((comp) =>
-      (comp.locations ?? []).some((loc) => loc.storageStatus === RECEIVING_STORAGE_STATUS)
+      byteLocations(comp.locations).some((loc) => loc.storageStatus === RECEIVING_STORAGE_STATUS)
     );
   // Storage tiering: "Move to tier…" needs assets:tier,
   // "Retrieve…" assets:restore. Both read the storage model lazily, when a dialog opens.
@@ -319,7 +323,7 @@ export const VersionDeck = memo(function VersionDeck({
     ]);
   const queuedFor =
     (rep.components ?? [])
-      .flatMap((c) => c.locations)
+      .flatMap((c) => byteLocations(c.locations))
       .map((loc) => loc.tierTag)
       .find((tag) => !!tag) ?? null;
   // Once the version list has loaded it is authoritative (it includes the current
@@ -332,11 +336,11 @@ export const VersionDeck = memo(function VersionDeck({
     ? (history.versions.find((v) => v.current)?.label ?? history.currentDetail?.label ?? null)
     : (rep.versionSummary?.currentLabel ?? null);
   // A stem's name is in the title, so the spec grid does not repeat it.
-  const specs = specEntries(
-    rep.technical,
-    { size: t('DETAIL.SHELL.FILES.SIZE_LABEL') },
-    stemName(rep.technical) ? ['stem'] : []
-  );
+  const technicalFormats = useNamespaceFormats(TECHNICAL_PREFIX);
+  const specs = specEntries(rep.technical, stemName(rep.technical) ? ['stem'] : [], [
+    rep.technicalFormats,
+    technicalFormats,
+  ]);
   const purposes = [...new Set(rep.purposes)];
   // The purpose the HEADER already shows. Chipping it again said the same word
   // twice on every deck ("Thumbnail" + "thumbnail"), because `displayPurpose`
@@ -833,7 +837,7 @@ export const VersionDeck = memo(function VersionDeck({
                       {component.componentId}
                     </dd>
                   </div>
-                  {component.locations.map((location) => (
+                  {byteLocations(component.locations).map((location) => (
                     <div key={location.locationId}>
                       <dt className="text-[9px] font-semibold uppercase tracking-wide text-text-tertiary">
                         {t('DETAIL.SHELL.FILES.LOCATION_URI')}
@@ -1162,7 +1166,7 @@ export const VersionDeck = memo(function VersionDeck({
                             'rounded-md bg-primary/10 ring-1 ring-primary/40 px-1.5 -mx-1.5'
                         )}
                       >
-                        {comp.locations.map((loc, index) => {
+                        {byteLocations(comp.locations).map((loc, index) => {
                           // Only managed bytes are playable: a connector location lives in a
                           // bucket the media distribution does not serve, so offering ▶ on
                           // one would hand the reader a 403. Archived bytes need a restore
@@ -1286,6 +1290,11 @@ export const VersionDeck = memo(function VersionDeck({
                             </div>
                           );
                         })}
+                        {/* The Original: where the file lives in the system it was copied
+                            from. A record only: it has no play, download or tier control. */}
+                        {(comp.externalLocations ?? []).map((original) => (
+                          <OriginalLocation key={original.locationId} location={original} />
+                        ))}
                       </div>
                     );
                   })}
@@ -1397,11 +1406,10 @@ function InspectedSnapshot({
   onClose: () => void;
 }) {
   const { t } = useI18n(['assets']);
+  const technicalFormats = useNamespaceFormats(TECHNICAL_PREFIX);
   const snapshot = rows.find((r) => r.versionId === versionId);
   if (!snapshot) return null;
-  const specs = specEntries(snapshot.technical, {
-    size: t('DETAIL.SHELL.FILES.SIZE_LABEL'),
-  });
+  const specs = specEntries(snapshot.technical, [], [technicalFormats]);
   return (
     <div className="mt-1 rounded-lg border border-border/60 bg-surface/40 px-2.5 py-2">
       <div className="flex items-center gap-2 text-[10px] font-bold text-text-secondary">

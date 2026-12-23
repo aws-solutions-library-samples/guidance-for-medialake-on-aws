@@ -15,8 +15,6 @@ of the model, so it is read from the session rather than hardcoded.
 
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pytest
 from assets import AssetConfigError, bundle_from_env, graph_member, validate_bundle

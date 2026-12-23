@@ -657,6 +657,7 @@ class TestSharedPrefixes:
             + [_stringify(p) for p in _as_list(listing["Condition"]["StringNotLike"]["s3:prefix"])]
         )
         assert "models/" not in everything
+        assert "prompts/" not in everything
         assert "webhooks/" not in everything
 
     def test_cors_serves_presigned_media_to_the_browser(self) -> None:
@@ -719,3 +720,30 @@ class TestSharedPrefixes:
             _synth_with(expiration_days=14, webhook_retention_days=30)
         # Equal is fine: the two rules then expire the object together.
         _synth_with(expiration_days=30, webhook_retention_days=30)
+
+    def test_prompt_payloads_expire_with_the_execution_records(self) -> None:
+        _synth_with(prompt_payload_retention_days=60).has_resource_properties(
+            "AWS::S3::Bucket",
+            {
+                "LifecycleConfiguration": {
+                    "Rules": Match.array_with(
+                        [
+                            Match.object_like(
+                                {
+                                    "Id": "ExpirePromptPayloads",
+                                    "Prefix": "prompts/",
+                                    "ExpirationInDays": 60,
+                                }
+                            )
+                        ]
+                    )
+                }
+            },
+        )
+
+    def test_prompt_retention_longer_than_the_working_artifact_expiry_is_rejected(self) -> None:
+        import pytest
+
+        with pytest.raises(ValueError, match=r"invocations_warm_total_days.*prompt payloads"):
+            _synth_with(expiration_days=30, prompt_payload_retention_days=90)
+        _synth_with(expiration_days=90, prompt_payload_retention_days=90)

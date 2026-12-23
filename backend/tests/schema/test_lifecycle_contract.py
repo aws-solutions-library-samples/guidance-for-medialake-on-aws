@@ -58,6 +58,7 @@ KNOWN_PERMISSIONS = {
     "schemas:publish",
     "schemas:deprecate",
     "schemas:archive",
+    "schemas:delete",
     "schemas:migrate",
     "schemas:admin",
 }
@@ -170,7 +171,7 @@ class TestTableAgreesWithTheApiContract:
     def test_publish_is_200_with_the_active_major(self) -> None:
         publish = next(t for t in BLOCK_VERSION["transitions"] if t["action"] == "publish")
         assert publish["httpSuccess"] == 200
-        route = SPEC["paths"]["/v1/schemas/blocks/{blockId}/versions/{major}/publish"]["post"]
+        route = SPEC["paths"]["/v1/schemas/blocks/{blockId}/draft/publish"]["post"]
         assert "200" in route["responses"]
         assert "202" not in route["responses"], (
             "publish answers 200: the version and its outbox entry commit in one transaction"
@@ -196,7 +197,7 @@ class TestTheRulesThatWereMissing:
 
     def test_the_immutability_point_is_stated(self) -> None:
         assert BLOCK_VERSION["states"]["draft"]["mutable"] is True
-        for state in ("active", "deprecated", "archived"):
+        for state in ("active", "superseded", "deprecated", "archived"):
             assert BLOCK_VERSION["states"][state]["mutable"] is False, (
                 f"{state} must be immutable — a published major that can change is not a contract"
             )
@@ -209,14 +210,15 @@ class TestTheRulesThatWereMissing:
             "deprecate and archive"
         )
 
-    def test_archive_requires_no_live_mounts(self) -> None:
+    def test_archiving_the_last_live_major_needs_a_confirm(self) -> None:
         archive = next(t for t in BLOCK_VERSION["transitions"] if t["action"] == "archive")
         joined = " ".join(archive["preconditions"]).lower()
-        assert "mount" in joined and ("no " in joined or "not" in joined), (
-            "archive-while-mounts-still-pin must be an explicit precondition, not left to "
-            "discovery — otherwise instances validate against a major that cannot be resolved"
+        assert "last live major" in joined and "confirm" in joined, (
+            "with nothing live a block validates nothing, so the contract names the confirm"
         )
-        assert any(r["code"] == "SCHEMA-049" for r in BLOCK_VERSION["specificRefusals"])
+        codes = {r["code"] for r in BLOCK_VERSION["specificRefusals"]}
+        assert "SCHEMA-073" in codes
+        assert "SCHEMA-049" not in codes, "the mounts guard is retired"
 
     def test_block_archive_requires_all_majors_archived(self) -> None:
         archive = next(t for t in BLOCK["transitions"] if t["action"] == "archiveBlock")
@@ -236,12 +238,13 @@ class TestTheRulesThatWereMissing:
             "conflated again"
         )
 
-    def test_superseded_is_not_reachable(self) -> None:
-        assert "superseded" not in BLOCK_VERSION["states"]
-        assert "superseded" in LIFECYCLE["withdrawn"], (
-            "removing a V1 state without recording WHY invites its reintroduction"
-        )
-        assert "pin" in LIFECYCLE["withdrawn"]["superseded"]["reason"].lower()
+    def test_superseded_is_reached_only_by_a_publish_of_the_same_major(self) -> None:
+        """A minor or patch supersedes the previous row of its major; nothing else does."""
+        state = BLOCK_VERSION["states"]["superseded"]
+        assert state["resolvable"] is False and state["mutable"] is False
+        into = [t for t in BLOCK_VERSION["transitions"] if t["to"] == "superseded"]
+        assert [(t["from"], t["action"]) for t in into] == [("active", "supersede")]
+        assert "superseded" in BLOCK_VERSION["terminal"]
 
     def test_majors_start_at_one(self) -> None:
         major = SPEC["components"]["parameters"]["Major"]["schema"]

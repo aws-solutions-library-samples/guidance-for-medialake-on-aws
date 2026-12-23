@@ -138,8 +138,8 @@ class TestTheGuardItselfIsWired:
     """A guard whose inputs are empty passes vacuously, which is worse than not having it."""
 
     def test_the_service_route_table_was_read(self):
-        assert len(_SERVICE_SHAPES) >= 33, (
-            f"only {len(_SERVICE_SHAPES)} service routes parsed; the V2 contract alone has 33, "
+        assert len(_SERVICE_SHAPES) >= 20, (
+            f"only {len(_SERVICE_SHAPES)} service routes parsed; the route table alone has 24, "
             "so the regex or the table's format has changed"
         )
 
@@ -270,7 +270,7 @@ class TestTheHardcodedSeededIdListMatchesTheCatalog:
         )
         assert match
         declared = set(re.findall(r'"([^"]+)"', match.group(1)))
-        seeded = {b.namespace for b in SYSTEM_BLOCKS if str(b.scope) == "asset"}
+        seeded = {b.namespace for b in SYSTEM_BLOCKS if b.plane == "asset"}
         assert declared <= seeded, sorted(declared - seeded)
 
     def test_base_is_resolved_first(self):

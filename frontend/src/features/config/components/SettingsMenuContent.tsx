@@ -79,7 +79,7 @@ const MENU_SECTIONS: MenuSection[] = [
     itemIds: ['connectors'],
   },
   {
-    titleKey: 'settings:SECTIONS.AUDIT',
+    titleKey: 'settings:SECTIONS.ACTIVITY',
     headerIcon: Activity,
     itemIds: ['activity'],
   },
@@ -95,7 +95,7 @@ const MENU_SECTIONS: MenuSection[] = [
       'platform-overview',
       'platform-observability',
       'platform-observability-inbox',
-      'platform-audit',
+      'platform-activity',
       'platform-console',
       'tenants',
       // ENVIRONMENT — platform infrastructure moved out of tenant Settings.

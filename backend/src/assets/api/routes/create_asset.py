@@ -101,7 +101,6 @@ from domain.versions import (
     version_matching_hash,
 )
 from handler import app, tracer
-from infra import connector_roots
 from infra.repositories import (
     AssetRepository,
     DerivedClaimHeld,
@@ -226,11 +225,11 @@ def _registered_source_facts(ctx, req: RegisterAssetRequest) -> dict | None:
 
     Only a connector Worker's tags count: a person or API key supplying the tags could
     otherwise hand an asset to a connector, which would then be allowed to report on it.
-    And only for a key under the path the named connector copies into on the registering
-    connector (``GET /connectors/{id}/copy-targets``): anyone able to tag an object in
-    the bucket could otherwise name a copier. When that cannot be read the registration
-    answers 503, so the Worker retries rather than recording the asset without its
-    source for good.
+    The tags count only when the connector they name is the registering Worker's own
+    connector (``callerConnectorId`` from the signed identity, which the caller cannot
+    set): a connector that copies into its landing bucket registers its own copies.
+    Tags naming any other connector are ignored, so anyone able to tag an object in a
+    bucket cannot name a connector as its source.
     """
     registering = caller_connector_id(ctx)
     if registering is None:
@@ -238,19 +237,9 @@ def _registered_source_facts(ctx, req: RegisterAssetRequest) -> dict | None:
     registered = registered_source_facts(req.object_tags)
     if registered is None:
         return None
-    try:
-        copiers = connector_roots.get_copiers(ctx.tenant_id, registering)
-    except connector_roots.ConnectorsUnavailable as exc:
+    if registered["connector_id"] != registering:
         logger.warning(
-            "Copy targets unreadable; registration refused for a retry",
-            extra={"connector_id": registering, "error": str(exc)},
-        )
-        raise DependencyUnavailableError("connectors") from exc
-    prefix = copiers.get(registered["connector_id"])
-    key = req.storage_location.key or ""
-    if not prefix or not key.startswith(prefix):
-        logger.warning(
-            "Copy tags name a connector that does not copy to this key; source not recorded",
+            "Copy tags name another connector than the registering one; source not recorded",
             extra={"connector_id": registering, "named": registered["connector_id"]},
         )
         return None

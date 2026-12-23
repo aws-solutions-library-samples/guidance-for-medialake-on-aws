@@ -164,7 +164,7 @@ def resolve(ctx: Any, req: ResolveFaceRequest) -> ResolveFaceResponse:
 
         # follow_merges=False keeps face enrollment on the minted id, as before the
         # survivor redirect existed; moving it to the survivor is a separate decision.
-        item, _status = mint_entity(ctx, req.mint, follow_merges=False)
+        item, _status = mint_entity(ctx, req.mint, follow_merges=False, require_governed_type=True)
         entity_id = str(item["entity_id"])
         face_id = ""
         attach_error = ""

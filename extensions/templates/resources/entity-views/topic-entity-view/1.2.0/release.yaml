@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.1.0
+notes: |
+  Key stories and Mentioned in hide themselves when the topic has nothing to show there, instead of drawing an
+  empty box. The design is otherwise unchanged. The news packages that create topics now
+  install the relationship types this page binds, so every one of them can install it.

@@ -122,7 +122,7 @@ class TestCreate:
             allowed_item_kinds=["asset", "asset_segment", "asset"],
             allowed_media_types=["Audio", "audio"],
             no_duplicate_assets=True,
-            block={"namespace": "open_ns", "major": 1},
+            block={"namespace": "open_ns"},
             actions={
                 "toolbar": [
                     {
@@ -139,7 +139,7 @@ class TestCreate:
         assert [k.value for k in stored.allowed_item_kinds] == ["asset", "asset_segment"]
         assert stored.allowed_media_types == ["audio"]
         assert stored.no_duplicate_assets and not stored.versioned and not stored.is_system
-        assert (stored.block.namespace, stored.block.major) == ("open_ns", 1)
+        assert stored.block.namespace == "open_ns"
         assert stored.actions.toolbar[0].target.input == "collection"
         assert stored.created_by == "u-admin"
 
@@ -173,9 +173,9 @@ class TestCreate:
             {"allowed_media_types": ["a"] * 21},
             {"no_duplicate_assets": "yes"},
             {"icon": "not an icon"},
-            {"block": {"namespace": "open_ns"}},
-            {"block": {"namespace": "open_ns", "major": 0}},
-            {"block": {"namespace": "open_ns", "major": 1, "extra": 1}},
+            {"block": {"namespace": ""}},
+            {"block": {"namespace": "open_ns", "major": 1}},
+            {"block": {"namespace": "open_ns", "extra": 1}},
         ):
             with pytest.raises(CollectionValidationError):
                 make(types, **fields)
@@ -186,7 +186,7 @@ class TestCreate:
         assert err.value.error_code == "INVALID_ACTION"
 
     def test_the_block_must_exist_and_resolve(self, types):
-        for block in ({"namespace": "nope", "major": 1}, {"namespace": "open_ns", "major": 9}):
+        for block in ({"namespace": "nope"},):
             with pytest.raises(CollectionValidationError) as err:
                 make(types, block=block)
             assert err.value.error_code == "TYPE_BLOCK_INVALID"
@@ -194,7 +194,7 @@ class TestCreate:
     def test_schema_being_down_refuses_rather_than_binding_blind(self, types, source):
         source.down = True
         with pytest.raises(SchemaUnavailableError):
-            make(types, block={"namespace": "open_ns", "major": 1})
+            make(types, block={"namespace": "open_ns"})
 
 
 class TestUpdate:
@@ -230,33 +230,21 @@ class TestUpdate:
         with pytest.raises(CollectionValidationError):
             types.update("u", "voice", expected_version=1, changes={"actions": {"toolbar": [{}]}})
 
-    def test_the_block_major_may_rise_but_not_fall(self, types):
-        make(types, block={"namespace": "demo_ns", "major": 1})
-        raised = types.update(
-            "u",
-            "voice",
-            expected_version=1,
-            changes={"block": {"namespace": "demo_ns", "major": 2}},
-        )
-        assert raised.block.major == 2
-        with pytest.raises(CollectionValidationError) as err:
-            types.update(
-                "u",
-                "voice",
-                expected_version=2,
-                changes={"block": {"namespace": "demo_ns", "major": 1}},
-            )
-        assert err.value.error_code == "TYPE_BLOCK_MAJOR_LOWERED"
-
-    def test_a_raised_major_must_exist_in_schema(self, types):
-        make(types, block={"namespace": "demo_ns", "major": 1})
-        with pytest.raises(CollectionValidationError) as err:
+    def test_a_type_binds_a_namespace_and_never_a_major(self, types):
+        made = make(types, block={"namespace": "demo_ns"})
+        assert made.block.model_dump() == {"namespace": "demo_ns"}
+        with pytest.raises(CollectionValidationError):
             types.update(
                 "u",
                 "voice",
                 expected_version=1,
-                changes={"block": {"namespace": "demo_ns", "major": 5}},
+                changes={"block": {"namespace": "demo_ns", "major": 2}},
             )
+
+    def test_the_bound_namespace_must_exist_in_schema(self, types):
+        make(types, block={"namespace": "demo_ns"})
+        with pytest.raises(CollectionValidationError) as err:
+            types.update("u", "voice", expected_version=1, changes={"block": {"namespace": "nope"}})
         assert err.value.error_code == "TYPE_BLOCK_INVALID"
 
     def test_binding_replacing_or_removing_a_block_is_free_until_collections_use_it(
@@ -267,13 +255,13 @@ class TestUpdate:
             "u",
             "voice",
             expected_version=1,
-            changes={"block": {"namespace": "open_ns", "major": 1}},
+            changes={"block": {"namespace": "open_ns"}},
         )
         swapped = types.update(
             "u",
             "voice",
             expected_version=bound.version,
-            changes={"block": {"namespace": "demo_ns", "major": 1}},
+            changes={"block": {"namespace": "demo_ns"}},
         )
         usage.counts["voice"] = 3
         with pytest.raises(CollectionTypeInUseError):
@@ -281,11 +269,11 @@ class TestUpdate:
                 "u",
                 "voice",
                 expected_version=swapped.version,
-                changes={"block": {"namespace": "open_ns", "major": 1}},
+                changes={"block": {"namespace": "open_ns"}},
             )
         with pytest.raises(CollectionTypeInUseError):
             types.update("u", "voice", expected_version=swapped.version, changes={"block": None})
-        # Other fields stay editable while the type is in use, and so does a rising major.
+        # Other fields stay editable while the type is in use.
         assert types.update(
             "u", "voice", expected_version=swapped.version, changes={"name": "Renamed"}
         )

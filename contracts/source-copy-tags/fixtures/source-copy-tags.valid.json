@@ -3,6 +3,6 @@
   "medialake-copy-connector-id": "11111111-1111-4111-8111-111111111111",
   "medialake-copy-file-id": "1234567890",
   "medialake-copy-version-id": "9876543210",
-  "medialake-copy-sha1": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+  "medialake-copy-checksum": "sha1:da39a3ee5e6b4b0d3255bfef95601890afd80709",
   "medialake-tier": "STANDARD"
 }

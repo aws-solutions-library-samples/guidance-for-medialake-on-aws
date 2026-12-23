@@ -176,3 +176,57 @@ def test_every_declared_range_admits_a_shipped_model_version(
             f"{package}@{version}: {model_id} {version_range} admits no shipped version "
             f"({SHIPPED_MODELS[model_id]})"
         )
+
+
+# ---------------------------------------------------------------------------
+# Each pipeline declares its own models
+# ---------------------------------------------------------------------------
+#
+# A pipeline imported on its own, or pulled in as another resource's dependency, has no
+# package to state its models, so its newest version declares them itself. The same
+# derivation holds that list to the nodes the pipeline pins.
+
+
+def _newest_pipelines() -> list[tuple[str, str, dict[str, Any], dict[str, Any]]]:
+    out = []
+    for folder in sorted(p for p in PIPELINES.iterdir() if p.is_dir()):
+        versions = [v for v in _versions(folder) if (folder / v / "manifest.yaml").is_file()]
+        if not versions:
+            continue
+        newest = folder / versions[-1]
+        manifest = yaml.safe_load((newest / "manifest.yaml").read_text())
+        body = json.loads((newest / "body.json").read_text(encoding="utf-8"))
+        out.append((folder.name, versions[-1], manifest["spec"], body))
+    return out
+
+
+NEWEST_PIPELINES = _newest_pipelines()
+
+
+def test_the_pipeline_derivation_finds_the_known_dependencies() -> None:
+    """Guards the derivation: an empty result would make the next test vacuous."""
+    by_pipeline = {name: _body_models(body) for name, _, _, body in NEWEST_PIPELINES}
+    assert by_pipeline["shot-detection-pipeline"] == {"dinov2-vits14-reg-cls"}
+    assert len(by_pipeline["native-diarization-pipeline"]) == 5
+    assert sum(1 for models in by_pipeline.values() if models) >= 12
+
+
+@pytest.mark.parametrize(
+    ("pipeline", "version", "spec", "body"),
+    NEWEST_PIPELINES,
+    ids=[f"{n}@{v}" for n, v, _, _ in NEWEST_PIPELINES],
+)
+def test_the_newest_pipeline_declares_exactly_the_models_it_calls(
+    pipeline: str, version: str, spec: dict[str, Any], body: dict[str, Any]
+) -> None:
+    declared = {r["model_id"] for r in spec.get("model_requirements", [])}
+    needed = _body_models(body)
+    assert declared == needed, (
+        f"{pipeline}@{version}: model_requirements {sorted(declared)} but its nodes call "
+        f"{sorted(needed)}. Cut a new version whose model_requirements lists exactly those."
+    )
+    for requirement in spec.get("model_requirements", []):
+        model_id, version_range = requirement["model_id"], requirement["version_range"]
+        assert any(satisfies(version_range, v) for v in SHIPPED_MODELS[model_id]), (
+            f"{pipeline}@{version}: {model_id} {version_range} admits no shipped version"
+        )

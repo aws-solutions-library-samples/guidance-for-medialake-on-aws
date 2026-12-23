@@ -237,6 +237,23 @@ def declaration_for(item: dict) -> ConnectorDeclaration:
     return declaration_of(newest.template) if newest is not None else ConnectorDeclaration()
 
 
+def _landing_bucket_view(item: dict) -> dict[str, str] | None:
+    """``{name, region?}`` of the connector's landing bucket once it exists, else ``None``."""
+    name = item.get("landing_bucket_name")
+    if not isinstance(name, str) or not name:
+        return None
+    region = item.get("landing_bucket_region")
+    return {"name": name, **({"region": region} if isinstance(region, str) and region else {})}
+
+
+def _source_storage_view(item: dict) -> dict[str, str] | None:
+    """The record's resolved ``source_storage`` (``{provider, bucket?, account?}``)."""
+    stored = item.get("source_storage")
+    if not isinstance(stored, dict) or not stored.get("provider"):
+        return None
+    return {k: v for k, v in stored.items() if isinstance(v, str) and v}
+
+
 def _summary_fields(item: dict, declaration: ConnectorDeclaration) -> dict[str, Any]:
     return {
         "connectorId": item["connector_id"],
@@ -262,6 +279,9 @@ def _summary_fields(item: dict, declaration: ConnectorDeclaration) -> dict[str, 
         "hasQueue": bool(item.get("sqs_queue_url")),
         "authorization": _camelize(item.get("authorization")),
         "provisioning": run_state.wire(item),
+        "landingBucket": _landing_bucket_view(item),
+        "sourceStorage": _source_storage_view(item),
+        "firstCopyStartedAt": item.get("first_copy_started_at"),
     }
 
 
@@ -476,6 +496,7 @@ from routes import (  # noqa: E402, F401
     manage_explorer,
     manage_health,
     manage_metrics,
+    manage_setup,
     manage_sources,
     manage_stats,
     manage_sync,

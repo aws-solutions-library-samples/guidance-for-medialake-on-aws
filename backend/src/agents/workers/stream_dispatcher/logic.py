@@ -24,6 +24,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from shared_utilities.sqs_send import PLATFORM_TENANT
+
+#: Partition keys of tenant-owned rows start with this.
+_TENANT_PARTITION_PREFIX = "TENANT#"
+
 #: Logical queue names (the handler maps each to a queue URL from the env).
 RELAY = "relay"
 COST_FACT = "cost_fact"
@@ -84,6 +89,23 @@ def _is_agent_run_write(record: dict[str, Any]) -> bool:
         return False
     agent = ((record.get("dynamodb") or {}).get("NewImage") or {}).get("agent_id") or {}
     return bool(agent.get("S") if isinstance(agent, dict) else agent)
+
+
+def record_tenant(record: dict[str, Any]) -> str:
+    """The tenant a stream record belongs to, for the queue message's envelope.
+
+    The partition key of every agents-table row is ``TENANT#<id>``; a record whose
+    keys carry no tenant partition is platform-scoped and returns
+    :data:`PLATFORM_TENANT`.
+    """
+    keys = (record.get("dynamodb") or {}).get("Keys") or {}
+    partition = keys.get("PK") or {}
+    value = partition.get("S", "") if isinstance(partition, dict) else ""
+    if value.startswith(_TENANT_PARTITION_PREFIX):
+        tenant = value[len(_TENANT_PARTITION_PREFIX) :].split("#", 1)[0]
+        if tenant:
+            return tenant
+    return PLATFORM_TENANT
 
 
 def message_body(record: dict[str, Any]) -> dict[str, Any]:

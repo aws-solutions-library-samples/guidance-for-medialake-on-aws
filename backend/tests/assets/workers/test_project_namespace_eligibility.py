@@ -45,7 +45,11 @@ def _block_detail(**overrides) -> dict:
         "tenant_id": _TENANT,
         "block_id": "blk-scenes-mood",
         "namespace": "scenes.mood",
+        "version": "1.0.0",
         "major": 1,
+        "minor": 0,
+        "patch": 0,
+        "publish_seq": 1,
         "plane": "segment",
         "queryable_fields": ["mood", "intensity"],
         "mapping": {
@@ -114,13 +118,61 @@ class TestASegmentPlaneBlockPublishOpensTheLane:
 
         repo.upsert_schema_pointer.assert_not_called()
 
-    def test_an_asset_plane_block_writes_nothing(self, repo, lambda_context):
-        """The asset indexer has no per-namespace gate to consult, so an asset-plane row
-        would be a record nothing reads that implies a gate applies to assets."""
-        worker.handler(_block_event(plane="asset"), lambda_context)
+    def test_an_asset_plane_block_writes_a_row_that_is_not_a_gate(self, repo, lambda_context):
+        """An asset-plane row carries the named fields, the open flag and the loose-blob switch
+        for the asset indexer; it is not a segment lane, so it is neither eligible nor indexed."""
+        worker.handler(
+            _block_event(
+                plane="asset",
+                scope="asset",
+                open=True,
+                loose_blob_index=True,
+                field_types={"mood": "string", "intensity": "integer"},
+            ),
+            lambda_context,
+        )
+
+        row = repo.put_namespace_eligibility.call_args.args[1]
+        assert row["field_types"] == {"mood": "string", "intensity": "integer"}
+        assert row["open"] is True and row["loose_blob_index"] is True
+        assert row["is_eligible"] is False and row["is_indexed"] is False
+
+    @pytest.mark.parametrize("scope", ["entity", "relationship", "collection"])
+    def test_a_block_of_another_scope_writes_nothing(self, repo, lambda_context, scope):
+        worker.handler(_block_event(plane="asset", scope=scope), lambda_context)
 
         repo.put_namespace_eligibility.assert_not_called()
-        repo.upsert_schema_pointer.assert_not_called()
+
+    def test_a_settings_change_moves_the_switch_in_place(self, repo, lambda_context):
+        repo.set_namespace_loose_blob_index.return_value = True
+        detail = {
+            "tenant_id": _TENANT,
+            "namespace": "acme.editorial",
+            "scope": "asset",
+            "publish_seq": 7,
+            "changed": ["loose_blob_index"],
+            "loose_blob_index": True,
+        }
+        result = worker.handler(
+            _sqs_event(detail, detail_type="BlockSettingsUpdated"), lambda_context
+        )
+
+        assert result["batchItemFailures"] == []
+        repo.set_namespace_loose_blob_index.assert_called_once_with(
+            _TENANT, "acme.editorial", enabled=True, revision=7
+        )
+
+    def test_a_settings_change_of_another_scope_is_ignored(self, repo, lambda_context):
+        detail = {
+            "tenant_id": _TENANT,
+            "namespace": "entity.person",
+            "scope": "entity",
+            "publish_seq": 7,
+            "loose_blob_index": True,
+        }
+        worker.handler(_sqs_event(detail, detail_type="BlockSettingsUpdated"), lambda_context)
+
+        repo.set_namespace_loose_blob_index.assert_not_called()
 
     @pytest.mark.parametrize("bad", [{"namespace": ""}, {"tenant_id": ""}])
     def test_an_unidentifiable_lane_fails_the_record(self, repo, lambda_context, bad):
@@ -140,13 +192,16 @@ class TestASegmentPlaneBlockPublishOpensTheLane:
         response = worker.handler(event, lambda_context)
         assert response["batchItemFailures"] == [{"itemIdentifier": "bad"}]
 
-    def test_the_revision_keeps_the_packed_scale(self, repo, lambda_context):
-        """Packed as ``major.0.0`` so the ordering key keeps the scale of existing rows."""
+    def test_the_revision_is_the_blocks_publish_seq(self, repo, lambda_context):
+        """A minor of major 3 must outrank the row major 3's first publish wrote, which a key
+        built from the major alone could not do."""
         repo.put_namespace_eligibility.return_value = True
-        worker.handler(_block_event(major=3), lambda_context)
+        worker.handler(
+            _block_event(major=3, minor=1, version="3.1.0", publish_seq=7), lambda_context
+        )
 
         _, row = repo.put_namespace_eligibility.call_args.args
-        assert row["revision"] == 3_000_000
+        assert row["revision"] == 7
 
 
 class TestOnlyTheBlockPublishIsConsumed:

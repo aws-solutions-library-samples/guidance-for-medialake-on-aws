@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-21
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Archives, unarchives, trashes or restores assets, or removes picked
+  representations for good, with a tenant item cap, a dry run and per-item results.

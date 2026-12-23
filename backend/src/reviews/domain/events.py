@@ -22,6 +22,7 @@ event dataclass so no route hand-rolls a payload.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from domain.models import Review
 
@@ -52,10 +53,24 @@ class ReviewCreated:
     on_behalf_of: str | None = None
     portal_id: str | None = None
     has_subjects: bool = False
+    #: The pipeline that opened the review and its run; empty for a person's review.
+    pipeline_id: str = ""
+    workflow_execution_id: str = ""
+    #: The review's one asset (``{"kind": "asset", "assetId": ...}``); both empty
+    #: when the review has zero or several assets, so the event starts no run.
+    asset_id: str = ""
+    ref: dict = field(default_factory=dict)
     step_token: None = None  # Always null in payloads.
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "resource_label": "title",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -71,6 +86,11 @@ class ReviewUpdated:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "review",
+        "resource_id": "review_id",
+    }
 
 
 @dataclass
@@ -85,6 +105,11 @@ class ReviewCancelled:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewCancelled", init=False)
+    activity: ClassVar[dict] = {
+        "action": "cancelled",
+        "resource_type": "review",
+        "resource_id": "review_id",
+    }
 
 
 @dataclass
@@ -101,6 +126,12 @@ class ReviewAssigned:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewAssigned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "assigned",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "resource_label": "title",
+    }
 
 
 @dataclass
@@ -116,6 +147,11 @@ class ReviewReassigned:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewReassigned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "reassigned",
+        "resource_type": "review",
+        "resource_id": "review_id",
+    }
 
 
 @dataclass
@@ -149,6 +185,13 @@ class ReviewDecisionSubmitted:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewDecisionSubmitted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "decided",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "resource_label": "title",
+        "actor_id": "decided_by",
+    }
 
 
 @dataclass
@@ -171,10 +214,16 @@ class ReviewSubjectDecided:
     revision_cycle: int = 0
     asset_id: str = ""
     finalized: bool = False
+    #: The pipeline that opened the review and its run; empty for a person's review.
+    pipeline_id: str = ""
+    workflow_execution_id: str = ""
     step_token: None = None
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewSubjectDecided", init=False)
+    activity: ClassVar[None] = (
+        None  # per-subject tick consumed by pipelines/projections; ReviewDecisionSubmitted is the activity row
+    )
 
 
 @dataclass
@@ -189,10 +238,24 @@ class ReviewChangesRequested:
     requested_by: str = ""
     change_request_ids: list[str] = field(default_factory=list)
     portal_id: str | None = None
+    #: The pipeline that opened the review and its run; empty for a person's review.
+    pipeline_id: str = ""
+    workflow_execution_id: str = ""
+    #: The review's one asset (``{"kind": "asset", "assetId": ...}``); both empty
+    #: when the review has zero or several assets, so the event starts no run.
+    asset_id: str = ""
+    ref: dict = field(default_factory=dict)
     step_token: None = None
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewChangesRequested", init=False)
+    activity: ClassVar[dict] = {
+        "action": "changes_requested",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "resource_label": "title",
+        "actor_id": "decided_by",
+    }
 
 
 @dataclass
@@ -210,6 +273,12 @@ class ReviewResubmitted:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewResubmitted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "resubmitted",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "resource_label": "title",
+    }
 
 
 @dataclass
@@ -225,6 +294,11 @@ class AnnotationCreated:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="AnnotationCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "annotation",
+        "resource_id": "annotation_id",
+    }
 
 
 @dataclass
@@ -240,6 +314,11 @@ class CommentCreated:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="CommentCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "comment",
+        "resource_id": "comment_id",
+    }
 
 
 @dataclass
@@ -253,10 +332,24 @@ class ReviewSlaBreached:
     title: str = ""
     requested_by: str = ""
     portal_id: str | None = None
+    #: The pipeline that opened the review and its run; empty for a person's review.
+    pipeline_id: str = ""
+    workflow_execution_id: str = ""
+    #: The review's one asset (``{"kind": "asset", "assetId": ...}``); both empty
+    #: when the review has zero or several assets, so the event starts no run.
+    asset_id: str = ""
+    ref: dict = field(default_factory=dict)
     step_token: None = None
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewSlaBreached", init=False)
+    activity: ClassVar[dict] = {
+        "action": "sla_breached",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "resource_label": "title",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -271,6 +364,12 @@ class ReviewAssetDeleted:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewAssetDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "cancelled",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -282,6 +381,11 @@ class ReviewTypeUpdated:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewTypeUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "review_type",
+        "resource_id": "type_id",
+    }
 
 
 @dataclass
@@ -300,6 +404,9 @@ class ReviewQueued:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewQueued", init=False)
+    activity: ClassVar[None] = (
+        None  # notification fan-out to queue members; creation/move/claim are the logged acts
+    )
 
 
 @dataclass
@@ -315,6 +422,12 @@ class ReviewClaimed:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewClaimed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "claimed",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "actor_id": "claimed_by",
+    }
 
 
 @dataclass
@@ -329,6 +442,12 @@ class ReviewReleased:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewReleased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "released",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "actor_id": "released_by",
+    }
 
 
 @dataclass
@@ -344,6 +463,12 @@ class ReviewMoved:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewMoved", init=False)
+    activity: ClassVar[dict] = {
+        "action": "moved",
+        "resource_type": "review",
+        "resource_id": "review_id",
+        "actor_id": "moved_by",
+    }
 
 
 @dataclass
@@ -355,6 +480,11 @@ class ReviewQueueUpdated:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewQueueUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "review_queue",
+        "resource_id": "queue_id",
+    }
 
 
 @dataclass
@@ -366,11 +496,36 @@ class ReviewFilterUpdated:
     schema_version: str = SCHEMA_VERSION
     source: str = field(default=_SOURCE, init=False)
     detail_type: str = field(default="ReviewFilterUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "review_filter",
+        "resource_id": "filter_id",
+    }
 
 
 # ---------------------------------------------------------------------------
 # Builders — translate a Review into the right event payload
 # ---------------------------------------------------------------------------
+
+
+def review_origin(review: Review) -> dict:
+    """``pipeline_id`` and ``workflow_execution_id`` from the review, empty when unset."""
+    return {
+        "pipeline_id": review.pipeline_id or "",
+        "workflow_execution_id": review.workflow_execution_id or "",
+    }
+
+
+def review_subject(review: Review) -> dict:
+    """The review's whole asset when it has exactly one; else no subject.
+
+    Zero assets, or two or more (an ``identity.merge`` comparison), name nothing:
+    picking one would start a run on an arbitrary asset.
+    """
+    if len(review.assets) != 1:
+        return {"asset_id": "", "ref": {}}
+    asset_id = review.assets[0].asset_id
+    return {"asset_id": asset_id, "ref": {"kind": "asset", "assetId": asset_id}}
 
 
 def review_created_event(review: Review) -> ReviewCreated:
@@ -389,6 +544,29 @@ def review_created_event(review: Review) -> ReviewCreated:
         created_by_type=review.created_by_type.value,
         on_behalf_of=review.on_behalf_of,
         has_subjects=review.is_segmented,
+        **review_origin(review),
+        **review_subject(review),
+    )
+
+
+def changes_requested_event(
+    review: Review,
+    *,
+    decided_by: str,
+    notes: str,
+    change_request_ids: list[str],
+) -> ReviewChangesRequested:
+    """Build the ``ReviewChangesRequested`` payload."""
+    return ReviewChangesRequested(
+        review_id=review.review_id,
+        decided_by=decided_by,
+        notes=notes,
+        revision_cycle=review.revision_cycle,
+        title=review.title,
+        requested_by=review.created_by,
+        change_request_ids=list(change_request_ids),
+        **review_origin(review),
+        **review_subject(review),
     )
 
 

@@ -104,7 +104,7 @@ SPA_ROUTES = [
     "/collections/my.collection",
     "/metadata/entities.v2",
     "/assets/abc",  # dotless route — worked before, must keep working
-    "/collections/all",
+    "/collections",
     "/connectors",
     "/settings/users",
     "/some/deep/client/route",

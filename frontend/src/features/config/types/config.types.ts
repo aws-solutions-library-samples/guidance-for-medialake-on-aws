@@ -12,11 +12,45 @@ export interface TenantLimits {
   maxCollections: number;
 }
 
-export interface TenantFeatureFlags {
-  semanticSearch: boolean;
-  workflowCanvas: boolean;
-  apiKeys: boolean;
-  onboardingEnabled: boolean;
+/** A tenant's lasting on/off choices, set by a platform administrator. */
+export interface TenantSettings {
+  apiKeysEnabled: boolean;
+}
+
+/** What a signed-in member can read about their own active tenant. */
+export interface MemberTenantSettings {
+  tenantId: string;
+  apiKeysEnabled: boolean;
+}
+
+/**
+ * The reference-library flags, served per tenant by Config (`GET config/policy`).
+ * Read by every user of the tenant — the Tenants record needs
+ * `platform.tenants:read`, which is why these do not live on `TenantSettings`.
+ */
+export interface LibraryFeatureFlags {
+  voiceLibrary: boolean;
+  characterLibrary: boolean;
+  styleLibrary: boolean;
+}
+
+/** Whether a run must be confirmed when its estimated cost crosses a threshold. */
+export interface CostConfirmationPolicy {
+  enabled: boolean;
+  thresholdUsd: number;
+}
+
+/** `GET/PUT config/policy` — the tenant's own effective policy. */
+export interface TenantPolicy {
+  featureFlags: LibraryFeatureFlags;
+  costConfirmation: CostConfirmationPolicy;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface UpdateTenantPolicyInput {
+  featureFlags?: Partial<LibraryFeatureFlags>;
+  costConfirmation?: Partial<CostConfirmationPolicy>;
 }
 
 export interface TenantBranding {
@@ -31,7 +65,7 @@ export interface Tenant {
   isDefault: boolean;
   status: 'provisioning' | 'active' | 'inactive' | 'suspended';
   limits: TenantLimits;
-  featureFlags: TenantFeatureFlags;
+  settings: TenantSettings;
   branding: TenantBranding;
   createdAt?: string | null;
   updatedAt?: string | null;
@@ -55,7 +89,7 @@ export interface CreateTenantInput {
   // tenantId is auto-generated server-side (short prefixed UID); never sent by the client.
   firstAdmin: FirstAdminInput;
   limits?: Partial<TenantLimits>;
-  featureFlags?: Partial<TenantFeatureFlags>;
+  settings?: Partial<TenantSettings>;
   branding?: Partial<TenantBranding>;
 }
 
@@ -70,11 +104,8 @@ export interface UpdateTenantLimitsInput {
   maxCollections?: number;
 }
 
-export interface UpdateTenantFeaturesInput {
-  semanticSearch?: boolean;
-  workflowCanvas?: boolean;
-  apiKeys?: boolean;
-  onboardingEnabled?: boolean;
+export interface UpdateTenantSettingsInput {
+  apiKeysEnabled?: boolean;
 }
 
 export interface UpdateTenantBrandingInput {
@@ -88,23 +119,18 @@ export interface SystemSettings {
     thumbnails?: string;
     processing?: string;
   };
-  featureFlags?: TenantFeatureFlags;
+  tenantDefaults?: TenantSettings & Partial<LibraryFeatureFlags>;
   defaultTenantId?: string;
 }
 
 /**
  * Partial update for platform system settings ("tenant defaults").
- * Only the feature-flag catalog new tenants inherit is editable; buckets and
- * defaultTenantId are deploy-time infrastructure. `onboardingEnabled` is NOT a
- * system-settings flag (it lives in the system-onboarding record), so only the
- * three real defaults are toggleable here.
+ * Only the tenant settings new tenants inherit are editable; buckets and
+ * defaultTenantId are deploy-time infrastructure. `apiKeysEnabled` is the one
+ * default that is toggleable here.
  */
 export interface UpdateSystemSettingsInput {
-  featureFlags?: {
-    semanticSearch?: boolean;
-    workflowCanvas?: boolean;
-    apiKeys?: boolean;
-  };
+  tenantDefaults?: Partial<TenantSettings>;
 }
 
 // Tenant Membership Types

@@ -2,8 +2,8 @@
 
 A :class:`~domain.records.BlockFieldReference` carries ``tightenings``: the block's own
 narrowing of a shared catalog field, under the block-local name. They were accepted by
-``POST …/versions``, stored and hashed, and then **ignored by resolution** — only a
-MOUNT's tightenings reached the compiled artifact. A block that closed an open enum
+``POST …/versions``, stored and hashed, and then **ignored by resolution**, so they
+never reached the compiled artifact. A block that closed an open enum
 (``storyType`` to the eleven values a Story lane means) therefore compiled to a plain
 string and validated every value, which reads as a working vocabulary and enforces none.
 
@@ -13,8 +13,8 @@ This module is what makes them real:
   loaded, so the checks can be semantic: only narrowable keys, an enum only on an enum
   field, and a narrowing that genuinely narrows (a subset of a closed vocabulary, a bound
   inside the field's own).
-* :func:`member_constraints` is what the path resolver applies before any mount's
-  tightening, so the block's narrowing is the floor every mount narrows from.
+* :func:`member_constraints` is what the path resolver applies, so the block's
+  narrowing is what the compiled artifact enforces.
 
 Why narrowing a field in the BLOCK rather than closing it in the CATALOG: one catalog
 field is shared by every block that includes it, and ``storyType`` means something

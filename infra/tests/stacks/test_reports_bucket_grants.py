@@ -20,14 +20,11 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
-import sys
 from collections import defaultdict
-from pathlib import Path
 
 import pytest
 
-from tests._app_synth import inherited_env
+from tests._app_synth import is_residue_sweep_policy, shared_app_assembly
 
 #: Every key prefix a principal may be granted on the reports bucket.
 ALLOWED_OBJECT_PREFIXES = (
@@ -106,19 +103,8 @@ def grants(tmp_path_factory):
 
     Each entry is ``(stack, role, sid, actions, resources, conditions)``.
     """
-    infra_root = Path(__file__).resolve().parents[2]
-    outdir = tmp_path_factory.mktemp("reports_grants") / "assembly"
-    env = {**inherited_env(), "CDK_OUTDIR": str(outdir), "JSII_DEPRECATED": "quiet"}
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synth failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
+    del tmp_path_factory  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
 
     _TEMPLATES.clear()
     found = []
@@ -134,6 +120,8 @@ def grants(tmp_path_factory):
             and "-reports-" in json.dumps(r["Properties"].get("BucketName", ""))
         }
         for lid, resource in resources.items():
+            if is_residue_sweep_policy(stack, lid):
+                continue  # the residue sweep's sanctioned whole-bucket grant
             for statement in _statements(resource):
                 if statement.get("Effect") != "Allow":
                     continue

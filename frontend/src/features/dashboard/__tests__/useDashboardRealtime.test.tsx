@@ -68,11 +68,36 @@ describe('useDashboardRealtime', () => {
     });
 
     dispatchedEvents = [];
-    unmount();
+    vi.useFakeTimers();
+    try {
+      unmount();
+      // The shared channel hook releases the server-side subscription after a
+      // short grace period, so a quick remount does not drop and re-add it.
+      vi.advanceTimersByTime(5_000);
+    } finally {
+      vi.useRealTimers();
+    }
 
     const unsubscribeEvents = dispatchedEvents.filter((e) => e.detail?.type === 'unsubscribe');
     expect(unsubscribeEvents).toHaveLength(1);
     expect(unsubscribeEvents[0].detail.channel).toBe('dashboard:user:user-123');
+  });
+
+  it('polls while the socket never connects (a private deployment)', async () => {
+    const { useDashboardRealtime } = await import('../hooks/useDashboardRealtime');
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    vi.useFakeTimers();
+    try {
+      renderHook(() => useDashboardRealtime(), { wrapper: createWrapper() });
+      expect(invalidate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Two queries (active dashboard, lists) on each of two 30 s ticks.
+    expect(invalidate).toHaveBeenCalledTimes(4);
   });
 
   it('invalidates queries on DashboardLayoutUpdated message', async () => {

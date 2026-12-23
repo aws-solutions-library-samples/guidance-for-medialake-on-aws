@@ -34,12 +34,13 @@
  */
 
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Button, Skeleton, Toolbar } from '@/shared/components/ui/primitives';
 import { useCardPlayerIsPlayingForItem } from '@/shared/components/cards';
 import type { AssetSectionRow, ContextSummary } from '../../api';
+import { useCountRepeatsBand } from '../bandCounts';
 import { DESIGNED_EMPTY_CLASS } from '../emptyBlocks';
 import { sectionSkeletonItemsHeight } from '../sectionSkeletons';
 import { trackAssetNavigation } from '../telemetry';
@@ -232,6 +233,28 @@ export function AssetFilterChips({
   );
 }
 
+function assetCountText(
+  t: (key: string, options: { count: number }) => string,
+  chip: AssetTypeChip,
+  count: number,
+  appearances: boolean
+): string {
+  switch (chip) {
+    case 'video':
+      return t('VIEW_RENDERER.ASSET_COUNT_VIDEO', { count });
+    case 'audio':
+      return t('VIEW_RENDERER.ASSET_COUNT_AUDIO', { count });
+    case 'image':
+      return t('VIEW_RENDERER.ASSET_COUNT_IMAGE', { count });
+    case 'document':
+      return t('VIEW_RENDERER.ASSET_COUNT_DOCUMENT', { count });
+    default:
+      return appearances
+        ? t('VIEW_RENDERER.ASSET_APPEARANCE_COUNT', { count })
+        : t('VIEW_RENDERER.ASSET_COUNT', { count });
+  }
+}
+
 /**
  * The SUMMARY-borne count line, rendered above the tiles.
  *
@@ -256,22 +279,27 @@ export function AssetCount({
   sectionId,
   count,
   appearances = false,
+  chip = 'all',
 }: {
   sectionId: string;
   count: number | null;
+  /**
+   * The active type chip. A chip is a filter, not a change in the total, so under one the
+   * line names the kind ("6 videos") and cannot be read as a second total next to the band.
+   */
+  chip?: AssetTypeChip;
   /** The count is of timed edges (one per appearance), not of distinct assets. */
   appearances?: boolean;
 }) {
   const { t } = useI18n('entities');
-  if (count === null) return null;
+  const repeatsBand = useCountRepeatsBand(sectionId, count);
+  if (count === null || repeatsBand) return null;
   return (
     <p
       data-testid={`asset-count-${sectionId}`}
       className="text-micro-1 font-bold text-ev-micro-muted"
     >
-      {appearances
-        ? t('VIEW_RENDERER.ASSET_APPEARANCE_COUNT', { count })
-        : t('VIEW_RENDERER.ASSET_COUNT', { count })}
+      {assetCountText(t, chip, count, appearances)}
     </p>
   );
 }
@@ -464,6 +492,7 @@ export function AssetSectionChrome({
         sectionId={sectionId}
         count={state.activeCount}
         appearances={countsAppearances(state.rows)}
+        chip={state.typeChip}
       />
       <AssetFilterChips
         sectionId={sectionId}

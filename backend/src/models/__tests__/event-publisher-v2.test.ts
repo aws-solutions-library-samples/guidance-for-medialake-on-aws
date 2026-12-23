@@ -11,7 +11,7 @@ import {
     EventBridgeV2Client,
     PutEventsCommand as PutEventsV2Command,
 } from '@aws-sdk/client-eventbridgev2';
-import type { ModelCreatedEvent } from '../domain/events.js';
+import type { ModelStatusChangedEvent } from '../domain/events.js';
 
 const ARN = 'arn:aws:events:us-east-1:123456789012:event-busv2/test-event-bus/abcdefghijklmnopqrstuvwxy';
 process.env.EVENT_BUS_NAME = 'test-event-bus';
@@ -21,16 +21,16 @@ const classic = mockClient(EventBridgeClient);
 const v2 = mockClient(EventBridgeV2Client);
 const { publishEvent, publishEvents } = await import('../infra/event-publisher.js');
 
-const event: ModelCreatedEvent = {
+const event: ModelStatusChangedEvent = {
     source: 'media-lake.models',
-    detailType: 'ModelCreated',
+    detailType: 'ModelStatusChanged',
     schemaVersion: '1.0',
     tenantId: 'tenant-abc',
     timestamp: '2025-01-15T10:00:00Z',
     modelId: 'my-model',
-    displayName: 'My Model',
-    providerId: 'bedrock',
-    capabilities: ['chat'],
+    oldStatus: 'preview',
+    newStatus: 'active',
+    reason: 'promoted',
 };
 
 describe('EventPublisher on EventsV2', () => {

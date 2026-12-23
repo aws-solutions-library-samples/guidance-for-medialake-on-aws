@@ -2,7 +2,7 @@
 
 The per-user notifications channel ``notifications:user:{userId}`` is how the
 notifications service delivers a user's personal notifications over the shared
-transport (WST-4). It is a personal channel: like the dashboard hook, it may be
+transport. It is a personal channel: like the dashboard hook, it may be
 subscribed to ONLY by the connection whose authenticated user equals the
 channel's ``{userId}`` segment. Tenant isolation remains structural (the registry
 keys every subscription by the authenticated connection's tenant); the hook adds

@@ -341,7 +341,7 @@ describe('POST /models/rerank', () => {
         });
 
         it('every route failing is a 503', async () => {
-            mockResolveTarget.mockRejectedValue(new AllRoutesFailedError('rerank-default'));
+            mockResolveTarget.mockRejectedValue(new AllRoutesFailedError('rerank-default', []));
             const { response } = await call();
             expect(response.statusCode).toBe(503);
         });

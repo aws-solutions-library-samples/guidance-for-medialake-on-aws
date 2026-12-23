@@ -524,6 +524,34 @@ class TestSupersedeBookkeeping:
         assert harness.mark.call_args.kwargs["key"] == harness.store.return_value.key
         assert not harness.art_repo.stage_put.called
 
+    @pytest.mark.parametrize(
+        ("code", "status"),
+        [
+            ("METADATA_NAMESPACE_NOT_GOVERNED", 422),
+            ("METADATA_NAMESPACE_NO_USABLE_MAJOR", 422),
+            ("SCHEMA_UNAVAILABLE", 503),
+        ],
+    )
+    def test_a_namespace_refusal_abandons_the_object_and_keeps_its_error(
+        self, harness, lambda_context, code, status
+    ):
+        from shared_utilities.namespace_governance import (
+            NamespaceNotGoverned,
+            NamespaceNoUsableMajor,
+        )
+        from shared_utilities.schema_client import SchemaUnavailableError
+
+        harness.patch_metadata.side_effect = {
+            "METADATA_NAMESPACE_NOT_GOVERNED": NamespaceNotGoverned("person-core"),
+            "METADATA_NAMESPACE_NO_USABLE_MAJOR": NamespaceNoUsableMajor("person-core"),
+            "SCHEMA_UNAVAILABLE": SchemaUnavailableError("down"),
+        }[code]
+        response = _put({"imageBase64": _b64(_png())}, lambda_context=lambda_context)
+        assert response["statusCode"] == status
+        assert json.loads(response["body"])["error"]["code"] == code
+        assert harness.mark.call_args.kwargs["key"] == harness.store.return_value.key
+        assert not harness.art_repo.stage_put.called
+
 
 class TestReadRoutes:
     def test_get_returns_every_slot_with_its_credit(self, harness, lambda_context):

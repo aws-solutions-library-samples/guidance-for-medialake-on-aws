@@ -96,15 +96,6 @@ _layer_path = os.path.join(
 if os.path.isdir(_layer_path) and os.path.abspath(_layer_path) not in sys.path:
     sys.path.insert(0, os.path.abspath(_layer_path))
 
-from node_middleware import (  # noqa: E402
-    NodeContext,
-    NodeInput,
-    NodeOutput,
-    NodePermanentError,
-    node_handler,
-)
-from medialake_node_core.locations import derived_location  # noqa: E402
-
 from dpx_decode import (  # noqa: E402
     DPX_EXTENSIONS,
     DpxDecodeError,
@@ -117,6 +108,14 @@ from exr_decode import (  # noqa: E402
     ExrDecodeError,
     decode_exr,
     is_exr_bytes,
+)
+from medialake_node_core.locations import derived_location  # noqa: E402
+from node_middleware import (  # noqa: E402
+    NodeContext,
+    NodeInput,
+    NodeOutput,
+    NodePermanentError,
+    node_handler,
 )
 from pillow_decode import (  # noqa: E402
     PILLOW_ONLY_EXTENSIONS,

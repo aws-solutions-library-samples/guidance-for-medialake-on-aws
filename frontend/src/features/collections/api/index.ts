@@ -33,7 +33,6 @@ export {
   useMoveCollection,
   useRecoverCollection,
   useUpdateCollection,
-  useUpgradeCollectionType,
 } from './collections';
 
 export {

@@ -1,6 +1,7 @@
 """Search index domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -13,6 +14,11 @@ class SearchIndexCreateRequested:
     storage_backend: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexCreateRequested", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "index",
+        "resource_id": "index_id",
+    }
 
 
 @dataclass
@@ -26,6 +32,11 @@ class SearchIndexCreated:
     physical_index_name: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "provisioned",
+        "resource_type": "index",
+        "resource_id": "index_id",
+    }
 
 
 @dataclass
@@ -39,6 +50,12 @@ class SearchIndexFailed:
     error_message: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexFailed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "failed",
+        "resource_type": "index",
+        "resource_id": "index_id",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -49,6 +66,11 @@ class SearchIndexActivated:
     index_id: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexActivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "activated",
+        "resource_type": "index",
+        "resource_id": "index_id",
+    }
 
 
 @dataclass
@@ -59,6 +81,11 @@ class SearchIndexDeactivated:
     index_id: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexDeactivated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deactivated",
+        "resource_type": "index",
+        "resource_id": "index_id",
+    }
 
 
 @dataclass
@@ -69,6 +96,11 @@ class SearchIndexDeleteRequested:
     index_id: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexDeleteRequested", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "index",
+        "resource_id": "index_id",
+    }
 
 
 @dataclass
@@ -79,26 +111,8 @@ class SearchIndexDeleted:
     index_id: str = ""
     source: str = field(default="media-lake.indexes", init=False)
     detail_type: str = field(default="SearchIndexDeleted", init=False)
-
-
-@dataclass
-class DriftSummary:
-    """Summary of mapping differences between schema versions."""
-
-    new_fields: list[str] = field(default_factory=list)
-    type_changes: list[str] = field(default_factory=list)
-    removed_fields: list[str] = field(default_factory=list)
-
-
-@dataclass
-class SearchIndexMappingDriftDetected:
-    """Published when a schema update causes mapping drift on a keyword index."""
-
-    tenant_id: str = ""
-    index_id: str = ""
-    schema_id: str = ""
-    previous_schema_version: str = ""
-    new_schema_version: str = ""
-    drift_summary: DriftSummary = field(default_factory=DriftSummary)
-    source: str = field(default="media-lake.indexes", init=False)
-    detail_type: str = field(default="SearchIndexMappingDriftDetected", init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "index",
+        "resource_id": "index_id",
+    }

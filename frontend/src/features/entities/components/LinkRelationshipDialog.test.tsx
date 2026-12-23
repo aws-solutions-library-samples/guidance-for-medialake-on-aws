@@ -98,6 +98,8 @@ vi.mock('@/config/design-system', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { ApiError } from '@/shared/api';
+import { toast } from '@/config/design-system';
 import { LinkRelationshipDialog } from './LinkRelationshipDialog';
 
 function memberOf(sourceTypes: string[]) {
@@ -497,6 +499,29 @@ describe('LinkRelationshipDialog', () => {
         { relationshipType: 'depicts', targetEntityId: 'nl-1' },
         expect.anything()
       );
+    });
+
+    it("shows the service's own message when it refuses the link's metadata", async () => {
+      await pickStageToHouse();
+      await userEvent.click(screen.getByRole('button', { name: 'LINK.SUBMIT' }));
+      const options = mockCreateMutate.mock.calls[0][1] as {
+        onError: (error: unknown) => void;
+      };
+
+      const refusal = new ApiError({
+        status: 422,
+        error: {
+          code: 'ENT_EDGE_METADATA_INVALID',
+          message: "'rol' is not a field of relationship 'depicts'; it accepts: depictionScope",
+          correlationId: 'c-1',
+          timestamp: '2026-12-21T00:00:00Z',
+        },
+      } as ConstructorParameters<typeof ApiError>[0]);
+      options.onError(refusal);
+      expect(toast.error).toHaveBeenCalledWith(refusal.message);
+
+      options.onError(new Error('boom'));
+      expect(toast.error).toHaveBeenLastCalledWith('LINK.ERROR');
     });
 
     it('holds the submit while a date is not one the server accepts', async () => {

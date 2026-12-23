@@ -76,7 +76,7 @@ It does not own:
 | Node | A unit of pipeline work identified by a `nodeId` that matches `^[a-z][a-z0-9-]*[a-z0-9]$`. |
 | Node definition | The summary record of a node: title, category, tags, deprecation state and the latest version. |
 | Node version | One released, immutable definition of a node, identified by a `MAJOR.MINOR.PATCH` version. |
-| Category | The intent of a node: `trigger`, `media_processing`, `content_analysis`, `content_generation`, `data_transformation`, `review`, `entities`, `asset_operations`, `third_party_integration` or `flow`. |
+| Category | The intent of a node: `trigger`, `media_processing`, `content_analysis`, `content_generation`, `data_transformation`, `review`, `entities`, `asset_operations`, `collections`, `third_party_integration` or `flow`. |
 | Execution pattern | How a node runs: `lambda`, `ecs_fargate`, `aws_batch`, `agentcore`, `human_approval`, `task_token` or `eventbridge`. |
 | Parameter | The single declaration of one configuration value. The configuration schema, the form and the defaults derive from the parameters. |
 | Handle | An input or output port. A handle carries one or more kinds and an optional named shape. |

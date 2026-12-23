@@ -80,3 +80,5 @@ the details.
 One Lambda, and therefore one role, per node instance of a deployed pipeline. Each of the
 two pipelines has twenty-nine nodes. Check the account's role headroom before
 instantiating them.
+
+The `has-participant` edge declares a free-text `role` (Participants 2.0.0). The scene pipelines write none on their scene-to-person links.

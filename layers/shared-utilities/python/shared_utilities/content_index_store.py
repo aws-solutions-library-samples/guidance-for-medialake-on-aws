@@ -30,6 +30,7 @@ from botocore.exceptions import ClientError
 
 from shared_utilities.content_mapping import Family
 from shared_utilities.tenant_index import (
+    BackfillFailure,
     ContentIndexRow,
     IndexState,
     PathState,
@@ -72,6 +73,10 @@ def row_to_item(family: Family | str, row: ContentIndexRow) -> dict[str, Any]:
         "paths": {path: state.value for path, state in row.paths.items()},
         "tasks": dict(row.tasks),
         "baselineRevision": int(row.baseline_revision),
+        "backfillFailures": {
+            ns: {"count": int(f.count), "error": f.error, "at": f.at}
+            for ns, f in row.backfill_failures.items()
+        },
         _REVISION: int(row.revision) + 1,
     }
     for key, value in (
@@ -113,6 +118,20 @@ def _numbers(raw: Any) -> dict[str, int]:
     return {str(key): int(value) for key, value in raw.items()}
 
 
+def _failures(raw: Any) -> dict[str, BackfillFailure]:
+    if not isinstance(raw, Mapping):
+        return {}
+    return {
+        str(ns): BackfillFailure(
+            count=int(value.get("count") or 0),
+            error=str(value.get("error") or ""),
+            at=str(value.get("at") or ""),
+        )
+        for ns, value in raw.items()
+        if isinstance(value, Mapping)
+    }
+
+
 def row_from_item(item: Mapping[str, Any]) -> ContentIndexRow:
     """A row from its item. An unreadable ``state`` reads as ``provisioning``.
 
@@ -142,6 +161,7 @@ def row_from_item(item: Mapping[str, Any]) -> ContentIndexRow:
         paths=_states(item.get("paths")),
         tasks={str(k): str(v) for k, v in (item.get("tasks") or {}).items()},
         baseline_revision=int(item.get("baselineRevision") or 0),
+        backfill_failures=_failures(item.get("backfillFailures")),
         last_run_at=(str(item["lastRunAt"]) if item.get("lastRunAt") else None),
         pending_since=(str(item["pendingSince"]) if item.get("pendingSince") else None),
         error=(str(item["error"]) if item.get("error") else None),

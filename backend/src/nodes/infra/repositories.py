@@ -459,6 +459,11 @@ class NodeRepository:
             # ``mode="json"`` because SubjectRequirement/ComponentsMode are enums and
             # boto3 cannot serialize an enum member (floats_to_decimal won't fix it).
             "consumes": definition.consumes.model_dump(mode="json"),
+            # Prompt variables the node fills itself; the pipelines save check
+            # reads them off the catalog response.
+            "supplied_variables": [
+                v.model_dump(mode="json") for v in definition.supplied_variables
+            ],
         }
         # Per-version, read by the deploy worker off THIS item only (never the
         # summary): which pipeline roles act as live-source-node.

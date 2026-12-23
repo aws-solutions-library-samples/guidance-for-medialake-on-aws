@@ -19,7 +19,7 @@ COPY_TAGS = {
     tags.TAG_CONNECTOR_ID: "box-conn",
     tags.TAG_FILE_ID: "f-1",
     tags.TAG_VERSION_ID: "v-1",
-    tags.TAG_SHA1: "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    tags.TAG_CHECKSUM: "sha1:da39a3ee5e6b4b0d3255bfef95601890afd80709",
 }
 IDENTITY = {"system": "box", "connector_id": "box-conn", "file_id": "f-1", "version_id": "v-1"}
 
@@ -58,51 +58,60 @@ def test_registration_without_the_tags_records_nothing():
     assert sf.registered_source_facts({tags.TAG_FILE_ID: "f-1"}) is None
 
 
-def _registered(ctx, *, copiers=None, error=None):
-    from unittest.mock import patch
-
+def _registered(ctx, tag_overrides=None):
     from api.routes import create_asset
 
-    get = MagicMock(return_value=copiers or {}, side_effect=error)
-    with patch.object(create_asset.connector_roots, "get_copiers", get):
-        return create_asset._registered_source_facts(ctx, _req(COPY_TAGS)), get
+    return create_asset._registered_source_facts(ctx, _req({**COPY_TAGS, **(tag_overrides or {})}))
 
 
-WORKER = SimpleNamespace(
-    is_service=True, tenant_id="t1", raw_claims={"callerConnectorId": "s3-conn"}
+#: The copying connector's own worker (the one that registers its landing bucket's copies):
+#: the authorizer's caller connector id is the connector the tags name.
+OWN_WORKER = SimpleNamespace(
+    is_service=True, tenant_id="t1", raw_claims={"callerConnectorId": "box-conn"}
 )
 
 
-def test_a_workers_tags_count_under_the_named_copiers_path():
-    facts, get = _registered(WORKER, copiers={"box-conn": "f-1/"})
-    assert facts == IDENTITY
-    get.assert_called_once_with("t1", "s3-conn")
+def test_tags_naming_the_registering_workers_own_connector_count():
+    """Allow: the tags name the connector the registering worker belongs to."""
+    assert _registered(OWN_WORKER) == IDENTITY
+
+
+def test_tags_naming_another_connector_count_for_nothing():
+    """Deny: a worker of another connector (an S3 connector, say) registering a key whose
+    tags name the Box connector records nothing, whatever its path: there is no copier rule."""
+    other = SimpleNamespace(
+        is_service=True, tenant_id="t1", raw_claims={"callerConnectorId": "s3-conn"}
+    )
+    assert _registered(other) is None
+
+
+def test_the_comparison_is_exact_not_a_prefix_or_a_case_fold():
+    for caller in ("box-conn-2", "BOX-CONN", "box-con"):
+        ctx = SimpleNamespace(
+            is_service=True, tenant_id="t1", raw_claims={"callerConnectorId": caller}
+        )
+        assert _registered(ctx) is None, caller
 
 
 def test_tags_from_anyone_but_a_connector_worker_count_for_nothing():
     ctx = SimpleNamespace(is_service=True, tenant_id="t1", raw_claims={})
-    facts, get = _registered(ctx, copiers={"box-conn": ""})
-    assert facts is None
-    get.assert_not_called()
+    assert _registered(ctx) is None
 
 
-@pytest.mark.parametrize(
-    "copiers",
-    [{}, {"other-conn": ""}, {"box-conn": "elsewhere/"}],
-    ids=["no-copiers", "another-copier", "outside-its-path"],
-)
-def test_tags_naming_a_connector_that_does_not_copy_to_the_key_count_for_nothing(copiers):
-    facts, _get = _registered(WORKER, copiers=copiers)
-    assert facts is None
+def test_a_person_naming_a_connector_in_the_tags_records_nothing():
+    """Deny: no authorizer connector id, so even matching tags count for nothing."""
+    person = SimpleNamespace(is_service=False, tenant_id="t1", raw_claims={})
+    assert _registered(person) is None
 
 
-def test_unreadable_copy_targets_refuse_the_registration_for_a_retry():
-    from infra.connector_roots import ConnectorsUnavailable
+def test_the_registration_no_longer_asks_the_connectors_service_anything():
+    """The copy-targets lookup and its 503 path are gone: the rule needs no other service."""
+    from api.routes import create_asset
 
-    from shared_utilities.exceptions import DependencyUnavailableError
+    assert not hasattr(create_asset, "connector_roots")
+    from infra import connector_roots
 
-    with pytest.raises(DependencyUnavailableError):
-        _registered(WORKER, error=ConnectorsUnavailable("503"))
+    assert not hasattr(connector_roots, "get_copiers")
 
 
 def test_a_later_copy_moves_the_version_and_cannot_change_the_connector_or_file():
@@ -159,3 +168,43 @@ def test_wire_and_search_projection_hide_what_they_should():
     assert shown["connectorId"] == "box-conn" and shown["removedAtSource"] is True
     assert "connectorId" not in sf.search_projection(core)
     assert sf.wire({}) is None and sf.search_projection({"source_facts": {}}) is None
+
+
+def test_a_location_is_merged_and_a_repeat_changes_nothing():
+    report = {"location": {"key": "raw/a.mxf", "version_id": "1", "state": "available"}}
+    merged, changed = sf.merge_source_facts(IDENTITY, report, now_iso=NOW)
+    assert changed and merged["location"] == report["location"]
+    again, changed = sf.merge_source_facts(merged, report, now_iso=NOW)
+    assert not changed and again == merged
+
+
+def test_a_location_without_a_version_keeps_the_stored_one():
+    stored = {**IDENTITY, "location": {"key": "k", "version_id": "1", "state": "available"}}
+    merged, _ = sf.merge_source_facts(
+        stored, {"location": {"key": "k", "state": "deleted"}}, now_iso=NOW
+    )
+    assert merged["location"] == {"key": "k", "version_id": "1", "state": "deleted"}
+
+
+def test_a_location_is_not_shown_in_the_facts():
+    core = {"source_facts": {**IDENTITY, "location": {"key": "k", "state": "available"}}}
+    assert "location" not in sf.wire(core)
+
+
+def test_a_location_report_without_a_source_root_is_refused_before_any_effect():
+    from domain.source_facts_service import SourceRootMissing, apply_source_facts
+
+    repo = MagicMock()
+    repo.find_meta_core.return_value = {"status": "active", "source_facts": dict(IDENTITY)}
+    with pytest.raises(SourceRootMissing):
+        apply_source_facts(
+            repo,
+            "t1",
+            "a1",
+            caller_connector_id="box-conn",
+            report={"location": {"key": "k", "state": "available"}, "removed_at_source": True},
+            raced=RuntimeError,
+            source_root=lambda _root_id: None,
+        )
+    repo.put_source_facts.assert_not_called()
+    repo.apply_lifecycle.assert_not_called()

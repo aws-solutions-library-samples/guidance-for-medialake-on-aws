@@ -1,8 +1,8 @@
 ---
 type: Domain Topic
 title: Step failures, the step DLQ and auto-redrive
-description: How the compiled state machine retries and catches failures by error class, how a failed
-  step becomes a dead-letter record, and how the redrive worker resumes or escalates it.
+description: How the compiled state machine retries failures by error class and ends the run at the failed
+  node, how a failed step becomes a dead-letter record, and how the redrive worker resumes or escalates it.
 status: draft
 owners:
 - media-platform
@@ -72,8 +72,12 @@ class, most specific first, and the node's own generic retrier last. Each retrya
 Lambda-native aliases, such as `Lambda.TooManyRequestsException` for throttling, so a failure that happens
 before the middleware runs gets the same back-off. `NodeTimeoutError` has no `States.Timeout` alias,
 because a retry of a raw timeout on a `waitForTaskToken` state would register a wait against a dead job.
-The `Catch` block takes its `ErrorEquals` from `catch_error_equals()`: `NodeExecutionError` followed by
-every class name and alias.
+A node's task has no `Catch`. When its retries are spent, the run fails at that task. A redrive restarts at
+the state that failed last, so Resume re-runs the failed node and the nodes after it and keeps the results
+of the nodes that passed. A `Catch` into a `Fail` state would make that `Fail` state the last failed state,
+and every redrive would fail there again. Only a wired failure output, `on_failure: continue` and a tolerant
+join add a `Catch`, and a run that ends in the `Fail` state of a failure output cannot be resumed (see
+[executions](executions.md)).
 
 **Tolerated failures.** A step that continues after failure publishes `StepFailureHandled` right after the
 `Catch`. The `step_failure_handled` worker consumes it through a queue and stamps `failure_handled` on the
@@ -95,7 +99,7 @@ step's error class.
 
 Two kinds of failed row are skipped. An intentional stop (`fail-execution`) is skipped before any record
 is built. A synthetic failure row is skipped when its owner is itself among the failed rows. The synthetic
-names are `Handle_{instance_id}_Error`, `{state}__failed` and `{state}__timed_out`. A handler whose owner
+name is `{state}__failed`, the `Fail` state of a wired failure output. One whose owner
 did not fail is kept and dead-lettered, because nothing else records that failure. Enqueueing is best
 effort: errors are logged and swallowed, because the step rows already hold the failure.
 
@@ -127,8 +131,9 @@ this one function with a per-pipeline event-source mapping, created and removed 
 - `_mark_human_review` writes the step's marker without catching errors. A transient Step Functions error
   re-raises for redelivery.
 
-A node failure that is caught into `Handle_{id}_Error` auto-redrives, but Step Functions redrive restarts
-only that `Fail` state, so each such redrive does nothing. The cap bounds it to three.
+A plain node failure ends the run at the node's own task, so an auto-redrive re-runs that node. A run that
+ended in a `{state}__failed` state restarts only that `Fail` state on a redrive, so the redrive does
+nothing; the cap bounds it to three.
 
 **Bounded history reads.** On a terminal status change, `execution_event_processor` reads the execution
 history to complete the step timeline (`SfnGetHistorySource.get_step_states`). It passes the event's

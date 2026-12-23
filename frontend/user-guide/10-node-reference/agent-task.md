@@ -62,7 +62,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `agent_reference` | Agent | `agent_reference` | config |  |  | The deployed agent to execute this task |
 | `task_prompt_source` | Task Instructions Source | `select` | config | `inline` |  | Where the agent's task instructions come from |
 | `task_prompt` | Task Instructions | `textarea` | config |  |  | Instructions for what the agent should do. Supports {{variables}}. Used when source is 'inline'. |
-| `prompt_reference` | Prompt | `prompt_reference` | config |  |  | Reference to a Prompts Service prompt. Used when source is 'prompt_service'. |
+| `prompt_reference` | Prompt | `prompt_reference` | config |  |  | Reference to a Prompt Service prompt: its id and a major range (default ^1), a label or an exact version. Used when source is 'prompt_service'. |
 | `tools_allowed` | Allowed Tools | `multiselect` | config |  |  | Constrain the agent to a subset of its configured tools. Leave empty to allow all of the agent's tools. |
 | `timeout_seconds` | Timeout (seconds) | `number (integer)` | config | `300` |  | Maximum execution time before timeout (1-3600). Default: 300. |
 

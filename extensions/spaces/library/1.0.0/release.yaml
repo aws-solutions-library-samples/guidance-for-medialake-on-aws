@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-12
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  First version: search, assets, asset detail, collections and entities under /s/library/, built
+  from the same page components Console uses, with the Bin and the assistant panel.

@@ -1,7 +1,7 @@
 /**
  * BatchReviewPage — PARKED.
  *
- * The base-vs-variants batch workspace is out of scope for wave 1. This file is
+ * The base-vs-variants batch workspace is out of scope for now. This file is
  * intentionally kept but no route is registered for it. The full implementation
  * (asset viewers, annotations, per-segment decisions) lands later; the
  * previous mock-backed scaffold is recoverable from git history.

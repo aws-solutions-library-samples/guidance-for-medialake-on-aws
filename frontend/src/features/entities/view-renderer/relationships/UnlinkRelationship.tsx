@@ -26,15 +26,27 @@ import { Unlink } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { confirm } from '@/shared/components/feedback';
 import { Button, toast } from '@/shared/components/ui/primitives';
-import { entityKeys, useDeleteRelationship } from '../../api';
+import {
+  contextSummaryKey,
+  entityKeys,
+  useDeleteRelationship,
+  type ContextSummary,
+} from '../../api';
+import { capLinkCount, recordLinkRemoval } from '../../api/recentlyRemoved';
+import { markRelationshipRemoved, SETTLE_REFETCH_MS } from './removedRelationships';
 
 export function UnlinkButton({
   entityId,
   relationshipId,
+  relationshipType,
+  direction,
   name,
 }: {
   entityId: string;
   relationshipId: string;
+  /** The section's relationship type and direction: the count the removal lowers. */
+  relationshipType: string;
+  direction: string;
   /** The counterpart's title, for the control's accessible name. */
   name: string;
 }) {
@@ -53,17 +65,39 @@ export function UnlinkButton({
     remove.mutate(relationshipId, {
       onSuccess: () => {
         toast.success(t('RELATIONSHIPS.UNLINK_SUCCESS'));
+        // The row leaves the page now. The read plane that lists it catches up a few
+        // seconds after the write, so a refetch alone would bring it straight back.
+        markRelationshipRemoved(relationshipId);
+        // The band, the jump bar chip and the card all read the summary's number for this
+        // (type, direction) through `capLinkCount`; lowering its ceiling moves them together
+        // until the refetch below returns a summary that already excludes the row.
+        const cached = queryClient.getQueryData<ContextSummary>(contextSummaryKey(entityId));
+        const row = cached?.counts.relationships.find(
+          (entry) => entry.relationshipType === relationshipType && entry.direction === direction
+        );
+        if (row) {
+          recordLinkRemoval(
+            entityId,
+            relationshipType,
+            direction,
+            capLinkCount(entityId, relationshipType, direction, row.count)
+          );
+        }
         // The mutation refreshes the entity and the flat relationship list. The page
         // also holds this section's rows and the summary's counts, keyed under the
-        // entity's id, so everything the page reads about it is refreshed.
-        void queryClient.invalidateQueries({
-          predicate: (query) =>
-            query.queryKey[0] === entityKeys.all[0] && query.queryKey.includes(entityId),
-        });
+        // entity's id, so everything the page reads about it is refreshed: at once, and
+        // again when the read plane has had time to catch up, so the counts converge.
+        const refresh = () =>
+          void queryClient.invalidateQueries({
+            predicate: (query) =>
+              query.queryKey[0] === entityKeys.all[0] && query.queryKey.includes(entityId),
+          });
+        refresh();
+        window.setTimeout(refresh, SETTLE_REFETCH_MS);
       },
       onError: () => toast.error(t('RELATIONSHIPS.UNLINK_ERROR')),
     });
-  }, [entityId, queryClient, relationshipId, remove, t]);
+  }, [direction, entityId, queryClient, relationshipId, relationshipType, remove, t]);
 
   return (
     <Button

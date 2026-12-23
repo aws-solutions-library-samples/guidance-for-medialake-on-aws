@@ -696,12 +696,7 @@
     "CREDIT_ASSET": "{{slot}}: asset {{assetId}}{{representation}}"
   },
   "METADATA_FORM": {
-    "TITLE": "Type metadata",
-    "VERSION": "Metadata version {{major}}",
-    "UPGRADE_HINT": "The type now uses version {{major}} of its schema. Upgrading checks this collection's metadata against it.",
-    "UPGRADE": "Upgrade to version {{major}}",
-    "UPGRADE_SUCCESS": "Upgraded to version {{major}}",
-    "UPGRADE_ERROR": "Could not upgrade: the metadata does not satisfy the newer version."
+    "TITLE": "Type metadata"
   },
   "TYPES_ADMIN": {
     "TITLE": "Collection types",
@@ -727,8 +722,7 @@
       "TYPE_ID_REQUIRED": "Enter an id.",
       "TYPE_ID_INVALID": "Use up to 128 letters, digits, dots, dashes or underscores, starting with a letter or digit.",
       "NAME_REQUIRED": "Enter a name.",
-      "NAME_TOO_LONG": "The name can have at most 255 characters.",
-      "BLOCK_INCOMPLETE": "Choose both a block and a version, or neither."
+      "NAME_TOO_LONG": "The name can have at most 255 characters."
     },
     "FIELDS": {
       "TYPE_ID": "Type id",
@@ -743,7 +737,6 @@
       "NO_DUPLICATES": "Do not allow the same asset twice",
       "BLOCK": "Metadata schema",
       "BLOCK_NAMESPACE": "Schema block",
-      "BLOCK_MAJOR": "Version",
       "BLOCK_CLEAR": "No schema block"
     },
     "ITEM_KIND": {
@@ -788,9 +781,26 @@
         "ROUTE": "Use an in-app path that starts with a single slash."
       }
     },
-    "SYSTEM_DEFAULT_NAME": "Default"
+    "SYSTEM_DEFAULT_NAME": "Default",
+    "BLOCK_LINK_LABEL": "Block:",
+    "OPEN_BLOCK": "Open the block {{namespace}}",
+    "BLOCK_NOT_FOUND": "no block has this namespace"
   },
   "WIRING": {
     "TYPES_ADMIN_LINK": "Manage collection types"
+  },
+  "LIBRARY": {
+    "TITLE": "Reference library",
+    "HELP": "A provider holds a resource built from this collection's items (a cloned voice, a character or style reference). Prepare it once per provider; items you add or remove later mark it stale until you prepare again.",
+    "STATUS_NONE": "not prepared",
+    "STATUS_READY": "ready",
+    "STATUS_STALE": "stale — items changed",
+    "STATUS_PREPARING": "preparing…",
+    "STATUS_FAILED": "failed",
+    "ATTACHED": "attached by hand",
+    "PREPARE": "Prepare for {{provider}}",
+    "REPREPARE": "Prepare again for {{provider}}",
+    "PREPARE_STARTED": "Preparing for {{provider}}…",
+    "PREPARE_FAILED": "Could not start the preparation"
   }
 }

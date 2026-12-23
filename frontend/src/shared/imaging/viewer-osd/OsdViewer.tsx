@@ -67,7 +67,9 @@ export function OsdViewer({
   const adapterRef = useRef<ViewerAdapter | null>(null);
   const viewerRef = useRef<OpenSeadragon.Viewer | null>(null);
   const onAdapterReadyRef = useRef(onAdapterReady);
-  onAdapterReadyRef.current = onAdapterReady;
+  useEffect(() => {
+    onAdapterReadyRef.current = onAdapterReady;
+  });
 
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);

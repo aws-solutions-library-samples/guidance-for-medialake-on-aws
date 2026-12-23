@@ -33,6 +33,7 @@ import os
 import time
 from typing import Any
 
+from medialake_node_core.service_errors import ServiceCallError, ServiceRefusedError
 from node_middleware import NodeContext, NodeContractError, NodeInput, NodeOutput, node_handler
 from node_middleware.async_wait import _get_dynamodb_client, _get_sfn_client, register_job_wait
 
@@ -80,8 +81,8 @@ def ingest_state(ctx: NodeContext, asset_id: str) -> str:
     """
     try:
         representations = ctx.assets.list_representations(asset_id)
-    except RuntimeError as exc:
-        if "status 404" in str(exc):
+    except ServiceCallError as exc:
+        if isinstance(exc, ServiceRefusedError) and exc.status_code == 404:
             return "gone"
         if ctx.logger:
             ctx.logger.warning(

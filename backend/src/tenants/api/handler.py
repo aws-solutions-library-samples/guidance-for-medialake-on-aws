@@ -30,6 +30,7 @@ register_health_route(
 
 # Import route files to register routes with the app
 from routes import (  # noqa: E402, F401
+    get_member_settings,
     get_tenant_display,
     get_tenant_settings,
     get_tenant_summary,

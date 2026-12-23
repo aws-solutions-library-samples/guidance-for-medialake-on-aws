@@ -118,7 +118,11 @@ spec):
   from `n_lane_project`, a second `normalize-partition` 1.4.0 over `n_merge_onscreen`'s
   analysis with `payloadPaths: {participants: participants}`, so each interview row carries
   `participants` (`speaker_id`, `name`, `name_on_screen`, `name_on_screen_origin`). The lane
-  needs `interview-segment-schema` 1.2.0. The last step, `n_faces_handoff`
+  needs `interview-segment-schema` 1.2.0. `n_lane_project` is the writer's only upstream:
+  an earlier edge from `n_merge_onscreen` to `n_interview_segments` made the writer take its
+  rows from that step instead (a node's `inputs.data` is its first upstream), so the rows
+  carried only `label`. The validator now refuses a lane writer whose rows could come from
+  two steps (PIPE_052). The last step, `n_faces_handoff`
   (`update-asset-metadata` 3.1.0), joins the lane write and the entity graph (`n_map_items`)
   and writes the asset namespace `editorial.interviews-committed`
   `{producer, pipelineVersion}`. Its event means the asset's interviews, participants and
@@ -157,28 +161,24 @@ default is `[news]`; widen the variable, for example to `[news, factual]`, to ru
 lower-third chain on more content. Each run costs a Claude Sonnet chain, so the default
 keeps it to news.
 
-## How the routing namespace is bound
+## How the routing namespace is named
 
-The routing condition's namespace is `{{ref:schema.content.routing}}`, the same token the
-Content Routing Pipeline writes with. The import replaces it with the runtime id of the
-Content Routing schema, its **block id**. The metadata event carries that block id, not the
-string `analysis.content-routing`, and the trigger compares it exactly, so the producer and
-this consumer match with no manual step.
+The routing condition's namespace is `analysis.content-routing`, the name the Content
+Routing schema's block claims and the name the Content Routing Pipeline writes under. The
+metadata event carries that name and the trigger compares it exactly, so the producer and
+this consumer match on any deployment with no manual step. It is not a `{{ref:...}}`: a
+ref resolves to the schema's block id, and a block id is not a namespace.
 
-A ref resolves only against resources the same import created or adopted, so this pipeline
-installs through [News Persona Package](../../../packages/news-persona-package/README.md).
-That package carries Content Routing itself (the schema under the logical id
-`schema.content.routing`, both prompts and the Content Routing Pipeline), so routing always
-runs and this pipeline always gets its input:
+Nothing is written there unless routing is installed, so this pipeline installs through
+[News Persona Package](../../../packages/news-persona-package/README.md). That package
+carries Content Routing itself (the schema under the logical id `schema.content.routing`,
+both prompts and the Content Routing Pipeline), so routing always runs and this pipeline
+always gets its input:
 
-- **Content Routing Suite already installed:** the import adopts its schema and pipeline,
-  and this pipeline gets the block id the Content Routing Pipeline writes.
+- **Content Routing Suite already installed:** the import adopts its schema and pipeline.
 - **Content Routing Suite installed later:** it adopts the package's copies.
 - A tenant has one Content Routing schema and pipeline however many packages use them.
   Uninstalling one package keeps them while the other still uses them.
-
-Imported on its own, this template fails TEMPLATE-004: the ref names a resource the import
-did not create.
 
 News Persona Package installs this pipeline as its only lower-third consumer. If a tenant
 also has News Interview Lower-Third Pipeline (the unrouted one) from elsewhere, disable one
@@ -187,3 +187,5 @@ one accepts, which doubles the model cost and can create twin interviews (interv
 keyed by asset and start time). Both write the same lane.
 
 **Merge reviews.** Resolve Entities opens one `identity_merge` review per pair of people it could not tell apart, waiting in the Identity queue until a member claims it. `person_merge_review_queue_id` (optional) picks another queue.
+
+Since 1.1.0 the pipeline writes each participant's stated `role` (free text, such as a job title) onto its `has-participant` links, next to `speakerId` and `nameSource`. A participant the extraction gave no role writes nothing. It needs Participants 2.0.0 (`role` replaced the `participantRole` enum), which the packages that install the pipeline floor.

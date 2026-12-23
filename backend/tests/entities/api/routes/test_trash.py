@@ -10,7 +10,7 @@ import pytest
 from moto import mock_aws
 
 from shared_utilities import entity_keys as ek
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import create_entity_tables, partition
 
 T = "tenant-1"
@@ -35,7 +35,7 @@ def repo(monkeypatch):
 def _make(repo, entity_id, type_="person"):
     repo.create(
         {"tenant_id": T, "entity_id": entity_id, "name": entity_id, "entity_type_id": type_},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -54,7 +54,7 @@ def _link(repo, source, target):
         target_id=target,
         target_type="person",
         metadata={},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
     return rid
 
@@ -62,7 +62,7 @@ def _link(repo, source, target):
 class TestTrash:
     def test_delete_fixes_purge_at_and_lists_in_trash(self, repo):
         _make(repo, "e1")
-        after = repo.soft_delete(T, "e1", ctx=test_ctx(), retention_days=3)
+        after = repo.soft_delete(T, "e1", ctx=make_test_ctx(), retention_days=3)
         assert after["status"] == "deleted"
         deleted = datetime.fromisoformat(after["deleted_at"].replace("Z", "+00:00"))
         purge = datetime.fromisoformat(after["purge_at"].replace("Z", "+00:00"))
@@ -76,10 +76,10 @@ class TestTrash:
 
         _make(repo, "e1")
         with pytest.raises(EntityWriteError) as exc:
-            repo.restore(T, "e1", ctx=test_ctx())
+            repo.restore(T, "e1", ctx=make_test_ctx())
         assert exc.value.code == "NOT_IN_TRASH"
-        repo.soft_delete(T, "e1", ctx=test_ctx())
-        after = repo.restore(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
+        after = repo.restore(T, "e1", ctx=make_test_ctx())
         assert after["status"] == "active" and "purge_at" not in after
         assert repo.list_trash(T, limit=10) == []
         core = next(
@@ -96,14 +96,14 @@ class TestTrash:
         from infra.identity_repository import IdentityRepository
 
         _make(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         job = IdentityRepository().purge_job_item(
             T, "e1", reason="permanent_delete", requested_by={"type": "user"}
         )
-        assert repo.claim_purge(T, "e1", ctx=test_ctx(), job=job, from_trash=True) is True
-        assert repo.claim_purge(T, "e1", ctx=test_ctx(), job=job, from_trash=True) is False
+        assert repo.claim_purge(T, "e1", ctx=make_test_ctx(), job=job, from_trash=True) is True
+        assert repo.claim_purge(T, "e1", ctx=make_test_ctx(), job=job, from_trash=True) is False
         with pytest.raises(EntityWriteError) as exc:
-            repo.restore(T, "e1", ctx=test_ctx())
+            repo.restore(T, "e1", ctx=make_test_ctx())
         assert exc.value.code == "ENTITY_PURGING"
 
     def test_only_trash_entries_can_be_claimed_from_trash(self, repo):
@@ -113,7 +113,7 @@ class TestTrash:
         job = IdentityRepository().purge_job_item(
             T, "e1", reason="permanent_delete", requested_by={"type": "user"}
         )
-        assert repo.claim_purge(T, "e1", ctx=test_ctx(), job=job, from_trash=True) is False
+        assert repo.claim_purge(T, "e1", ctx=make_test_ctx(), job=job, from_trash=True) is False
 
 
 class TestPurge:
@@ -124,7 +124,7 @@ class TestPurge:
         for name in ("e1", "e2"):
             _make(repo, name)
         _link(repo, "e1", "e2")
-        repo.soft_delete(T, "e1", ctx=test_ctx(), retention_days=1)
+        repo.soft_delete(T, "e1", ctx=make_test_ctx(), retention_days=1)
 
         published = []
         monkeypatch.setattr(handler, "publish_event", published.append)
@@ -178,7 +178,7 @@ class TestMergeRedirects:
             _make(repo, name)
         _link(repo, "b", "c")  # the loser's link
         _link(repo, "a", "c")  # the same link on the survivor
-        repo.merge_into(T, "b", "a", {}, ctx=test_ctx())
+        repo.merge_into(T, "b", "a", {}, ctx=make_test_ctx())
         assert repo.merged_losers(T, "a") == ["b"]
         assert repo.resolve_survivor(T, "b") == "a"
         rows = _all_pages(repo, "a")
@@ -189,7 +189,7 @@ class TestMergeRedirects:
             _make(repo, name)
         _link(repo, "b", "c")  # the loser's outgoing link
         _link(repo, "d", "b")  # an incoming link on the loser
-        repo.merge_into(T, "b", "a", {}, ctx=test_ctx())
+        repo.merge_into(T, "b", "a", {}, ctx=make_test_ctx())
 
         outgoing = _all_pages(repo, "a", directions=frozenset({"outgoing", "self"}))
         incoming = _all_pages(repo, "a", directions=frozenset({"incoming", "self"}))
@@ -205,7 +205,7 @@ class TestMergeRedirects:
         for i in range(12):
             _link(repo, f"p{i}", "hub")
         _link(repo, "m", "hub")
-        repo.merge_into(T, "m", "s", {}, ctx=test_ctx())  # a counterpart merged elsewhere
+        repo.merge_into(T, "m", "s", {}, ctx=make_test_ctx())  # a counterpart merged elsewhere
 
         real_get = repo.get
         walked: list[str] = []
@@ -259,7 +259,7 @@ def _hub(repo):
             for row in EntityRepository._direction_rows(link):
                 batch.put_item(Item=row)
     _link(repo, "alice", "org-dup")  # reaches the hub through the merge below
-    repo.merge_into(T, "org-dup", "org", {}, ctx=test_ctx())
+    repo.merge_into(T, "org-dup", "org", {}, ctx=make_test_ctx())
     rid = relationship_id_for(
         tenant_id=T,
         relationship_type="affiliated-with",
@@ -276,7 +276,7 @@ def _hub(repo):
         target_id="org",
         target_type="organization",
         metadata={},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -392,9 +392,9 @@ class TestHighDegreeRelationships:
             scope="tenant",
             expires_at="9999",
             decided_by={"kind": "user"},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
-        repo.merge_into(T, "b", "a", {}, ctx=test_ctx())
+        repo.merge_into(T, "b", "a", {}, ctx=make_test_ctx())
         for pk in (ek.entity_pk(T, "a"), ek.entity_pk(T, "b")):
             assert not any(
                 r["SK"].startswith("MATCH-EXCLUSION#") for r in partition(repo.tables.data, pk)
@@ -428,7 +428,7 @@ class TestRoutes:
         from routes import trash
 
         _make(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         trash._repository = repo
         status, data = self._call("GET", "/entities/trash")
         assert status == 200 and [i["entityId"] for i in data["items"]] == ["e1"]
@@ -450,11 +450,11 @@ class TestRoutes:
         trash._repository = repo
         for name in ("e1", "e2"):
             _make(repo, name)
-            repo.soft_delete(T, name, ctx=test_ctx())
+            repo.soft_delete(T, name, ctx=make_test_ctx())
         status, preview = self._call("POST", "/entities/trash/empty/preview")
         assert status == 200 and preview["count"] == 2 and preview["token"]
 
-        repo.restore(T, "e2", ctx=test_ctx())
+        repo.restore(T, "e2", ctx=make_test_ctx())
         status, error = self._call("POST", "/entities/trash/empty", {"token": preview["token"]})
         assert (status, error["code"]) == (409, "TRASH_CHANGED")
 
@@ -476,7 +476,7 @@ class TestRoutes:
 
         trash._repository = repo
         _make(repo, "e1")
-        repo.soft_delete(T, "e1", ctx=test_ctx())
+        repo.soft_delete(T, "e1", ctx=make_test_ctx())
         before = datetime.now(UTC)
         status, preview = self._call("POST", "/entities/trash/empty/preview")
         assert status == 200
@@ -501,7 +501,7 @@ class TestRoutes:
         trash._repository = repo
         for name in ("e1", "e2"):
             _make(repo, name)
-            repo.soft_delete(T, name, ctx=test_ctx())
+            repo.soft_delete(T, name, ctx=make_test_ctx())
         _, preview = self._call("POST", "/entities/trash/empty/preview")
         _, last = repo.count_trash(T, until="~")
         assert preview["latestPurgeAt"] == last.split("#", 1)[0]
@@ -516,7 +516,7 @@ class TestRoutes:
         with patch.object(trash, "_start_worker", return_value=True):
             status, error = self._call("POST", "/entities/e1/purge")
             assert (status, error["code"]) == (409, "NOT_IN_TRASH")
-            repo.soft_delete(T, "e1", ctx=test_ctx())
+            repo.soft_delete(T, "e1", ctx=make_test_ctx())
             status, job = self._call("POST", "/entities/e1/purge")
             assert status == 202 and job["reason"] == "permanent_delete"
             status, again = self._call("POST", "/entities/e1/purge")

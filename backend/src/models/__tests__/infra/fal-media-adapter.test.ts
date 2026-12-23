@@ -216,7 +216,7 @@ describe('normalizeFalMedia — every observed fal response shape', () => {
 
 describe('generateFalMedia — transport', () => {
     it('posts to fal.run/{endpoint_id} with Key auth, not the OpenAI shim', async () => {
-        const fetchMock = vi.fn(async () =>
+        const fetchMock = vi.fn(async (_url?: string, _init?: RequestInit) =>
             jsonResponse({ images: [{ url: 'https://f/1.png' }] }),
         );
         _setFetchFn(fetchMock as unknown as typeof globalThis.fetch);
@@ -247,7 +247,9 @@ describe('generateFalMedia — transport', () => {
     });
 
     it('honours a credential-supplied endpoint override', async () => {
-        const fetchMock = vi.fn(async () => jsonResponse({ images: [{ url: 'https://f/1.png' }] }));
+        const fetchMock = vi.fn(async (_url?: string) =>
+            jsonResponse({ images: [{ url: 'https://f/1.png' }] }),
+        );
         _setFetchFn(fetchMock as unknown as typeof globalThis.fetch);
         await generateFalMedia(
             model('fal-ai/flux/schnell'),
@@ -378,7 +380,7 @@ describe('processFalImageEdit — keeps the Bedrock response contract', () => {
     });
 
     it('sends the source image as a data URI, so private bytes never need a public URL', async () => {
-        const fetchMock = vi.fn(async (url: string) =>
+        const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
             url.startsWith('https://fal.run')
                 ? jsonResponse({ image: { url: 'https://v3.fal.media/files/out.png' } })
                 : new Response(Buffer.from('x'), { status: 200 }),

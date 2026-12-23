@@ -30,7 +30,13 @@ class WebhooksService:
     #: the role. ``ConnectorServiceStack`` passes the same name to the connectors API.
     INGRESS_ROLE = "webhooks-ingress"
     #: Request headers whose values the hooks WAF never logs (keys and bearer tokens).
-    WAF_REDACTED_HEADERS = ("x-api-key", "authorization")
+    #: ``x-medialake-key`` is the Azure Blob Storage connector's event key
+    #: (``webhooks/domain/azure_notification.py``, ``AZURE_KEY_HEADER``).
+    WAF_REDACTED_HEADERS = ("x-api-key", "authorization", "x-medialake-key")
+    #: The header every Azure Event Grid delivery carries (``SubscriptionValidation``,
+    #: ``Notification``). Event Grid sends no ``User-Agent``, so the hooks WAF lets a
+    #: request with this header past its no-User-Agent block (seen on a real deployment).
+    EVENT_GRID_HEADER = "aeg-event-type"
 
     @staticmethod
     def ingress_role_name(resource_prefix: str, environment: str) -> str:

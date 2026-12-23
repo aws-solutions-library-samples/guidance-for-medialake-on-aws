@@ -34,7 +34,6 @@ from pathlib import Path
 import pytest
 from domain.catalog import (
     CANONICAL_FIELDS,
-    PROFILES,
     SYSTEM_BLOCKS,
     block_by_namespace,
 )
@@ -42,7 +41,6 @@ from domain.field_types import ALLOWED_FIELD_TYPES, validate_field
 from domain.identifiers import (
     BLOCK_PREFIX,
     FIELD_PREFIX,
-    PROFILE_PREFIX,
     validate_supplied_id,
 )
 from domain.vocabulary import Origin
@@ -83,10 +81,6 @@ class TestEveryCatalogIdPassesTheOpacityCheck:
     def test_block_id(self, block):
         _validate(block.block_id, BLOCK_PREFIX)
 
-    @pytest.mark.parametrize("profile", PROFILES, ids=lambda p: p.name)
-    def test_profile_id(self, profile):
-        _validate(profile.profile_id, PROFILE_PREFIX)
-
 
 class TestNoCatalogIdIsDerivableFromItsName:
     """Opacity is not the same property as unreadability, and the difference is what
@@ -117,10 +111,6 @@ class TestNoCatalogIdIsDerivableFromItsName:
             if b.namespace.replace(".", "-") in b.block_id or b.namespace in b.block_id
         ]
         assert offenders == [], f"these block ids embed their namespace: {offenders}"
-
-    def test_no_profile_id_contains_its_name(self):
-        offenders = [p.name for p in PROFILES if p.name in p.profile_id]
-        assert offenders == [], f"these profile ids embed their name: {offenders}"
 
     def test_an_unregistered_name_is_an_import_time_error(self):
         with pytest.raises(KeyError):
@@ -224,57 +214,32 @@ class TestTheCatalogCouldBeCreatedThroughItsOwnApi:
     here runs a real validator over the real records.
     """
 
-    def test_every_compiled_mount_passes_the_mount_route_validator(self):
-        from tests.schema._catalog_records import composition_records_for
+    def test_every_catalog_applies_to_passes_the_config_route_validator(self):
+        """The seeder writes ``applies_to`` straight from the manifest, so each list must be one
+        the config route would accept for that block's scope."""
+        from domain.applies_to import validate_applies_to
 
-        profiles, blocks, _versions = composition_records_for([p.name for p in PROFILES])
-        refused: list[str] = []
-        for profile in profiles:
-            for mount in profile.mounts:
-                try:
-                    mount.validate_against_block(blocks[mount.block_id])
-                except Exception as exc:  # noqa: BLE001 - reporting, not handling
-                    refused.append(f"{mount.mount_id}: {exc}")
-        assert refused == [], (
-            f"{len(refused)} catalog mount(s) would be refused by the mount route:\n  "
-            + "\n  ".join(refused[:5])
-        )
-
-    def test_the_compilation_actually_produced_mounts(self):
-        """Guards the guard: an empty mount list passes the check above vacuously."""
-        from tests.schema._catalog_records import composition_records_for
-
-        profiles, _blocks, _versions = composition_records_for([p.name for p in PROFILES])
-        assert len(profiles) == len(PROFILES)
-        assert sum(len(p.mounts) for p in profiles) >= 3 * len(PROFILES), (
-            "every profile carries three core mounts at minimum; a smaller total means "
-            "mounts stopped being emitted"
-        )
+        checked = 0
+        for block in SYSTEM_BLOCKS:
+            if block.applies_to:
+                assert validate_applies_to(block.scope, list(block.applies_to)) == list(
+                    block.applies_to
+                ), block.namespace
+                checked += 1
+        assert checked >= 10, "guards the guard: too few blocks declared an applies_to"
 
     @pytest.mark.parametrize("block", [b for b in SYSTEM_BLOCKS if b.plane == "asset"])
     def test_only_the_embedded_facets_are_representation_blocks(self, block):
-        """``representation`` is for the embedded standards and nothing else, because the
+        """``representation`` is for the per-file blocks (embedded standards and technical) only, because the
         block's scope is what the editor keys on to force a facet read-only. An asset block that
         drifted to ``representation`` would silently become non-editable, and an ``embedded.*``
         block that drifted to ``asset`` would silently become client-writable."""
-        from domain.catalog import EMBEDDED_BLOCK_IDS as _FACETS
         from domain.catalog import ONTOLOGY_BLOCK_IDS
+        from domain.catalog import REPRESENTATION_BLOCK_IDS as _FACETS
 
         if block.block_id in ONTOLOGY_BLOCK_IDS:
-            pytest.skip("entity and relationship blocks are not mounted on media profiles")
+            pytest.skip("entity and relationship blocks are not shown for media types")
         expected = "representation" if block.block_id in _FACETS else "asset"
         assert block.scope == expected, (
             f"{block.namespace} has scope {block.scope!r}; expected {expected!r}"
         )
-
-    def test_no_catalog_mount_targets_a_segment_block(self):
-        """Segment lanes reach profiles through ``SEGMENT_LANE_MOUNTS``, a ``(lane, profiles)``
-        table with no mount shape at all, rather than through ``CatalogProfile.mounts``."""
-        from domain.catalog import PROFILES as _PROFILES
-        from domain.catalog import SEGMENT_LANE_MOUNTS
-
-        for namespace, profile_names in SEGMENT_LANE_MOUNTS.items():
-            assert isinstance(profile_names, tuple), namespace
-        segment_ids = {b.block_id for b in SYSTEM_BLOCKS if b.plane == "segment"}
-        mounted = {m.block_id for p in _PROFILES for m in p.mounts}
-        assert not (mounted & segment_ids)

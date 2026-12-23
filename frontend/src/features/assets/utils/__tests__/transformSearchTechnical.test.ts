@@ -23,7 +23,7 @@ describe('transformSearchResultToCardData — technical fields', () => {
     const card = transformSearchResultToCardData(
       hit({
         technical: {
-          general: { durationSeconds: 65, fileSizeBytes: 2048 },
+          general: { duration: 65, fileSize: 2048 },
           video: { width: 1920, height: 1080 },
         },
       })
@@ -36,7 +36,7 @@ describe('transformSearchResultToCardData — technical fields', () => {
 
   it('reads the first track when the index returns a flattened track list', () => {
     const card = transformSearchResultToCardData(
-      hit({ technical: { video: [{ width: 640, height: 360, durationSeconds: 4 }, { width: 1 }] } })
+      hit({ technical: { video: [{ width: 640, height: 360, duration: 4 }, { width: 1 }] } })
     );
     expect(card.dimensions).toBe('640 × 360');
     expect(card.duration).toBeTruthy();
@@ -53,7 +53,7 @@ describe('transformSearchResultToCardData — technical fields', () => {
   it('ignores zero and partial values', () => {
     const card = transformSearchResultToCardData(
       hit({
-        technical: { general: { fileSizeBytes: 0, durationSeconds: 0 }, video: { width: 10 } },
+        technical: { general: { fileSize: 0, duration: 0 }, video: { width: 10 } },
       })
     );
     expect(card.fileSize).toBeUndefined();
@@ -90,7 +90,7 @@ describe('transformSearchResultToCardData — technical fields', () => {
 
   it('prefers the media-info metadata over the representations', () => {
     const card = transformSearchResultToCardData({
-      ...hit({ technical: { general: { fileSizeBytes: 5 }, video: { width: 640, height: 360 } } }),
+      ...hit({ technical: { general: { fileSize: 5 }, video: { width: 640, height: 360 } } }),
       representations: [
         { purposes: ['source/original'], sizeBytes: 99 },
         { purposes: ['proxy/viewing'], technical: { resolution: { width: 1920, height: 1080 } } },

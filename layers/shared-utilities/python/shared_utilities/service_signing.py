@@ -35,7 +35,7 @@ from urllib.parse import urlsplit
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 
-from shared_utilities.caller_proof import add_caller_proof
+from shared_utilities.caller_proof import PROOF_HEADER, add_caller_proof
 from shared_utilities.identity_proof import (
     IDENTITY_PROOF_HEADER,
     IdentityProofError,
@@ -124,6 +124,12 @@ def sign_platform_request(
         ``request``, for chaining.
     """
     creds = credentials if credentials is not None else default_credentials()
+    # Exactly one of each proof. botocore's headers are an email Message, where an
+    # assignment ADDS a header: a caller that had already set a proof ended up with
+    # two, SigV4 signed both values, and the HTTP client sent one (a dict keeps one),
+    # so API Gateway answered 403 INVALID_SIGNATURE. Found on the rates lookup.
+    del request.headers[IDENTITY_PROOF_HEADER]
+    del request.headers[PROOF_HEADER]
     request.headers[IDENTITY_PROOF_HEADER] = mint_identity_proof(
         audience=audience_for_url(request.url), credentials=creds
     )

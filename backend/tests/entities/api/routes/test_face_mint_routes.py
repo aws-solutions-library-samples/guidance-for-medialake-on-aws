@@ -27,7 +27,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import seed_core
 
 TENANT = "tenant-1"
@@ -353,6 +353,26 @@ class TestConcurrentRuns:
 
 
 class TestResolve:
+    @pytest.mark.parametrize(
+        ("make", "status", "code"),
+        [
+            ("no_block", 422, "METADATA_NAMESPACE_NOT_GOVERNED"),
+            ("unavailable", 503, "SCHEMA_UNAVAILABLE"),
+        ],
+    )
+    def test_a_mint_of_an_ungoverned_type_writes_nothing(
+        self, world, monkeypatch, make, status, code
+    ):
+        from tests.entities.domain import metadata_fakes
+
+        monkeypatch.setattr(
+            "routes.create_entity._write_mode_resolver", getattr(metadata_fakes, make)()
+        )
+        got, data = _call(_body("erin", "run-a"))
+        assert got == status
+        assert data["error"]["code"] == code
+        assert _minted(world) == []
+
     def test_a_miss_mints_and_enrolls(self, world):
         status, data = _call(_body("erin", "run-a"))
         assert status == 200
@@ -399,7 +419,7 @@ class TestResolve:
             scope="global",
             expires_at="2099-01-01T00:00:00+00:00",
             decided_by={"principal": "u-1"},
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
         _, data = _call(_body("hank", "run-b", coResolvedEntityIds=["entity-other"]))
         assert data["action"] == "minted"
@@ -538,3 +558,11 @@ def test_a_slow_search_answers_busy_instead_of_minting(mock_clock, world):
     status, body = _call(_body("mona", "run-a"))
     assert status == 503
     assert world["rekognition"].index_calls == 0
+
+
+@pytest.fixture(autouse=True)
+def _governed_entity_types(monkeypatch):
+    """Every entity type these tests mint is governed by a block with a usable major."""
+    from tests.entities.domain.metadata_fakes import BindingResolver
+
+    monkeypatch.setattr("routes.create_entity._write_mode_resolver", BindingResolver())

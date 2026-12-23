@@ -153,7 +153,7 @@ export function StyleGroup({ section, onSetStyle }: StyleGroupProps) {
 
       {readsSize(component) ? (
         // The map's box preset — a CLOSED choice with
-        // localized names, never a raw height: the closed style block is FR-25's
+        // localized names, never a raw height: the closed style block is the
         // enforcement, and the renderer maps each preset to a literal class.
         <div className="space-y-1">
           <SelectField

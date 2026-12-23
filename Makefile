@@ -1,7 +1,7 @@
 # Media Lake Makefile
 # Common commands for development and deployment
 
-.PHONY: install dev test test-core test-consumers test-scope test-contracts post-deploy-check deploy-completeness-check test-setup test-setup-check lint format build deploy deploy-configure validate-config network-discover deploy-auth deploy-ui destroy diff synth clean clear-ssm-cache help hooks install-hooks check-hooks setup setup-frontend-env setup-env-dev setup-env-staging setup-env-prod deploy-clean deploy-agents agents-live-check venv
+.PHONY: install dev test test-core test-consumers test-deploy-validation test-scope test-contracts post-deploy-check deploy-completeness-check test-setup test-setup-check lint format build deploy deploy-configure resolve-config validate-config network-discover deploy-auth deploy-ui destroy diff synth clean clear-ssm-cache help hooks install-hooks check-hooks setup setup-frontend-env setup-env-dev setup-env-staging setup-env-prod deploy-clean deploy-agents agents-live-check venv
 
 # AWS Profile support - use PROFILE=<name>, profile=<name> or AWS_PROFILE=<name>
 # Example: make deploy PROFILE=<profile>  (or profile=<profile>, AWS_PROFILE=<profile>)
@@ -80,7 +80,12 @@ help:
 	@echo "                           Options: CONFIG=<file> ENV=<env> PROFILE=<name> OFFLINE=1"
 	@echo "  make network-discover  - Find VPC and subnet ids for network.existing_vpc"
 	@echo "                           Options: VPC=<vpc-id> REGION=<region> PROFILE=<name>"
+	@echo "  make resolve-config    - Overlay an S3 deploy config (it wins) into"
+	@echo "                           infra/deploy-config.effective.yaml"
+	@echo "                           Options: EXTERNAL=s3://<bucket>/<key> VERSION=<id> ENV=<env>"
+	@echo "                           DRY_RUN=1 ALLOW_PREFIX_CHANGE=1 PROFILE=<name>"
 	@echo "  make deploy            - Deploy CDK infrastructure"
+	@echo "                           EXTERNAL_CONFIG=s3://<bucket>/<key> overlays it first"
 	@echo "  make destroy           - Destroy CDK infrastructure (clears SSM cache)"
 	@echo "  make diff              - Show CDK diff"
 	@echo "  make synth             - Synthesize CloudFormation templates"
@@ -108,10 +113,17 @@ hooks:
 		echo "No .githooks/ in this checkout; run 'make install-hooks' for the pre-commit hooks."; \
 	fi
 
+# The pre-commit release the hooks run under. Keep in step with PRE_COMMIT_VERSION in
+# .gitlab-ci.yml (the `lint:hooks` job), so a hook behaves the same here and in CI.
+PRE_COMMIT_VERSION ?= 4.7.0
+
 # Install pre-commit hooks (all stages)
 install-hooks:
 	@echo "Installing pre-commit hooks..."
-	@pip install pre-commit --quiet
+	@# python3.13 on PATH for the hook environments (default_language_version in
+	@# .pre-commit-config.yaml). uv puts the executable in ~/.local/bin.
+	@uv python install 3.13 --quiet
+	@pip install "pre-commit==$(PRE_COMMIT_VERSION)" --quiet
 	@pre-commit install
 	@pre-commit install --hook-type commit-msg
 	@pre-commit install --hook-type pre-push
@@ -251,10 +263,17 @@ test-setup-check:
 # below, in this order. CI runs the same targets as parallel jobs — `test` runs
 # test-core; test:frontend, test:layers and test:extensions run the rest — so the
 # local command and the pipeline cannot drift apart.
-test: test-infra test-layers test-nodes test-agent-runtime test-frontend test-node test-consumers
+test: test-infra test-layers test-nodes test-agent-runtime test-frontend test-node test-consumers test-deploy-validation
 
-# The CI `test` job's share: infra + provisioner, shared-node, contract consumers.
-test-core: test-infra test-node test-consumers
+# The CI `test` job's share: infra + provisioner, shared-node, contract consumers,
+# and the offline unit tests of the deploy-validation harness.
+test-core: test-infra test-node test-consumers test-deploy-validation
+
+# Offline unit tests of the collections-redesign live harness (~1s, no AWS).
+test-deploy-validation:
+	cd deploy-validation/collections-redesign && uv run --no-project --python 3.13 \
+		--with 'pytest>=8' --with boto3 --with websockets \
+		python -m pytest tests -q -rs -p no:cacheprovider
 
 # Contracts change-control for what changed (test-contracts runs every consumer).
 test-consumers:
@@ -384,7 +403,7 @@ gen-docs: gen-schemas
 	cd backend && uv run --extra dev python ../scripts/gen-node-reference.py
 
 # Static gates over extensions/ (release records, manifests, derivations, docs).
-# Failing by default (every gate, G1–G27); `make lint-extensions WARN=1` reports only.
+# Failing by default (every gate, G1–G29); `make lint-extensions WARN=1` reports only.
 lint-extensions:
 	cd backend && uv run --extra dev python ../scripts/lint-extensions.py $(if $(filter 1,$(WARN)),--warn,)
 
@@ -404,6 +423,8 @@ lint:
 	cd infra && uv run --extra dev ruff format --check .
 	cd backend && uv run --extra dev ruff format --check .
 	cd backend && uv run --extra dev ruff format --check ../layers/shared-utilities/python ../layers/shared-utilities/tests
+	@echo "Type-checking infra (mypy at the infra/uv.lock versions)..."
+	scripts/ci/mypy-infra.sh
 	@echo "Linting TypeScript code..."
 	cd frontend && pnpm run lint
 # The CI `lint` job runs `pnpm lint && pnpm typecheck`. Without the typecheck
@@ -466,9 +487,29 @@ network-discover:
 		$(if $(REGION),--region $(REGION),) \
 		$(if $(_PROFILE),--profile $(_PROFILE),)
 
+# Overlay an external deploy config from S3 over infra/deploy-config.yaml (or
+# CONFIG=). The S3 values win on every setting, the initial user included.
+# Writes infra/deploy-config.effective.yaml and its stamp, never the hand-made
+# file; `make deploy EXTERNAL_CONFIG=...` then deploys from it. The scripts that
+# read the deploy config follow MEDIALAKE_DEPLOY_CONFIG, so export it to run
+# other targets against the effective file:
+#   export MEDIALAKE_DEPLOY_CONFIG=$(PWD)/infra/deploy-config.effective.yaml
+EFFECTIVE_DEPLOY_CONFIG := $(abspath infra/deploy-config.effective.yaml)
+resolve-config:
+	@test -n "$(EXTERNAL)" || { echo "Refused: pass EXTERNAL=s3://<bucket>/<key>"; exit 1; }
+	$(PY) scripts/resolve-deploy-config.py $(AWS_PROFILE_FLAG) \
+		--external "$(EXTERNAL)" \
+		--config "$(or $(CONFIG),infra/deploy-config.yaml)" \
+		$(if $(VERSION),--version-id "$(VERSION)",) \
+		$(if $(filter command line environment,$(origin ENV)),--environment "$(ENV)",) \
+		$(if $(ALLOW_PREFIX_CHANGE),--allow-prefix-change,) \
+		$(if $(DRY_RUN),--dry-run,--out "$(EFFECTIVE_DEPLOY_CONFIG)")
+
 # Deploy CDK infrastructure
 # Deploys all stacks in parallel (CDK handles dependency ordering)
 # Increased concurrency from 3 to 5 for faster deployments
+# EXTERNAL_CONFIG=s3://<bucket>/<key> (plus VERSION=, ALLOW_PREFIX_CHANGE=1) runs
+# resolve-config first and deploys from the effective file.
 deploy:
 	@python3 -c "import aws_cdk, pydantic, yaml" 2>/dev/null || { \
 		echo "❌ The CDK app's Python dependencies are not installed for python3."; \
@@ -494,7 +535,15 @@ deploy:
 	@# queued behind a failure, and a checker inside the deploy would be abandoned
 	@# with them. It runs in CI, where it costs a human nothing, and is available
 	@# on demand as `make deploy-completeness-check`.
+	@# EXTERNAL_CONFIG is the one opt-in pre-step: the overlay must be resolved
+	@# before the app runs, once, so every app run sees the same S3 object.
+ifneq ($(EXTERNAL_CONFIG),)
+	$(MAKE) --no-print-directory resolve-config EXTERNAL="$(EXTERNAL_CONFIG)" DRY_RUN=
+	MEDIALAKE_DEPLOY_CONFIG="$(EFFECTIVE_DEPLOY_CONFIG)" JSII_DEPRECATED=quiet \
+		cdk deploy --all --concurrency 3 --require-approval never $(AWS_PROFILE_FLAG)
+else
 	JSII_DEPRECATED=quiet cdk deploy --all --concurrency 3 --require-approval never $(AWS_PROFILE_FLAG)
+endif
 
 # Full deploy from a clean tree only. Runs `make synth` and `make deploy`
 # unchanged, then fails loudly if the tree changed while they ran or
@@ -645,9 +694,15 @@ clean:
 # `uv run --extra dev` everywhere: the dev extra carries pytest, ruff and
 # opensearch-py, and plain `uv run` does NOT install an extra. Asking for it
 # explicitly is what makes the provisioner suite runnable at all.
+#
+# The jsii package cache is off for tests: jsii refuses a cache whose parent
+# directories it does not trust (on a Cloud Desktop /local/home belongs to
+# `nobody`), and then ~3,700 infra tests error at import. Override with
+# JSII_TEST_CACHE=enabled where the cache is safe.
+JSII_TEST_CACHE ?= disabled
 test-infra:
-	cd infra && uv run --extra dev python -m pytest tests/ -v
-	cd infra && uv run --extra dev python -m pytest constructs/data/opensearch/provisioner/tests -v
+	cd infra && JSII_RUNTIME_PACKAGE_CACHE=$(JSII_TEST_CACHE) uv run --extra dev python -m pytest tests/ -v
+	cd infra && JSII_RUNTIME_PACKAGE_CACHE=$(JSII_TEST_CACHE) uv run --extra dev python -m pytest constructs/data/opensearch/provisioner/tests -v
 
 lint-infra:
 	cd infra && uv run --extra dev ruff check .
@@ -693,10 +748,15 @@ test-nodes:
 # binding across chat turns, from requirements.txt. `-p ag_ui.core -p ag_ui_strands`
 # imports the real AG-UI packages before conftest.py, which stubs them otherwise.
 test-agent-runtime:
-	cd extensions/agents/interface-agent/1.0.0 && uv run --no-project --python 3.13 \
-		--with-requirements requirements.txt --with 'pytest>=8' \
-		python -m pytest -p ag_ui.core -p ag_ui_strands \
-		tests/test_skills_plugin_real.py tests/test_thinking_binding_real.py -q -p no:cacheprovider
+	# Every interface-agent version folder, the published ones included.
+	for v in 1.0.0 1.1.0; do \
+		(cd extensions/agents/interface-agent/$$v && uv run --no-project --python 3.13 \
+			--with-requirements requirements.txt --with 'pytest>=8' \
+			python -m pytest -p ag_ui.core -p ag_ui_strands \
+			tests/test_skills_plugin_real.py tests/test_thinking_binding_real.py \
+			tests/test_frontend_tools_roundtrip.py tests/test_prompt_tools.py \
+			-q -rs -p no:cacheprovider) || exit 1; \
+	done
 	# The LangGraph specialist's suite against its pinned set (real langgraph; the
 	# backend env that node-suites.sh uses has none, so its graph tests skip there).
 	cd extensions/agents/langgraph-specialist/1.0.0 && uv run --no-project --python 3.13 \

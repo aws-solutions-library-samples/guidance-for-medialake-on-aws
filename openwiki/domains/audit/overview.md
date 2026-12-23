@@ -2,7 +2,7 @@
 type: Domain Overview
 id: domain-audit
 title: Audit
-description: The Audit service records every platform event, serves the searchable trail to administrators, applies retention, and verifies tenant erasure.
+description: The Audit service records every platform event with its emitter-declared semantics, serves the activity stream and its exports to administrators, applies retention, and verifies tenant erasure.
 status: draft
 owners:
 - media-platform
@@ -27,30 +27,38 @@ sources:
 - id: cold-mappings
   title: backend/src/audit/infra/cold_mappings.py
   resource: ../../../backend/src/audit/infra/cold_mappings.py
-- id: authorizer-audit-emitter
-  title: backend/src/auth/custom_authorizer/audit_emitter.py
-  resource: ../../../backend/src/auth/custom_authorizer/audit_emitter.py
+- id: shared-activity
+  title: layers/shared-utilities/python/shared_utilities/activity.py
+  resource: ../../../layers/shared-utilities/python/shared_utilities/activity.py
+- id: authorizer-severity-policy
+  title: backend/src/auth/custom_authorizer/severity_policy.py
+  resource: ../../../backend/src/auth/custom_authorizer/severity_policy.py
 ---
 
 # Audit
 
 ## Purpose
 
-The Audit service keeps the platform's event journal. It receives every event that any Media Lake
-service publishes on the application event bus, stores each one in four stores (a DynamoDB table,
-two OpenSearch indices and a long-term Iceberg table), lets authorized callers list and read the
-trail, removes records when their retention ends, and records that a deleted tenant's data has
+The Audit service keeps the platform's event journal and serves it as the **activity stream**: one
+page of "who did what" for a tenant administrator, and the same page under a cross-tenant lens for
+a platform administrator. It receives every event that any Media Lake service publishes on the
+application event bus, stores each one in three stores (a DynamoDB table, one OpenSearch index
+family and a long-term Iceberg table), lets authorized callers list, facet, read and export the
+trail, expires records when their retention ends, and records that a deleted tenant's data has
 been erased in every domain that holds it.
 
 ## Responsibilities
 
 The service owns:
 
-- ingestion of every event with source `media-lake.*` into the audit table, the `audit-logs`
-  index, the `activity-logs` index and the cold table;
-- the read API: `GET /audit` (search) and `GET /audit/<event_id>` (single record);
+- ingestion of every event with source `media-lake.*` into the audit table, the `activity-events`
+  index and the cold table;
+- the read API: `GET /activity` (search), `GET /activity/facets` (filter buckets),
+  `GET /activity/<event_id>` (single record), and the asynchronous export
+  (`POST /activity/export`, `GET /activity/export/<job_id>`);
 - retry of failed index writes;
-- retention of audit records in DynamoDB, and the lifecycle policy of the `audit-logs` index;
+- retention: DynamoDB records expire through the table's native TTL, and the `activity-events`
+  index family is rolled over and deleted by its lifecycle policy;
 - the audit side of tenant deletion: erasing or retaining the tenant's audit data, and
   acknowledging with `TenantDataErased`;
 - verification that every expected domain acknowledged a tenant's erasure, published as
@@ -61,23 +69,24 @@ It does not own:
 
 | Concern | Owner |
 |---|---|
-| Producing the events it records | Each publishing service; see [events](events.md) |
+| Producing the events it records, and declaring each event's semantics (its `activity` block) | Each publishing service; see [events](events.md) |
 | Authorization decisions, and the `AuthorizationDecision` event that records them | The custom authorizer; see [Authentication and authorization](../../concepts/authentication-authorization.md) |
 | Starting a tenant deletion and publishing `TenantDeletionRequested` | [Tenants](../tenants/overview.md) |
 | The OpenSearch domain, its roles and the index templates | The data plane stack |
-| Reading the `activity-logs` index | No route of this service reads it; the index is written only |
 
 ## Key concepts
 
 | Term | Meaning |
 |---|---|
 | Audit record | One platform event as stored: event identifier, tenant, source, detail type, detail, timestamp and an expiry. |
-| Event journal | The set of all audit records. A record exists for every event on the application bus whose source starts with `media-lake.`. |
+| Activity stream | The set of all audit records, searchable through `GET /activity`. A record exists for every event on the application bus whose source starts with `media-lake.`. |
+| Activity block | The emitter-declared semantics every user-visible event carries in `detail.activity`: `actor` (`{id, type, label}`), `action` (a verb such as `updated`), `resource` (`{type, id, label}`) and `severity`. Built by `shared_utilities.activity` from a `ClassVar` declaration on the event class; a guardrail test fails the build when an event class declares neither a block nor an exemption. |
+| Severity | One of `info`, `warning`, `error`, `critical`. The authorizer assigns a deny at least `warning`; emitters declare the rest. |
 | Tenant scope | A query restricted to one tenant's records. |
-| Platform scope | A query across all tenants, available only to callers holding `platform.audit:list` or `platform.audit:read`. |
+| Platform scope | A query across all tenants, available only to callers holding `platform.activity:list` or `platform.activity:read`. |
 | `SYSTEM` partition | The reserved tenant identifier under which events that belong to no customer tenant are stored. |
-| Activity document | A structured projection of an audit record (actor, action, resource) written to the `activity-logs` index. |
-| Cold table | The Iceberg table `events` in the audit namespace of S3 Tables, which holds every event for the long term. |
+| Export job | One asynchronous export of up to 50,000 filtered rows as CSV or NDJSON, stored for 7 days. |
+| Cold table | The Iceberg table `events` in the audit namespace of S3 Tables, which holds every event for the long term and is the permanent record once the hot stores expire. |
 | Erasure acknowledgement | A `TenantDataErased` event that one domain publishes after it erases a deleted tenant's data. |
 | Erasure verification | The decision that every domain in the expected set has acknowledged a tenant's erasure. |
 | Erasure mode | `erase` or `retain`: what the service does with a deleted tenant's audit data. |
@@ -91,34 +100,33 @@ flowchart LR
     bus -- "source media-lake.*" --> iq[[audit-ingest queue]]
     bus -- "source media-lake.*" --> aq[[audit-archive queue]]
     iq --> idx[index_audit_events]
-    idx --> tbl[(audit table)]
-    idx --> alogs[(audit-logs index)]
-    idx --> actlogs[(activity-logs index)]
+    idx --> tbl[(audit table, native TTL)]
+    idx --> act[(activity-events index)]
     idx -- failed write --> rq[[audit-index-retry queue]]
     rq --> retry[retry_index]
-    retry --> alogs
-    retry --> actlogs
+    retry --> act
     aq --> arch[archive_audit_events]
     arch --> cold[(Iceberg events table)]
-    sched[Daily schedule] --> purge[purge_old_events]
-    purge --> tbl
     bus -- "TenantDeletionRequested, TenantDataErased" --> dep[deprovision_tenant]
     dep --> tbl
     dep --> cold
     dep --> bus
-    client[Administrators] --> api[Audit API]
-    api --> alogs
+    client[Administrators] --> api[Activity API]
+    api --> act
     api --> tbl
+    api -- async invoke --> exp[export_activity]
+    exp --> act
+    exp --> s3[(runtime-data bucket, activity-exports/)]
 ```
 
-The diagram shows two event queues that copy every platform event, the four stores they feed,
-the retry path for failed index writes, the scheduled purge, the erasure worker that also writes
-back to the bus, and the read API.
+The diagram shows two event queues that copy every platform event, the three stores they feed,
+the retry path for failed index writes, the erasure worker that also writes back to the bus, the
+read API and the export worker it invokes.
 
 One rule on the application bus matches every event whose source starts with `media-lake.` and
 targets both queues. The same bus carries the `AuthorizationDecision` events that the custom
-authorizer publishes. A publishing failure never changes an authorization outcome. The service deploys as `AuditServiceStack`. See
-[architecture](architecture.md) for each worker's trigger.
+authorizer publishes. A publishing failure never changes an authorization outcome. The service
+deploys as `AuditServiceStack`. See [architecture](architecture.md) for each worker's trigger.
 
 ### Ingestion
 
@@ -127,49 +135,42 @@ batch failure reporting. For each message it reads the event identifier, source,
 detail and time from the event envelope and the tenant from `detail.tenant_id`. A message whose
 detail has no `tenant_id` raises an error, so the message is retried and then dead-lettered.
 
-For one event the worker performs three steps in order:
+For one event the worker performs two steps in order:
 
 1. It writes the audit record to the audit table with a condition that the key does not exist, so
-   a redelivered event does not overwrite the stored record. The worker still performs steps 2
-   and 3, which are idempotent by document identifier. The table is the source of truth.
-2. It indexes the record in the `audit-logs` write alias with the event identifier as the document
-   identifier. The worker promotes `detail.performed_by` and `detail.severity` to top-level
-   fields so that the API can filter on them.
-3. It indexes an activity document in the `activity-logs` write alias with the identifier
-   `act-<event_id>`.
+   a redelivered event does not overwrite the stored record. The record carries `expires_at`
+   (the write time plus the retention days), which is the table's native TTL attribute. The table
+   is the source of truth. When the tenant's erasure marker exists, the write is refused and the
+   event is neither stored nor indexed.
+2. It indexes the record in the `activity-events` write alias with the event identifier as the
+   document identifier. The worker flattens the event's `activity` block onto top-level keyword
+   fields (`actor_id`, `actor_type`, `actor_label`, `action_type`, `resource_type`,
+   `resource_id`, `resource_label`, `severity`) and writes a one-line `summary` (actor label,
+   action, resource, detail type) as the index's only full-text field. The actor label is the
+   person's display name: the Cognito pre-token trigger adds a `name` claim (given and family
+   name) to the access token, the custom authorizer forwards it as `displayName`, and
+   `shared_utilities.activity` reads it, falling back to the email. A worker with no request
+   context gets the name from its caller (the pipelines API sends `user_label` to the deploy
+   worker). A severity outside the
+   four levels clamps to `info`. An event without an `activity` block still ingests
+   (deprecation fallback: `actor_id` from `detail.performed_by` when present, severity `info`),
+   but its action and resource fields stay unset, so it is listable but not facetable.
 
-When OpenSearch refuses a write with an authorization error, the worker publishes `FgacDenial`
-and does not retry. A refusal in step 2 also skips step 3. When OpenSearch fails in any other
-way, the worker sends `{event_id, tenant_id}` to the `audit-index-retry` queue; a failed step 3
-adds `"stream": "activity"`.
+When OpenSearch refuses the index write with an authorization error, the worker publishes
+`FgacDenial` and does not retry. When OpenSearch fails in any other way, the worker sends
+`{event_id, tenant_id}` to the `audit-index-retry` queue.
 
 The worker converts every float in the detail to `Decimal` before the DynamoDB write, because
 the DynamoDB resource layer rejects floats.
 
-The activity document derives its fields from the detail:
-
-| Field | Source |
-|---|---|
-| `actor_id` | The first present of `performed_by`, `actor_id` and the `created_by`, `updated_by`, `deleted_by`, `added_by`, `removed_by`, `restored_by`, `granted_by`, `revoked_by`, `replaced_by`, `enabled_by`, `disabled_by`, `initiated_by`, `cancelled_by` and `user_id` keys; `system` when none is present. |
-| `actor_type` | `detail.actor_type`; `user` by default. |
-| `action_type` | The trailing word of the detail type (`Created`, `Updated`, `Failed`, and for Collections `Recovered`, `Purged`, `Moved`, `Granted` and `Revoked`), lower-cased; `updated` when no known suffix matches. |
-| `resource_id` | The first present of `resource_id`, then for a `media-lake.collections` event `collection_id` (a collection's item events also carry the item's `asset_id`), then `asset_id`, `collection_id`, `team_id`, `pipeline_id`, `connector_id`, `index_id`, `user_id` and `id`; empty when none is present. |
-| `resource_type` | Mapped from the source, for example `media-lake.assets` to `asset` and `media-lake.collections` to `collection`; `unknown` for an unmapped source. |
-| `outcome` | `detail.outcome`; `success` by default. |
-| `metadata` | The remaining detail keys. |
-
 ### Retry
 
 The `retry_index` worker reads the retry queue in batches of 5. It loads the record from the audit
-table and indexes it into the stream the message names: `audit` when the message has no `stream`
-key, `activity` when it says so. A message that names any other stream raises an error and is
-dead-lettered. A message whose record is missing from the table is logged and acknowledged. An
-authorization refusal publishes `FgacDenial` and acknowledges the message. Any other index failure
-raises, so the queue redelivers the message until it has been delivered five times in total and then moves
-it to the dead-letter queue. The retry indexes only six fields into `audit-logs`: `event_id`, `tenant_id`,
-`source`, `detail_type`, `detail` and `timestamp`. A document written by the retry has no `performed_by`,
-`severity`, `ingested_at`, `source_region` or `source_account_id`, so the `actor` and `severity` filters
-do not match it.
+table and indexes it through the same gateway as the ingest worker, so a retried document is
+identical to a first-pass one (semantics flattened, summary included). A message whose record is
+missing from the table is logged and acknowledged. An authorization refusal publishes `FgacDenial`
+and acknowledges the message. Any other index failure raises, so the queue redelivers the message
+until it has been delivered five times in total and then moves it to the dead-letter queue.
 
 ### Cold archive
 
@@ -182,17 +183,34 @@ render is returned alone as a batch item failure; the rest of the batch is writt
 the failed message and moves it to the dead-letter queue after 20 deliveries in total. A failed
 `MERGE` returns every message of the batch as a failure, and the queue redelivers them the same way.
 
+### Export
+
+`POST /activity/export` writes a job record in the requester's tenant partition
+(`TENANT#<tenant>` / `EXPORT#<job_id>`, status `pending`, a 7-day TTL) and invokes the
+`export_activity` function asynchronously. The worker marks the job `running`, pages the
+`activity-events` read alias with the same filter clauses as the list route (the parity is pinned
+by a test), renders CSV (fixed columns; the `detail` cell is JSON text) or NDJSON, writes the file
+to `activity-exports/<tenant>/<job_id>.<format>` in the shared runtime-data bucket, and marks the
+job `complete` with the row count and whether the 50,000-row ceiling truncated it. A failure marks
+the job `failed` with the reason. `GET /activity/export/<job_id>` reads the job from the
+requester's own partition and answers only its requester — any other caller, including another
+member of the same tenant holding `activity:export`, gets a 404 (a platform-scoped export file
+holds other tenants' data, and the id's existence is not confirmed either). A `pending` or
+`running` job older than an hour is reported `failed` (a Lambda timeout or out-of-memory kill
+escapes the worker's own failure handling and would otherwise leave the record `running`
+forever). When the job is complete, the route mints a fresh presigned download URL valid for
+15 minutes — minted per read because a URL presigned by a Lambda role cannot outlive the role's
+session credentials. A bucket lifecycle rule deletes export files at 7 days, matching the job
+record's TTL.
+
 ### Retention
 
-The audit table has no time-to-live setting. The ingest worker sets `expires_at` to the write time
-plus the retention days. The `purge_old_events` worker runs once a day, scans the whole table for
-items whose `expires_at` is at or before the cutoff (now minus the retention days) and issues one
-delete per item. Because the cutoff subtracts the retention days from the current time, a record is
-deleted about twice the retention days after it was written (180 days by default). The worker
-publishes the `AuditDynamoEventsPurged` metric. The
-`audit-logs` index is managed by an index lifecycle policy: it rolls over at the hot age, the
-size or the document count, becomes read-only, and is deleted at the retention age. The cold
-table is not purged by this service.
+The audit table's native TTL deletes a record when its `expires_at` passes (the write time plus
+`record_retention_days`, 30 by default). There is no purge worker and no purge schedule. The
+`activity-events` index family is managed by an index lifecycle policy: an index rolls over at the
+hot age (7 days by default), 50 GB or 100,000,000 documents, becomes read-only, and is deleted at
+the retention age (30 days by default). The cold table is not purged by this service and is the
+permanent record.
 
 ### Tenant erasure
 
@@ -201,15 +219,20 @@ tenant `default`, which it never erases or verifies, and events without `tenant_
 `TenantDataErased` event that names no `domain`, so that event is neither stored nor counted.
 
 On `TenantDeletionRequested`, the worker applies the erasure mode. In `erase` mode it deletes
-every item in the partition `TENANT#<tenant_id>` of the audit table except the tenant's erasure
-events (`TenantDeletionRequested`, `TenantDataErased`, `TenantErasureVerified`), which stay as proof
-of the wipe, and, where the cold tier is configured, does the same in the cold table. A kept row is
+every item in the partition `TENANT#<tenant_id>` of the audit table except the tenant's deletion
+and erasure events (`TenantDeleted`, `TenantDeletionRequested`, `TenantDataErased`,
+`TenantErasureVerified`), which stay as proof of the wipe and as the record of who deleted the
+tenant, and, where the cold tier is configured, does the same in the cold table. A kept row is
 rewritten with no personal data (`backend/src/audit/domain/erasure_records.py`): its `detail` keeps only `tenant_id`,
 `tenant_generation`, `event_id`, `at`, `erased_at`, `correlation_id`, `domain`, `action`,
 `records_deleted`, `erasure_contract_version`, `verified`, `acked_domains`, `missing_domains` and the
 numeric `counts`. `requested_by` and `performed_by` stay only when they start with `system:`, and
 are otherwise set to an empty string. Every other field (names, emails, user ids, free text) is
-removed. The `ERASURE#<tenant_id>` acknowledgements hold only a domain name and stay. 
+removed. The `activity` block stays with its labels blanked: action, resource type and id,
+severity, and the actor by its pseudonymous id (`user:<sub>`) and type. The kept documents of the
+`activity-events` index are rewritten the same way (`backend/src/audit/infra/search_erasure.py`):
+`actor_id` stays, `actor_label` and `resource_label` are blanked. The `ERASURE#<tenant_id>`
+acknowledgements hold only a domain name and stay.
 
 Domains emit events while they erase, so the worker first writes an erasure marker
 (`ERASURE#<tenant_id>`, `STARTED`, never deleted) and only then deletes. Every writer honours it.
@@ -223,18 +246,24 @@ marker once per tenant and batch and drops the same events. A MERGE cannot be co
 store, so when the verification completes, the worker runs the hot and cold erase pass once more,
 before it publishes `TenantErasureVerified`. In `retain` mode it deletes nothing and writes no marker.
 In both modes it publishes `TenantDataErased` with `domain` `audit`, `action` `erased` or
-`retained`, and the number of deleted records. In `erase` mode the worker also deletes the tenant's documents from the OpenSearch `audit-logs-*`
-and `activity-logs-*` indices (`backend/src/audit/infra/search_erasure.py`), in the same two passes
+`retained`, and the number of deleted records. In `erase` mode the worker also deletes the tenant's documents from the OpenSearch
+`activity-events-*` indices (`backend/src/audit/infra/search_erasure.py`), in the same two passes
 (before the ack, and again before `TenantErasureVerified`). It runs a bounded `_delete_by_query` on
 the `tenant_id` term (5,000 documents per call, scroll batches of 500 kept for one minute, no `slices`, which the role could not run; a 429 "too many scroll contexts" from other erasures running at once is retried up to 6 times with jittered exponential backoff, a WARNING per retry and an ERROR only when the tries run out), excluding
 the three erasure events, then rewrites any of those it finds with the same scrub as the table rows
-(`detail` and `metadata` cut to the kept fields, actor, description, resource id, IP and user agent
-cleared). The `activity-audit` role already holds `write`, which includes
+(`detail` and the flattened semantic fields cut to the kept values, actor, description, resource
+label, IP and user agent cleared). The `activity-audit` role already holds `write`, which includes
 `indices:data/write/delete/byquery`; no role change was needed. Any OpenSearch failure, a
 timed-out call, or documents still counted afterwards raises (the calls never ask for a refresh, which
 the role may not run; a document indexed just before the delete is not searchable until the 30-second index refresh, so the delete cannot see it; each non-zero leftover count is followed by a pause of 5 seconds and another delete round, up to 12 times; the rounds log at INFO and only the last failure raises), so no ack goes out. An index the
 lifecycle policy has made read-only refuses the delete, so a tenant with documents in such an
-index fails the erasure until the write block is lifted.
+index fails the erasure until the write block is lifted. The erase pass also sweeps the two
+legacy pre-rebuild index families (`audit-logs-*`, `activity-logs-*`), which still hold tenant
+personal data on a deployment upgraded in place (a wildcard matching no index is a no-op), and
+deletes the tenant's export files under `activity-exports/<tenant_id>/` in the runtime-data
+bucket — each file is a snapshot of the same data, and the erasure contract does not wait for
+the 7-day lifecycle rule. A failure in any of these raises, so no ack goes out while data
+remains.
 
 On `TenantDataErased` from any domain, including its own, the worker stores the acknowledgement
 at `ERASURE#<tenant_id>`, `ACK#<domain>`, reads all acknowledgements for the tenant, and
@@ -253,8 +282,8 @@ event is published.
 erDiagram
     TENANT ||--o{ AUDIT_RECORD : "has, in partition TENANT#id"
     TENANT ||--o{ ERASURE_ACK : "has, in partition ERASURE#id"
-    AUDIT_RECORD ||--o| AUDIT_LOG_DOCUMENT : "is indexed as"
-    AUDIT_RECORD ||--o| ACTIVITY_DOCUMENT : "is projected as"
+    TENANT ||--o{ EXPORT_JOB : "has, in partition TENANT#id"
+    AUDIT_RECORD ||--o| ACTIVITY_DOCUMENT : "is indexed as"
     AUDIT_RECORD ||--o| COLD_ROW : "is archived as"
     AUDIT_RECORD {
         string partition_key PK "TENANT#tenant_id"
@@ -265,7 +294,7 @@ erDiagram
         string detail_type
         map detail
         string timestamp
-        number expires_at
+        number expires_at "native TTL"
         string source_region
         string source_account_id
     }
@@ -273,6 +302,14 @@ erDiagram
         string partition_key PK "ERASURE#tenant_id"
         string SK "ACK#domain"
         string domain
+    }
+    EXPORT_JOB {
+        string partition_key PK "TENANT#tenant_id"
+        string SK "EXPORT#job_id"
+        string status
+        string format
+        string s3_key
+        number expires_at "native TTL, 7 days"
     }
     COLD_ROW {
         string tenant_id
@@ -282,24 +319,26 @@ erDiagram
     }
 ```
 
-The diagram shows the two partitions of the audit table and the three projections of an audit
+The diagram shows the three row kinds of the audit table and the two projections of an audit
 record.
 
 | Store | Contents | Key | Retention |
 |---|---|---|---|
-| Audit table (DynamoDB, `audit`) | Audit records and erasure acknowledgements | `PK`, `SK` | Records: `expires_at` is the write time plus the retention days; the daily purge deletes a record about twice the retention days after it was written. Acknowledgements: kept. |
-| `audit-logs` index (OpenSearch) | One document per event, with `event_id`, `tenant_id`, `source`, `detail_type`, `detail`, `timestamp`, `ingested_at`, `source_region`, `source_account_id`, and when present `performed_by` and `severity`; documents written by the retry carry only the first six | Document identifier `event_id` | Deleted with its index by the lifecycle policy. |
-| `activity-logs` index (OpenSearch) | One activity document per event | Document identifier `act-<event_id>` | Deleted with its index by the lifecycle policy. |
+| Audit table (DynamoDB, `audit`) | Audit records, erasure acknowledgements and export jobs | `PK`, `SK` | Records: the table's native TTL on `expires_at` (write time plus `record_retention_days`). Export jobs: 7-day TTL. Acknowledgements: kept. |
+| `activity-events` index (OpenSearch) | One document per event: the envelope fields, the flattened semantics (`actor_id`, `actor_type`, `actor_label`, `action_type`, `resource_type`, `resource_id`, `resource_label`, `severity`), a `summary` text line, `detail`, `timestamp`, `ingested_at`, `source_region`, `source_account_id` | Document identifier `event_id` | Deleted with its index by the lifecycle policy (30 days total by default). |
 | `events` table (S3 Tables, Iceberg) | `tenant_id`, `event_id`, `source`, `detail_type`, `occurred_at`, `event_date`, `source_region`, `source_account_id`, `detail` | Merge key `(tenant_id, event_id)` | Kept until a tenant erasure deletes the tenant's rows. |
+| Runtime-data bucket, `activity-exports/` prefix | Export files `<tenant>/<job_id>.<csv|ndjson>` | S3 key | Deleted by a lifecycle rule at 7 days. |
 
 `source_region` and `source_account_id` come from `detail.sourceRegion` and `detail.sourceAccountId`
-in the audit table and the `audit-logs` index, so they are often null. The cold table takes them from
+in the audit table and the index, so they are often null. The cold table takes them from
 the envelope `region` and `account`.
 
-The `audit-logs` mapping is strict. It maps `detail` as an object that is stored but not indexed
-field by field, so payloads of any shape cannot exhaust the field limit. Only the top-level fields
-are searchable. The `activity-logs` mapping treats `metadata` the same way. Each index has one
-shard and one replica and refreshes every 30 seconds.
+The `activity-events` mapping is strict. `summary` is its only full-text field; every filterable
+field is a bare keyword. It maps `detail` as an object that is stored but not indexed field by
+field, so payloads of any shape cannot exhaust the field limit; only the top-level fields are
+searchable. The index has one shard and one replica and refreshes every 30 seconds. Only the read
+alias is declared in the template's `aliases` block — the write alias is owned by the lifecycle
+policy's rollover.
 
 No other backend service reads these stores. The cold table's schema is declared once in
 `backend/src/audit/infra/cold_mappings.py` and read by both the stack and the archiver.
@@ -308,49 +347,62 @@ No other backend service reads these stores. The cold table's schema is declared
 
 | Interface | Reference |
 |---|---|
-| HTTP API, `/audit` | [API](api.md) |
+| HTTP API, `/activity` | [API](api.md) |
 | Events published and consumed | [Events](events.md) |
 | Components, triggers and stores | [Architecture](architecture.md) |
 
 | Route | Permission |
 |---|---|
-| `GET /audit` | `activity:list` |
-| `GET /audit/<event_id>` | `activity:read` |
-| `GET` `/audit/health` | `platform.observability:read` |
+| `GET /activity` | `activity:list` |
+| `GET /activity/facets` | `activity:list` |
+| `GET /activity/<event_id>` | `activity:read` |
+| `POST /activity/export` | `activity:export` |
+| `GET /activity/export/<job_id>` | `activity:export` |
+| `GET` `/activity/health` | `platform.observability:read` |
 
 The permission table in `backend/src/auth/custom_authorizer/route_permissions.py` is
-authoritative. The handlers apply a second rule on top of it: a caller holding
-`platform.audit:list` or `platform.audit:read` is a platform caller. A tenant-wide `*:*` grant
-does not satisfy a `platform.*` permission, so a tenant administrator is never a platform caller.
+authoritative. The handlers apply a second rule on top of it (`backend/src/audit/api/scope.py`): a
+caller holding `platform.activity:list` or `platform.activity:read` is a platform caller. A
+tenant-wide `*:*` grant does not satisfy a `platform.*` permission, so a tenant administrator is
+never a platform caller.
 
-Query rules for `GET /audit`:
+Query rules for `GET /activity` (and, with the same parameters, `/activity/facets` and the export):
 
 - A tenant caller is always scoped to the tenant of the request context. A `tenantId` parameter
   is ignored.
 - A platform caller who names `tenantId` queries that tenant. A platform caller who passes
   `platformScope` as `1`, `true` or `yes` without `tenantId` queries all tenants. A platform
   caller who passes neither is scoped to the context tenant.
-- The filters are `eventType` (exact match on the detail type), `actor` (exact match on
-  `performed_by`; `performedBy` is an alias), `severity`, `createdAfter` and `createdBefore`
-  (inclusive bounds on `timestamp`), `cursor` and `pageSize`. Every parameter is also accepted in
-  snake case.
-- Results are sorted by `timestamp`, newest first. The cursor is the `timestamp` of the last hit and
-  is applied as `search_after` on that field alone. Every non-empty page returns a cursor, including
-  the last, so a client stops on an empty page; events sharing a timestamp can be skipped at a page boundary.
+- The filters are `detailType` (exact match on the detail type; `eventType` is an alias),
+  `source`, `actorId`, `actorType`, `actionType`, `resourceType`, `resourceId` and `severity`
+  (exact matches on the flattened fields), `q` (a full-text match on `summary`, all words
+  required), and `createdAfter` / `createdBefore` (inclusive bounds on `timestamp`), plus
+  `cursor` and `pageSize`. Every parameter is also accepted in snake case.
+- `AuthorizationDecision` events are excluded unless `includeAuthDecisions` is truthy — the
+  authorizer's permit/deny stream is its own tab in the UI, not part of the default view.
+- Results are sorted by `timestamp` then `event_id`, newest first. The cursor is the base64 of the
+  last hit's sort values and resumes strictly after it (`search_after`), so events sharing a
+  timestamp are never skipped or repeated at a page boundary. A cursor is returned only when the
+  page is full.
 - A search with neither a tenant nor platform scope is refused.
 
-`GET /audit/<event_id>` reads the audit table by `TENANT#<tenant>` and `AUDIT#<event_id>`. A
-platform caller may name the owning tenant with `tenantId`, which is the only way to open a record
-in another tenant's partition or in the `SYSTEM` partition. A tenant caller reads only the
-context tenant. A missing record returns `NOT_FOUND`.
+`GET /activity/facets` returns bucket counts for `action_type`, `resource_type`, `severity`,
+`source`, `detail_type` and `actor_id` (each actor bucket carries the display label recorded at
+emit time), under the same scope and filters as the list.
+
+`GET /activity/<event_id>` reads the index first and falls back to the audit table for a
+tenant-scoped read (a record can outlive its index document). A platform caller may name the
+owning tenant with `tenantId`, which is the only way to open a record in another tenant's
+partition or in the `SYSTEM` partition. A tenant caller reads only the context tenant. A missing
+record returns `NOT_FOUND`.
 
 Error codes:
 
 | Code | Status | Condition |
 |---|---|---|
 | `FORBIDDEN` | 403 | OpenSearch refuses the search with an authorization error, or the caller has neither a tenant nor platform scope; the route also publishes `FgacDenial`. |
-| `NOT_FOUND` | 404 | The record does not exist in the caller's scope. |
-| `VALIDATION_ERROR` | 400 | `pageSize` is not an integer or is below 1. |
+| `NOT_FOUND` | 404 | The record or export job does not exist in the caller's scope. |
+| `VALIDATION_ERROR` / `BAD_REQUEST` | 400 | `pageSize` is out of range, or the cursor is malformed. |
 
 The shared error catalog is in `layers/shared-utilities/python/shared_utilities/exceptions.py`.
 Other OpenSearch failures are not caught by the list route.
@@ -362,34 +414,39 @@ retention keys that belong to the platform's infrastructure logging and not to t
 
 | Key | Default | Constraint | Effect |
 |---|---|---|---|
-| `record_retention_days` | 90 | At least 1 | Sets `AUDIT_DYNAMO_RETENTION_DAYS`, which is used twice: as the offset of `expires_at` at write time and as the age subtracted at purge time. A record is deleted about twice this many days after it was written. |
-| `index_hot_days` | 90 | At least 1 | Age at which an `audit-logs` index rolls over. |
-| `index_retention_days` | 180 | At least 2, and greater than `index_hot_days` | Age at which an `audit-logs` index is deleted. A change applies to indices created after it. |
+| `record_retention_days` | 30 | At least 1 | Sets `AUDIT_DYNAMO_RETENTION_DAYS`: the offset of `expires_at` at write time. The table's native TTL deletes the record when it passes. |
+| `index_hot_days` | 7 | At least 1 | Age at which an `activity-events` index rolls over. |
+| `index_retention_days` | 30 | At least 2, and greater than `index_hot_days` | Age at which an `activity-events` index is deleted. A change applies to indices created after it. |
 | `tenant_deletion` | `erase` | `erase` or `retain` | The erasure mode. Sets `AUDIT_ERASURE_MODE`. |
 
-The `activity-logs` lifecycle policy is set in code: rollover at 90 days, 50 GB or 100,000,000
-documents, deletion at 180 days.
-
 Environment variables that the stack sets on the functions: `AUDIT_TABLE_NAME`,
-`AUDIT_LOGS_WRITE_ALIAS`, `AUDIT_LOGS_READ_ALIAS`, `ACTIVITY_LOGS_WRITE_ALIAS`,
-`AUDIT_INDEX_RETRY_QUEUE_URL`, and for the archiver and the erasure worker `COLD_CATALOG`,
+`ACTIVITY_EVENTS_WRITE_ALIAS`, `ACTIVITY_EVENTS_READ_ALIAS`, `AUDIT_INDEX_RETRY_QUEUE_URL`,
+for the API `ACTIVITY_EXPORT_FUNCTION_NAME` and `ACTIVITY_EXPORTS_BUCKET`, for the export worker
+`ACTIVITY_EXPORTS_BUCKET`, and for the archiver and the erasure worker `COLD_CATALOG`,
 `COLD_NAMESPACE`, `COLD_TABLE` and `COLD_WORKGROUP`. An erasure mode that is neither `erase` nor
 `retain` is treated as `erase`.
+
+The authorizer's decision stream has its own knobs (`backend/src/auth/custom_authorizer/severity_policy.py`):
+`AUDIT_SEVERITY_OVERRIDES` maps an action verb to a severity (a deny is never lowered below
+`warning`), and `AUDIT_MIN_SEVERITY` (default `info`, emit everything) drops decisions below a
+level at emit time.
 
 ## Dependencies
 
 | Calls | For |
 |---|---|
 | DynamoDB | The audit table. |
-| OpenSearch | The `audit-logs` and `activity-logs` indices, through the activity-audit role. |
+| OpenSearch | The `activity-events` index family, through the activity-audit role. |
 | SQS | The ingest, retry and archive queues. |
+| S3 | Export files under `activity-exports/` in the runtime-data bucket. |
+| Lambda | The API's asynchronous invoke of the export worker. |
 | S3 Tables, Athena | The cold table: `MERGE` for the archiver, `DELETE` for the erasure worker. |
 | EventBridge | Publishing `FgacDenial`, `TenantDataErased` and `TenantErasureVerified`. |
-| Systems Manager | The OpenSearch endpoint, the KMS key, the network and the API authorizer, read at deploy time. |
+| Systems Manager | The OpenSearch endpoint, the KMS key, the network, the API authorizer and the runtime-data bucket, read at deploy time. |
 
 | Called by | For |
 |---|---|
-| The web application and administrators | `GET /audit` and `GET /audit/<event_id>`. |
+| The web application and administrators | The `/activity` routes. |
 | Every service that publishes events | Recording, through the bus. |
 | Tenants | `TenantDeletionRequested`, which starts the erasure. |
 | Every domain in the expected set | `TenantDataErased`, which feeds the verification. |
@@ -398,12 +455,16 @@ Environment variables that the stack sets on the functions: `AUDIT_TABLE_NAME`,
 
 - Every audit record key starts with `TENANT#<tenant_id>`, and the search adds a `tenant_id`
   term for every tenant-scoped query.
-- Only callers with `platform.audit:list` or `platform.audit:read` can read across tenants or name
-  another tenant. A tenant `*:*` grant never confers these.
+- Only callers with `platform.activity:list` or `platform.activity:read` can read across tenants or
+  name another tenant. A tenant `*:*` grant never confers these.
+- Export jobs live in the requester's own partition: no caller can poll or download another
+  user's export. The export file's presigned URL lives 15 minutes and is minted per read.
+- The export worker's S3 access and the API's read access are scoped to the
+  `activity-exports/` prefix of the shared runtime-data bucket, never the bucket.
 - The audit table uses a customer-managed KMS key.
-- The API, the index worker, the retry worker, the purge worker and the erasure worker run with
-  one shared role whose OpenSearch access is index-level fine-grained. An OpenSearch refusal is
-  recorded as `FgacDenial` and not retried.
+- The API, the index worker, the retry worker and the erasure worker run with one shared role
+  whose OpenSearch access is index-level fine-grained; the export worker has its own function but
+  the same index-read scope. An OpenSearch refusal is recorded as `FgacDenial` and not retried.
 - The archiver has its own role and no OpenSearch access. Access to the cold table is governed by
   IAM and Lake Formation; the table has no object lock.
 - Events with the reserved `SYSTEM` tenant are stored like any other and are readable only by
@@ -414,7 +475,9 @@ Environment variables that the stack sets on the functions: `AUDIT_TABLE_NAME`,
 
 | Limit | Value |
 |---|---|
-| Page size | Default 20, maximum 100; larger values are clamped |
+| Page size | Default 20, maximum 100 |
+| Export ceiling | 50,000 rows per job, paged 1,000 at a time |
+| Export job and file lifetime | 7 days |
 | Ingest batch | 10 messages, at most 40 concurrent executions |
 | Ingest queue deliveries before the dead-letter queue | 3 |
 | Retry batch | 5 messages |
@@ -423,8 +486,8 @@ Environment variables that the stack sets on the functions: `AUDIT_TABLE_NAME`,
 | Archive queue deliveries before the dead-letter queue | 20 |
 | Archive concurrency | 1 |
 | Erasure rule retries | 3 attempts, then a dead-letter queue |
-| Audit record retention | About twice `record_retention_days` (180 days by default) |
-| `audit-logs` index rollover | At the hot age, 50 GB or 100,000,000 documents |
+| Audit record retention | `record_retention_days` (30 by default), native TTL |
+| `activity-events` index rollover | At the hot age (7 days by default), 50 GB or 100,000,000 documents |
 
 The ingest and retry queues have a visibility timeout of 360 seconds. The archive queue has one
 of six minutes.
@@ -433,10 +496,11 @@ of six minutes.
 
 - Each queue has a dead-letter queue with a depth alarm that notifies the platform alarm topic:
   `audit-ingest`, `audit-index-retry`, `audit-archive` and `audit-deprovision`.
-- The purge worker publishes the metric `AuditDynamoEventsPurged`. The erasure worker publishes
-  `TenantAuditRecordsErased`, `TenantAuditRecordsRetained` and `TenantErasureVerified`.
-- `GET` `/audit/health` checks the audit table and the `audit-logs-read` alias and reports the
-  result.
+- The export worker publishes `ActivityExportCompleted` and `ActivityExportFailed`. The erasure
+  worker publishes `TenantAuditRecordsErased`, `TenantAuditRecordsRetained` and
+  `TenantErasureVerified`.
+- `GET` `/activity/health` checks the audit table and the `activity-events-read` alias and reports
+  the result.
 - A tenant whose verification never publishes is missing an acknowledgement from one expected
   domain. The erasure worker logs the acknowledged and the missing domains for every
   acknowledgement it records.

@@ -211,25 +211,6 @@ A deploy installs no model, and a fresh deployment starts with an empty runtime 
 Alarms, failed installs, token rotation and rollback are in
 [Operating self-hosted runtime models](runbook-runtime-models.md).
 
-### Representations registered before version ids
-
-A deployment upgraded from a release without opaque representation version ids holds
-representations whose META names no `current_version_id` and whose history is empty. Re-running
-a pipeline on such an asset fails: the trigger pins `versionId: ""`, and presign-url 2.0.0 refuses
-a `representationId` without a `representationVersionId`. Once, after the upgrade deploy, give
-each of them its first version (idempotent; safe while the deployment runs; source renditions are
-skipped):
-
-```bash
-cd backend/src/assets
-PYTHONPATH=../../../layers/shared-utilities/python AWS_PROFILE=<profile> \
-  ../../.venv/bin/python -m migration.backfill_representation_versions \
-  --table-name <prefix>-<env>-assets --region <region> --dry-run   # then without --dry-run
-```
-
-It prints `found= adopted= skipped= failed=` and exits non-zero when any write failed; a re-run
-retries only those (`backend/src/assets/migration/backfill_representation_versions.py`).
-
 ## Destruction warning
 
 `make destroy` clears cached SSM lookups and runs `cdk destroy --all --require-approval never`.
@@ -254,14 +235,68 @@ run the destroy again (the sweep is idempotent). The failure message lists the f
   which IAM authorises against `*` rather than the function ARN — some subscribers stay on the bus, and
   a `DataPlaneStack` delete that then races ahead (or a harness force-delete after the failure) leaves
   the bus behind. The bus is listed only by the EventsV2 API (`eventbridgev2` in boto3), not by
-  `aws events list-event-buses`. `scripts/teardown-sweep-orphans.py --verify` counts it, and `--apply`
-  deletes the subscribers, event sources and then the bus.
+  `aws events list-event-buses`. The teardown tool (`cicd/medialake-cleanup.yaml`) removes it in its
+  orphan sweep, in the `EventBridge V2` task: for every bus named `<prefix>-...` it deletes the
+  subscribers, then the event sources, then the bus, and a bus whose dependants cannot all be
+  deleted is kept and reported as an error. Re-run the destroy after fixing the reported cause.
+  `scripts/teardown-sweep-orphans.py --verify` counts the bus, and `--apply` deletes it by hand.
 * **S3 Tables bucket.** The bucket can be deleted only after all its namespaces and tables are
   removed (S3 user guide, "Deleting a table bucket"), and the service has been seen to keep a bucket in a
   transitional state for a while after a delete. A redeploy started within minutes of a destroy can fail with a "transitional
   state because of a previous deletion attempt" conflict. Wait for the bucket to disappear
   (`aws s3tables list-table-buckets`) and deploy again; the name is deterministic by design
-  (`<prefix>-<environment>-cold`) because the Athena catalog name is derived from it.
+  (`<prefix>-<environment>-cold`) because the Athena catalog name is derived from it. The
+  `teardown_start` sweep empties the bucket's tables and namespaces first, and the later hooks wait
+  or block on a bucket still being deleted.
+
+### Residue sweep: three hooks inside the custom resources
+
+Both deploy-time custom resources also remove what an earlier deployment of the same prefix and
+environment left behind (WAF web ACLs, CloudFront policies, ACM certificates, edge SSM parameters,
+KMS aliases, the EventsV2 bus, S3 Tables and Vectors buckets, platform buckets, dead stacks). The code
+is one shared package (`backend/src/deployment_residue`, a synth-time Lambda layer) and every name is
+matched on the `<prefix>-<env>-` boundary, so another environment or prefix in the same account is
+never touched. Nothing here runs from a script: it runs on every deploy path.
+
+| Hook | Runs when | What it does |
+|---|---|---|
+| `teardown_start` | `DeprovisionStack` Delete, after the runtime sweeper, while every other stack is still live | Deletes tables and namespaces of the S3 Tables bucket and indexes of the vector bucket (both block CloudFormation's bucket delete) and empties the platform buckets whose stack template deletes them (`DeletionPolicy` Delete or absent, read from the live template; Retain buckets are never emptied). Buckets stay with CloudFormation. Dead stacks are deleted. |
+| `teardown_end` | `PreDeploymentValidationStack` Delete, the last stack to go | Final sweep of what survived, including the us-east-1 edge classes. Best effort: it never fails the delete and reports in the custom resource data. |
+| `deploy_start` | `PreDeploymentValidationStack` Create, after the log group cleanup | Removes residue of a failed or partial earlier attempt. It fails the deploy, with a message naming each resource and the remedy (at most 900 characters), when something cannot be removed without risking data. |
+
+The `teardown_start` sweep uses an asynchronous provider: CloudFormation polls the residue Lambda
+every 60 seconds until nothing is pending, for at most 50 minutes (below CloudFormation's one hour
+custom resource limit). Each poll is a stateless re-scan, so emptying a huge bucket spans several 12
+minute passes and a delete that is retried resumes where it stopped. A bucket with millions of keys at
+the root is the slowest case; if the 50 minutes run out the delete fails with a message and the next
+attempt continues. A blocker (an object delete that fails, for example) fails the delete with a short
+message instead of waiting.
+
+Left for you, by design: non-empty buckets and tables found at `deploy_start` (the deploy stops with
+the name and remedy rather than deleting data), KMS keys (scheduled for deletion with a 7 day window at
+`teardown_end` only), a WAF web ACL still attached to a distribution, Route53 zones, and CDKToolkit.
+A destroy that stops before the validation stack never runs `teardown_end`; the next deploy's
+`deploy_start` removes that residue. `scripts/teardown-sweep-orphans.py` stays as the fallback for
+deployments made by older versions that do not have these hooks.
+
+`deploy_start` also stops for an IAM role or policy named for the deployment, and for any other
+resource that carries the deployment's prefix tag. Three kinds of those are not leftovers and do
+not stop a deploy:
+
+- What the validation stack itself owns. Its roles and functions exist while the check runs.
+- A resource CloudFormation deleted with its stack. The tag index lists a deleted resource for
+  hours (a Cognito user pool for days). The check asks CloudFormation, which keeps a deleted
+  stack's resource list for 90 days: `DELETE_COMPLETE` there means gone.
+- A resource its stack's deletion left (`DELETE_SKIPPED` there, or its stack is older than those
+  90 days), under a name CloudFormation generated. Two things leave one. The template keeps it:
+  the API key HMAC secret and the models end-user salt are `RemovalPolicy.RETAIN`, so every
+  teardown leaves them. Or a forced delete skipped it: a teardown that retries a `DELETE_FAILED`
+  stack with `RetainResources` leaves what would not go, as an orphan it will never remove. Both
+  are written to the check's log ("Residue sweep notes") and neither is removed. One that holds
+  a name the new deployment would ask for still stops the deploy.
+
+A tagged resource with no CloudFormation stack tag (an SQS queue, anything a pipeline made at run
+time) still stops the deploy until it is gone from the tag index.
 
 ## Related
 

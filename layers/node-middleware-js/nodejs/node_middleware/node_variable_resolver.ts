@@ -292,8 +292,16 @@ export async function resolveNodeVariables(
                 return out;
             }
             if (value !== null && typeof value === "object") {
+                const record = value as Record<string, unknown>;
+                // An inline prompt: its body is Handlebars the Prompt
+                // Service renders, and a {{nodes.*}} lookalike in it is the author's
+                // text, not a reference. Upstream values reach it only through `variables`.
+                const inline = record.inline;
+                const keepInline = inline !== null && typeof inline === "object" && !Array.isArray(inline);
                 const out: Record<string, unknown> = {};
-                for (const [k, v] of Object.entries(value)) out[k] = await substitute(v);
+                for (const [k, v] of Object.entries(record)) {
+                    out[k] = keepInline && k === "inline" ? v : await substitute(v);
+                }
                 return out;
             }
             return value;

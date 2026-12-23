@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-21
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Finds the nearest indexed items to a vector through a vector route, with
+  an optional minimum score and the option to leave out the run's own asset.

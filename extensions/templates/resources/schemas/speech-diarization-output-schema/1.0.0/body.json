@@ -1,0 +1,53 @@
+{
+  "namespace": "speech.diarization-output",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Speech Diarization Output",
+  "description": "Where a speech-diarization run left its output: status, speaker and sentence counts, the output bucket and URI, and the keys of the transcript, captions and speakers files.",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "diarizationStatus", "show": "card" },
+      { "name": "diarizationSpeakerCount", "show": "card" },
+      { "name": "diarizationSentenceCount", "show": "card" },
+      { "name": "diarizationOutputBucket", "show": "more" },
+      { "name": "diarizationOutputUri", "show": "more" },
+      { "name": "diarizationTranscriptKey", "show": "more" },
+      { "name": "diarizationTranscriptVttKey", "show": "more" },
+      { "name": "diarizationSpeakersKey", "show": "more" }
+    ]
+  },
+  "fields": [
+    {
+      "fieldId": "fld-3521c287-b99a-40b9-b90a-e1a7150e107c",
+      "name": "diarizationStatus"
+    },
+    {
+      "fieldId": "fld-148a6a8e-fd30-488e-b645-83e4026bedf3",
+      "name": "diarizationSpeakerCount"
+    },
+    {
+      "fieldId": "fld-48b3b1fb-7445-4c56-a45c-942a2f1763c1",
+      "name": "diarizationSentenceCount"
+    },
+    {
+      "fieldId": "fld-6f2c10b9-a1bf-4999-a86a-f9209351a634",
+      "name": "diarizationOutputBucket"
+    },
+    {
+      "fieldId": "fld-f076cc8a-4258-46e3-b35c-f082ee2e1cc3",
+      "name": "diarizationOutputUri"
+    },
+    {
+      "fieldId": "fld-281603a6-cd78-47e5-8d05-6c0f8db084b3",
+      "name": "diarizationTranscriptKey"
+    },
+    {
+      "fieldId": "fld-887c1504-2c11-4470-8485-bf1f7b9f7e39",
+      "name": "diarizationTranscriptVttKey"
+    },
+    {
+      "fieldId": "fld-d46b0a4c-23fc-4ec4-afe7-0eeab1f74103",
+      "name": "diarizationSpeakersKey"
+    }
+  ]
+}

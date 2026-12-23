@@ -20,8 +20,12 @@
  */
 
 import type { MarkerBar, SegmentAlias, SegmentItem } from '../../../api/segments';
-import type { LaneLevels } from '../../../api/namespace-catalog';
+import type { LaneLevels, NamespaceFieldDisplay } from '../../../api/namespace-catalog';
 import { edgeTimeToSeconds } from '@/shared/utils/edgeTime';
+import { rawSpeaker, readFace, readSpeakerTurn } from './identity-lanes';
+import { formatFieldValue, formatItemLabel } from '@/shared/utils/fieldValue';
+import type { FieldJob } from '@/features/schema/jobs';
+import { splitForDisplay } from '../asset-metadata/metadata-model';
 
 /**
  * Lanes whose cues read as continuous prose, so the lane body renders as a
@@ -296,105 +300,136 @@ export function visibleItems(
 
 // Payload presentation — generic over the bound schema's own field names
 
-/** Payload keys never rendered as detail entries (shown elsewhere or internal). */
-const PAYLOAD_HIDDEN_KEYS = new Set(['timerange', 'label', 'confidence', 'source_sentence_ids']);
+/**
+ * The segment's own start and end. Not a field of any lane block, so it is the one payload
+ * key the row code names: it is never a title, a chip source or a detail.
+ */
+const SEGMENT_TIME_KEY = 'timerange';
 
 /**
- * A row's analysis state, on lanes a live analysis writes (`editorial.interviews` from the
- * live-hour pipeline, pipeline state): `status: live` while the interview is still
- * running (its end is the head of what was analysed), `final` once it settled.
- *
- * Shown as an "In progress" chip on the row rather than as a `Status` field, so the two
- * values are taken out of the detail entries; any other `status` value is the lane's own
- * data and still renders as written.
+ * What a row needs from its lane block: the order and states of its named fields, the
+ * unnamed-keys pick, the field holding each job and each field's catalog type, format and
+ * label. `undefined` means the block is unread (loading, no `schemas:read`, no block): every
+ * value is drawn in payload order, nothing is hidden and no job is held, so no chip draws.
  */
-const ROW_ANALYSIS_STATUSES = new Set(['live', 'final']);
+export type RowDisplay = NamespaceFieldDisplay;
 
-function isRowAnalysisStatus(key: string, value: unknown): boolean {
-  return key === 'status' && typeof value === 'string' && ROW_ANALYSIS_STATUSES.has(value);
+/**
+ * The value contracts of the three jobs that read a value (design 3.3). They are constants of
+ * the job, like `timerange` is of the segment, and are not field names: a lane whose writer
+ * says `running` instead of `live` gets no chip until its writer changes.
+ */
+const PROGRESS_LIVE = 'live';
+const ROW_KIND_AD_BREAK = 'ad_break';
+const MIN_PART_RANGES = 2;
+
+/** The payload value of the field a block gives `job`, or `undefined` when no field holds it. */
+function jobValue(item: SegmentItem, display: RowDisplay | undefined, job: FieldJob): unknown {
+  const field = display?.jobs.get(job);
+  return field === undefined ? undefined : item.payload[field];
 }
 
-/** Whether the row is an interview still being analysed. */
-export function rowInProgress(item: SegmentItem): boolean {
-  return item.payload.status === 'live';
+/** Whether `key` holds any job in the lane's block: the row draws it itself, not as a detail. */
+function holdsJob(display: RowDisplay | undefined, key: string): boolean {
+  if (!display) return false;
+  for (const field of display.jobs.values()) if (field === key) return true;
+  return false;
 }
 
 /**
- * Whether the row is an ad break the live analysis found: an advertisement
- * break or promo block, inside an interview or between two segments. Its `label` is the
- * writer's English, so the row shows a translated name instead.
+ * Whether the row is an analysis still running. The lane's `progress` field reads `live`
+ * while it runs (the live-hour pipeline writes `final` once it settles). Shown as an "In
+ * progress" chip on the row and in the asset header, not as a field of the details.
  */
-export function rowAdBreak(item: SegmentItem): boolean {
-  return item.payload.kind === 'ad_break';
+export function rowInProgress(item: SegmentItem, display?: RowDisplay): boolean {
+  return jobValue(item, display, 'progress') === PROGRESS_LIVE;
 }
 
 /**
- * Which part of an interview the row is, when an ad break cut it: the
- * interview's rows carry `part` (1-based) and `parts`, every part's range. `null` for a
- * row that is a whole interview.
+ * Whether the row is an ad break the live analysis found: its `row_kind` field reads
+ * `ad_break`. Its title is the writer's English, so the row shows a translated name instead.
  */
-export function rowPart(item: SegmentItem): { number: number; count: number } | null {
-  const { part, parts } = item.payload;
-  if (typeof part !== 'number' || !Array.isArray(parts) || parts.length < 2) return null;
-  return { number: part, count: parts.length };
+export function rowAdBreak(item: SegmentItem, display?: RowDisplay): boolean {
+  return jobValue(item, display, 'row_kind') === ROW_KIND_AD_BREAK;
 }
 
-/** Keys a joined-interview row carries that its chips already show. */
-function isRowPartKey(item: SegmentItem, key: string): boolean {
-  return key === 'part' || key === 'parts' || (key === 'kind' && rowAdBreak(item));
-}
-
-/** The item's primary text: `label`, else the first string field. */
-export function itemPrimaryText(item: SegmentItem): string {
-  const label = item.payload.label;
-  if (typeof label === 'string' && label.trim()) return label;
-  for (const [key, value] of Object.entries(item.payload)) {
-    if (PAYLOAD_HIDDEN_KEYS.has(key)) continue;
-    if (typeof value === 'string' && value.trim()) return value;
+/**
+ * Which part of an interview the row is, when an ad break cut it: `part_number` is the
+ * 1-based part and `part_ranges` lists every part's range. `null` for a whole interview, and
+ * when either job is not held.
+ */
+export function rowPart(
+  item: SegmentItem,
+  display?: RowDisplay
+): { number: number; count: number } | null {
+  const number = jobValue(item, display, 'part_number');
+  const ranges = jobValue(item, display, 'part_ranges');
+  if (typeof number !== 'number' || !Array.isArray(ranges) || ranges.length < MIN_PART_RANGES) {
+    return null;
   }
-  return '';
+  return { number, count: ranges.length };
 }
 
-/** The item's confidence, when the payload carries one. */
-export function itemConfidence(item: SegmentItem): number | null {
-  const value = item.payload.confidence;
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim() !== '';
+
+/**
+ * The payload key a row takes its title from: the field holding the `title` job when that
+ * value is a non-empty text, else the first shown text value that holds no other job. "Shown"
+ * is the block's `card` state, in the block's order; with the block unread it is payload
+ * order. `null` when nothing is text.
+ */
+export function itemTitleKey(item: SegmentItem, display?: RowDisplay): string | null {
+  const { payload } = item;
+  const titleField = display?.jobs.get('title');
+  if (titleField && isText(payload[titleField])) return titleField;
+  const candidates =
+    display && display.order.length > 0
+      ? display.order.filter((name) => display.showOf(name) === 'card')
+      : Object.keys(payload);
+  for (const key of candidates) {
+    if (key === SEGMENT_TIME_KEY || holdsJob(display, key)) continue;
+    if (isText(payload[key])) return key;
+  }
+  return null;
+}
+
+/** The item's primary text: its title (see {@link itemTitleKey}), or `''`. */
+export function itemPrimaryText(item: SegmentItem, display?: RowDisplay): string {
+  const key = itemTitleKey(item, display);
+  return key === null ? '' : (item.payload[key] as string);
+}
+
+/**
+ * The value of the field the lane block gives the `title` job, when it is a non-empty text.
+ * Unlike {@link itemTitleKey} it never falls back to the first shown text: a marker is named
+ * by the lane's own title or by nothing.
+ */
+export function itemTitle(item: SegmentItem, display?: RowDisplay): string | undefined {
+  const value = jobValue(item, display, 'title');
+  return isText(value) ? value : undefined;
+}
+
+/** The item's confidence: the `confidence` field's value when it is a finite number. */
+export function itemConfidence(item: SegmentItem, display?: RowDisplay): number | null {
+  const value = jobValue(item, display, 'confidence');
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** The item's paragraph: the `prose` field's value when it is a non-empty text, else `null`. */
+export function itemProse(item: SegmentItem, display?: RowDisplay): string | null {
+  const value = jobValue(item, display, 'prose');
+  return isText(value) ? value.trim() : null;
+}
+
 /**
- * i18n keys for payload field names the shipped segment lanes write.
- *
- * Static rather than computed so the EN/FR sync check sees every key. A field not listed
- * here renders through {@link humanizeFieldKey}, which is readable if not translated.
+ * A field's label on a row, the marker editor and the cards: its catalog display name in the
+ * user's language (the default name when the language has none), else a humanized key for a
+ * key the block does not name.
  */
-export const FIELD_LABEL_KEYS: Readonly<Record<string, string>> = {
-  label: 'DETAIL.SHELL.SEGMENTS.FIELD_LABEL',
-  notes: 'DETAIL.SHELL.SEGMENTS.FIELD_NOTES',
-  summary: 'DETAIL.SHELL.SEGMENTS.FIELD_SUMMARY',
-  headline: 'DETAIL.SHELL.SEGMENTS.FIELD_HEADLINE',
-  keywords: 'DETAIL.SHELL.SEGMENTS.FIELD_KEYWORDS',
-  people: 'DETAIL.SHELL.SEGMENTS.FIELD_PEOPLE',
-  locations: 'DETAIL.SHELL.SEGMENTS.FIELD_LOCATIONS',
-  storyType: 'DETAIL.SHELL.SEGMENTS.FIELD_STORY_TYPE',
-  sentiment: 'DETAIL.SHELL.SEGMENTS.FIELD_SENTIMENT',
-  locationsReportedFrom: 'DETAIL.SHELL.SEGMENTS.FIELD_LOCATIONS_REPORTED_FROM',
-  locationsMentioned: 'DETAIL.SHELL.SEGMENTS.FIELD_LOCATIONS_MENTIONED',
-  organizations: 'DETAIL.SHELL.SEGMENTS.FIELD_ORGANIZATIONS',
-  topicCategory: 'DETAIL.SHELL.SEGMENTS.FIELD_TOPIC',
-  keyQuote: 'DETAIL.SHELL.SEGMENTS.FIELD_KEY_QUOTE',
-  onScreenText: 'DETAIL.SHELL.SEGMENTS.FIELD_ON_SCREEN_TEXT',
-  interviewer: 'DETAIL.SHELL.SEGMENTS.FIELD_INTERVIEWER',
-  interviewees: 'DETAIL.SHELL.SEGMENTS.FIELD_INTERVIEWEES',
-  intervieweeTitles: 'DETAIL.SHELL.SEGMENTS.FIELD_INTERVIEWEE_TITLES',
-  interviewFormat: 'DETAIL.SHELL.SEGMENTS.FIELD_INTERVIEW_FORMAT',
-  speaker: 'DETAIL.SHELL.SEGMENTS.FIELD_SPEAKER',
-  role: 'DETAIL.SHELL.SEGMENTS.FIELD_ROLE',
-  speakerRole: 'DETAIL.SHELL.SEGMENTS.FIELD_ROLE',
-  affiliation: 'DETAIL.SHELL.SEGMENTS.FIELD_AFFILIATION',
-  presence: 'DETAIL.SHELL.SEGMENTS.FIELD_PRESENCE',
-  nameEvidence: 'DETAIL.SHELL.SEGMENTS.FIELD_NAME_EVIDENCE',
-  othersOnScreen: 'DETAIL.SHELL.SEGMENTS.FIELD_OTHERS_ON_SCREEN',
-};
+export function fieldLabel(key: string, display?: RowDisplay): string {
+  return display?.labels.get(key)?.displayName ?? humanizeFieldKey(key);
+}
 
 /** `storyType` -> "Story type", `story_type` -> "Story type". */
 export function humanizeFieldKey(key: string): string {
@@ -419,15 +454,10 @@ export function speakerDisplayName(
   item: SegmentItem,
   numberedLabel: (position: number) => string
 ): string | null {
-  const resolved = [
-    item.payload.speakerName,
-    item.payload.resolvedSpeakerName,
-    item.payload.displayName,
-    item.payload.name,
-  ].find((value) => typeof value === 'string' && value.trim());
-  if (typeof resolved === 'string') return resolved.trim();
+  const { speakerName } = readSpeakerTurn(item);
+  if (speakerName) return speakerName;
 
-  const raw = item.payload.speaker ?? item.payload.speakerId;
+  const raw = rawSpeaker(item);
   if (typeof raw === 'number' && Number.isFinite(raw)) return numberedLabel(raw + 1);
   if (typeof raw !== 'string' || !raw.trim()) return null;
   const trimmed = raw.trim();
@@ -548,11 +578,6 @@ export function turnForCue(
   return best;
 }
 
-function payloadString(item: SegmentItem, key: string): string | null {
-  const value = item.payload[key];
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
 /**
  * The name, marker and colour key of a speaker-turn row (or a single-run transcript cue),
  * first match wins:
@@ -576,10 +601,14 @@ export function turnSpeakerLabel(
   numberedLabel: (position: number) => string,
   participants?: readonly AssetSpeakerParticipant[] | null
 ): SpeakerLabel {
-  const speaker = payloadString(row, 'speaker');
-  const assignment = payloadString(row, 'speakerAssignmentId');
-  const nameSource = payloadString(row, 'nameSource');
-  const speakerName = payloadString(row, 'speakerName');
+  const {
+    speaker,
+    assignment,
+    nameSource,
+    speakerName,
+    personId: ownPersonId,
+    globalSpeakerId: storedGlobalSpeakerId,
+  } = readSpeakerTurn(row);
   const entry =
     labels && assignment && speaker ? labels.speakers[`${assignment}/${speaker}`] : null;
   const voiceRemoved = Boolean(labels && (!labels.voiceMatching || entry?.status === 'deleted'));
@@ -587,7 +616,7 @@ export function turnSpeakerLabel(
   // (the face data was removed with the switch); one named by voice AND face needs both.
   const faceRemoved = Boolean(labels && labels.faceMatching === false);
 
-  let personId = payloadString(row, 'personId');
+  let personId = ownPersonId;
   if (personId && nameSource === 'voice_match' && voiceRemoved) personId = null;
   if (personId && nameSource === 'face_match' && faceRemoved) personId = null;
   if (personId && nameSource === 'voice_face_match' && (voiceRemoved || faceRemoved)) {
@@ -598,8 +627,7 @@ export function turnSpeakerLabel(
 
   const activeEntry = entry?.status === 'active' ? entry : null;
   const globalSpeakerId =
-    activeEntry?.globalSpeakerId ??
-    (entry?.status === 'deleted' ? null : payloadString(row, 'globalSpeakerId'));
+    activeEntry?.globalSpeakerId ?? (entry?.status === 'deleted' ? null : storedGlobalSpeakerId);
   const fallbackKey = globalSpeakerId ?? speaker;
 
   if (
@@ -688,13 +716,17 @@ export function appearanceLabel(
   labels: FaceLabelSet | null | undefined,
   faceLabel: (number: string) => string
 ): SpeakerLabel {
-  const assignment = payloadString(row, 'faceAssignmentId');
-  const face = payloadString(row, 'hourFaceId');
-  const nameSource = payloadString(row, 'nameSource');
+  const {
+    assignment,
+    face,
+    nameSource,
+    personId: ownPersonId,
+    globalFaceId: storedGlobalFaceId,
+  } = readFace(row);
   const entry = labels && assignment && face ? labels.faces[`${assignment}/${face}`] : null;
   const faceRemoved = Boolean(labels && (!labels.faceMatching || entry?.status === 'deleted'));
 
-  let personId = payloadString(row, 'personId');
+  let personId = ownPersonId;
   if (personId && nameSource && FACE_DERIVED_SOURCES.has(nameSource) && faceRemoved) {
     personId = null;
   }
@@ -702,8 +734,7 @@ export function appearanceLabel(
   if (person && person.status !== 'active') personId = null;
 
   const activeEntry = entry?.status === 'active' && labels?.faceMatching ? entry : null;
-  const globalFaceId =
-    activeEntry?.globalFaceId ?? (faceRemoved ? null : payloadString(row, 'globalFaceId'));
+  const globalFaceId = activeEntry?.globalFaceId ?? (faceRemoved ? null : storedGlobalFaceId);
   if (
     activeEntry?.personId &&
     activeEntry.personName &&
@@ -727,16 +758,6 @@ export function appearanceLabel(
   if (face) return { name: faceLabel(face), marker: null, colorKey };
   return { name: null, marker: null, colorKey: null };
 }
-
-/** `appearances.people` fields the chip already shows, or internal keys, never repeated. */
-export const APPEARANCE_IDENTITY_FIELDS = [
-  'label',
-  'personId',
-  'nameSource',
-  'globalFaceId',
-  'hourFaceId',
-  'faceAssignmentId',
-];
 
 /** A person an asset's interview resolved a diarizer label to (`has-participant` edge). */
 export interface AssetSpeakerParticipant {
@@ -812,95 +833,79 @@ export function participantForTurn(
 }
 
 /**
- * Fields whose values are closed-vocabulary tokens (`programme_frame`, `positive`) and so
- * read better with the underscores turned into spaces. Deliberately a named set: a free-text
- * value such as a speaker label (`speaker_0`) is data and must be shown as written.
- */
-const ENUM_VALUE_FIELDS = new Set([
-  'storyType',
-  'story_type',
-  'sentiment',
-  'topicCategory',
-  'interviewFormat',
-  'role',
-  'speakerRole',
-  'presence',
-  'nameEvidence',
-]);
-
-/**
- * Display order for known fields: what the segment IS before who and where it names, with
- * long lists last. Payload key order is whatever the producer happened to emit, so without
- * this two rows of the same lane listed the same fields in different orders.
- */
-const FIELD_ORDER = [
-  'summary',
-  'speaker',
-  'role',
-  'speakerRole',
-  'affiliation',
-  'presence',
-  'interviewer',
-  'interviewees',
-  'intervieweeTitles',
-  'interviewFormat',
-  'storyType',
-  'story_type',
-  'topicCategory',
-  'sentiment',
-  'people',
-  'othersOnScreen',
-  'organizations',
-  'locationsReportedFrom',
-  'locationsMentioned',
-  'locations',
-  'keywords',
-  'onScreenText',
-  'keyQuote',
-  'nameEvidence',
-  'notes',
-];
-
-function fieldRank(key: string): number {
-  const index = FIELD_ORDER.indexOf(key);
-  return index === -1 ? FIELD_ORDER.length : index;
-}
-
-function displayValue(key: string, value: string): string {
-  return ENUM_VALUE_FIELDS.has(key) ? value.replace(/_/g, ' ') : value;
-}
-
-/**
- * Secondary payload entries as `[fieldName, displayValue]` (schema field names).
+ * Secondary payload entries as `[fieldName, displayValue]` (schema field names), in payload
+ * order. The block's order and states are applied by {@link splitItemDetails}.
+ *
+ * A field holding a job is not repeated here, nor is the title when it fell back to the first
+ * shown text. A number, boolean or date is formatted from the field's catalog type and unit. A value of a field whose catalog type is `enum` shows its
+ * underscores as spaces (`programme_frame`); free text is shown as written.
  *
  * Arrays of scalars render as a comma-separated list, so `keywords` and `people` appear
  * rather than being silently dropped. Empty strings and empty lists are omitted: "Locations:"
  * with nothing after it is noise, not information.
  */
-export function itemDetailEntries(item: SegmentItem): Array<[string, string]> {
+export function itemDetailEntries(
+  item: SegmentItem,
+  display?: RowDisplay
+): Array<[string, string]> {
   const entries: Array<[string, string]> = [];
-  const primary = itemPrimaryText(item);
+  const titleKey = itemTitleKey(item, display);
   for (const [key, value] of Object.entries(item.payload)) {
-    if (PAYLOAD_HIDDEN_KEYS.has(key) || value == null) continue;
-    if (isRowAnalysisStatus(key, value)) continue;
-    if (isRowPartKey(item, key)) continue;
+    if (key === SEGMENT_TIME_KEY || value == null) continue;
+    // A field holding a job is drawn by that job (title, chip, paragraph), not repeated here.
+    if (key === titleKey || holdsJob(display, key)) continue;
+    const format = display?.formats.get(key);
     if (typeof value === 'string') {
-      if (value.trim() && value !== primary) entries.push([key, displayValue(key, value)]);
+      if (value.trim()) {
+        entries.push([
+          key,
+          // An enum value is drawn by its catalog name, else its stored value with the
+          // underscores as spaces.
+          format?.type === 'enum' && !format.valueNames?.[value.trim()]
+            ? value.replace(/_/g, ' ')
+            : formatFieldValue(value, format),
+        ]);
+      }
     } else if (typeof value === 'number' || typeof value === 'boolean') {
-      entries.push([key, String(value)]);
+      entries.push([key, formatFieldValue(value, format)]);
     } else if (Array.isArray(value)) {
-      const parts = value
-        .filter((part) => ['string', 'number', 'boolean'].includes(typeof part))
-        .map((part) => String(part).trim())
-        .filter(Boolean);
-      if (parts.length) entries.push([key, parts.join(', ')]);
+      // Objects are drawn only by the keys the catalog's `itemLabel` names.
+      const labels = format?.itemLabel?.length
+        ? value.map((part) => formatItemLabel(part, format.itemLabel!)).filter(Boolean)
+        : [];
+      const scalars = value.filter((part) => ['string', 'number', 'boolean'].includes(typeof part));
+      const text = formatFieldValue([...scalars, ...labels], format);
+      if (text) entries.push([key, text]);
     }
   }
-  // Stable sort: unknown fields keep their payload order after the known ones.
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => fieldRank(a.entry[0]) - fieldRank(b.entry[0]) || a.index - b.index)
-    .map(({ entry }) => entry);
+  return entries;
+}
+
+/**
+ * Split a row's detail entries by the lane block's display settings (the same rule the cards
+ * use): the rows a row draws, in the block's order, and the ones behind its `＋ N more`
+ * control (`more` fields, then keys the block does not name, by name). `hidden` fields are
+ * dropped, and so are unnamed keys when the block hides them.
+ *
+ * With the block unread (no display, or no order) nothing is hidden and the entries keep the
+ * order {@link itemDetailEntries} gave them, so a row never changes shape while the block
+ * loads.
+ */
+export function splitItemDetails(
+  entries: ReadonlyArray<[string, string]>,
+  display?: RowDisplay
+): { shown: Array<[string, string]>; more: Array<[string, string]> } {
+  if (!display || display.order.length === 0) return { shown: [...entries], more: [] };
+  const { shown, more } = splitForDisplay(
+    Object.fromEntries(entries),
+    display.order,
+    display.showOf,
+    display.unnamedKeys
+  );
+  return {
+    shown: shown as Array<[string, string]>,
+    more: more as Array<[string, string]>,
+  };
 }
 
 // Search, coverage, timecode, transcript position (presentation math)

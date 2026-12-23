@@ -188,16 +188,17 @@ class _ResumeWorkerPort:
     def resume(self, run_id: str, *, via: str) -> None:
         if via != "resume-worker":
             return
-        import json
         import os
+
+        from shared_utilities.sqs_send import send_message
 
         queue_url = os.environ.get("AGENTS_RESUME_QUEUE_URL", "")
         if not queue_url:
             return
-        import boto3
-
-        boto3.client("sqs").send_message(
-            QueueUrl=queue_url, MessageBody=json.dumps({"run_id": run_id, "via": "resume-worker"})
+        send_message(
+            queue_url,
+            {"run_id": run_id, "via": "resume-worker"},
+            tenant_id=_current_tenant(),
         )
 
 

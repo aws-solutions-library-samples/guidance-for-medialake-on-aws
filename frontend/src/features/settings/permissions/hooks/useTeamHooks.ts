@@ -6,12 +6,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import {
-  createFlexibleActionMutation,
-  api,
-  type ApiResponse,
-  type ApiItemsResponse,
-} from '@/shared/api';
+import { createFlexibleActionMutation, api, type ApiResponse } from '@/shared/api';
 import type { TeamAssignment } from '../types';
 import { permissionSetKeys } from './usePermissionSetHooks';
 
@@ -19,13 +14,16 @@ export function usePermissionSetTeams(permissionSetId: string | undefined) {
   return useQuery({
     queryKey: permissionSetKeys.custom(`${permissionSetId}/teams`),
     queryFn: async () => {
-      const response = await api.get<ApiItemsResponse<TeamAssignment>>(
+      // The route answers `{ permissionSetId, teams: string[] }`: bare team ids, no
+      // `assignedBy` or `assignedAt` (the set's GSI2 rows carry only the id).
+      const response = await api.get<ApiResponse<{ teams?: string[] }>>(
         `permissions/${permissionSetId}/teams`
       );
-      // React Query rejects an `undefined` return ("data is undefined"); a set
-      // with no team assignments (or a response missing `.items`) must resolve
-      // to an empty list, not undefined.
-      return response.data?.items ?? [];
+      return (response.data?.teams ?? []).map((teamName): TeamAssignment => ({
+        teamName,
+        assignedBy: '',
+        assignedAt: '',
+      }));
     },
     enabled: !!permissionSetId,
   });

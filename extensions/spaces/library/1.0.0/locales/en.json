@@ -1,0 +1,16 @@
+{
+  "NAV": {
+    "LABEL": "Library",
+    "SEARCH": "Search",
+    "ASSETS": "Assets",
+    "COLLECTIONS": "Collections",
+    "ENTITIES": "Entities"
+  },
+  "TOP": {
+    "SEARCH_LABEL": "Search the library",
+    "SEARCH_PLACEHOLDER": "Search the library",
+    "ASSISTANT": "Assistant",
+    "BIN": "Bin"
+  },
+  "NOT_FOUND": "This page is not in the Library."
+}

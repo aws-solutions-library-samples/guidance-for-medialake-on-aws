@@ -37,6 +37,7 @@
 import type { BadgeVariant } from '@/shared/components/ui/primitives';
 import type { AssetCardData } from '@/shared/components/cards/types';
 import type { EntityTypePresentation } from '../api';
+import type { FieldFormat } from '@/shared/utils/fieldValue';
 import { humanizeFieldName } from '../components/entity-metadata-model';
 import type { Entity } from '../types';
 import { readAnalysisStatus, type AnalysisStatusInfo } from './analysisStatus';
@@ -88,7 +89,19 @@ export interface EntityCardColumn {
  * Returning `null` (or the value unchanged) is fine — a formatter is a display
  * refinement, never a filter, so it must not be able to remove a column's slot.
  */
-export type EntityValueFormatter = (path: string, value: string) => string;
+export type EntityValueFormatter = (path: string, value: string, format?: FieldFormat) => string;
+
+/**
+ * The catalog type and unit of the field a column path names. A dotted `namespace.field` path
+ * is looked up by its last segment, the reduction the column label uses.
+ */
+function columnFormat(
+  presentation: EntityTypePresentation | null,
+  path: string
+): FieldFormat | undefined {
+  const field = path.includes('.') ? (path.split('.').pop() ?? path) : path;
+  return presentation?.fieldFormats?.[field];
+}
 
 /** The playable kinds — the card media registry entries an entity card may arm. */
 const PLAYABLE_ART_KINDS = new Set(['video', 'audio']);
@@ -601,7 +614,9 @@ function cardSubtitle(
 
   const authored = resolveSubtitle(entity, undefined, presentation);
   if (authored === null) return kindLabel;
-  return field === null ? authored : (formatValue?.(field, authored) ?? authored);
+  return field === null
+    ? authored
+    : (formatValue?.(field, authored, columnFormat(presentation, field)) ?? authored);
 }
 
 /**
@@ -673,7 +688,8 @@ export function summaryColumns(
       label: humanizeFieldName(path.includes('.') ? (path.split('.').pop() ?? path) : path),
       // A miss stays a miss: the formatter refines DISPLAY and must never be able to
       // invent a value or remove a slot.
-      value: raw === null ? null : (formatValue?.(path, raw) ?? raw),
+      value:
+        raw === null ? null : (formatValue?.(path, raw, columnFormat(presentation, path)) ?? raw),
     };
   });
 }

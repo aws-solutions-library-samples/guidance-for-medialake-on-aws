@@ -1,0 +1,31 @@
+{
+  "TITLE": "Feed triage",
+  "INTRO": "Say yes or no to each post. The posts are sample data.",
+  "EXAMPLE": "Example",
+  "FEED": {
+    "TITLE": "Posts",
+    "EMPTY": "No posts."
+  },
+  "DECISION": {
+    "YES": "Yes",
+    "NO": "No",
+    "YES_FOR": "Yes to this post by {{author}}",
+    "NO_FOR": "No to this post by {{author}}",
+    "ACCEPTED": "Yes",
+    "REJECTED": "No",
+    "OPEN": "Not decided"
+  },
+  "SUMMARY": {
+    "LABEL": "Decisions",
+    "YES": "Yes",
+    "NO": "No",
+    "OPEN": "Not decided"
+  },
+  "PICKS": {
+    "SAVE_FAILED": "Your picks could not be saved or read. They show here until you leave."
+  },
+  "IMPORT": {
+    "BUTTON": "Import a feed (not connected)",
+    "NOTICE": "Not connected. This example has no feed source yet, so nothing was imported."
+  }
+}

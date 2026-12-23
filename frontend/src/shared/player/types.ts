@@ -130,6 +130,14 @@ export interface OmakaseThemeConfig {
    */
   skipSeconds?: number;
   /**
+   * Default/omakase themes: what the time readout counts. `timecode` (frames, from the
+   * media's own start time) suits a file; `elapsed` (hours, minutes, seconds into the
+   * asset) suits a live source, whose start time is the store's raw stamp and whose
+   * frame count drifts from the clock at 29.97 fps.
+   * @default 'timecode'
+   */
+  timeDisplay?: 'timecode' | 'elapsed';
+  /**
    * Audio theme only — player size. `full` for the detail view, `compact`
    * for thumbnail-sized embeds (asset cards).
    * @default 'full'

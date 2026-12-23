@@ -12,8 +12,6 @@ export interface CollectionSummary {
   name: string;
   description: string;
   typeId: string;
-  /** The block major the metadata was written with; null for a type with no block. */
-  blockMajor: number | null;
   parentId: string | null;
   /** Ancestor ids, root first; a descendant carries this collection's id in its path. */
   path: string[];

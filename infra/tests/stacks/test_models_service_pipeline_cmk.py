@@ -591,3 +591,20 @@ class TestAsyncOutputLivesUnderModelsInTheRuntimeDataBucket:
         assert len(listing) == 2
         for statement in listing:
             assert statement["Condition"] == {"StringLike": {"s3:prefix": ["models/*"]}}
+
+    def test_prompt_payload_offload_is_write_only_under_prompts(self, unwired: Template) -> None:
+        """Oversized prompt payloads share the bucket: PutObject on ``prompts/*``, nothing else."""
+        offload = [s for s in _statements(unwired) if s.get("Sid") == "ModelsPromptPayloadOffload"]
+        assert len(offload) == 2, "the API and the async worker"
+        for statement in offload:
+            assert _actions(statement) == ["s3:PutObject"]
+            assert json.dumps(statement["Resource"]).endswith('/prompts/*"]]}')
+        envs = [
+            fn["Properties"]["Environment"]["Variables"]
+            for fn in unwired.find_resources("AWS::Lambda::Function").values()
+            if "MODELS_ASYNC_OUTPUT_BUCKET" in json.dumps(fn["Properties"].get("Environment", {}))
+        ]
+        assert all("RUNTIME_DATA_BUCKET" in env for env in envs)
+        assert "PROMPT_PAYLOAD_BUCKET" not in json.dumps(
+            unwired.find_resources("AWS::Lambda::Function")
+        )

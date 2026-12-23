@@ -55,6 +55,42 @@ def test_a_whole_connector_sync_has_no_scope():
     assert "scope" not in item
 
 
+def test_the_mode_is_kept_on_the_job_row():
+    table = MagicMock()
+    for mode in ("count", "copy"):
+        item = jobs.create_job(
+            table, job_id="job-1", connector_id="c1", tenant_id="t1", scope=None, mode=mode
+        )
+        assert item["mode"] == mode
+
+
+def test_a_job_without_a_mode_has_none():
+    table = MagicMock()
+    item = jobs.create_job(table, job_id="job-1", connector_id="c1", tenant_id="t1", scope=None)
+    assert "mode" not in item
+
+
+def test_a_count_job_ends_completed_with_its_totals_like_any_worker_sync():
+    table = _table()
+    table.update_item.return_value = {
+        "Attributes": {"job_id": "job-1", "status": "completed", "mode": "count"}
+    }
+    report = parse_report(
+        {
+            "status": "completed",
+            "stats": {"total_objects_scanned": 1200, "total_objects_to_process": 1200},
+        }
+    )
+
+    out = jobs.apply_report(table, _job(mode="count"), report)
+
+    kwargs = table.update_item.call_args.kwargs
+    assert out["status"] == "completed"
+    assert kwargs["ExpressionAttributeValues"][":status"] == "completed"
+    assert {1200} <= set(kwargs["ExpressionAttributeValues"].values())
+    assert "completed_at = :now" in kwargs["UpdateExpression"]
+
+
 def test_a_running_report_sets_its_stats_and_keeps_the_job_processing():
     table = _table()
     jobs.apply_report(

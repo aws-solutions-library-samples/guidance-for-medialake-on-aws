@@ -55,3 +55,51 @@ def test_a_queue_fed_connector_has_a_queue(repository) -> None:
 def test_a_recorded_breaker_state_is_a_breaker(repository) -> None:
     repository.get_breaker_state.return_value = {"state": "closed"}
     assert handler._to_detail(QUEUED)["hasBreaker"] is True
+
+
+LANDING = {
+    **POLL,
+    "connector_type": "fake-landing",
+    "landing_bucket_name": "ml-dev-connector-87fd5f29-x1a2b3c4",
+    "landing_bucket_region": "us-west-2",
+    "source_storage": {"provider": "gcs", "bucket": "their-bucket", "account": "proj-1"},
+    "first_copy_started_at": "2026-12-19T01:00:00+00:00",
+}
+
+
+class TestStorageOnTheWire:
+    """``landingBucket`` and ``sourceStorage`` say where files come from and land;
+    ``firstCopyStartedAt`` is what the web app reads to offer Start copy."""
+
+    def test_a_landing_connector_carries_its_bucket_and_its_source(self, repository) -> None:
+        for view in (handler._to_summary(LANDING), handler._to_detail(LANDING)):
+            assert view["landingBucket"] == {
+                "name": "ml-dev-connector-87fd5f29-x1a2b3c4",
+                "region": "us-west-2",
+            }
+            assert view["sourceStorage"] == {
+                "provider": "gcs",
+                "bucket": "their-bucket",
+                "account": "proj-1",
+            }
+            assert view["firstCopyStartedAt"] == "2026-12-19T01:00:00+00:00"
+
+    def test_a_connector_without_them_carries_none_of_the_keys(self, repository) -> None:
+        for view in (handler._to_summary(POLL), handler._to_detail(POLL)):
+            assert "landingBucket" not in view
+            assert "sourceStorage" not in view
+            assert "firstCopyStartedAt" not in view
+
+    def test_the_bucket_name_alone_is_enough_without_a_region(self, repository) -> None:
+        item = {k: v for k, v in LANDING.items() if k != "landing_bucket_region"}
+        assert handler._to_summary(item)["landingBucket"] == {
+            "name": LANDING["landing_bucket_name"]
+        }
+
+    def test_a_source_without_a_provider_is_left_out(self, repository) -> None:
+        item = {**LANDING, "source_storage": {"bucket": "their-bucket"}}
+        assert "sourceStorage" not in handler._to_summary(item)
+
+    def test_empty_values_are_dropped_from_the_source(self, repository) -> None:
+        item = {**LANDING, "source_storage": {"provider": "gcs", "bucket": "", "account": None}}
+        assert handler._to_summary(item)["sourceStorage"] == {"provider": "gcs"}

@@ -34,6 +34,9 @@ sources:
 - id: assets-playback-embed
   title: backend/src/assets/domain/playback_embed.py
   resource: ../../../backend/src/assets/domain/playback_embed.py
+- id: assets-media-window
+  title: backend/src/assets/infra/media_window.py
+  resource: ../../../backend/src/assets/infra/media_window.py
 - id: assets-thumbnail-crop
   title: backend/src/assets/api/routes/manage_thumbnail_crop.py
   resource: ../../../backend/src/assets/api/routes/manage_thumbnail_crop.py
@@ -111,7 +114,17 @@ one would be added, and it allows every representation.
 
 ### Previews and thumbnails
 
-- `POST /assets/previews` returns a few assets as cards for an assistant to show.
+- `POST /assets/previews` returns a few assets as cards for an assistant to show. A card's `status`
+  and `durationMs` come from the rule the playback link uses (`playback_readiness` in
+  `domain/playback_embed.py`): a file asset is `ready` when a viewing proxy is active, and a
+  live-source asset is `ready` once its media timeline has begun, with the length of a complete
+  one. `live` is true for a live-source asset whose timeline has begun and not ended.
+- A card's poster is the asset's `still/thumbnail`. A live hour has none, so its poster is the
+  newest frame of its `still/filmstrip` (`filmstrip_frame_key`): the scrub size's frame at
+  `covered_until_seconds` minus one interval, which the record proves exists, so the bucket is not
+  listed. The frames prefix gets the checks a file location gets (managed, the caller's tenant, a
+  safe key). An hour with no filmstrip, and a growing source, get no poster; the viewer then shows
+  the Media Lake mark.
 - `PUT /assets/{assetId}/thumbnail-crop` sets the thumbnail's crop rectangle, in the pixels of the
   master, and regenerates the thumbnails. It needs `assets:edit`. `DELETE` clears it, and the thumbnails are regenerated
   automatically. `AssetThumbnailCropChanged` is published.
@@ -138,6 +151,29 @@ deployment's address and must not compose URLs.
   response also carries `embed`: CloudFront signed URLs for the proxy and poster only. They are
   valid for the asset's duration plus 15 minutes, at least 15 minutes and at most 4 hours; when
   the duration is unknown, for 4 hours.
+
+A live-source asset, which is a watched source or a range cut from one, has no proxy file. Its
+media is the source store's segments.
+
+- Its `status` is `ready` once its media timeline has started. A complete one has a length, taken
+  from its range or its timeline, and times are checked against it. A growing one has none.
+- For an MCP client its `embed` carries `tams` instead of a video URL: one window of the store's
+  segments, read from the Media service's `GET /media/tams/{assetId}/window` with the caller's own
+  token and, for a call through the agent gateway, its run id. Each segment has the store's
+  presigned URL, its start and its length in the asset's own milliseconds.
+- When the source's video and audio are separate flows, `tams.segments` is the video flow's list
+  and `tams.audio` carries the audio flow's list and, when it is a plain tag, its language.
+- The window starts 5 seconds before `startMs`. Without `startMs` a complete asset plays from its
+  start and a growing one plays its most recent ten minutes. Another part of the asset is another
+  call with another `startMs`.
+- The transcript in the embed is read for the window only.
+- When the timeline's `clock` is `epoch_utc` or `epoch_tai`, `tams.wallOriginMs` is the UTC instant,
+  in epoch milliseconds, of the asset's time 0. A TAI clock is read as 37 seconds ahead of UTC, and
+  a declared `offsetSeconds` is added. An `unknown` clock gets no `wallOriginMs`.
+- A complete live-source asset that has a managed proxy gets the file `embed` instead, as the
+  resolve prefers a managed file once the asset is complete. A source rendition is not a managed
+  proxy.
+- Nothing is rendered or copied. When the window cannot be read, the response is the link alone.
 
 ## Interfaces
 

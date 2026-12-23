@@ -24,8 +24,12 @@ export function queryString(params: Record<string, QueryValue>): string {
 export const encodeRefKey = (refKey: string): string => encodeURIComponent(refKey);
 
 /** GET one envelope and return its `data`. */
-export async function getData<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await api.get<ApiResponse<T>>(path, { signal });
+export async function getData<T>(
+  path: string,
+  signal?: AbortSignal,
+  expectedStatuses?: readonly number[]
+): Promise<T> {
+  const response = await api.get<ApiResponse<T>>(path, { signal, expectedStatuses });
   return response.data;
 }
 

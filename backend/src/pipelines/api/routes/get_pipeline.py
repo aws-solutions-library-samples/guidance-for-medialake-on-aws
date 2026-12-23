@@ -34,8 +34,10 @@ from shared_utilities.exceptions import NotFoundError
 
 try:
     from routes._node_body import NODE_BODY_PRESERVE_KEYS
+    from routes._run_as import run_as_view
 except ImportError:  # pragma: no cover — direct-module import path in tests
     from ._node_body import NODE_BODY_PRESERVE_KEYS
+    from ._run_as import run_as_view
 
 logger = Logger(child=True)
 tracer = Tracer()
@@ -152,6 +154,10 @@ def _pipeline_to_dict(pipeline: Pipeline) -> dict[str, Any]:
     """
     data = pipeline.model_dump(mode="json")
     data["status"] = str(pipeline.status.value)
+    # Run-as on the wire is one object, ``runAs: {kind, id}`` or null, as PATCH takes it.
+    for stored in ("run_as_kind", "run_as_id"):
+        data.pop(stored, None)
+    data["run_as"] = run_as_view(pipeline)
 
     # deployment_error surfaces when provisioning failed.
     if pipeline.status == DeploymentStatus.FAILED and pipeline.deployment_error is not None:

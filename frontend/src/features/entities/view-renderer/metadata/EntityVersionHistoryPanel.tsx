@@ -55,6 +55,7 @@ import {
 } from '../../api';
 import { formatMetadataValue } from '../../components/entity-metadata-model';
 import { versionAuthorLabel, versionsNewestFirst } from './metadataSectionModel';
+import { usePersonName } from '../../api/people';
 import { VersionPrompt, VersionWriter } from './VersionWriter';
 
 /** Explicit map rather than an interpolated key, so every string is greppable. */
@@ -118,6 +119,15 @@ function OpenVersionHistoryPanel({
 
   const versionsQuery = useEntityNamespaceVersions(entityId, namespace);
   const rows = useMemo(() => versionsNewestFirst(versionsQuery.data), [versionsQuery.data]);
+
+  // A human author is named from the directory, never shown as their id. Read only when
+  // some row was written by a person; a workflow row names its pipeline instead.
+  const hasHumanAuthor = rows.some((row) => !row.createdByRunId && Boolean(row.createdBy));
+  const resolvePerson = usePersonName({ enabled: hasHumanAuthor });
+  const personLabel = (id: string) => {
+    const name = resolvePerson(id);
+    return name === '' ? t('ACTIVITY.ACTOR_FORMER_USER') : (name ?? t('ACTIVITY.ACTOR_PERSON'));
+  };
 
   const { canPromoteNamespace, canRollbackNamespace } = useEffectiveEditability();
   // Promote and rollback are DISTINCT grants and gate independently; the
@@ -330,6 +340,7 @@ function OpenVersionHistoryPanel({
                           fallback={versionAuthorLabel(version, {
                             unknownLabel: t('VIEW_RENDERER.METADATA_UNKNOWN_AUTHOR'),
                             runLabel: (ref) => t('VIEW_RENDERER.METADATA_WRITTEN_BY_RUN', { ref }),
+                            personLabel,
                           })}
                           testIdPrefix={`history-writer-${version.version}`}
                         />

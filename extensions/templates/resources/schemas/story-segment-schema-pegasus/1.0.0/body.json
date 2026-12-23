@@ -1,7 +1,30 @@
 {
   "namespace": "editorial.stories.pegasus",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "headline", "show": "card" },
+      { "name": "summary", "show": "card", "job": "prose" },
+      { "name": "storyType", "show": "card" },
+      { "name": "topicCategory", "show": "card" },
+      { "name": "sentiment", "show": "card" },
+      { "name": "people", "show": "card" },
+      { "name": "organizations", "show": "card" },
+      { "name": "locationsReportedFrom", "show": "card" },
+      { "name": "locationsMentioned", "show": "card" },
+      { "name": "locations", "show": "card" },
+      { "name": "keywords", "show": "card" },
+      { "name": "onScreenText", "show": "card" },
+      { "name": "keyQuote", "show": "card" },
+      { "name": "storyRef", "show": "card" },
+      { "name": "partKind", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video", "audio"],
   "displayName": "Story (Pegasus)",
   "description": "Stories written by TwelveLabs Pegasus video analysis — a producer lane with exactly the fields and vocabularies of editorial.stories, so its versions can be compared with another producer's and the chosen one published to editorial.stories.",
   "fields": [
@@ -116,6 +139,10 @@
     {
       "fieldId": "fld-e052f63d-59e1-4f81-badf-522300c20878",
       "name": "partKind"
+    },
+    {
+      "fieldId": "fld-27653490-95d0-42f6-a522-5ab3526087ff",
+      "name": "storyEntityId"
     }
   ],
   "granularityPolicy": {

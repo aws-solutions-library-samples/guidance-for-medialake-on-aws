@@ -2,7 +2,7 @@
 
 The rule this breaks is stated, not incidental: the module used to say the asset keys
 "must NOT change with schema flags". That produced a specific daily failure — a tenant who
-added `sampleRate` to a mounted block could filter and facet on it in **search** and could
+added `sampleRate` to an asset block could filter and facet on it in **search** and could
 not write `#asset:sampleRate:48000`. The mention grammar was the only surface in the
 product unable to see the tenant's own metadata.
 
@@ -166,7 +166,7 @@ class TestDerivation:
     def test_no_fields_yields_the_kernel(self) -> None:
         assert set(build_asset_family_keys()) == set(_ASSET_INTRINSIC_KEYS)
 
-    def test_a_mounted_block_field_becomes_addressable(self) -> None:
+    def test_a_block_field_becomes_addressable(self) -> None:
         """The failure the story exists to fix: `#asset:sampleRate:48000`."""
         keys = build_asset_family_keys([_field("sampleRate")])
         assert "sampleRate" in keys
@@ -193,7 +193,7 @@ class TestDerivation:
 
     def test_the_key_set_grows_it_never_shrinks(self) -> None:
         """The substantive contract change, and it is one-directional: keys appear as
-        blocks are mounted. A consumer enumerating the five it remembers will ignore the
+        blocks are published. A consumer enumerating the five it remembers will ignore the
         rest rather than fail — which is why 9.3's readers move in the same epic."""
         before = set(build_asset_family_keys())
         after = set(build_asset_family_keys([_field("sampleRate"), _field("loudness")]))
@@ -245,7 +245,7 @@ class TestTheOldRuleIsGone:
     def test_the_docstring_explains_what_replaced_it(self) -> None:
         import domain.capabilities as module
 
-        assert "intrinsic kernel PLUS mounted block fields" in module.__doc__
+        assert "intrinsic kernel PLUS block fields" in module.__doc__
         assert "growing" in module.__doc__
 
     def test_the_mention_versus_search_divergence_is_still_stated(self) -> None:

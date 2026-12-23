@@ -65,6 +65,7 @@ def test_the_plan_table_values():
         "max_resolve_lanes_per_ref": (25, 1, 200),
         "max_comments_per_subject": (1000, 1, 10000),
         "max_comments_per_asset": (10000, 1, 100000),
+        "lane_applying_stale_seconds": (1800, 120, 86400),
     }
 
 
@@ -93,6 +94,7 @@ def test_each_limit_reaches_exactly_one_service_map():
         limits.pipelines_api_env(),
         limits.pipelines_deploy_env(),
         limits.reviews_env(),
+        limits.lane_maintenance_env(),
     ]
     names = [key for env in maps for key in env]
     assert sorted(names) == sorted(name.upper() for name in LIMIT_BOUNDS)
@@ -110,11 +112,13 @@ _READERS = {
     "MAX_RESOLVE_LANES_PER_REF": "backend/src/assets/api/routes/resolve_batch.py",
     "MAX_COMMENTS_PER_SUBJECT": "layers/shared-utilities/python/shared_utilities/comments/models.py",
     "MAX_COMMENTS_PER_ASSET": "layers/shared-utilities/python/shared_utilities/comments/models.py",
+    "LANE_APPLYING_STALE_SECONDS": "backend/src/assets/infra/lane_repository.py",
 }
 
 _CONSTANTS = {
     "DEFAULT_MAX_ROWS_PER_LANE": "backend/src/assets/domain/ref_resolution.py",
     "DEFAULT_MAX_LANES_PER_REF": "backend/src/assets/domain/ref_resolution.py",
+    "DEFAULT_APPLYING_STALE_SECONDS": "backend/src/assets/infra/lane_repository.py",
 }
 
 
@@ -150,6 +154,7 @@ _TUNED = DeploymentLimits(
     max_resolve_lanes_per_ref=106,
     max_comments_per_subject=1207,
     max_comments_per_asset=11208,
+    lane_applying_stale_seconds=1809,
 )
 
 
@@ -243,6 +248,13 @@ def test_the_assets_api_carries_the_resolver_and_comment_caps(assets_envs):
     # All five ride the same function: the Assets API.
     assert len({tuple(sorted(c)) for c in carriers.values()}) == 1
     assert "AssetsApiFn" in next(iter(carriers["MAX_RESOLVE_REFS"]))
+
+
+def test_the_assets_api_and_the_lane_worker_carry_the_stale_write_limit(assets_envs):
+    carriers = _carriers(assets_envs, "LANE_APPLYING_STALE_SECONDS")
+    assert set(carriers.values()) == {"1809"}
+    assert any("AssetsApiFn" in logical for logical in carriers)
+    assert any("LaneMaintenanceFn" in logical for logical in carriers)
 
 
 def test_the_pipelines_api_carries_the_run_group_cap(pipelines_envs):

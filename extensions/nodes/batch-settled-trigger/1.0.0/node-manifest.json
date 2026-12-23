@@ -112,7 +112,7 @@
           {
             "path": "params.batch.produced",
             "type": "array",
-            "description": "What the member runs produced: {asset_id, representation_id, version, purposes, kind, execution_id}. Feed to request-download."
+            "description": "What the member runs produced: {asset_id, representation_id, version, purposes, kind, execution_id}. Feed to request-download; an entry's representation_id picks its file."
           },
           {
             "path": "params.batch.trigger_form_values",

@@ -270,3 +270,43 @@ def test_g18_is_clean_on_the_shipped_tree() -> None:
     result = gate_g18_map_runtime(release_gates.Context.build(common.EXTENSIONS))
     assert result.checked > 0
     assert not result.findings, _messages(result)
+
+
+def _first_version_context(version: str, change_kind: str) -> release_gates.Context:
+    """One artifact whose only version directory is ``version``, recorded as ``change_kind``."""
+    root = Path("extensions") / "connectors" / "example"
+    only = Version("connector", root.name, version, root / version)
+    record = parse_release_record(
+        {
+            "api_version": "medialake.release/v1",
+            "released_at": date(2026, 10, 1),
+            "date_source": "authored",
+            "change_kind": change_kind,
+            "breaking": change_kind == "breaking",
+            "notes": "guardrail fixture",
+        }
+    )
+    return release_gates.Context(
+        extensions_root=Path("extensions"),
+        artifacts=[Artifact("connector", root.name, root, (only,))],
+        records={only.dir: record},
+        today=date(2026, 10, 18),
+    )
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "0.3.0", "1.4.2"])
+def test_g9_refuses_a_breaking_first_version_of_major_one_or_less(version: str) -> None:
+    result = release_gates.gate_g9_semver(_first_version_context(version, "breaking"))
+
+    assert _messages(result) == ["a first version cannot be a breaking change"]
+
+
+@pytest.mark.parametrize("version", ["2.0.0", "3.1.0"])
+def test_g9_allows_a_breaking_first_version_that_replaced_removed_majors(version: str) -> None:
+    # The directory's earlier majors were deleted from the tree: its first version is the
+    # breaking change that replaced them, and its record may say so.
+    assert not release_gates.gate_g9_semver(_first_version_context(version, "breaking")).findings
+
+
+def test_g9_still_allows_a_first_version_that_is_not_breaking() -> None:
+    assert not release_gates.gate_g9_semver(_first_version_context("2.0.0", "feature")).findings

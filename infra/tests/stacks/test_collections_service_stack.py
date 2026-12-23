@@ -275,6 +275,30 @@ class TestPerFunctionRoles:
         }
         assert putters == {"api", "saved-match", "erasure", "lifecycle"}
 
+    def test_only_the_api_can_describe_the_table_and_only_the_table(self, template):
+        """``GET /collections/health`` probes the table with ``describe_table``.
+
+        The role had no ``dynamodb:DescribeTable``, so the domain reported ``error`` on a
+        healthy deployment; the post-deploy health check found it. The grant is metadata
+        only, goes to the one function that serves the route, and names the table ARN
+        itself: not ``*`` and not the ``/index/*`` form the item actions use.
+        """
+        describers = [
+            (logical_id, statement)
+            for logical_id, statement in _statements(template)
+            if "dynamodb:DescribeTable" in _actions(statement)
+        ]
+        assert {_owner(logical_id) for logical_id, _ in describers} == {"api"}
+        for _, statement in describers:
+            assert statement["Effect"] == "Allow"
+            assert _actions(statement) == ["dynamodb:DescribeTable"]
+            resource = statement["Resource"]
+            assert not isinstance(resource, list), "one resource: the table ARN"
+            assert resource != "*"
+            assert "/index/" not in json.dumps(resource)
+            # The table ARN is read from SSM, so it is a parameter reference.
+            assert "SsmParameterValue" in json.dumps(resource)
+
 
 class TestTenantSetting:
     """The tenant settings come from the Tenants API, never from the config table."""

@@ -1,7 +1,7 @@
 """One canonical JSON encoding and one content hash for the schema service.
 
-Every hash the service computes over a record or a document — a compiled artifact, the
-effective mount table, a capability document, an ETag — has to answer "is this the same
+Every hash the service computes over a record or a document — a compiled artifact, a
+capability document, an ETag — has to answer "is this the same
 logical content?", so they all need the same encoding: keys sorted, no whitespace, and a
 DynamoDB number encoded like a Python one.
 

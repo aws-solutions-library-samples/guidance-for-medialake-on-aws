@@ -53,6 +53,7 @@ class ServicePaths:
 
     AGENTS = "/agents"
     ASSETS = "/assets"
+    COLLECTIONS = "/collections"
     CONNECTORS = "/connectors"
     ENTITIES = "/entities"
     INDEXES = "/indexes"
@@ -65,6 +66,8 @@ class ServicePaths:
     REVIEWS = "/reviews"
     SCHEMAS = "/schemas"
     SEARCH = "/search"
+    TEAMS = "/teams"
+    TENANTS = "/tenants"
 
 
 def _validate(url: str) -> str:

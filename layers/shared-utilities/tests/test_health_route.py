@@ -423,10 +423,10 @@ class TestOpenSearchIndexCheck:
         """audit defaults its read alias in ``search_gateway``; the probe must be able
         to match that rather than disagreeing with the query path."""
         result, requested = self._run(
-            monkeypatch, body={"hits": {}}, index=None, default_index="audit-logs-read"
+            monkeypatch, body={"hits": {}}, index=None, default_index="activity-events-read"
         )
         assert result.band is HealthBand.HEALTHY
-        assert requested["url"].endswith("/audit-logs-read/_search?size=0")
+        assert requested["url"].endswith("/activity-events-read/_search?size=0")
 
     def test_a_response_with_no_hits_section_is_not_healthy(self, monkeypatch):
         result, _ = self._run(monkeypatch, body={})

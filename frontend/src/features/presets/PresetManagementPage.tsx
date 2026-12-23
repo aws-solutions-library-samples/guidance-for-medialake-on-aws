@@ -175,13 +175,7 @@ export function PresetManagementPage() {
       tags: tagFilter.length ? tagFilter : undefined,
       includeDeprecated: showDeprecated || undefined,
       sortBy: sortSelection?.field as
-        | 'name'
-        | 'updated_at'
-        | 'created_at'
-        | 'origin'
-        | 'node_id'
-        | 'revision'
-        | undefined,
+        'name' | 'updated_at' | 'created_at' | 'origin' | 'node_id' | 'revision' | undefined,
       sortOrder: sortSelection?.order,
     }),
     [
@@ -504,7 +498,7 @@ export function PresetManagementPage() {
             value: origin,
             label: t(`PRESETS.ORIGIN.${origin.toUpperCase()}`),
           })),
-    [facets?.origins, t]
+    [facets, t]
   );
   const nodeOptions = useMemo(
     () => (facets?.nodes ?? []).map(({ value, count }) => ({ value, count })),

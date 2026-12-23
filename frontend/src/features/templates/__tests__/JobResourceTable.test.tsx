@@ -69,6 +69,32 @@ describe('a row with no error', () => {
   });
 });
 
+describe('a failed row that was rolled back', () => {
+  const gone = row({
+    status: 'created_inactive',
+    createStatus: 'created_inactive',
+    rollbackStatus: 'deleted',
+    errorCode: 'TEMPLATE-037',
+    errorMessage: 'needs a self-hosted model that did not become ready',
+  });
+
+  it('drops the advice, which no longer applies to a removed resource', () => {
+    render(<JobResourceTable rows={[gone]} />);
+    expect(screen.queryByText(/retry the import to turn it on/)).toBeNull();
+  });
+
+  it('keeps the code and message as a record of what happened', () => {
+    render(<JobResourceTable rows={[gone]} />);
+    expect(screen.getByText('TEMPLATE-037')).toBeInTheDocument();
+    expect(screen.getByText(/did not become ready/)).toBeInTheDocument();
+  });
+
+  it('keeps the advice on a row the rollback could not remove', () => {
+    render(<JobResourceTable rows={[{ ...gone, rollbackStatus: 'refused' }]} />);
+    expect(screen.getByText(/retry the import to turn it on/)).toBeInTheDocument();
+  });
+});
+
 describe('a failed row explains itself', () => {
   const inactive = row({
     status: 'created_inactive',

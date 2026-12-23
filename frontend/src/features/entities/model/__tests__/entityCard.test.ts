@@ -472,6 +472,31 @@ describe('the value formatter', () => {
     expect(columns[1]).toMatchObject({ id: 'country', value: null });
   });
 
+  it('hands the formatter the field’s catalog format, found by its last path segment', () => {
+    const block: EntityTypePresentation = {
+      titleField: 'name',
+      listColumns: ['weight', 'notes.size', 'country'],
+      fieldFormats: { weight: { type: 'integer', unit: 'bytes' }, size: { type: 'string' } },
+    };
+    const seen: Array<[string, unknown]> = [];
+    const spy = (path: string, value: string, format?: unknown) => {
+      seen.push([path, format]);
+      return value;
+    };
+    summaryColumns(
+      entity({ metadata: { weight: '612000000', notes: { size: '9' }, country: 'FR' } }),
+      block,
+      spy
+    );
+
+    expect(seen).toEqual([
+      ['weight', { type: 'integer', unit: 'bytes' }],
+      ['notes.size', { type: 'string' }],
+      // A field the type read does not type has no format: the value is shown as written.
+      ['country', undefined],
+    ]);
+  });
+
   it('is optional — omitting it leaves values raw', () => {
     const block = { titleField: 'name', listColumns: ['identityKind'] } as never;
     const columns = summaryColumns(entity({ metadata: { identityKind: 'human_person' } }), block);

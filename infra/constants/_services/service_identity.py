@@ -21,7 +21,13 @@ never carry this tag.
 
 Adding a caller: give its stack (or category) the id here and seed the id's
 ceiling in ``ApiStack._seed_service_registry``. A stack absent from the map has
-roles that act as nothing — fail closed.
+roles that act as no service — fail closed.
+
+One identity is not per stack: :data:`ServiceIdentity.RELEASE_FLAGS_READER`. Every role
+of a stack that deploys after the API carries it, and every search category role, so any
+platform function can read the release flags whatever service it belongs to. It is safe to
+bind that widely because it is worth one route: its ceiling is empty, and the authorizer
+refuses it everywhere but the flag read (``route_permissions.release_flags_reader_may_call``).
 """
 
 from __future__ import annotations
@@ -42,6 +48,9 @@ class ServiceIdentity:
         # assets-roots-reconciler: the storage-root reconciler runs on the shared
         # asset-event-workers role, so it is bound stack-wide rather than per role.
         "AssetServiceStack": ("asset-service", "assets-roots-reconciler", "assets-service"),
+        # audit-service: the activity ingest worker names a user actor that a worker or a
+        # table-stream relay could only name by id (GET /users/{id}, ceiling users:read).
+        "AuditServiceStack": ("audit-service",),
         "CollectionsServiceStack": ("collections-service",),
         "ConfigServiceStack": ("config-api",),
         "ConnectorServiceStack": ("connector-worker", "connectors-service"),
@@ -101,26 +110,24 @@ class ServiceIdentity:
     #: ``collections-service`` acts for the calling user to start pipelines (collection actions).
     #: ``search-service`` does so for the ``collectionId`` filter: it asks Collections whether
     #: the searching user may read the collection (``GET /collections/{id}``).
+    #: ``models-api`` does so for a Prompt Run and a draft (playground) compile: the
+    #: Prompts service checks the person's own read or edit permission
+    #: (``POST /prompts/{ref}/compile``), and Collections checks their read of a library.
+    #: ``pipelines-api`` does so to write a node's prompt binding as the person editing
+    #: the pipeline (``POST /prompts/{ref}/bindings/validate``).
     ON_BEHALF_OF_SERVICES: frozenset[str] = frozenset(
-        {"templates-service", "collections-service", "search-service"}
+        {
+            "templates-service",
+            "collections-service",
+            "search-service",
+            "models-api",
+            "pipelines-api",
+        }
     )
-
-    #: The S3 connector version whose Worker sends the identity proof. The
-    #: service-identity migration upgrades Workers on the same major line below it.
-    #: 4.1.0: 4.0.0 (the first version that declares its settings; older versions
-    #: can no longer be deployed) with the trigger-output/3 envelope. 4.1.1 is 4.1.0
-    #: with main's 3.5.1 ETag fix. 4.2.0 is 4.1.1 with main's 3.6.0 (storage root and
-    #: key, the only Location shape the asset service accepts) and 3.7.0 (the caller
-    #: proof). 4.3.0 is 4.2.0 with main's in-place 3.7.0 object-version work, and is the
-    #: target. The connector settings migration (which runs first) moves every Worker
-    #: onto it.
-    MIGRATION_S3_TARGET_VERSION: str = "4.3.0"
-
-    #: Bump to re-run the migration on environments that already completed it.
-    MIGRATION_REVISION: str = "1"
 
     #: OpenSearch FGAC category (``DataPlaneStack``) → the stack whose Lambdas run as it.
     BY_OPENSEARCH_CATEGORY: dict[str, str] = {
+        "activity-audit": "AuditServiceStack",
         "agents": "AgentsServiceStack",
         "assets": "AssetServiceStack",
         "collections-api": "CollectionsServiceStack",
@@ -147,14 +154,67 @@ class ServiceIdentity:
         "templates": "TemplatesServiceStack",
     }
 
+    #: The identity a function reads release flags as (``shared_utilities.release_flags``
+    #: names it in ``X-Source-Service``). Seeded with an empty ceiling, and the authorizer
+    #: lets it call ``POST /config/ofrep/v1/evaluate/flags`` and nothing else.
+    RELEASE_FLAGS_READER: str = "release-flags-reader"
+
+    #: Stacks whose functions cannot read release flags, each with why. A function reads
+    #: a flag through the shared API, whose address is an SSM parameter ``ApiStack``
+    #: writes. A stack that deploys before ``ApiStack`` cannot read that parameter (its
+    #: first deploy on a clean account would abort), so it is given neither the address
+    #: nor the identity. Every other stack gets both, a new one included.
+    NO_RELEASE_FLAG_READERS: dict[str, str] = {
+        "ApiStack": "writes the API address; hosts the authorizer, which reads no flags",
+        "AuthStack": "deploys before the API (sign-in triggers)",
+        "AuthorizationStack": "deploys before the API",
+        "ConnectorBuildStack": "deploys before the API (build helpers)",
+        "CoreStack": "deploys before the API",
+        "DataPlaneStack": "deploys before the API",
+        "EdgeStack": "deploys before the API, in another region",
+        "LayerBuildStack": "deploys before the API (build helpers)",
+        "NodeBuildStack": "deploys before the API (build helpers)",
+        "PipelineNodeBuildStack": "deploys before the API (build helpers)",
+        "PreDeploymentValidationStack": "deploys before everything else",
+    }
+
+    @classmethod
+    def reads_release_flags(cls, stack_class_name: str) -> bool:
+        """Whether the stack's functions are wired to read release flags."""
+        return stack_class_name not in cls.NO_RELEASE_FLAG_READERS
+
+    @classmethod
+    def _with_reader(cls, service_ids: tuple[str, ...]) -> tuple[str, ...]:
+        return (*service_ids, cls.RELEASE_FLAGS_READER)
+
     @classmethod
     def ids_for_stack(cls, stack_class_name: str) -> tuple[str, ...]:
-        return cls.BY_STACK.get(stack_class_name, ())
+        """The ids every role of the stack acts as: its own, and the flag reader."""
+        if not cls.reads_release_flags(stack_class_name):
+            return ()
+        return cls._with_reader(cls.BY_STACK.get(stack_class_name, ()))
 
     @classmethod
     def ids_for_category(cls, category_name: str) -> tuple[str, ...]:
+        """The ids a search category role acts as: its stack's own, and the flag reader.
+
+        A category mapped to no stack still acts as no service. It reads flags, because
+        it runs functions of a stack that deploys after the API.
+        """
         stack = cls.BY_OPENSEARCH_CATEGORY.get(category_name)
-        return cls.ids_for_stack(stack) if stack else ()
+        return cls._with_reader(cls.BY_STACK.get(stack, ()) if stack else ())
+
+    @classmethod
+    def ids_for_shared_role(cls) -> tuple[str, ...]:
+        """The ids of a role the data plane defines to run another stack's functions,
+        outside the search categories (the Neptune read and write roles): the flag
+        reader, and no service."""
+        return cls._with_reader(())
+
+    @classmethod
+    def ids_for_role(cls, construct_id: str) -> tuple[str, ...]:
+        """The ids a :data:`BY_ROLE` role acts as: its own, and the flag reader."""
+        return cls._with_reader(cls.BY_ROLE[construct_id])
 
     @classmethod
     def tag_value(cls, service_ids: tuple[str, ...]) -> str:

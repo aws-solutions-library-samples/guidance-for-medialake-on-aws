@@ -1,4 +1,4 @@
-"""The content-routed lower-third pipeline starts on routing that is bound at import.
+"""The content-routed lower-third pipeline starts on the Content Routing namespace.
 
 ``news-interview-lower-third-routed-pipeline`` exists because a body has exactly one trigger
 node, so "start on routing" cannot be a variable of ``news-interview-lower-third-pipeline``.
@@ -6,11 +6,11 @@ It began as that pipeline's twin plus one trigger condition; it is now the web-v
 lower-third (web search on every name, Resolve Entities, a Programme segments lane) and no
 longer tracks the unrouted body. What it keeps from the twin line, and what this pins:
 
-* one extra trigger condition, on ``{{ref:schema.content.routing}}`` (the Content Routing
-  schema's block id, bound at import), filtered on ``editorialDomain``;
+* one extra trigger condition, on ``analysis.content-routing`` (the namespace the Content
+  Routing schema's block claims, named literally), filtered on ``editorialDomain``;
 * its own display name and producer label, distinct from the unrouted pipeline's, so the
   two never write under one name;
-* a dependency on the Content Routing schema its ref names.
+* a dependency on the Content Routing schema that claims that namespace.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ ROUTED = "news-interview-lower-third-routed-pipeline"
 ROUTING_CONDITION = {
     "id": "routing",
     "kind": "metadata",
-    "namespace": "{{ref:schema.content.routing}}",
+    "namespace": "analysis.content-routing",
     "where": [
         {
             "field": "editorialDomain",
@@ -79,14 +79,15 @@ def test_the_routed_variant_writes_under_its_own_label_and_name() -> None:
     )
 
 
-def test_the_routing_namespace_is_bound_at_import_not_asked() -> None:
-    """The routing namespace is the Content Routing schema's ref, resolved at import, so no
-    variable asks for it and no placeholder keeps the pipeline dormant."""
+def test_the_routing_namespace_is_named_not_asked() -> None:
+    """The routing namespace is the name the Content Routing schema's block claims, so no
+    variable asks for it and no placeholder keeps the pipeline dormant. It is not a
+    ``{{ref:...}}``: a ref resolves to the block id, which no block claims as a namespace."""
     assert "content_routing_namespace_id" not in _variables(ROUTED)
     newest = json.loads((_dir(ROUTED) / "body.json").read_text())
     conditions = _trigger(newest)["configuration"]["conditions"]
     [routing] = [c for c in conditions if c["id"] == "routing"]
-    assert routing["namespace"] == "{{ref:schema.content.routing}}"
+    assert routing["namespace"] == "analysis.content-routing"
     # Which routed content starts it.
     assert _variables(ROUTED)["lower_third_routed_editorial_domains"]["default"] == ["news"]
 
@@ -97,6 +98,6 @@ def test_the_routed_manifest_depends_on_the_routing_schema() -> None:
         "type": "references",
         "target": "content-routing-schema",
         "version_range": "^1.0.0",
-        # The name its body uses for the schema (`{{ref:schema.content.routing}}`).
+        # The logical id the schema is planned under, the one the packages give it.
         "ref": "schema.content.routing",
     } in deps

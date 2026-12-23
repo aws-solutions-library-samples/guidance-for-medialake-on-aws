@@ -77,6 +77,40 @@ def _disable_rate_limiting(monkeypatch):
     rate_limiter.reset_for_tests()
 
 
+class _NoConfigRows:
+    """A config table with no tenant rows: every tenant setting reads as its default (on)."""
+
+    def Table(self, _name):  # noqa: N802 - boto3's name
+        return self
+
+    def get_item(self, **_kwargs):
+        return {}
+
+
+@pytest.fixture(autouse=True)
+def _tenant_settings_default_on(monkeypatch):
+    """Keep the tenant config table out of unit tests: every tenant setting is at its default.
+
+    The API-key strategy and the create/rotate gate read ``api_keys_enabled`` through
+    ``tenant_setting_gates``. Without this every test that authenticates a key would try to
+    reach DynamoDB (and fail closed). ``test_api_keys_off.py`` installs its own reader.
+    """
+    try:
+        import tenant_setting_gates
+        from tenant_settings import TenantSettingsReader
+    except Exception:
+        yield
+        return
+
+    monkeypatch.setattr(
+        tenant_setting_gates,
+        "_reader",
+        TenantSettingsReader(_NoConfigRows(), "config"),
+        raising=False,
+    )
+    yield
+
+
 @pytest.fixture
 def lambda_context():
     """Create a mock Lambda context."""

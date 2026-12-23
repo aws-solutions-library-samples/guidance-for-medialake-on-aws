@@ -9,7 +9,7 @@ TenantRepository (11 tests):
   4. list_tenants with status filter returns only matching
   5. update_tenant_name updates the name
   6. update_tenant_limits partial update
-  7. update_tenant_features partial update
+  7. update_tenant_settings partial update
   8. update_tenant_branding partial update
   9. set_tenant_status to inactive (deactivate)
  10. set_tenant_status to active (reactivate)
@@ -295,15 +295,15 @@ class TestUpdateTenantLimits:
 
 
 # =========================================================================
-# 7. update_tenant_features — partial update
+# 7. update_tenant_settings — partial update
 # =========================================================================
 
 
-class TestUpdateTenantFeatures:
+class TestUpdateTenantSettings:
     """Update_tenant_features partial update."""
 
     @mock_aws
-    def test_update_tenant_features(self):
+    def test_update_tenant_settings(self):
         os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
         _create_tenants_table()
         repo = _tenant_repo()
@@ -312,15 +312,57 @@ class TestUpdateTenantFeatures:
             {
                 "tenant_id": "t-features",
                 "name": "Features Test",
-                "feature_flags": {"api_keys": True, "workflow_canvas": False},
+                "settings": {
+                    "api_keys_enabled": True,
+                    "collections_tenant_wide_grants_enabled": False,
+                },
             }
         )
 
-        updated = repo.update_tenant_features("t-features", {"workflow_canvas": True})
+        updated = repo.update_tenant_settings(
+            "t-features", {"collections_tenant_wide_grants_enabled": True}
+        )
 
         assert updated is not None
-        assert updated.features.workflow_canvas is True
-        assert updated.features.api_keys is True
+        assert updated.settings.collections_tenant_wide_grants_enabled is True
+        assert updated.settings.api_keys_enabled is True
+
+    @mock_aws
+    def test_a_row_holding_only_the_old_map_gets_a_settings_map_and_ignores_the_old_one(self):
+        os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+        table = _create_tenants_table()
+        repo = _tenant_repo()
+        table.put_item(
+            Item={
+                "PK": "TENANT#t-old",
+                "SK": "CONFIG",
+                "entity_type": "TENANT",
+                "tenant_id": "t-old",
+                "name": "Old Row",
+                "feature_flags": {"api_keys": False},
+            }
+        )
+
+        before = repo.get_tenant("t-old")
+        assert before is not None
+        assert before.settings.api_keys_enabled is True  # the old map is not read
+
+        updated = repo.update_tenant_settings("t-old", {"apiKeysEnabled": False})
+
+        assert updated is not None
+        assert updated.settings.api_keys_enabled is False
+        stored = table.get_item(Key={"PK": "TENANT#t-old", "SK": "CONFIG"})["Item"]
+        assert stored["settings"] == {"api_keys_enabled": False}
+        assert stored["feature_flags"] == {"api_keys": False}  # left in place, never read
+
+    @mock_aws
+    def test_an_unknown_tenant_is_not_created_by_a_settings_update(self):
+        os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+        table = _create_tenants_table()
+        repo = _tenant_repo()
+
+        assert repo.update_tenant_settings("nobody", {"apiKeysEnabled": False}) is None
+        assert "Item" not in table.get_item(Key={"PK": "TENANT#nobody", "SK": "CONFIG"})
 
 
 class TestCollectionsTenantWideGrantsSettingRoundTrip:
@@ -336,15 +378,15 @@ class TestCollectionsTenantWideGrantsSettingRoundTrip:
         _create_tenants_table()
         repo = _tenant_repo()
         repo.create_tenant(
-            {"tenant_id": "t-wide", "name": "Wide Test", "feature_flags": {"api_keys": True}}
+            {"tenant_id": "t-wide", "name": "Wide Test", "settings": {"api_keys_enabled": True}}
         )
         table_name = TENANTS_TABLE
         resource = boto3.resource("dynamodb", region_name="us-east-1")
 
         assert TenantSettingsReader(resource, table_name).tenant_wide_grants_enabled("t-wide")
-        repo.update_tenant_features("t-wide", {"collectionsTenantWideGrantsEnabled": False})
+        repo.update_tenant_settings("t-wide", {"collectionsTenantWideGrantsEnabled": False})
         assert not TenantSettingsReader(resource, table_name).tenant_wide_grants_enabled("t-wide")
-        repo.update_tenant_features("t-wide", {"collectionsTenantWideGrantsEnabled": True})
+        repo.update_tenant_settings("t-wide", {"collectionsTenantWideGrantsEnabled": True})
         assert TenantSettingsReader(resource, table_name).tenant_wide_grants_enabled("t-wide")
 
 

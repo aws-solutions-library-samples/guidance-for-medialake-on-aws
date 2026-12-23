@@ -16,8 +16,12 @@ def provider_for(root: StorageRoot) -> StorageProvider:
     """The adapter for ``root``'s provider.
 
     Raises:
-        UnsupportedProvider: no adapter is installed for the provider.
+        UnsupportedProvider: no adapter is installed for the provider, or ``root`` is a
+            source root (a record of where files came from: never read for bytes,
+            whatever its provider).
     """
+    if root.is_source:
+        raise UnsupportedProvider(f"storage root {root.root_id!r} is a source record")
     name = root.locator.provider
     if name not in _providers:
         if name == "s3":

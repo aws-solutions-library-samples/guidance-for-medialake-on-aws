@@ -6,10 +6,10 @@
  *
  * Usage: node domain_facts.js [domain]   # omit to list all
  */
-const fs = require("fs");
-const path = require("path");
-
-const REPO = path.resolve(__dirname, "../..");
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SRC = path.join(REPO, "backend/src");
 
 const CANON = ["assets","audit","nodes","indexes","connectors","pipelines","permissions","teams",

@@ -46,6 +46,11 @@ class ContentIndexReconciled:
             ``paths_added`` is ready.
         flagged_paths: ``{namespace.path: {kind, type, searchable, filterable, sortable}}``
             for every flagged block path, so search derives bindings without a schema call.
+        trigger: Why the run happened: ``publish`` (a tenant's own block publish),
+            ``platform-publish`` (the fan-out of a block published under the reserved
+            platform tenant), ``lifecycle``, ``sweep`` or ``deploy``. A consumer that must
+            act only after a platform publish reads it, because the event is also emitted by
+            every periodic sweep.
     """
 
     tenant_id: str
@@ -56,8 +61,12 @@ class ContentIndexReconciled:
     paths_added: list[str] = field(default_factory=list)
     paths_ready: list[str] = field(default_factory=list)
     flagged_paths: dict[str, Any] = field(default_factory=dict)
+    trigger: str = ""
     source: str = field(default=EVENT_SOURCE, init=False)
     detail_type: str = field(default="ContentIndexReconciled", init=False)
+    activity: ClassVar[None] = (
+        None  # per-run reconciler fact for projections, emitted every sweep even when nothing changed; not user activity
+    )
     #: Ordered per tenant: the activation step set and the binding deriver both read a
     #: tenant's runs in order, and ``revision`` orders runs within a family.
     event_group_by: ClassVar[str | None] = "tenant_id"
@@ -80,6 +89,12 @@ class TenantDataErased:
     detail_type: str = field(default="TenantDataErased", init=False)
     #: Grouped with the tenant's other cascade acknowledgements.
     event_group_by: ClassVar[str | None] = "tenant_id"
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 def detail_bytes(event: ContentIndexReconciled) -> int:

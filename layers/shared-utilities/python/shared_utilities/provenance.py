@@ -392,7 +392,7 @@ def attestation_payload(
     provider_model_id: str,
     invoked_at: str,
     prompt_id: str | None = None,
-    prompt_version: int | None = None,
+    prompt_version: str | int | None = None,
     execution_id: str | None = None,
     node_run_id: str | None = None,
 ) -> dict[str, Any]:
@@ -407,7 +407,8 @@ def attestation_payload(
     if prompt_id:
         out["promptId"] = prompt_id
     if prompt_version is not None:
-        out["promptVersion"] = int(prompt_version)
+        # A semantic version string (prompts v3); a legacy integer is kept as its text.
+        out["promptVersion"] = str(prompt_version)
     if execution_id:
         out["executionId"] = execution_id
     if node_run_id:

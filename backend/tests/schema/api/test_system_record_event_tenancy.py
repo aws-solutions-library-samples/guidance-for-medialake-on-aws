@@ -165,7 +165,9 @@ def _resolve(method: str, path: str, body: dict | None = None) -> int:
         "httpMethod": method,
         "path": path,
         "resource": path,
-        "headers": {"Content-Type": "application/json"},
+        # `If-Match: *` satisfies the required precondition on the block PATCH; these tests
+        # are about which partition the announcement names, not about the precondition.
+        "headers": {"Content-Type": "application/json", "If-Match": "*"},
         "queryStringParameters": {},
         "pathParameters": None,
         "body": json.dumps(body) if body is not None else None,
@@ -222,7 +224,13 @@ class TestAPlatformEditOfASystemBlockAnnouncesSystem:
                 "api.routes.block_versions._repository.get_block_version",
                 return_value=self._version(VersionStatus.DEPRECATED),
             ),
-            patch("api.routes.block_versions._repository.list_profiles", return_value=[]),
+            patch(
+                "api.routes.block_versions._repository.list_block_versions",
+                return_value=[
+                    self._version(VersionStatus.DEPRECATED),
+                    self._version(VersionStatus.ACTIVE).model_copy(update={"major": 2}),
+                ],
+            ),
             patch(
                 "api.routes.block_versions._repository.put_block_version",
                 side_effect=lambda t, v, **_k: v,
@@ -244,21 +252,22 @@ class TestAPlatformEditOfASystemBlockAnnouncesSystem:
             _platform_context("block_versions"),
             patch("api.routes.block_versions._repository.get_block", return_value=_system_block()),
             patch(
-                "api.routes.block_versions._repository.get_block_version",
+                "api.routes.block_versions._repository.get_draft",
                 return_value=self._version(VersionStatus.DRAFT),
             ),
             patch("api.routes.block_versions._repository.get_field", return_value=field),
             patch(
-                "api.routes.block_versions._repository.put_block_version",
-                side_effect=lambda t, v, **_k: v,
+                "api.routes.block_versions._repository.publish_version",
+                side_effect=lambda t, b, v, **_k: v,
             ),
-            patch("api.routes.block_versions._repository.advance_latest_major"),
             # SCHEMA-065 compares against the block's other majors; there are none here.
             patch("api.routes.block_versions._repository.list_block_versions", return_value=[]),
             patch("api.routes.block_versions._repository.list_blocks", return_value=[]),
+            patch("api.routes.block_versions._repository.get_block_config", return_value=None),
+            patch("api.routes.block_versions._repository.list_block_configs", return_value={}),
             patch("api.routes.block_versions.record_event") as publish,
         ):
-            status = _resolve("POST", f"/schemas/blocks/{_BLOCK}/versions/1/publish")
+            status = _resolve("POST", f"/schemas/blocks/{_BLOCK}/draft/publish")
         assert status == 200
         event = publish.call_args.args[0]
         assert event.detail_type == "BlockVersionPublished"

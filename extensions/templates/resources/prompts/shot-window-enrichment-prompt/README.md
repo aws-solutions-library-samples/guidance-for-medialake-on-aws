@@ -6,18 +6,13 @@ attributes a scene assembler aggregates.
 
 ## Shape
 
-84 segments and 5 slots, within the platform's limits of 100 segments and 50 slots.
-
-The body is 40 repeated **label + image_ref pairs**, each reading
-`{{labels.fN}}` and `{{frames.fN}}`, followed by the instruction block. That fixed
-count is what caps a window at 40 frames: the segment pairs are compiled, so N cannot
-be dynamic. Unused pairs are skipped — a `conditional` segment whose slot key is absent
-renders nothing, which is how one prompt serves a 6-frame window and a 40-frame one.
-
-The frames arrive in two **object** slots keyed `f0 … fN`, not arrays. The template
-compiler's `_navigate` walks dicts only, so `{{frames.0}}` against a list renders an
-empty string: the image is dropped, the call still succeeds, and the model answers from
-the label text alone. Verified empirically in both directions.
+One body. The window arrives as a `shots` list whose items carry `shotId`,
+`context` and `frames` (an `image` variable, purpose `context`, 1–40 per shot); the body
+loops `{{#each shots}} … {{#each this.frames}}{{media this}}{{/each}}{{/each}}`, so each
+frame is one image part introduced by its shot label, and a window of 6 frames and one
+of 40 render from the same body with no fixed slot count. The fixed instructions come
+first and are cacheable, so the cache boundary falls after the instruction block and the
+per-window shots follow it.
 
 ## Two deliberate choices
 
@@ -34,10 +29,10 @@ and that is corrected by majority vote in the assembler, in code, deterministica
 
 ## Validated against the real renderer
 
-Not assumed: driven through a real `DraftContentRequest` → `PromptContent` → `render()`
-and the resulting IR inspected. A 23-image window produced 2 IR messages and 49 user
-parts (23 images, 26 texts) with 34 segments correctly skipped, and label/image
-alternation confirmed.
+Not assumed: the "Rendered shape" block below is produced by driving the body through
+`domain.renderer.render` (`tools/gen_shipped_prompt_ir.py --check` keeps it current). Two
+placeholder shots of two frames each give 4 image parts in the user message, alternating
+with their labels, after the cached instruction block.
 
 ## Measured behaviour
 
@@ -46,3 +41,13 @@ output tokens) opened a new scene at the black frame, continued through a seven-
 montage, cut at a location change, and correctly kept a shot/reverse-shot dialogue run
 as a single scene. The following window resolved its first shot as
 `continues_previous` via the carried context shot.
+
+## Rendered shape
+
+<!-- ir-shape:begin -->
+Version 1.0.0, driven through `domain.renderer.render` by `tools/gen_shipped_prompt_ir.py` with placeholder values:
+
+2 message(s), 5 text part(s), 4 media part(s), 1 cache boundary; ~5183 estimated tokens with placeholder values; inline output schema. Media placed by the body: ['shots.frames']; attached by purpose: none.
+- message 1 `system`: 1 text part(s), 20510 chars
+- message 2 `user`: 4 text part(s), 211 chars; 4 media part(s) (image:shots.frames/context, image:shots.frames/context, image:shots.frames/context, image:shots.frames/context); 1 cache boundary
+<!-- ir-shape:end -->

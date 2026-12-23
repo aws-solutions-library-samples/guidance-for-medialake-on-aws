@@ -194,6 +194,58 @@ def source_search_text(display: dict[str, Any], predicates: dict[str, Any]) -> s
     return " ".join(dict.fromkeys(p for p in parts if p))
 
 
+#: Stamp origin -> the actor type a reader is told. The Activity plane's vocabulary
+#: (``domain.activity.ACTOR_TYPES``), so a link and its Activity row name the same actor
+#: the same way.
+_LINKED_BY_TYPES = frozenset(
+    {"user", "api_key", "service", "system", "pipeline", "agent", "connector"}
+)
+
+
+def linked_by(stamp: dict[str, Any] | None, created_by: Any = "") -> dict[str, str]:
+    """``{type, id, name, execution_id}`` for the actor that made a link.
+
+    Read from the link's provenance stamp, the one verified statement of who caused the
+    write. ``name`` is the pipeline's or agent's name AS IT WAS when the link was written
+    (``nameAtWrite``), so a later rename does not rewrite history; it is empty for a
+    person, whose name the reader resolves from the directory, and for the system.
+    ``execution_id`` is the pipeline run to open, when there was one.
+
+    A link with no stamp (written before stamping) yields ``type: ""``: the reader then
+    knows only the id and must not guess what kind of thing it names.
+    """
+    stamp = stamp if isinstance(stamp, dict) else {}
+    actor = stamp.get("actor") if isinstance(stamp.get("actor"), dict) else {}
+    actor_id = str(actor.get("id") or created_by or "")
+    if not stamp:
+        return {"type": "", "id": actor_id, "name": "", "execution_id": ""}
+
+    origin = str(stamp.get("origin") or "system")
+    kind = str(actor.get("kind") or "")
+    actor_type = {
+        "user": "api_key" if kind == "api_key" else "user",
+        "system": "service" if kind == "service" else "system",
+    }.get(origin, origin)
+    if actor_type not in _LINKED_BY_TYPES:
+        actor_type = "system"
+
+    run = stamp.get("writerRun") if isinstance(stamp.get("writerRun"), dict) else {}
+    agent_run = stamp.get("agentRun") if isinstance(stamp.get("agentRun"), dict) else {}
+    name = ""
+    if run:
+        pipeline = run.get("pipeline") if isinstance(run.get("pipeline"), dict) else {}
+        name = str(pipeline.get("nameAtWrite") or "")
+    elif agent_run:
+        agent = agent_run.get("agent") if isinstance(agent_run.get("agent"), dict) else {}
+        name = str(agent.get("nameAtWrite") or "")
+    return {
+        "type": actor_type,
+        "id": actor_id,
+        "name": name.strip(),
+        "execution_id": str(run.get("executionId") or ""),
+    }
+
+
 def build_relationship_doc(
     forward: dict[str, Any],
     source_display: dict[str, Any],
@@ -223,6 +275,11 @@ def build_relationship_doc(
         "edge_metadata": forward.get("metadata") or {},
         "created_at": forward.get("created_at", ""),
         "created_by": forward.get("created_by", ""),
+        # WHO made the link, named. ``created_by`` is a bare actor id: a pipeline's id
+        # or a user's, with nothing to say which, so a reader could only print it raw.
+        # Not in the index mapping: the relationship mapping is ``dynamic: false``, so
+        # this rides ``_source`` unindexed, which is all a display block needs.
+        "linked_by": linked_by(forward.get("provenance"), forward.get("created_by")),
         "source_display": source_display,
         "target_display": target_display,
         "projected_at": projected_at,

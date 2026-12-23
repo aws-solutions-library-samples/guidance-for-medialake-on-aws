@@ -83,6 +83,16 @@ as every entities id is) and seeded by `ApiStack._seed_service_registry` with th
 `reviews:read` read a review of the tenant in its proof without the participant check, and
 nothing else (it cannot decide, comment or annotate).
 
+One service id is not per stack: `release-flags-reader`
+(`ServiceIdentity.RELEASE_FLAGS_READER`). Every role of a stack that deploys after the API
+carries it beside the stack's own ids, and so do the search category roles and the Neptune
+roles, so any platform function can read the release flags
+(`POST /config/ofrep/v1/evaluate/flags`) whatever service it belongs to. It is seeded with an
+empty ceiling, and the authorizer refuses it on every other route before the route table is
+read (`route_permissions.release_flags_reader_may_call`), the permission-less routes
+included. The stacks that deploy before the API carry no id
+(`ServiceIdentity.NO_RELEASE_FLAG_READERS`).
+
 ## Coarse route authorization
 
 The authorizer parses the method ARN, resolves a declared route requirement from

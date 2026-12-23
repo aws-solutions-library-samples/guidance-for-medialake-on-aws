@@ -26,7 +26,10 @@ import {
     getProvider,
     updateProvider,
 } from '../../infra/catalog-repository.js';
+import { seedBuiltInAliases } from './builtin-aliases.js';
+import { recheckAliasesAfterSync } from './alias-recheck.js';
 import { publishEvent, publishEvents } from '../../infra/event-publisher.js';
+import { deleteCollectionResources, markStale, runPrepare } from '../../application/library-resources.js';
 import { syncBedrockModels } from './sync-bedrock.js';
 import { syncFireworksModels } from './sync-fireworks.js';
 import { syncMetaModels } from './sync-meta.js';
@@ -660,8 +663,42 @@ export async function syncProvider(provider: Provider): Promise<void> {
     // 6. Update provider sync timestamp
     await updateProviderSyncStatus(tenantId, providerId, discoveredModels.length);
 
+    // 6a. Built-in aliases: seeded against the tenant's Bedrock catalog. Run on
+    // every Bedrock sync, not only the first: the seeder is idempotent, and a model
+    // that appears later is what turns a not-ready alias ready.
+    if (provider.type === 'bedrock') {
+        try {
+            await seedBuiltInAliases(tenantId, catalogProviderId as ProviderType, region, discoveredModels);
+        } catch (error) {
+            // Never fails the sync: the catalog is written; the aliases are retried next run.
+            logger.error('Built-in alias seeding failed', {
+                tenantId,
+                providerId,
+                error: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
+
     // 7. Publish all events (ModelStatusChanged + CatalogSynced)
     await publishEvents(result.events);
+
+    // 7a. Aliases that route to a model this sync changed are re-checked against
+    // their followers and the owners told what became cannot_run.
+    const changedModelIds = new Set(
+        result.events
+            .filter((e) => e.detailType === 'ModelStatusChanged')
+            .map((e) => (e as { modelId: string }).modelId),
+    );
+    if (changedModelIds.size) {
+        try {
+            await recheckAliasesAfterSync(tenantId, changedModelIds);
+        } catch (error) {
+            logger.error('Alias re-check after sync failed', {
+                providerId,
+                error: error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
 
     logger.info('Provider sync completed', {
         providerId,
@@ -690,9 +727,62 @@ const PRICE_ONLY_TYPES = new Set<string>(['aws-transcribe']);
 export const RUNTIME_DEPLOYMENT_EVENT = 'ModelDeploymentStatusChanged';
 
 const lambdaHandler = async (_event: ScheduledEvent | Record<string, unknown>, _context: Context): Promise<void> => {
+    // A buffered subscription (EventBridge → SQS → here) delivers a batch of records
+    // whose bodies are the EventBridge events; each is handled as if it arrived
+    // directly. A record that throws fails the whole batch, which SQS redelivers;
+    // the buffered consumers below (library prepare, collection events) are
+    // idempotent, so a redelivery is harmless.
+    const records = (_event as { Records?: { body?: string }[] }).Records;
+    if (Array.isArray(records)) {
+        for (const record of records) {
+            if (!record.body) continue;
+            await lambdaHandler(JSON.parse(record.body) as Record<string, unknown>, _context);
+        }
+        return;
+    }
+
     // Detect if this is a ProviderCreated event (immediate sync)
     const detail = (_event as Record<string, unknown>).detail as Record<string, unknown> | undefined;
     const detailType = (_event as Record<string, unknown>)['detail-type'] as string | undefined;
+
+    if (detailType === 'LibraryPrepareRequested' && detail) {
+        // A reference library prepare: create the provider resource from
+        // the collection's samples, register it, write `ready`. Runs here because this
+        // Lambda already holds every provider's credentials path.
+        const row = await runPrepare({
+            tenantId: String(detail.tenantId),
+            collectionId: String(detail.collectionId),
+            providerId: String(detail.providerId),
+        });
+        logger.info('Library prepare finished', { status: row.status, collectionId: row.collectionId });
+        return;
+    }
+
+    if (
+        (detailType === 'CollectionItemAdded' || detailType === 'CollectionItemRemoved') &&
+        detail
+    ) {
+        // The item set changed, so every prepared resource built from it is stale.
+        // Rows of a collection that is not a library are simply absent.
+        const marked = await markStale(
+            String(detail.tenant_id ?? detail.tenantId),
+            String(detail.collection_id ?? detail.collectionId),
+        );
+        if (marked) logger.info('Library resources marked stale', { marked, detailType });
+        return;
+    }
+
+    if (detailType === 'CollectionPurged' && detail) {
+        // Only the PURGE deletes provider resources: a soft delete is recoverable, and a
+        // recovered library should still work. `CollectionPurged` is emitted once per
+        // collection removed from a purged subtree.
+        const result = await deleteCollectionResources(
+            String(detail.tenant_id ?? detail.tenantId),
+            String(detail.collection_id ?? detail.collectionId),
+        );
+        logger.info('Purged collection resources removed', result);
+        return;
+    }
 
     if (detailType === 'ManualSyncRequested' && detail) {
         // Manual sync is an explicit user action: unlike ProviderCreated it does

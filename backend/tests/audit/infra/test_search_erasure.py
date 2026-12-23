@@ -1,4 +1,4 @@
-"""Tenant erasure of the OpenSearch audit-logs and activity-logs documents."""
+"""Tenant erasure of the OpenSearch activity-events documents."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from domain.exceptions import FgacDenialError, OpenSearchError
 from infra import search_erasure
 from opensearchpy.exceptions import AuthorizationException, OpenSearchException
 
-KEPT = ["TenantDeletionRequested", "TenantDataErased", "TenantErasureVerified"]
+KEPT = ["TenantDeleted", "TenantDeletionRequested", "TenantDataErased", "TenantErasureVerified"]
 
 
 DENIED = "no permissions for [indices:admin/refresh]"
@@ -46,7 +46,7 @@ class FakeClient:
         return {"count": self._remaining[i]}
 
     def search(self, index, body, **_kw):
-        return {"hits": {"hits": self._kept if "audit" in index else []}}
+        return {"hits": {"hits": self._kept}}
 
     def bulk(self, body, **kw):
         _no_refresh(kw)
@@ -54,11 +54,18 @@ class FakeClient:
         return {"errors": False, "items": []}
 
 
-def test_deletes_the_tenant_from_both_streams_except_the_kept_events():
+def test_deletes_the_tenant_from_every_generation_except_the_kept_events():
+    """Every pattern is swept — including the legacy pre-rebuild families, whose
+    indexes still hold tenant PII on an upgraded deployment (a wildcard matching
+    no index is a no-op)."""
     client = FakeClient()
     deleted = search_erasure.erase_tenant_search_documents(client, "t-1")
-    assert [c["index"] for c in client.dbq[:1]] == ["audit-logs-*"]
-    assert {c["index"] for c in client.dbq} == {"audit-logs-*", "activity-logs-*"}
+    assert {c["index"] for c in client.dbq} == set(search_erasure.INDEX_PATTERNS)
+    assert set(search_erasure.INDEX_PATTERNS) == {
+        "activity-events-*",
+        "audit-logs-*",
+        "activity-logs-*",
+    }
     query = client.dbq[0]["body"]["query"]["bool"]
     assert query["filter"] == [{"term": {"tenant_id": "t-1"}}]
     assert query["must_not"] == [{"terms": {"detail_type": KEPT}}]
@@ -78,7 +85,7 @@ def test_delete_by_query_is_bounded_and_does_not_slice():
 def test_repeats_until_a_pass_deletes_nothing():
     client = FakeClient(deleted=(5000, 2000, 0, 0, 0))
     assert search_erasure.erase_tenant_search_documents(client, "t-1") == 7000
-    assert len([c for c in client.dbq if c["index"] == "audit-logs-*"]) == 3
+    assert len([c for c in client.dbq if c["index"] == "activity-events-*"]) == 3
 
 
 def test_a_bulk_failure_in_the_delete_raises():
@@ -97,7 +104,9 @@ def test_documents_left_after_the_passes_raise_after_bounded_count_retries():
 def test_the_count_waits_for_the_deletes_to_become_visible():
     client = FakeClient(remaining=[4, 2, 0])
     assert search_erasure.erase_tenant_search_documents(client, "t-1") == 3
-    assert client.counts == 4  # three on audit-logs, then activity-logs reads 0
+    # Two non-zero counts then the refresh lands, plus one clean count for each
+    # of the remaining (legacy) patterns.
+    assert client.counts == 3 + (len(search_erasure.INDEX_PATTERNS) - 1)
 
 
 def test_intermediate_counts_log_below_error_and_only_the_final_failure_raises(caplog):
@@ -133,28 +142,18 @@ def test_documents_that_become_searchable_after_the_delete_are_deleted_in_a_new_
     count, and waiting never removes it, so every count of the old loop failed."""
     import logging
 
-    class Router:
-        def __init__(self):
-            self.audit = LateIndex(searchable=3, late=2)
-            self.activity = LateIndex(0, 0)
-
-        def __getattr__(self, name):
-            def call(index, *a, **kw):
-                target = self.audit if index.startswith("audit") else self.activity
-                return getattr(target, name)(index, *a, **kw)
-
-            return call
-
-    router = Router()
+    client = LateIndex(searchable=3, late=2)
     with caplog.at_level(logging.INFO):
-        deleted = search_erasure.erase_tenant_search_documents(router, "t-1")
+        deleted = search_erasure.erase_tenant_search_documents(client, "t-1")
     assert deleted == 5
-    assert router.audit.searchable == 0
+    assert client.searchable == 0
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 def test_no_call_asks_for_a_refresh():
-    client = FakeClient(kept_hits=[{"_index": "audit-logs-000001", "_id": "e1", "_source": {}}])
+    client = FakeClient(
+        kept_hits=[{"_index": "activity-events-000001", "_id": "e1", "_source": {}}]
+    )
     search_erasure.erase_tenant_search_documents(client, "t-1")
     assert all("refresh" not in c for c in client.dbq)
     assert not hasattr(client, "refresh") and client.bulk_bodies
@@ -162,7 +161,7 @@ def test_no_call_asks_for_a_refresh():
 
 def test_a_refresh_request_would_be_denied():
     with pytest.raises(AuthorizationException):
-        FakeClient().delete_by_query("audit-logs-*", {}, refresh=True)
+        FakeClient().delete_by_query("activity-events-*", {}, refresh=True)
 
 
 def test_a_denied_delete_is_a_fgac_denial():
@@ -178,23 +177,31 @@ def test_a_denied_delete_is_a_fgac_denial():
 
 def test_a_kept_event_is_rewritten_without_personal_fields():
     hit = {
-        "_index": "audit-logs-000001",
+        "_index": "activity-events-000001",
         "_id": "e1",
         "_source": {
             "event_id": "e1",
             "tenant_id": "t-1",
             "detail_type": "TenantDeletionRequested",
-            "performed_by": "ann@example.com",
+            "actor_id": "user:u-ann",
+            "actor_label": "Ann Smith",
+            "resource_id": "t-1",
+            "resource_label": "Acme",
+            "summary": "Ann Smith requested_deletion tenant Acme",
             "detail": {"tenant_id": "t-1", "requested_by": "ann@example.com", "name": "Acme"},
         },
     }
     client = FakeClient(kept_hits=[hit])
     search_erasure.erase_tenant_search_documents(client, "t-1")
     action, doc = client.bulk_bodies[0]
-    assert action == {"index": {"_index": "audit-logs-000001", "_id": "e1"}}
+    assert action == {"index": {"_index": "activity-events-000001", "_id": "e1"}}
     assert doc["detail"] == {"tenant_id": "t-1", "requested_by": ""}
-    assert "performed_by" not in doc
+    # Who acted stays, by id only: the kept row records who deleted the tenant.
+    assert doc["actor_id"] == "user:u-ann"
+    assert doc["actor_label"] == "" and doc["resource_label"] == ""
+    assert doc["summary"] == "TenantDeletionRequested"
     assert "ann@example.com" not in str(doc) and "Acme" not in str(doc)
+    assert "Ann Smith" not in str(doc)
 
 
 class TransportError(OpenSearchException):
@@ -228,8 +235,7 @@ def test_delete_by_query_holds_small_short_lived_scroll_contexts():
     call = client.dbq[0]
     assert call["scroll_size"] == search_erasure.SCROLL_SIZE <= 500
     assert call["scroll"] == search_erasure.SCROLL_KEEPALIVE
-    # One pattern at a time: no call names both streams.
-    assert {c["index"] for c in client.dbq} == {"audit-logs-*", "activity-logs-*"}
+    assert {c["index"] for c in client.dbq} == set(search_erasure.INDEX_PATTERNS)
 
 
 def test_a_429_is_retried_with_a_warning_per_retry_and_no_error(caplog, monkeypatch):

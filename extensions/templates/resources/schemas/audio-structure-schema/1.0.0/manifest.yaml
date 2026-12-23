@@ -1,0 +1,21 @@
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: audio-structure-schema
+  name: Audio Structure
+  kind: schema
+  description: >-
+    Asset-whole summary of a song-structure analysis: model, ensemble, whether the separation stems were reused, and the per-region tempo and section counts.
+  category: audio
+  tags: [audio, structure, music, schema, governed]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/audio-structure-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

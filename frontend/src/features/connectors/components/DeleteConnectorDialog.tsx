@@ -25,7 +25,6 @@ import {
   toast,
 } from '@/shared/components/ui/primitives';
 import { Label } from '@/config/design-system';
-import { Link } from '@tanstack/react-router';
 import { usePermission } from '@/authorization';
 import {
   CLEANUP_GIVE_UP_MS,
@@ -34,12 +33,11 @@ import {
   isCleanupInProgress,
   isForbidden,
   parseForcedDelete,
-  targetedBy,
   type ForcedDeleteOutcome,
 } from '../model/targeted';
 import { deleteSourceNoteKey } from '../model/typePages';
 import {
-  useConnectors,
+  useConnector,
   useDeleteConnector,
   useRefreshConnector,
   type ConnectorDeletionMode,
@@ -56,38 +54,6 @@ interface DeleteConnectorDialogProps {
 
 const MODES: ConnectorDeletionMode[] = ['keep_assets', 'orphan_assets', 'archive_assets'];
 
-/** Which connectors copy into this one, by name, each opening its own page. */
-function TargetedNotice({ connectorIds }: { connectorIds: string[] }) {
-  const { t } = useI18n('settings');
-  const { data } = useConnectors();
-  const names = new Map((data ?? []).map((c) => [c.connectorId, c.name]));
-  return (
-    <div
-      role="alert"
-      className="mt-4 rounded-lg border border-danger/40 bg-danger/10 p-3"
-      data-testid="connector-delete-targeted"
-    >
-      <p className="text-sm font-medium text-danger">{t('CONNECTORS.DELETE_DIALOG.TARGETED')}</p>
-      <p className="mt-1 text-xs text-text-secondary">
-        {t('CONNECTORS.DELETE_DIALOG.TARGETED_HINT')}
-      </p>
-      <ul className="mt-2 space-y-0.5 text-sm">
-        {connectorIds.map((id) => (
-          <li key={id}>
-            <Link
-              to="/settings/connectors/$connectorId"
-              params={{ connectorId: id }}
-              className="text-primary hover:underline"
-            >
-              {names.get(id) ?? id}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export function DeleteConnectorDialog({
   connector,
   isOpen,
@@ -97,7 +63,6 @@ export function DeleteConnectorDialog({
   const { t } = useI18n('settings');
   const [mode, setMode] = useState<ConnectorDeletionMode>('keep_assets');
   const [nameConfirmation, setNameConfirmation] = useState('');
-  const [targeted, setTargeted] = useState<string[] | null>(null);
   // While the connector's worker cleans up: the delete is sent again on a timer.
   const [cleaningState, setCleaning] = useState(false);
   const [cleanupTimedOut, setCleanupTimedOut] = useState(false);
@@ -108,6 +73,11 @@ export function DeleteConnectorDialog({
   const [forceForbidden, setForceForbidden] = useState(false);
   const [forced, setForced] = useState<ForcedDeleteOutcome | null>(null);
   const deleteConnector = useDeleteConnector();
+  // A list row carries no declaration; the note about the customer's own deployment
+  // depends on it (a declared `setup`), so the detail is read while the dialog is open.
+  const { data: detail } = useConnector(
+    isOpen && connector && !connector.declaration ? connector.connectorId : ''
+  );
   const refreshConnector = useRefreshConnector();
   const { can } = usePermission();
   const canForce = can('manage', 'Connector');
@@ -167,10 +137,7 @@ export function DeleteConnectorDialog({
           setCleanupFailed(true);
           return;
         }
-        // Other connectors copy into this one: say which, instead of a bare failure.
-        const copiers = targetedBy(error);
-        if (copiers) setTargeted(copiers);
-        else toast.error(t('CONNECTORS.TOAST.DELETE_FAILED'));
+        toast.error(t('CONNECTORS.TOAST.DELETE_FAILED'));
       },
     });
   };
@@ -196,7 +163,6 @@ export function DeleteConnectorDialog({
 
   const handleConfirm = () => {
     stopRetrying();
-    setTargeted(null);
     setCleanupTimedOut(false);
     setCleanupFailed(false);
     setConfirmingForce(false);
@@ -295,7 +261,12 @@ export function DeleteConnectorDialog({
             {t(`CONNECTORS.DELETE_DIALOG.WARNING_${mode.toUpperCase()}`)}
           </p>
           <p className="text-xs text-text-secondary mt-1">
-            {t(deleteSourceNoteKey(connector.connectorType))}
+            {t(
+              deleteSourceNoteKey({
+                ...connector,
+                declaration: connector.declaration ?? detail?.declaration,
+              })
+            )}
           </p>
         </div>
 
@@ -314,7 +285,6 @@ export function DeleteConnectorDialog({
         </div>
       </div>
 
-      {targeted && <TargetedNotice connectorIds={targeted} />}
       {cleaning && (
         <p
           role="status"

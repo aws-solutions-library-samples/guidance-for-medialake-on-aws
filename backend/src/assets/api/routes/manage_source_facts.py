@@ -13,6 +13,14 @@ connector needs neither ``assets:update`` nor ``assets:delete``:
   ``keep`` (the default) the asset is only marked.
 * ``removedAtSource: false`` clears the mark and restores the asset when it was trashed
   by this route. A person's own trash stays trashed.
+* ``location: {key, versionId?, state}`` (``key`` 1 to 1,024 bytes, ``state``
+  ``available`` or ``deleted``) writes or updates the asset's Original location: on its
+  source component, under the caller's source root ``source:{callerConnectorId}``, with
+  the address built from that root (``domain.original_location``). ``removedAtSource:
+  true`` makes it ``deleted``; a new ``versionId`` moves its ``objectVersionId``. The
+  copy's own location never changes. 409 ``SOURCE_ROOT_NOT_FOUND`` (the connector's
+  source root is not projected yet) and 409 ``SOURCE_COMPONENT_NOT_FOUND`` change
+  nothing and can be retried.
 
 Who may write: the route's service capability (``assets.source-facts:write``) is checked
 by the authorizer and again here, and the caller must be the Worker of the connector
@@ -42,15 +50,20 @@ from aws_lambda_powertools.event_handler.exceptions import NotFoundError
 from domain import source_facts as sf
 from domain.caller_connector import caller_connector_id
 from domain.events import AssetUpdated
+from domain.original_location import MAX_KEY_BYTES, key_is_valid
 from domain.source_facts_service import (
+    SourceComponentMissing,
     SourceFactsForbidden,
     SourceFactsNotFound,
     SourceFactsRaceLost,
+    SourceRootMissing,
     apply_source_facts,
 )
 from handler import app, tracer
 from infra.event_outbox import publish_committed
 from infra.repositories import AssetRepository, SourceFactsRaced
+from infra.root_directory import RootDirectory
+from infra.storage_root_repository import StorageRootRepository
 from pydantic import Field, field_validator, model_validator
 
 from shared_utilities import error_response, get_current_context, json_response, parse_request_body
@@ -62,12 +75,33 @@ from shared_utilities.time_utils import utc_iso
 logger = Logger(child=True)
 
 _repository = AssetRepository(os.environ.get("ASSETS_TABLE_NAME", ""))
+_roots = RootDirectory(StorageRootRepository(os.environ.get("ASSETS_TABLE_NAME", "")))
 
 #: The service capability this route requires (granted to connector Workers only).
 SOURCE_FACTS_WRITE = "assets.source-facts:write"
 
 SOURCE_FACTS_STALE = "SOURCE_FACTS_STALE"
 SOURCE_FACTS_IDENTITY = "SOURCE_FACTS_IDENTITY_MISMATCH"
+SOURCE_ROOT_MISSING = "SOURCE_ROOT_NOT_FOUND"
+SOURCE_COMPONENT_MISSING = "SOURCE_COMPONENT_NOT_FOUND"
+
+
+class SourceLocationReport(BaseRequest):
+    """Where the file is in the source system, for the asset's Original location."""
+
+    # The key is the source's own name, kept byte for byte: no whitespace stripping.
+    model_config = {**BaseRequest.model_config, "str_strip_whitespace": False}
+
+    key: str
+    version_id: str | None = Field(default=None, min_length=1, max_length=256)
+    state: Literal["available", "deleted"]
+
+    @field_validator("key")
+    @classmethod
+    def _key_bytes(cls, value: str) -> str:
+        if not key_is_valid(value):
+            raise ValueError(f"key must be 1 to {MAX_KEY_BYTES} bytes")
+        return value
 
 
 class PutSourceFactsRequest(BaseRequest):
@@ -87,6 +121,8 @@ class PutSourceFactsRequest(BaseRequest):
     removed_at_source: bool | None = None
     on_removed: Literal["keep", "trash"] | None = None
     follow_name: bool | None = None
+    #: Where the file is in the source; written as the asset's Original location.
+    location: SourceLocationReport | None = None
 
     @field_validator("name")
     @classmethod
@@ -126,9 +162,19 @@ def _report(body: PutSourceFactsRequest) -> dict:
             "removed_at_source": body.removed_at_source,
             "on_removed": body.on_removed,
             "follow_name": body.follow_name,
+            "location": _location(body.location),
         }.items()
         if value is not None
     }
+
+
+def _location(location: SourceLocationReport | None) -> dict | None:
+    if location is None:
+        return None
+    out = {"key": location.key, "state": location.state}
+    if location.version_id:
+        out["version_id"] = location.version_id
+    return out
 
 
 @app.put("/assets/<asset_id>/source-facts")
@@ -152,6 +198,19 @@ def put_source_facts(asset_id: str):
             report=_report(body),
             raced=SourceFactsRaced,
             now_iso=utc_iso(),
+            source_root=lambda root_id: _roots.get(ctx.tenant_id, root_id),
+        )
+    except SourceRootMissing:
+        return error_response(
+            status_code=409,
+            code=SOURCE_ROOT_MISSING,
+            message="This connector's source root is not known yet; retry the report",
+        )
+    except SourceComponentMissing:
+        return error_response(
+            status_code=409,
+            code=SOURCE_COMPONENT_MISSING,
+            message="The asset has no source/original component for the Original location",
         )
     except SourceFactsNotFound as exc:
         raise NotFoundError(f"Asset {asset_id} not found") from exc

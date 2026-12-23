@@ -19,7 +19,7 @@ from medialake_node_core.provenance import contribution_from_result, normalize_c
 
 MODELS_RESULT = {
     "provider": {"id": "twelvelabs", "modelId": "pegasus1.5", "region": "us-east-1"},
-    "diagnostics": {"invocationId": "inv-1", "promptVersion": 4, "enforcementMode": "tool"},
+    "diagnostics": {"invocationId": "inv-1", "promptVersion": "4.0.0", "enforcementMode": "tool"},
     "generation": {
         "invocationId": "inv-1",
         "invokedAt": "2026-10-02T21:20:10.000Z",
@@ -33,7 +33,7 @@ MODELS_RESULT = {
         "prompt": {
             "kind": "prompt",
             "id": "01M3DPF5QVE85DQ512P6KMSZPW",
-            "version": 4,
+            "version": "4.0.0",
             "coordinate": "news-segment-metadata",
             "nameAtWrite": "News Segment Metadata",
         },
@@ -53,14 +53,14 @@ CONTRIBUTION = {
     "prompt": {
         "kind": "prompt",
         "id": "01M3DPF5QVE85DQ512P6KMSZPW",
-        "version": 4,
+        "version": "4.0.0",
         "coordinate": "news-segment-metadata",
         "nameAtWrite": "News Segment Metadata",
     },
 }
 LEGACY_BLOCK = {
     "promptId": "01M3DPF5QVE85DQ512P6KMSZPW",
-    "promptVersion": 4,
+    "promptVersion": "4.0.0",
     "providerId": "twelvelabs",
     "modelId": "pegasus1.5",
     "invocationId": "inv-1",
@@ -117,7 +117,7 @@ class TestContributionFromResult:
             "coordinate": "twelvelabs/pegasus1.5",
             "nameAtWrite": "",
         }
-        assert out["prompt"] == {"kind": "prompt", "id": "p", "version": 4, "nameAtWrite": ""}
+        assert out["prompt"] == {"kind": "prompt", "id": "p", "version": "4.0.0", "nameAtWrite": ""}
 
     def test_nothing_to_attribute_is_none(self):
         assert contribution_from_result({"provider": {}}, role="r") is None
@@ -129,11 +129,14 @@ class TestLegacyAdapter:
         assert contribution_to_generated_by(CONTRIBUTION) == LEGACY_BLOCK
 
     def test_snake_and_camel_legacy_blocks_normalise(self):
-        assert to_wire_generated_by({"prompt_id": "p", "promptVersion": "3", "hops": 2}) == {
+        # A version is carried as the string it is (semver since prompts v3); a legacy
+        # integer is stringified, never parsed.
+        assert to_wire_generated_by({"prompt_id": "p", "promptVersion": "3.1.0", "hops": 2}) == {
             "promptId": "p",
-            "promptVersion": 3,
+            "promptVersion": "3.1.0",
             "hops": 2,
         }
+        assert to_wire_generated_by({"prompt_id": "p", "promptVersion": 3})["promptVersion"] == "3"
         assert to_wire_generated_by({"hops": 2}) is None
 
     def test_a_forwarded_models_response_is_one_hop_away(self):
@@ -146,12 +149,12 @@ class TestLegacyAdapter:
     def test_pre_contribution_ai_output_is_still_recognized(self):
         legacy_output = {
             "prompt_id": "p-summary",
-            "prompt_diagnostics": {"promptVersion": 3, "enforcementMode": "tool"},
+            "prompt_diagnostics": {"promptVersion": "3.0.0", "enforcementMode": "tool"},
             "provider": {"id": "bedrock", "modelId": "model-1"},
         }
         assert attribution_from_payload(legacy_output) == {
             "promptId": "p-summary",
-            "promptVersion": 3,
+            "promptVersion": "3.0.0",
             "enforcementMode": "tool",
             "providerId": "bedrock",
             "modelId": "model-1",

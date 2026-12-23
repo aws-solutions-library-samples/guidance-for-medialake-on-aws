@@ -33,7 +33,14 @@ def _table():
     )
 
 
-_FAMILIES = ("SETTINGS", "FAV#999#asset#a-1", "FAVKEY#asset#a-1", "RECENT#ASSET#a-1")
+_FAMILIES = (
+    "SETTINGS",
+    "FAV#999#asset#a-1",
+    "FAVKEY#asset#a-1",
+    "RECENT#ASSET#a-1",
+    "SPACEPREF#agents#tabs",
+    "SPACEPREF#shell#last-space",
+)
 
 
 def _seed(table, pk: str) -> None:
@@ -170,3 +177,27 @@ def test_a_queue_batch_reports_only_the_failed_record(worker, monkeypatch):
 
     assert result == {"batchItemFailures": [{"itemIdentifier": "m-1"}]}
     assert _pks(table) == set()
+
+
+def test_space_preferences_go_with_the_partition_and_other_peoples_stay(worker):
+    module, table, _ = worker
+    _seed(table, "TENANT#t-a#USER#u-1")
+    _seed(table, "TENANT#t-a#USER#u-2")
+    _seed(table, "TENANT#t-b#USER#u-1")
+    _run(module, "UserDeleted", tenant_id="t-a", user_id="u-1", identity_deleted=False)
+    left = {(i["PK"], i["SK"]) for i in table.scan()["Items"] if i["SK"].startswith("SPACEPREF#")}
+    assert ("TENANT#t-a#USER#u-1", "SPACEPREF#agents#tabs") not in left
+    assert ("TENANT#t-a#USER#u-1", "SPACEPREF#shell#last-space") not in left
+    assert ("TENANT#t-a#USER#u-2", "SPACEPREF#agents#tabs") in left
+    assert ("TENANT#t-b#USER#u-1", "SPACEPREF#shell#last-space") in left
+
+
+def test_tenant_deletion_removes_every_members_space_preferences(worker):
+    module, table, _ = worker
+    _seed(table, "TENANT#t-a#USER#u-1")
+    _seed(table, "TENANT#t-a#USER#u-2")
+    _seed(table, "TENANT#t-b#USER#u-1")
+    _run(module, "TenantDeletionRequested", tenant_id="t-a")
+    assert {i["PK"] for i in table.scan()["Items"] if i["SK"].startswith("SPACEPREF#")} == {
+        "TENANT#t-b#USER#u-1"
+    }

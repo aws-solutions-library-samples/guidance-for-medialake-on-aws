@@ -256,7 +256,7 @@ class WebSocketApi(Construct):
             ),
         )
 
-        # Route-level throttling (WST-3 / best-practice: protect the WS API from
+        # Route-level throttling (best practice: protect the WS API from
         # abuse without starving connect/disconnect). apigwv2 L2 does not expose
         # per-route throttling, and the L1 ``RouteSettingsProperty`` serialized a
         # camelCase field the CloudFormation Stage handler rejects

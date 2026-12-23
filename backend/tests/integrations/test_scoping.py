@@ -21,7 +21,6 @@ from integrations.domain.models import (
     IntegrationType,
     ShareAccess,
 )
-from integrations.domain.services import CACHE_TTL_SECONDS
 
 
 def _integration(**overrides) -> Integration:
@@ -89,10 +88,6 @@ class TestStatusUnaffected:
 
 
 class TestCredentialCacheWindow:
-    def test_cache_ttl_is_fifteen_minutes(self):
-        """Agreed revocation exposure bound (warm-container lifetime)."""
-        assert CACHE_TTL_SECONDS == 15 * 60
-
     def test_rotation_busts_the_cache(self):
         """TTL alone would leave a rotated credential live for up to 15 minutes."""
         from integrations.domain import services

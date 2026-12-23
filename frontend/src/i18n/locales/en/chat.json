@@ -9,8 +9,7 @@
   "MESSAGE": {
     "YOU": "You",
     "ASSISTANT": "AI Assistant",
-    "EDIT": "Edit message",
-    "PLACEHOLDER": "Type a message, or @ to mention…"
+    "EDIT": "Edit message"
   },
   "PANEL": {
     "OPEN": "Open Chat",
@@ -148,12 +147,9 @@
     "ANALYZING": "Analyzing content...",
     "CREATING": "Creating...",
     "WORKING": "Working...",
-    "RUNNING": "running…",
-    "FAILED": "failed",
     "ARGUMENTS": "Arguments",
     "RESULT": "Result",
     "ERROR": "Error",
-    "REASONING": "Reasoning",
     "SKILL_LOADED": "Used the {{name}} skill",
     "SKILL_REFERENCE_READ": "Read {{path}} from the {{name}} skill"
   },
@@ -247,7 +243,7 @@
     "SAVE_DEFAULT": "Make this my default for {{agent}}"
   },
   "RUN": {
-    "FAILED": "The answer couldn't finish. Use Retry on the message to try again.",
+    "FAILED": "The answer couldn't finish.",
     "STILL_WORKING": "Still working…",
     "STALLED": "This answer has stalled."
   },
@@ -282,9 +278,47 @@
     "CHILD_FAILED": "failed",
     "CHILD_CANCELLED": "cancelled",
     "CHILD_PARTIAL": "partly done",
-    "CHILD_OUTCOME_UNKNOWN": "outcome unknown",
-    "SUMMARY_one": "{{count}} step",
-    "SUMMARY_other": "{{count}} steps"
+    "CHILD_OUTCOME_UNKNOWN": "outcome unknown"
+  },
+  "TURN": {
+    "WORKING_one": "Working · {{count}} step",
+    "WORKING_other": "Working · {{count}} steps",
+    "WORKED_one": "Worked · {{count}} step",
+    "WORKED_other": "Worked · {{count}} steps",
+    "WORKED_FOR_one": "Worked for {{seconds}} s · {{count}} step",
+    "WORKED_FOR_other": "Worked for {{seconds}} s · {{count}} steps"
+  },
+  "STEP": {
+    "RUNNING": "Running",
+    "FAILED": "Failed",
+    "WAITING": "Needs your input",
+    "DONE": "Done",
+    "DETAILS": "Details",
+    "RESULTS_one": "{{count}} result",
+    "RESULTS_other": "{{count}} results",
+    "OPEN_RESULTS": "Results"
+  },
+  "CODE": {
+    "COPY": "Copy",
+    "COPY_CODE": "Copy code",
+    "COPIED": "Copied",
+    "PLAIN": "text"
+  },
+  "THOUGHT": {
+    "PLAIN": "Thought",
+    "FOR": "Thought for {{seconds}} s"
+  },
+  "BRANCH": {
+    "PREVIOUS": "Previous version",
+    "NEXT": "Next version"
+  },
+  "LIVE": {
+    "FINISHED": "Reply finished",
+    "NEEDS_INPUT": "Needs your input",
+    "FAILED": "Reply failed"
+  },
+  "THREAD": {
+    "SCROLL_TO_END": "Scroll to latest"
   },
   "TOOLS_PICKER": {
     "BUTTON_LABEL": "Tools: {{count}} on",
@@ -328,7 +362,9 @@
     "PAUSED": "The answer waits until you connect."
   },
   "COMPOSER": {
-    "NO_MODEL": "No model is available for this assistant. Ask an admin to allow one."
+    "NO_MODEL": "No model is available for this assistant. Ask an admin to allow one.",
+    "PLACEHOLDER": "Message the agent, or type # to mention",
+    "MENTION": "Mention an asset or collection"
   },
   "DOCK": {
     "LABEL": "Ask the assistant",
@@ -353,5 +389,28 @@
   "CONFIRM": {
     "REMEMBER": "Don't ask again in this chat",
     "DECLINE": "Decline"
+  },
+  "PROMPT": {
+    "OPEN": "Use a prompt",
+    "TITLE": "Use a prompt",
+    "DESC": "Pick a prompt from the catalog, fill in its variables, and the assistant will use it with the assets in this conversation. Type /prompt in the message box to open this from the keyboard.",
+    "SEARCH": "Search prompts…",
+    "SEARCH_FAILED": "The prompt catalog could not be loaded.",
+    "NO_VERSION": "This prompt has no published version yet.",
+    "MODE_APPLY": "The assistant will apply this prompt itself",
+    "MODE_RUN": "This prompt will run on a model (the assistant asks you to approve the run)",
+    "RUN_REASON": {
+      "PRODUCES_MEDIA": "It produces media, which needs a generation model.",
+      "SEGMENTATION": "It segments a video, which needs a video model.",
+      "LIBRARY": "It uses a reference library, which needs a model run.",
+      "STRICT_JSON": "It requires strict JSON output.",
+      "MEDIA_MISSING": "A media variable has no asset from this conversation yet."
+    },
+    "FORCE_RUN": "Run on a model instead of applying",
+    "MODEL": "Model",
+    "MODEL_DEFAULT": "Recommended model",
+    "MISSING": "Required: {{names}}",
+    "SEND_APPLY": "Apply",
+    "SEND_RUN": "Run"
   }
 }

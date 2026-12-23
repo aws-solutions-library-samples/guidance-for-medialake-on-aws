@@ -1,6 +1,7 @@
 """Permissions domain events — pure Python, no AWS imports."""
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 
 @dataclass
@@ -18,6 +19,12 @@ class PermissionSetCreated:
     metadata_grants_mutated: bool = False
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="PermissionSetCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "permission_set",
+        "resource_id": "permission_set_id",
+        "resource_label": "name",
+    }
 
 
 @dataclass
@@ -36,6 +43,12 @@ class PermissionSetUpdated:
     metadata_grants_mutated: bool = False
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="PermissionSetUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "permission_set",
+        "resource_id": "permission_set_id",
+        "resource_label": "name",
+    }
 
 
 @dataclass
@@ -47,6 +60,12 @@ class PermissionSetDeleted:
     name: str = ""
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="PermissionSetDeleted", init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "permission_set",
+        "resource_id": "permission_set_id",
+        "resource_label": "name",
+    }
 
 
 @dataclass
@@ -58,6 +77,9 @@ class TeamPermissionSetAssigned:
     permission_set_id: str = ""
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="TeamPermissionSetAssigned", init=False)
+    # Legacy propagation duplicate of PrincipalPermissionSetAssigned (emitted
+    # alongside it for TEAM assignments); logging both would double-count the act.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -69,6 +91,9 @@ class TeamPermissionSetUnassigned:
     permission_set_id: str = ""
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="TeamPermissionSetUnassigned", init=False)
+    # Legacy propagation duplicate of PrincipalPermissionSetUnassigned (emitted
+    # alongside it for TEAM unassignments); logging both would double-count the act.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -88,6 +113,11 @@ class PrincipalPermissionSetAssigned:
     permission_set_id: str = ""
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="PrincipalPermissionSetAssigned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "assigned",
+        "resource_type": "permission_set",
+        "resource_id": "permission_set_id",
+    }
 
 
 @dataclass
@@ -100,3 +130,8 @@ class PrincipalPermissionSetUnassigned:
     permission_set_id: str = ""
     source: str = field(default="media-lake.permissions", init=False)
     detail_type: str = field(default="PrincipalPermissionSetUnassigned", init=False)
+    activity: ClassVar[dict] = {
+        "action": "revoked",
+        "resource_type": "permission_set",
+        "resource_id": "permission_set_id",
+    }

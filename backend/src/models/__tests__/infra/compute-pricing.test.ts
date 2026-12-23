@@ -206,7 +206,12 @@ describe('pricing a pooled SageMaker model', () => {
     it('lists every pool type and leaves the base to the cheapest when scaled to zero', async () => {
         stub();
         sagemaker.on(DescribeEndpointCommand).resolves({
-            ProductionVariants: [{ InstancePools: [{ InstanceType: 'ml.p5.4xlarge', CurrentInstanceCount: 0 }] }],
+            ProductionVariants: [
+                {
+                    VariantName: 'AllTraffic',
+                    InstancePools: [{ InstanceType: 'ml.p5.4xlarge', CurrentInstanceCount: 0 }],
+                },
+            ],
         });
         const rates = await fetchInternalModelRates('us-east-1', [{ modelId: 'm', billing: pooled }]);
         expect(rates.m.rates).toEqual({});
@@ -217,7 +222,12 @@ describe('pricing a pooled SageMaker model', () => {
     it('uses the type that is serving when the endpoint is running', async () => {
         stub();
         sagemaker.on(DescribeEndpointCommand).resolves({
-            ProductionVariants: [{ InstancePools: [{ InstanceType: 'ml.p4de.24xlarge', CurrentInstanceCount: 1 }] }],
+            ProductionVariants: [
+                {
+                    VariantName: 'AllTraffic',
+                    InstancePools: [{ InstanceType: 'ml.p4de.24xlarge', CurrentInstanceCount: 1 }],
+                },
+            ],
         });
         const rates = await fetchInternalModelRates('us-east-1', [{ modelId: 'm', billing: pooled }]);
         expect(rates.m.rates.perComputeSecond).toBeCloseTo(36 / 3600, 12);

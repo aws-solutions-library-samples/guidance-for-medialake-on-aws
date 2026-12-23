@@ -483,7 +483,7 @@ def test_the_box_workers_triggers_are_the_ones_this_profile_accepts():
         / "extensions"
         / "connectors"
         / "box"
-        / "1.0.0"
+        / "2.0.0"
         / "src"
         / "box_webhooks.py"
     ).read_text()

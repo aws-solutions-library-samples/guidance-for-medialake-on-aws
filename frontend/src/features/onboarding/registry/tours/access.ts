@@ -73,10 +73,10 @@ export const accessTour: TourDefinition = {
     {
       id: 'activity',
       route: '/settings/activity',
-      target: 'audit-header',
+      target: 'activity-header',
       placement: 'bottom',
       optional: true,
-      audience: ({ can }) => can('view_audit', 'AuditLog'),
+      audience: ({ can }) => can('list', 'Activity'),
     },
     { id: 'done' },
   ],

@@ -40,6 +40,10 @@ def push_worker_config(
 ) -> bool:
     """Merge into the connector's worker environment. False when it has no worker yet.
 
+    A settings push (``config``) goes to the control function and then to every function
+    in the record's ``worker_function_names``; the variables go to the control function
+    only.
+
     With ``config``, ``CONNECTOR_CONFIG`` is set from it and the variables that carried
     settings before the declared model are removed
     (:data:`domain.worker_settings.RETIRED_VARIABLES`); with ``None`` it is left as it
@@ -53,6 +57,42 @@ def push_worker_config(
     if not function_name:
         return False
     client = (lambda_client_resolver or lambda_client_for)(dict(connector_item))
+    _merge(
+        client,
+        function_name,
+        connector_item,
+        config,
+        set_variables=set_variables or {},
+        remove_variables=remove_variables,
+        pre_wait=pre_wait,
+    )
+    if config is not None:
+        # A type's other functions (its copy and report functions) read the same settings
+        # from their own environment. Seen on a real Azure connector: the client id typed
+        # after the deployment reached the control function only, so no copy could sign in.
+        # The hooks variables are the control function's alone and are not pushed here.
+        for name in worker_function_names(connector_item):
+            if name != function_name:
+                _merge(client, name, connector_item, config, pre_wait=pre_wait)
+    return True
+
+
+def worker_function_names(connector_item: Mapping[str, Any]) -> list[str]:
+    """The connector's declared worker functions, as its record lists them (``a,b``)."""
+    return [n for n in str(connector_item.get("worker_function_names") or "").split(",") if n]
+
+
+def _merge(
+    client: Any,
+    function_name: str,
+    connector_item: Mapping[str, Any],
+    config: Mapping[str, Any] | None,
+    *,
+    set_variables: Mapping[str, str] | None = None,
+    remove_variables: Collection[str] = (),
+    pre_wait: Mapping[str, int] | None = None,
+) -> None:
+    """Merge into one function's environment; everything not named is kept."""
     waiter = client.get_waiter("function_updated_v2")
     waiter.wait(FunctionName=function_name, WaiterConfig=dict(pre_wait or _WAIT))
     current = client.get_function_configuration(FunctionName=function_name)
@@ -79,7 +119,6 @@ def push_worker_config(
             "removed": sorted(remove_variables),
         },
     )
-    return True
 
 
 def worker_variables(

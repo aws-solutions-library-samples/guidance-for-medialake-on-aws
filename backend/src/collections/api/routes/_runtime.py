@@ -10,6 +10,8 @@ import os
 from typing import Any
 
 import container
+from domain.access import CALLER_SERVICE, CALLER_USER
+from domain.access import caller_from_context as access_caller
 from domain.auto_cover import AutoCoverRecomputer, SearcherHead
 from domain.item_access import Caller, ItemAccess
 from domain.items_service import ItemsService
@@ -48,6 +50,16 @@ def caller_from_context(ctx: RequestContext) -> Caller:
     Teams service (see :func:`container.team_roles_for`) and is ``member`` when it cannot be
     resolved, so a failed lookup never raises a caller's level.
     """
+    # A pipeline node acting as its run-as team or as itself (design: pipeline-run-as):
+    # one rule, in ``domain.access``, says who that is for every Collections route.
+    pipeline = access_caller(ctx)
+    if pipeline.kind != CALLER_USER:
+        return Caller(
+            user_id=pipeline.user_id,
+            tenant_id=pipeline.tenant_id,
+            team_roles=dict(pipeline.team_roles),
+            is_service=pipeline.kind == CALLER_SERVICE,
+        )
     return Caller(
         user_id=ctx.user_id,
         tenant_id=ctx.tenant_id,

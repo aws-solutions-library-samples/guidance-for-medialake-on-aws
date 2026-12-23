@@ -102,7 +102,7 @@ _SENTENCES_DOC = {
 _DIARIZATION_CONFIG = {
     "assetId": "a-1",
     "source": "asset_metadata",
-    "metadataNamespace": "diarization",
+    "metadataNamespace": "speech.diarization-output",
     "bucketField": "diarization_output_bucket",
     "keyField": "diarization_transcript_key",
     "format": "json",
@@ -136,7 +136,7 @@ def test_asset_metadata_mode_composes_uri_and_maps_cues(monkeypatch):
         "s3://example-diarization-output-123456789012-us-east-1/"
         "micro-workflow/speech-diarization/asset/transcripts/final_transcript.json"
     )
-    assert assets.get_metadata_calls == [("a-1", "diarization")]
+    assert assets.get_metadata_calls == [("a-1", "speech.diarization-output")]
 
     cues = json.loads(out.data["transcript"])
     assert len(cues) == 2
@@ -170,7 +170,7 @@ def test_s3_uri_unresolved_variable_raises():
 def test_missing_namespace_raises(monkeypatch):
     monkeypatch.setattr(h, "_load_json_s3", lambda uri: _SENTENCES_DOC)
     assets = _FakeAssets(namespace={}, duration=None)
-    with pytest.raises(ValueError, match="no 'diarization' metadata namespace"):
+    with pytest.raises(ValueError, match="no 'speech.diarization-output' metadata namespace"):
         _run(_DIARIZATION_CONFIG, {"asset_id": "a-1"}, assets=assets)
 
 
@@ -724,7 +724,7 @@ def test_meta_version_reads_the_pinned_version_not_current(monkeypatch):
     out = _run(dict(_CAMEL_CONFIG, metaVersion=3), {"asset_id": "a-1"}, assets=assets)
 
     assert captured["uri"] == "s3://b/v3/final.json"
-    assert assets.get_version_calls == [("a-1", "diarization", 3)]
+    assert assets.get_version_calls == [("a-1", "speech.diarization-output", 3)]
     assert assets.get_metadata_calls == []  # current was never consulted
     assert out.data["cue_count"] == 2
 
@@ -734,7 +734,7 @@ def test_meta_version_accepts_a_numeric_string_from_a_resolved_reference(monkeyp
     assets = _FakeAssets(duration=100.0)
     assets.versions = {7: {"diarization_output_bucket": "b", "diarization_transcript_key": "k"}}
     _run(dict(_CAMEL_CONFIG, metaVersion="7"), {"asset_id": "a-1"}, assets=assets)
-    assert assets.get_version_calls == [("a-1", "diarization", 7)]
+    assert assets.get_version_calls == [("a-1", "speech.diarization-output", 7)]
 
 
 def test_unresolved_meta_version_reference_means_unpinned(monkeypatch):
@@ -749,7 +749,7 @@ def test_unresolved_meta_version_reference_means_unpinned(monkeypatch):
         assets=assets,
     )
     assert assets.get_version_calls == []
-    assert assets.get_metadata_calls == [("a-1", "diarization")]
+    assert assets.get_metadata_calls == [("a-1", "speech.diarization-output")]
 
 
 def test_pinned_version_that_does_not_exist_is_refused_not_silently_current():

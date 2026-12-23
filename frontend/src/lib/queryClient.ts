@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, isCancelledError } from '@tanstack/react-query';
 import { logger } from '@/utils/logger';
 import { ApiError } from '@/shared/api/errors';
 
@@ -107,7 +107,12 @@ export function createQueryClient(): QueryClient {
 
   // Subscribe to query cache errors
   client.getQueryCache().subscribe((event) => {
-    if (event.type === 'updated' && event.query.state.status === 'error') {
+    // A cancelled fetch (a tenant switch, sign-in or an unmount aborting it) is not a failure.
+    if (
+      event.type === 'updated' &&
+      event.query.state.status === 'error' &&
+      !isCancelledError(event.query.state.error)
+    ) {
       logger.error('Query cache error', {
         queryKey: JSON.stringify(event.query.queryKey).slice(0, 100),
         error:

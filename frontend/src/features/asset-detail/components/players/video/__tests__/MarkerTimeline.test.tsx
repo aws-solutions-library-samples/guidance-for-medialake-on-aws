@@ -53,6 +53,10 @@ import {
 import { detailPlayerTimeStore } from '../../../../store/detailPlayerTimeStore';
 import { MarkerTimeline } from '../MarkerTimeline';
 import { formatTimecode, rulerTicks, timelineGroups } from '../markerTimelineModel';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { assetDetailKeys } from '../../../../api/keys';
+import { AssetWallClockProvider } from '../../../../hooks/useAssetTimeFormat';
+import { setPreferredTimeZone } from '@/shared/utils/timeZone';
 
 function bar(over: Partial<MarkerBar> & Pick<MarkerBar, 'namespace' | 'group'>): MarkerBar {
   const alias = over.alias ?? 'production';
@@ -299,6 +303,43 @@ describe('MarkerTimeline', () => {
       'aria-valuetext',
       '0:25'
     );
+  });
+
+  it('reads time of day for a live source on a real clock, and still seeks in asset time', () => {
+    const client = new QueryClient();
+    // Time 0 is 2026-12-14T22:09:07Z, 17:09:07 in New York.
+    client.setQueryData(assetDetailKeys.detail('ast-1'), {
+      assetId: 'ast-1',
+      mediaTimeline: {
+        start: (BigInt(Date.UTC(2026, 11, 14, 22, 9, 7)) * 1_000_000n).toString(),
+        clock: { kind: 'epoch_utc' },
+      },
+    });
+    setPreferredTimeZone('America/New_York');
+    const onSeek = vi.fn();
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <AssetWallClockProvider assetId="ast-1">
+            <MarkerTimeline assetId="ast-1" onSeek={onSeek} />
+          </AssetWallClockProvider>
+        </QueryClientProvider>
+      );
+      expect(screen.getByRole('slider', { name: /TIMELINE_RULER/ })).toHaveAttribute(
+        'aria-valuetext',
+        '17:09:32'
+      );
+      const marker = screen.getByTestId('timeline-marker-editorial.stories-1');
+      expect(marker.getAttribute('aria-label')).toContain('17:09:17–17:09:27 · Budget');
+      const ruler = screen.getByTestId('timeline-ruler-track');
+      ruler.getBoundingClientRect = () => ({ left: 100, width: 400 }) as DOMRect;
+      act(() => {
+        ruler.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 200 }));
+      });
+      expect(onSeek).toHaveBeenCalledWith(25);
+    } finally {
+      setPreferredTimeZone(null);
+    }
   });
 
   it('switches to compact rows and remembers it', async () => {

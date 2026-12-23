@@ -81,7 +81,7 @@ export interface MediaGenerationJobResult {
 interface MediaRequestPayload {
     prompt?: string;
     imageUrl?: string;
-    image?: { kind?: string; assetId?: string; accepts?: string[]; url?: string };
+    image?: { kind?: string; assetId?: string; accepts?: readonly string[]; url?: string };
     durationSeconds?: number;
     options?: Record<string, unknown>;
 }

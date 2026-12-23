@@ -14,7 +14,16 @@ What it routes:
   still in flight never meets a missing index before the owner's erasure signal exists.
 * ``BlockVersionPublished`` of a block this family maps -> that tenant, or, for a system
   block (``tenant_id: SYSTEM``), one message per ``CONTENTINDEX`` row.
+* ``BlockSettingsUpdated`` of a block this family maps (asset scope: the assets family; entity
+  scope: the entities family) -> the same messages and triggers as a publish: an index flag or
+  the loose-blob switch changed in place, so the mapping moved without a new version.
 * A sweep tick (``{"mode": "sweep"}``) -> one message per ``CONTENTINDEX`` row.
+
+Every message carries ``trigger``, why the run happens, and ``ContentIndexReconciled`` repeats
+it so a consumer can tell a run that follows a platform publish from a periodic one:
+``publish`` (a tenant's own block publish), ``platform-publish`` (the fan-out of a block
+published under the reserved platform tenant), ``lifecycle`` (a tenant lifecycle or erasure
+event), ``sweep`` (the periodic tick) and ``deploy`` (the deploy fan-out).
 
 The fan-out's tenant list comes from the family's own rows and nowhere else, so a sweep
 cannot be stopped by another domain being down, and a tombstoned tenant is never reconciled
@@ -35,6 +44,7 @@ from shared_utilities import background_middleware
 from shared_utilities.content_mapping import FAMILY_BY_KIND, Family
 from shared_utilities.event_constants import EventTypes
 from shared_utilities.reserved_tenants import SYSTEM_TENANT_ID
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message_batch
 from shared_utilities.tenant_index import (
     CREATE_TRIGGERS,
     ERASURE_ACK_TRIGGER,
@@ -53,11 +63,10 @@ logger = Logger()
 tracer = Tracer()
 metrics = Metrics()
 
-__all__ = ["block_kind", "handler", "messages_for", "reset"]
+__all__ = ["block_kind", "handler", "messages_for", "reset", "settings_kind"]
 
 _TENANT_TRIGGERS: frozenset[str] = CREATE_TRIGGERS | TOMBSTONE_TRIGGERS | {ERASURE_ACK_TRIGGER}
 _QUEUE_ENV = "RECONCILE_QUEUE_URL"
-_BATCH = 10
 
 _sqs: Any | None = None
 
@@ -89,6 +98,21 @@ def block_kind(detail: dict[str, Any]) -> str | None:
         return "entity"
     if scope == "asset":
         return "segment" if str(detail.get("plane") or "") == "segment" else "asset"
+    return None
+
+
+def settings_kind(detail: dict[str, Any]) -> str | None:
+    """The document kind a settings change reaches, or ``None``.
+
+    ``BlockSettingsUpdated`` carries a scope and no plane (an asset block's plane picks the
+    asset or the segment document kind, and both live in the assets family), so the scope is
+    enough to pick the family. Every scope that maps nothing returns ``None``.
+    """
+    scope = str(detail.get("scope") or "")
+    if scope == "entity":
+        return "entity"
+    if scope == "asset":
+        return "asset"
     return None
 
 
@@ -151,18 +175,24 @@ def messages_for(
                 tenant=tenant,
                 detail_type=detail_type,
                 event_id=event_id,
-                trigger="event",
+                trigger="lifecycle",
             )
         ]
 
-    if detail_type == EventTypes.BLOCK_VERSION_PUBLISHED:
-        kind = block_kind(detail)
+    if detail_type in (EventTypes.BLOCK_VERSION_PUBLISHED, EventTypes.BLOCK_SETTINGS_UPDATED):
+        kind = (
+            block_kind(detail)
+            if detail_type == EventTypes.BLOCK_VERSION_PUBLISHED
+            else settings_kind(detail)
+        )
         if not wiring.reads_catalog(family) or FAMILY_BY_KIND.get(kind or "") is not family:
             return []
         if not tenant or tenant == SYSTEM_TENANT_ID:
-            return list(_fan_out(family, event_id, "system", rows()))
+            return list(_fan_out(family, event_id, "platform-publish", rows()))
         return [
-            ReconcileMessage(family=family.value, tenant=tenant, event_id=event_id, trigger="event")
+            ReconcileMessage(
+                family=family.value, tenant=tenant, event_id=event_id, trigger="publish"
+            )
         ]
 
     logger.warning(
@@ -185,28 +215,31 @@ def send(messages: list[ReconcileMessage]) -> int:
     if not url:
         raise RuntimeError(f"{_QUEUE_ENV} is not configured; the router has no queue")
     client = _client()
+    by_tenant: dict[str, list[ReconcileMessage]] = {}
+    for message in messages:
+        by_tenant.setdefault(message.tenant or PLATFORM_TENANT, []).append(message)
     sent = 0
-    for start in range(0, len(messages), _BATCH):
-        batch = messages[start : start + _BATCH]
-        response = client.send_message_batch(
-            QueueUrl=url,
-            Entries=[
+    for tenant, group in by_tenant.items():
+        responses = send_message_batch(
+            url,
+            [
                 {
-                    "Id": str(index),
-                    "MessageBody": json.dumps(message.body()),
-                    "MessageGroupId": message.group_id,
-                    "MessageDeduplicationId": message.dedupe_id,
+                    "body": json.dumps(message.body()),
+                    "group_id": message.group_id,
+                    "deduplication_id": message.dedupe_id,
                 }
-                for index, message in enumerate(batch)
+                for message in group
             ],
+            tenant_id=tenant,
+            client=client,
         )
-        failed = response.get("Failed") or []
+        failed = [entry for response in responses for entry in response.get("Failed") or []]
         if failed:
             raise RuntimeError(
                 f"{len(failed)} reconcile messages were refused by the queue: "
                 f"{[entry.get('Code') for entry in failed]}"
             )
-        sent += len(batch)
+        sent += len(group)
     return sent
 
 

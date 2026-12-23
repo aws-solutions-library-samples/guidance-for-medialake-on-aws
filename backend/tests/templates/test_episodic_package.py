@@ -518,9 +518,9 @@ class TestEveryPageBindsOnlyWhatThePackageShips:
     def test_no_page_binds_an_edge_field_its_contract_does_not_declare(
         self, package, releases
     ) -> None:
-        """ENTITYVIEW-028, the finding four of the nine earlier compositions carry. The
-        shipped event archetype binds `edgeFields: ["role"]` against a contract that
-        declares `participantRole`."""
+        """ENTITYVIEW-028, the finding four of the nine earlier compositions carry: an
+        `edgeFields` entry the relationship's contract does not declare (the event
+        archetype's `role` against a `has-participant` that declared `participantRole`)."""
         contracts = _of_kind(package, releases, scope="relationship")
         declared = {
             _name(body): {f["name"] for f in body.get("fields") or []}
@@ -566,14 +566,14 @@ class TestEveryPageBindsOnlyWhatThePackageShips:
                 )
 
     def test_the_presentation_pointers_name_declared_fields_too(self, package, releases) -> None:
-        """Same gap, one service over: `presentation.titleField` / `subtitleField` /
+        """Same gap, one service over: the jobs on `presentation.fieldDisplay` and
         `listColumns` / `facetOrder` are validated by the Schema service at write time,
         which no test in this repo runs over shipped bodies."""
         types = _of_kind(package, releases, scope="entity")
         for _ref, (_manifest, body) in types.items():
             declared = {f["name"] for f in body["fields"]} | {"id"}
             presentation = body.get("presentation") or {}
-            pointers = [presentation.get("titleField"), presentation.get("subtitleField")]
+            pointers = [e["name"] for e in presentation.get("fieldDisplay") or [] if e.get("job")]
             pointers += presentation.get("listColumns") or []
             pointers += presentation.get("facetOrder") or []
             for pointer in [p for p in pointers if p]:

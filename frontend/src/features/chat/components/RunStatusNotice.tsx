@@ -1,10 +1,10 @@
 /**
- * RunStatusNotice — the silence states and the run error notice.
+ * RunStatusNotice — the silence states of a running reply.
  *
  * While a run streams, 15 s with no new content shows "Still working…", and
  * 60 s shows "This answer has stalled" with Stop, after which the message's
- * own Retry (the action bar) sends it again. A failed run says so; Retry is on
- * the message.
+ * own Retry (the action bar) sends it again. A failed run is not shown here: its own
+ * message carries the error row with Retry.
  */
 import { useEffect, useRef, useState } from 'react';
 import { ComposerPrimitive, useAuiState } from '@assistant-ui/react';
@@ -12,39 +12,17 @@ import { useI18n } from '@/i18n';
 
 import { silenceState } from './silence';
 
-interface LastMessageView {
-  signature: string;
-  failed: boolean;
-  error: string;
-}
-
-function lastMessageView(messages: readonly unknown[]): LastMessageView {
-  const last = messages[messages.length - 1] as
-    | {
-        id?: string;
-        content?: unknown;
-        status?: { type?: string; reason?: string; error?: unknown };
-      }
-    | undefined;
-  if (!last) return { signature: '', failed: false, error: '' };
-  const failed = last.status?.type === 'incomplete' && last.status.reason === 'error';
-  const error =
-    last.status?.error instanceof Error
-      ? last.status.error.message
-      : String(last.status?.error ?? '');
-  return {
-    signature: `${last.id}:${JSON.stringify(last.content ?? '').length}`,
-    failed,
-    error: failed ? error : '',
-  };
+/** What changed in the last message, as a string a selector can return (React #185). */
+function lastMessageSignature(messages: readonly unknown[]): string {
+  const last = messages[messages.length - 1] as { id?: string; content?: unknown } | undefined;
+  if (!last) return '';
+  return `${last.id}:${JSON.stringify(last.content ?? '').length}`;
 }
 
 export function RunStatusNotice() {
   const { t } = useI18n(['chat']);
   const running = useAuiState((s) => s.thread.isRunning);
-  const signature = useAuiState((s) => lastMessageView(s.thread.messages).signature);
-  const failed = useAuiState((s) => lastMessageView(s.thread.messages).failed);
-  const error = useAuiState((s) => lastMessageView(s.thread.messages).error);
+  const signature = useAuiState((s) => lastMessageSignature(s.thread.messages));
   // Silence since the last streamed change. The interval records it against
   // the answer's current signature, so a new change reads as zero at once.
   const key = `${signature}|${running}`;
@@ -63,16 +41,6 @@ export function RunStatusNotice() {
 
   const silentMs = tick.key === key ? tick.ms : 0;
 
-  if (failed && !running) {
-    return (
-      <p role="alert" className="px-3 py-1 text-xs">
-        {t('chat:RUN.FAILED', {
-          defaultValue: "The answer couldn't finish. Use Retry on the message to try again.",
-        })}
-        {error ? ` (${error})` : ''}
-      </p>
-    );
-  }
   const state = silenceState(running, silentMs);
   if (state === 'none') return null;
   return (

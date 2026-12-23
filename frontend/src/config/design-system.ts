@@ -110,3 +110,21 @@ export type { LabelProps } from '@/shared/components/ui/primitives';
 
 export { Header } from '@/shared/components/ui/primitives';
 export type { HeaderProps } from '@/shared/components/ui/primitives';
+
+// Shell primitives (Spaces): the top bar's centre slot and the compact session row
+
+export {
+  TopBarSlot,
+  TopBarSlotOutlet,
+  TopBarSlotProvider,
+} from '@/shared/components/ui/primitives';
+export type { TopBarSlotOutletProps } from '@/shared/components/ui/primitives';
+
+export { SessionListRow } from '@/shared/components/ui/primitives';
+export type { SessionListRowProps } from '@/shared/components/ui/primitives';
+
+export { TabStrip } from '@/shared/components/ui/primitives';
+export type { TabStripItem, TabStripProps } from '@/shared/components/ui/primitives';
+
+export { SpaceTile, TILE_ACCENTS } from '@/shared/components/ui/primitives';
+export type { SpaceTileProps, TileAccent } from '@/shared/components/ui/primitives';

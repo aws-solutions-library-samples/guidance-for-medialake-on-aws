@@ -11,7 +11,7 @@ definitions live in private submodules grouped by domain:
     _core            Application, Environment, ResourceNames, DEFAULT_TAGS
     _infrastructure  Lambda, S3, CloudFront, IAM, ApiGateway, DynamoDB, ...
     _auth            SSMPaths
-    _layers          LifecycleConfig, LambdaLayers
+    _layers          BuildPlaceholders, LifecycleConfig, LambdaLayers
     _notifications   Notifications, WebSocket
     _deploy          NodeLambdaBuild, ConnectorBuild, DeployConfig, PreDeploymentValidation,
                      Deprovision
@@ -60,6 +60,7 @@ from constants._infrastructure import (
     VpcEndpoints,
 )
 from constants._layers import (
+    BuildPlaceholders,
     LambdaLayers,
     LifecycleConfig,
 )
@@ -161,6 +162,7 @@ __all__ = [
     "ArtifactsBucket",
     "AssetStaging",
     "BedrockModels",
+    "BuildPlaceholders",
     "CloudFront",
     "CloudWatch",
     "CodeBuild",

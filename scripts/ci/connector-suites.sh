@@ -99,7 +99,7 @@ run_unit() {
     )"
     status=$?
     summary="$(printf '%s' "$output" \
-        | grep -oE '[0-9]+ (passed|failed)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')"
+        | grep -oE '[0-9]+ (passed|failed|skipped)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')"
     [ -z "$summary" ] && summary="(no pytest summary; exit ${status})"
     if [ "$status" -eq 0 ]; then
         printf '%-34s ok         %s\n' "$suite" "$summary"

@@ -56,6 +56,7 @@ import {
   Activity,
   FolderSearch,
   Radio,
+  ListChecks,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
@@ -85,6 +86,9 @@ import {
 import { ConnectorEditModal } from '@/features/connectors/components/ConnectorEditModal';
 import { ConnectorLiveBadge } from '@/features/connectors/components/ConnectorLiveBadge';
 import { ConnectorProvisioningPanel } from '@/features/connectors/components/ConnectorProvisioningPanel';
+import { ConnectorSetupPanel } from '@/features/connectors/components/ConnectorSetupPanel';
+import { ConnectorCountPanel } from '@/features/connectors/components/ConnectorCountPanel';
+import { hasSetup, isAwaitingSetup, showsCountPanel } from '@/features/connectors/model/setup';
 import { useConnectorLive } from '@/features/connectors/hooks/useConnectorQueueLive';
 import {
   hasProvisioningFailed,
@@ -121,6 +125,8 @@ import {
 } from '@/features/connectors/components/sources/sourceStats';
 import { useConnectorSources } from '@/features/connectors/api/sources';
 import { BoxOverview } from '@/features/connectors/components/box/BoxOverview';
+import { CopiesOverview } from '@/features/connectors/components/CopiesOverview';
+import { showsCopiesOverview } from '@/features/connectors/model/copiesStats';
 import { connectorTypePage, sourcesKeys } from '@/features/connectors/model/typePages';
 import type {
   Connector,
@@ -193,6 +199,7 @@ function getStatusClasses(status: string): string {
     error: 'bg-status-error-bg text-status-error-text',
     syncing: 'bg-status-info-bg text-status-info-text',
     provisioning: 'bg-status-info-bg text-status-info-text',
+    awaiting_setup: 'bg-status-warning-bg text-status-warning-text',
   };
   return map[status] ?? 'bg-gray-500/20 text-gray-400';
 }
@@ -209,6 +216,7 @@ function getStatusLabel(status: string, t: (key: string) => string): string {
     error: t('CONNECTORS.DETAIL.STATUS_ERROR'),
     syncing: t('CONNECTORS.DETAIL.STATUS_SYNCING'),
     provisioning: t('CONNECTORS.DETAIL.STATUS_PROVISIONING'),
+    awaiting_setup: t('CONNECTORS.DETAIL.STATUS_AWAITING_SETUP'),
   };
   return map[status] ?? status;
 }
@@ -679,6 +687,8 @@ interface OverviewTabProps {
   onOpenSources: () => void;
   /** The connector type's own overview, shown instead of the generic cards (`model/typePages`). */
   typeOverview?: React.ReactNode;
+  /** The shared copies overview, for a connector whose declaration has a landing bucket. */
+  copiesOverview?: React.ReactNode;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }
 
@@ -723,6 +733,7 @@ function OverviewTab({
   onInvestigate,
   onOpenSources,
   typeOverview,
+  copiesOverview,
   t,
 }: OverviewTabProps) {
   const { data: dlqSummary } = useDlqSummary(connectorId);
@@ -804,6 +815,8 @@ function OverviewTab({
       )}
 
       <ConnectorQueueDepths queues={health?.queues} />
+
+      {copiesOverview}
 
       {typeOverview}
 
@@ -1100,6 +1113,14 @@ function ConnectorDetailPage() {
   const { data: watchedSources } = useConnectorSources(canWatchSources ? connectorId : undefined);
   const sourceTotals = sourceCounts(watchedSources ?? []);
   const isPaused = connector?.status === 'inactive';
+  // Waiting for the customer's setup: the API refuses pause, resume and sync (409), so they
+  // are not offered. The setup panel says why and carries the way out.
+  const waitingForSetup = isAwaitingSetup(connector);
+  // "Setup details" can be opened again after activation, for a type that declares a setup.
+  const [isSetupOpen, setIsSetupOpen] = useState(false);
+  const showsSetupPanel = waitingForSetup || (isSetupOpen && hasSetup(connector));
+  // Before the first copy: the count of what is in the source, and Start copy.
+  const showsCount = showsCountPanel(connector);
   // Media Lake owns a managed connector's remote system (the intake bucket): it
   // cannot be deleted, so deleting is not offered.
   const isManaged = connector?.ownership === 'managed';
@@ -1124,16 +1145,19 @@ function ConnectorDetailPage() {
   );
 
   const handleSync = useCallback(() => {
-    triggerSync.mutate(connectorId, {
-      onSuccess: (data) => {
-        if (data?.syncId) setTriggeredSyncJobId(data.syncId);
-        toast.success(t('CONNECTORS.TOAST.SYNC_TRIGGERED'));
-      },
-      onError: (err) => {
-        logger.error('[ConnectorDetail] Sync failed', { error: err });
-        toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.SYNC_FAILED')));
-      },
-    });
+    triggerSync.mutate(
+      { connectorId, mode: 'copy' },
+      {
+        onSuccess: (data) => {
+          if (data?.syncId) setTriggeredSyncJobId(data.syncId);
+          toast.success(t('CONNECTORS.TOAST.SYNC_TRIGGERED'));
+        },
+        onError: (err) => {
+          logger.error('[ConnectorDetail] Sync failed', { error: err });
+          toast.error(t(provisioningRefusalKey(err, 'CONNECTORS.TOAST.SYNC_FAILED')));
+        },
+      }
+    );
   }, [connectorId, triggerSync, t]);
 
   // The active sync job to show live progress for: the just-triggered one, or a job the
@@ -1355,7 +1379,18 @@ function ConnectorDetailPage() {
                 </Button>
               </PermissionGate>
             )}
-            {canSync && (
+            {hasSetup(connector) && !waitingForSetup && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={() => setIsSetupOpen((open) => !open)}
+                data-testid="setup-details-toggle"
+              >
+                <ListChecks className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                {t('CONNECTORS.SETUP.DETAILS')}
+              </Button>
+            )}
+            {canSync && !waitingForSetup && (
               <PermissionGate action="update" subject="Connector">
                 <Button
                   onPress={() => setIsSyncConfirmOpen(true)}
@@ -1380,6 +1415,12 @@ function ConnectorDetailPage() {
           isRetrying={provisionConnector.isPending}
           onDelete={handleDelete}
         />
+      )}
+
+      {!showsProvisioning && showsSetupPanel && <ConnectorSetupPanel connector={connector} />}
+
+      {!showsProvisioning && showsCount && (
+        <ConnectorCountPanel connector={connector} onSyncStarted={setTriggeredSyncJobId} />
       )}
 
       {!showsProvisioning && (
@@ -1548,6 +1589,11 @@ function ConnectorDetailPage() {
                   watchesSources={canWatchSources}
                   onInvestigate={handleInvestigate}
                   onOpenSources={() => setTab('sources')}
+                  copiesOverview={
+                    connector && showsCopiesOverview(connector) ? (
+                      <CopiesOverview connector={connector} />
+                    ) : undefined
+                  }
                   typeOverview={
                     typePage.overview === 'box' ? (
                       <BoxOverview
@@ -1683,31 +1729,33 @@ function ConnectorDetailPage() {
                 </Button>
               </PermissionGate>
             )}
-            <PermissionGate action="update" subject="Connector">
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={handleTogglePause}
-                isPending={updateConnector.isPending}
-                aria-label={
-                  isPaused
-                    ? t('CONNECTORS.DETAIL.RESUME_CONNECTOR')
-                    : t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')
-                }
-              >
-                {isPaused ? (
-                  <>
-                    <Play className="w-4 h-4 mr-1.5" />
-                    {t('CONNECTORS.DETAIL.RESUME_CONNECTOR')}
-                  </>
-                ) : (
-                  <>
-                    <Pause className="w-4 h-4 mr-1.5" />
-                    {t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')}
-                  </>
-                )}
-              </Button>
-            </PermissionGate>
+            {!waitingForSetup && (
+              <PermissionGate action="update" subject="Connector">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={handleTogglePause}
+                  isPending={updateConnector.isPending}
+                  aria-label={
+                    isPaused
+                      ? t('CONNECTORS.DETAIL.RESUME_CONNECTOR')
+                      : t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')
+                  }
+                >
+                  {isPaused ? (
+                    <>
+                      <Play className="w-4 h-4 mr-1.5" />
+                      {t('CONNECTORS.DETAIL.RESUME_CONNECTOR')}
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="w-4 h-4 mr-1.5" />
+                      {t('CONNECTORS.DETAIL.PAUSE_CONNECTOR')}
+                    </>
+                  )}
+                </Button>
+              </PermissionGate>
+            )}
           </div>
         </>
       )}

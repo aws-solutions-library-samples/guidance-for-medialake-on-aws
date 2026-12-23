@@ -3,7 +3,7 @@
  * way in the chat panel and on the expanded chat page.
  */
 import { useCallback } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { logger } from '@/utils/logger';
 import { normaliseChangeSetPayload } from '@/features/workflow-canvas/agent/normaliseChangeSet';
 import { setPendingCanvasChangeSet } from '@/features/workflow-canvas/agent/pendingChangeSet';

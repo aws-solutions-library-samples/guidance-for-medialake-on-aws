@@ -97,11 +97,13 @@
     "AUTH_API_KEYS": "Clés API",
     "SETTINGS": "Paramètres",
     "DASHBOARDS": "Tableaux de bord",
+    "SPACES": "Espaces",
     "NOTIFICATIONS": "Notifications",
     "ACTIVITY": "Activité",
     "CHAT": "Chat",
     "PROMPTS": "Prompts",
-    "SEARCH": "Recherche"
+    "SEARCH": "Recherche",
+    "MODELS": "Modèles"
   },
   "ACTION_CATEGORIES": {
     "CRUD": "CRUD",
@@ -111,9 +113,11 @@
     "ADMIN": "Admin",
     "CONTENT": "Contenu",
     "CONNECTOR": "Connecteur",
+    "SPACE": "Espace",
     "AUDIT": "Audit"
   },
   "ACTIONS": {
+    "OPEN": "Ouvrir",
     "CREATE": "Créer",
     "READ": "Lire",
     "LIST": "Lister",
@@ -143,10 +147,11 @@
     "REPLAY": "Rejouer",
     "DISCARD": "Rejeter",
     "EXPORT": "Exporter",
-    "VIEW_AUDIT": "Voir l'audit",
     "READ_LOGS": "Lire les journaux",
     "WRITE": "Écrire",
-    "ADMIN": "Administrer"
+    "ADMIN": "Administrer",
+    "INVOKE": "Invoquer",
+    "DISABLE_SAFETY": "Désactiver le contrôle de sécurité"
   },
   "TEAMS": {
     "TITLE": "Affectations d'équipes",

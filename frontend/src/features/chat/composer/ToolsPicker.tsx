@@ -33,6 +33,7 @@ import {
   type ChatServer,
   type ToolSelection,
 } from './toolSelection';
+import { useIsLocalOnly } from '../store';
 import { useChatServers, useSaveToolSelection, useToolSelection } from './useToolSelection';
 
 type Flip = { kind: 'server'; on: boolean } | { kind: 'tool'; toolId: string; on: boolean };
@@ -51,7 +52,10 @@ function errorOf(error: unknown): { code?: string; details?: Record<string, unkn
 export function ToolsButton({ sessionId }: { sessionId: string | null }) {
   const { t } = useI18n(['chat']);
   const servers = useChatServers(sessionId);
-  if (!sessionId) return null;
+  const local = useIsLocalOnly(sessionId);
+  // A conversation that exists in this page only has no tools to list yet (the server has no
+  // row for it). Nothing shows, as with no conversation; it shows after the first send.
+  if (!sessionId || local) return null;
   const count = servers.data ? enabledToolCount(servers.data) : null;
   return (
     <Popover
@@ -88,6 +92,9 @@ export function ToolsPicker({ sessionId }: { sessionId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [signIn, setSignIn] = useState<ChatServer | null>(null);
   const flow = useSignInFlow();
+  // Page-only conversation: nothing to show and nothing to ask the server (`refetch()` would
+  // run even on a held-back query). ToolsButton does not open this for one; this is the backstop.
+  const local = useIsLocalOnly(sessionId);
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -106,6 +113,7 @@ export function ToolsPicker({ sessionId }: { sessionId: string }) {
     return groupServers(list);
   }, [servers.data, query]);
 
+  if (local) return null;
   if (servers.isLoading || selection.isLoading) {
     return (
       <div className="flex w-80 flex-col gap-2 p-3" aria-busy="true">

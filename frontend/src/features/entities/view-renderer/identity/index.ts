@@ -23,3 +23,4 @@ export {
   useEntityIdentityResolver,
 } from './useEntityIdentity';
 export type { EntityIdentity } from './useEntityIdentity';
+export { isIdentityEntity } from './isIdentityEntity';

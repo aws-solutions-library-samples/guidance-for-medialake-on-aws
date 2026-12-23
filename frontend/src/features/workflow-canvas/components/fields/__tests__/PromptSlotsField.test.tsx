@@ -19,17 +19,17 @@ vi.mock('@/i18n', () => ({
 const declaration = {
   promptId: '01ABC',
   slug: 'product-shot-description',
-  version: 1,
-  alias: 'latest',
+  version: '2.0.0',
+  range: '^2',
   resolvedAgainst: 'version',
   valid: false,
-  slots: [
-    { name: 'asset_name', type: 'string', required: true, description: 'Filename' },
-    { name: 'instructions', type: 'string', required: false, default: '' },
-    { name: 'image_url', type: 'string', required: true },
+  variables: [
+    { name: 'asset_name', type: 'text', required: true, description: 'Filename' },
+    { name: 'instructions', type: 'text', required: false, default: '' },
+    { name: 'image_url', type: 'image', required: true, purpose: 'source' },
   ],
-  unknownSlots: ['typo'],
-  missingRequiredSlots: ['asset_name'],
+  unknownVariables: ['typo'],
+  missingRequiredVariables: ['asset_name'],
 };
 
 const baseProps = {
@@ -59,16 +59,19 @@ describe('PromptSlotsField', () => {
         {...baseProps}
         value={{ typo: '{{x}}' }}
         allValues={{
-          prompt: { promptId: 'product-shot-description', alias: 'latest' },
-          imageSlot: 'image_url',
+          prompt: { promptId: 'product-shot-description', range: '^2' },
+          model: { aliasId: 'default-vision' },
         }}
+        suppliedVariables={['image_url']}
       />
     );
-    // Queried by slug + alias, with the current keys PLUS the node-supplied slot.
+    // Queried by slug + range, with the current keys PLUS the node-supplied
+    // variable, and the node's model so the fit is checked.
     expect(validate).toHaveBeenCalledWith(
       'product-shot-description',
       expect.arrayContaining(['typo', 'image_url']),
-      'latest'
+      { range: '^2' },
+      { alias: 'default-vision' }
     );
     expect(screen.getByText('asset_name')).toBeInTheDocument();
     expect(screen.getByText('instructions')).toBeInTheDocument();

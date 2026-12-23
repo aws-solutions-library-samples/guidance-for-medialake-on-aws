@@ -439,14 +439,11 @@ _BINDINGS = [
 # `validate_binding` requires the physical target to exist in the mapping, and
 # `metadata` was an empty block, so there was nothing to point at.
 #
-# Every physical path is spelled out from the PRODUCER
-# (`extensions/nodes/video-media-info`) and the live payload, never derived. The
-# names differ from the schema's on purpose — the schema declares `duration` while
-# MediaInfo emits `duration_seconds`, and `codec` is MediaInfo's `format` — which is
-# exactly why F.0 stores the physical field verbatim instead of deriving it.
-#
-# Track lists flatten, so `metadata.technical.video.width` is multi-valued over the
-# tracks. Correct for filter and facet: an asset with two video tracks has two widths.
+# Every physical path is the BLOCK's field name (`metadata.{namespace}.{field}`): the asset
+# document carries the source file's named values (`technical.general`, `.video`, `.audio`),
+# filled by the worker that stores the file's MediaInfo tags from each field's `source_tag`.
+# The raw MediaInfo names (`duration_seconds`, `format`, `bit_rate`, ...) are no longer
+# on the document. The audio block holds the file's first audio stream.
 #
 # DELIBERATELY NOT BOUND, because nothing writes them:
 #   image  width/height/colorSpace/orientation/dpi/cameraMake/cameraModel — these
@@ -473,23 +470,22 @@ _TECHNICAL_BINDINGS = [
         # in the active-filter chips.
         "logical_name": "Video Duration",
         "operations": {
-            "filter": f"{_TECH_VIDEO}.duration_seconds",
-            "sort": f"{_TECH_VIDEO}.duration_seconds",
-            "facet": f"{_TECH_VIDEO}.duration_seconds",
+            "filter": f"{_TECH_VIDEO}.duration",
+            "sort": f"{_TECH_VIDEO}.duration",
+            "facet": f"{_TECH_VIDEO}.duration",
         },
     },
     {
         "field_id": f"{_VID}-codec",
         "mapping_type": "keyword",
         "logical_name": "Video Codec",
-        # MediaInfo calls it `format`; the schema calls it `codec`.
-        "operations": {"facet": f"{_TECH_VIDEO}.format", "filter": f"{_TECH_VIDEO}.format"},
+        "operations": {"facet": f"{_TECH_VIDEO}.codec", "filter": f"{_TECH_VIDEO}.codec"},
     },
     {
         "field_id": f"{_VID}-frameRate",
         "mapping_type": "float",
         "logical_name": "Frame Rate",
-        "operations": {"facet": f"{_TECH_VIDEO}.frame_rate", "filter": f"{_TECH_VIDEO}.frame_rate"},
+        "operations": {"facet": f"{_TECH_VIDEO}.frameRate", "filter": f"{_TECH_VIDEO}.frameRate"},
     },
     {
         "field_id": f"{_VID}-width",
@@ -508,34 +504,34 @@ _TECHNICAL_BINDINGS = [
         "mapping_type": "keyword",
         "logical_name": "Aspect Ratio",
         "operations": {
-            "facet": f"{_TECH_VIDEO}.display_aspect_ratio",
-            "filter": f"{_TECH_VIDEO}.display_aspect_ratio",
+            "facet": f"{_TECH_VIDEO}.aspectRatio",
+            "filter": f"{_TECH_VIDEO}.aspectRatio",
         },
     },
     {
         "field_id": f"{_VID}-bitrate",
-        "mapping_type": "long",
+        "mapping_type": "float",
         "logical_name": "Video Bitrate",
         "operations": {
-            "sort": f"{_TECH_VIDEO}.bit_rate",
-            "filter": f"{_TECH_VIDEO}.bit_rate",
-            # `bit_rate` is a `long`, so the range control's `stats` agg is
+            "sort": f"{_TECH_VIDEO}.bitrate",
+            "filter": f"{_TECH_VIDEO}.bitrate",
+            # `bitrate` is a `double`, so the range control's `stats` agg is
             # valid. Without a FACET target the field is unreachable: the
             # builder's filterable set IS the profile's facet list.
-            "facet": f"{_TECH_VIDEO}.bit_rate",
+            "facet": f"{_TECH_VIDEO}.bitrate",
         },
     },
     {
         "field_id": f"{_VID}-scanType",
         "mapping_type": "keyword",
         "logical_name": "Scan Type",
-        "operations": {"facet": f"{_TECH_VIDEO}.scan_type", "filter": f"{_TECH_VIDEO}.scan_type"},
+        "operations": {"facet": f"{_TECH_VIDEO}.scanType", "filter": f"{_TECH_VIDEO}.scanType"},
     },
     {
         "field_id": f"{_VID}-hdrFormat",
         "mapping_type": "keyword",
         "logical_name": "HDR Format",
-        "operations": {"facet": f"{_TECH_VIDEO}.hdr_format", "filter": f"{_TECH_VIDEO}.hdr_format"},
+        "operations": {"facet": f"{_TECH_VIDEO}.hdrFormat", "filter": f"{_TECH_VIDEO}.hdrFormat"},
     },
     # -- audio -------------------------------------------------------------
     {
@@ -546,24 +542,24 @@ _TECHNICAL_BINDINGS = [
         # An audio-only asset has no video track, so its duration comes from
         # `general` — which is also where a container-level duration lives.
         "operations": {
-            "filter": f"{_TECH_GENERAL}.duration_seconds",
-            "sort": f"{_TECH_GENERAL}.duration_seconds",
-            "facet": f"{_TECH_GENERAL}.duration_seconds",
+            "filter": f"{_TECH_GENERAL}.duration",
+            "sort": f"{_TECH_GENERAL}.duration",
+            "facet": f"{_TECH_GENERAL}.duration",
         },
     },
     {
         "field_id": f"{_AUD}-codec",
         "mapping_type": "keyword",
         "logical_name": "Audio Codec",
-        "operations": {"facet": f"{_TECH_AUDIO}.format", "filter": f"{_TECH_AUDIO}.format"},
+        "operations": {"facet": f"{_TECH_AUDIO}.codec", "filter": f"{_TECH_AUDIO}.codec"},
     },
     {
         "field_id": f"{_AUD}-sampleRate",
         "mapping_type": "long",
         "logical_name": "Sample Rate",
         "operations": {
-            "facet": f"{_TECH_AUDIO}.sampling_rate",
-            "filter": f"{_TECH_AUDIO}.sampling_rate",
+            "facet": f"{_TECH_AUDIO}.sampleRate",
+            "filter": f"{_TECH_AUDIO}.sampleRate",
         },
     },
     {
@@ -574,15 +570,15 @@ _TECHNICAL_BINDINGS = [
     },
     {
         "field_id": f"{_AUD}-bitrate",
-        "mapping_type": "long",
+        "mapping_type": "float",
         "logical_name": "Audio Bitrate",
         "operations": {
-            "sort": f"{_TECH_AUDIO}.bit_rate",
-            "filter": f"{_TECH_AUDIO}.bit_rate",
-            # `bit_rate` is a `long`, so the range control's `stats` agg is
+            "sort": f"{_TECH_AUDIO}.bitrate",
+            "filter": f"{_TECH_AUDIO}.bitrate",
+            # `bitrate` is a `double`, so the range control's `stats` agg is
             # valid. Without a FACET target the field is unreachable: the
             # builder's filterable set IS the profile's facet list.
-            "facet": f"{_TECH_AUDIO}.bit_rate",
+            "facet": f"{_TECH_AUDIO}.bitrate",
         },
     },
 ]

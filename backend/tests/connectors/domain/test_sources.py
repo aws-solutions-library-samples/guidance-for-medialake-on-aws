@@ -165,6 +165,44 @@ class TestWire:
         # (derivedRanges, mediaTimeline.windowCursor), never from a worker's row.
         assert not {"derivedUntil", "analysedUntil", "writeSince", "writingCuts"} & set(wire)
 
+    def test_the_clock_is_served_and_the_lag_is_read_in_it(self) -> None:
+        """The connector's store-clock settings, as its worker stamps them on the row: the
+        TAMS pipelines' nodes cut the hours and write the timeline's clock from this."""
+        head_wall = NOW.timestamp() - 4.7
+        base = {"end": None, "segments_updated": _iso(5)}
+        tai = source_wire(
+            self.SOURCE,
+            {**base, "clock": "epoch_tai", "head": str(int((head_wall + 37) * 1e9))},
+            now=NOW,
+        )
+        assert tai["clock"] == {"kind": "epoch_tai"}
+        # A UTC store: the same head with no 37 s taken off.
+        utc = source_wire(
+            self.SOURCE,
+            {
+                **base,
+                "clock": "epoch_utc",
+                "clock_offset_seconds": Decimal("0"),
+                "head": str(int(head_wall * 1e9)),
+            },
+            now=NOW,
+        )
+        assert utc["clock"] == {"kind": "epoch_utc"}
+        assert utc["headLagSeconds"] == pytest.approx(4.7, abs=0.01)
+        # A declared offset travels with the clock and moves the lag by as much.
+        offset = source_wire(
+            self.SOURCE,
+            {
+                **base,
+                "clock": "epoch_utc",
+                "clock_offset_seconds": Decimal("-9"),
+                "head": str(int(head_wall * 1e9)),
+            },
+            now=NOW,
+        )
+        assert offset["clock"] == {"kind": "epoch_utc", "offsetSeconds": -9.0}
+        assert offset["headLagSeconds"] == pytest.approx(13.7, abs=0.01)
+
     def test_write_since_and_the_playing_rendition_are_served(self) -> None:
         state = {
             "head": "1761203600000000000",

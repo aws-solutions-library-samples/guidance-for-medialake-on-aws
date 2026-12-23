@@ -105,6 +105,58 @@ class TestCreateComment:
         assert [(m.kind, m.id) for m in kwargs["mentions"]] == [("user", "u2")]
 
 
+class TestCreateCommentRetryKeyAndLabel:
+    @patch("api.routes.comments._service")
+    @patch("api.routes.comments.get_current_context")
+    def test_forwards_key_and_label_and_returns_label(self, mock_ctx, mock_service, lambda_context):
+        from api.handler import handler
+
+        mock_ctx.return_value = _ctx()
+        mock_service.create_comment.return_value = _comment(author_label="Pipeline: Proxy")
+        body = {"body": "hi", "idempotencyKey": "k1", "authorLabel": "Pipeline: Proxy"}
+        resp = handler(
+            _event("POST", "/assets/ast-1/comments", {"asset_id": "ast-1"}, body), lambda_context
+        )
+        assert resp["statusCode"] == 201
+        assert json.loads(resp["body"])["data"]["authorLabel"] == "Pipeline: Proxy"
+        kwargs = mock_service.create_comment.call_args.kwargs
+        assert kwargs["idempotency_key"] == "k1"
+        assert kwargs["author_label"] == "Pipeline: Proxy"
+
+    @patch("api.routes.comments._service")
+    @patch("api.routes.comments.get_current_context")
+    def test_omitted_key_and_label_are_none(self, mock_ctx, mock_service, lambda_context):
+        from api.handler import handler
+
+        mock_ctx.return_value = _ctx()
+        mock_service.create_comment.return_value = _comment()
+        handler(
+            _event("POST", "/assets/ast-1/comments", {"asset_id": "ast-1"}, {"body": "hi"}),
+            lambda_context,
+        )
+        kwargs = mock_service.create_comment.call_args.kwargs
+        assert kwargs["idempotency_key"] is None
+        assert kwargs["author_label"] is None
+
+    @patch("api.routes.comments._service")
+    @patch("api.routes.comments.get_current_context")
+    def test_overlong_key_is_a_400(self, mock_ctx, mock_service, lambda_context):
+        from api.handler import handler
+
+        mock_ctx.return_value = _ctx()
+        resp = handler(
+            _event(
+                "POST",
+                "/assets/ast-1/comments",
+                {"asset_id": "ast-1"},
+                {"body": "hi", "idempotencyKey": "k" * 129},
+            ),
+            lambda_context,
+        )
+        assert resp["statusCode"] == 400
+        mock_service.create_comment.assert_not_called()
+
+
 class TestListComments:
     @patch("api.routes.comments._service")
     @patch("api.routes.comments.get_current_context")

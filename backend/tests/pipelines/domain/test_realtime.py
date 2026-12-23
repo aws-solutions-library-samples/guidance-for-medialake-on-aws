@@ -1,7 +1,7 @@
 """Tests for pipelines.domain.realtime — execution event → lens-shaped channels.
 
 Migrated from the notifications ``test_realtime_message`` suite when the mapper
-moved into the pipelines domain (WST-1). Adds assertions that asset-scope
+moved into the pipelines domain. Adds assertions that asset-scope
 channels are lens-restricted (never carry full-graph data).
 """
 

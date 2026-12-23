@@ -197,6 +197,102 @@ class TestCodeBuildProjectConfiguration:
         assert "REPLACING it" in joined
         assert "/$S3_HASH/handler.zip" in joined
 
+    def test_the_customer_template_is_published_beside_the_package_before_the_catalog_write(self):
+        commands = _get_connector_buildspec()["phases"]["post_build"]["commands"]
+        publish = next(c for c in commands if "customer/template.json" in c and "aws s3 cp" in c)
+
+        assert (
+            'CUSTOMER_KEY="connectors/$CONNECTOR_TYPE/$VERSION/$S3_HASH/customer/template.json"'
+            in publish
+        )
+        assert "--content-type application/json" in publish
+        assert commands.index(publish) < next(
+            i for i, c in enumerate(commands) if "<< 'PYEOF'" in c
+        )
+        # The worker package key it sits beside.
+        assert any("/$S3_HASH/handler.zip" in c for c in commands)
+
+    @staticmethod
+    def _run_publish(tmp_path, content: bytes | None):
+        """Run the publish command in a directory with a stub ``aws`` that logs its arguments."""
+        import os
+        import subprocess
+
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        log = tmp_path / "aws.log"
+        stub = bin_dir / "aws"
+        stub.write_text(f'#!/bin/sh\necho "$@" >> {log}\n')
+        stub.chmod(0o755)
+        work = tmp_path / "work"
+        work.mkdir()
+        if content is not None:
+            (work / "customer").mkdir()
+            (work / "customer" / "template.json").write_bytes(content)
+        commands = _get_connector_buildspec()["phases"]["post_build"]["commands"]
+        publish = next(c for c in commands if "customer/template.json" in c and "aws s3 cp" in c)
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "ARTIFACT_BUCKET": "bucket",
+            "CONNECTOR_TYPE": "kind",
+            "VERSION": "1.0.0",
+            "S3_HASH": "abc",
+        }
+        done = subprocess.run(
+            ["bash", "-c", publish], cwd=work, env=env, capture_output=True, text=True
+        )
+        calls = log.read_text().splitlines() if log.exists() else []
+        return done.returncode, calls
+
+    def test_a_published_customer_template_is_uploaded_under_the_fixed_key(self, tmp_path):
+        status, calls = self._run_publish(
+            tmp_path, b'{"parameters": {"a": {"type": "string"}}, "resources": []}'
+        )
+
+        assert status == 0
+        assert calls == [
+            "s3 cp customer/template.json "
+            "s3://bucket/connectors/kind/1.0.0/abc/customer/template.json "
+            "--content-type application/json"
+        ]
+
+    def test_a_version_without_a_customer_template_uploads_nothing(self, tmp_path):
+        status, calls = self._run_publish(tmp_path, None)
+
+        assert status == 0
+        assert calls == []
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            b"parameters: {}",
+            b"[1, 2]",
+            b'{"resources": []}',
+            b'{"parameters": []}',
+            b'{"parameters": {}, "pad": "' + b"a" * (256 * 1024) + b'"}',
+        ],
+        ids=["not-json", "not-an-object", "no-parameters", "parameters-not-an-object", "too-big"],
+    )
+    def test_a_customer_template_that_fails_the_check_fails_the_build_and_uploads_nothing(
+        self, tmp_path, content
+    ):
+        status, calls = self._run_publish(tmp_path, content)
+
+        assert status != 0
+        assert calls == []
+
+    def test_a_customer_template_of_exactly_the_cap_is_uploaded(self, tmp_path):
+        head = b'{"parameters": {}, "pad": "'
+        tail = b'"}'
+        content = head + b"a" * (256 * 1024 - len(head) - len(tail)) + tail
+        assert len(content) == 256 * 1024
+
+        status, calls = self._run_publish(tmp_path, content)
+
+        assert status == 0
+        assert len(calls) == 1
+
     def test_catalog_publisher_retains_a_legacy_immutable_entry(self, monkeypatch):
         table = _run_catalog_publisher(
             monkeypatch,

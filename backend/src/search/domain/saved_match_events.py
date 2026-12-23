@@ -65,6 +65,8 @@ class SavedMatchHit:
     backfillId: str | None = None  # noqa: N815 - the contract's field name
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SAVED_MATCH_HIT, init=False)
+    #: Per-document machine-to-machine fact for the registrant, not user activity.
+    activity: ClassVar[None] = None
     #: One group per saved match: its events reach a consumer in the order they were emitted.
     event_group_by: ClassVar[str | None] = "owner_ref"
     event_omit_when_none: ClassVar[tuple[str, ...]] = ("backfillId",)
@@ -83,6 +85,8 @@ class SavedMatchMiss:
     docSeq: int  # noqa: N815 - the contract's field name
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SAVED_MATCH_MISS, init=False)
+    #: Per-document machine-to-machine fact for the registrant, not user activity.
+    activity: ClassVar[None] = None
     #: One group per saved match: its events reach a consumer in the order they were emitted.
     event_group_by: ClassVar[str | None] = "owner_ref"
 
@@ -99,6 +103,8 @@ class SavedMatchBackfillCompleted:
     hitCount: int  # noqa: N815 - the contract's field name
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SAVED_MATCH_BACKFILL_COMPLETED, init=False)
+    #: Machine-to-machine end-of-backfill marker for the registrant, not user activity.
+    activity: ClassVar[None] = None
     #: Same group as the hits of this saved match, so the completion follows them.
     event_group_by: ClassVar[str | None] = "owner_ref"
 
@@ -121,6 +127,9 @@ class SavedMatchFailed:
     failedFields: list[str]  # noqa: N815 - the contract's field name
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SAVED_MATCH_FAILED, init=False)
+    #: Machine-to-machine fact for the registrant, which owns the user-facing
+    #: resource (search only holds its opaque ``owner_ref``) and surfaces the failure.
+    activity: ClassVar[None] = None
     #: Same group as the saved match's other events.
     event_group_by: ClassVar[str | None] = "owner_ref"
 

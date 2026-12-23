@@ -46,24 +46,13 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$REPO_ROOT/scripts/ci/lib/parallel.sh"
 cd "$REPO_ROOT/backend"
 
-# Domains with real, pre-existing failures. Counts are for context only; the gate
-# is pass/fail per domain.
+# Domains with real, pre-existing failures. The list is EMPTY: every backend domain
+# gates the build (since 2026-08-14). The gate is pass/fail per domain.
 #
-# Re-verified 2026-08-13 — the first CI run where this job could actually execute
-# tests. Until then it had no `uv` binary (every domain exited 127), and then ran
-# with an empty AWS_DEFAULT_REGION, so boto3 built `https://dynamodb..amazonaws.com`
-# and most domains failed on the endpoint rather than on their own code. The counts
-# below are from the first honest run.
-#
-#   architecture   3 failed / 5 passed
-#   audit         23 failed / 159 passed / 1 error
-#   config        37 failed / 364 passed
-#   guardrails    12 failed / 748 passed / 4 errors
-#   integrations  25 failed / 257 passed
-#   models         3 failed / 22 passed   (backend/tests/models, NOT the
-#                                          backend/src/models TS suite, which is
-#                                          green and gated separately)
-#   properties     4 failed / 163 passed / 1 error
+# History, for context only. On 2026-08-13, the first CI run where this job could
+# execute tests (before that it had no `uv`, then an empty AWS_DEFAULT_REGION), the
+# list held architecture, audit, config, guardrails, integrations, models and
+# properties. None of them fails today; the notes below say how some came off.
 #
 # `nodes` and `pipelines` came OFF the list on 2026-08-13: both are green. This job
 # refuses to let the list rot, so it failed until they were removed. Each had been
@@ -136,20 +125,23 @@ is_known_failing() {
 # Suites that live in their own package under backend/src rather than backend/tests.
 EXTRA_UNITS=(custom_authorizer websocket_transport notifications)
 
-# Relative cost per unit: measured wall-clock seconds of each suite on a CI runner
-# (verify:backend run of 2026-10-07; the number includes the ~10 s a fresh `uv run` +
-# pytest collection costs, which is why 143 teams tests weigh more than 1,007 indexes
-# tests). Test counts are a poor guide: `templates` has about the same number of tests
-# as `pipelines` and takes 1.6x as long. Refresh from the per-suite "(Ns)" this script
-# prints. A unit missing here gets DEFAULT_WEIGHT.
+# Relative cost per unit: wall-clock seconds of each suite as this script printed them
+# ("(Ns)") in the main pipeline's verify:backend 1/2 and 2/2 jobs of 2026-12-17
+# (jobs 37653256 and 37653257). Suites run side by side there, so each number is time
+# under a shared runner, not alone; that is the cost a shard actually pays. It includes
+# the ~10 s a fresh `uv run` + pytest collection costs. Test counts are a poor guide:
+# `guardrails` and `templates` take about as long with very different counts.
+# Refresh from the per-suite "(Ns)" this script prints. A unit missing here gets
+# DEFAULT_WEIGHT.
 declare -A UNIT_WEIGHTS=(
-    [templates]=491 [pipelines]=300 [entities]=131 [guardrails]=88 [permissions]=82
-    [users]=73 [config]=70 [auth]=65 [connectors]=62 [me]=62 [teams]=59 [schema]=56
-    [nodes]=48 [prompts]=48 [custom_authorizer]=44 [assets]=43 [integrations]=40
-    [collections]=38 [indexes]=33 [search]=32 [agents]=30 [notifications]=29 [tenants]=29
-    [websocket_transport]=25 [platform_ops]=24 [properties]=21 [reviews]=20 [dashboard]=18
-    [audit]=16 [uploads]=14 [architecture]=14 [media]=6 [models]=6 [diarization]=5
-    [shared]=5 [ui_build_trigger]=4 [deprovision]=4
+    [guardrails]=314 [assets]=284 [templates]=270 [entities]=256 [pipelines]=219
+    [connectors]=217 [collections]=176 [config]=162 [permissions]=145 [auth]=128
+    [schema]=123 [models]=123 [notifications]=122 [prompts]=113 [search]=105 [agents]=90
+    [me]=73 [custom_authorizer]=68 [websocket_transport]=67 [webhooks]=58 [indexes]=56
+    [reviews]=52 [nodes]=45 [integrations]=45 [properties]=43 [tenants]=40
+    [platform_ops]=34 [architecture]=32 [teams]=27 [audit]=26 [users]=23 [dashboard]=18
+    [media]=17 [uploads]=15 [mcp_oauth_front]=14 [deprovision]=11 [diarization]=7
+    [shared_utilities]=6 [shared]=4
 )
 DEFAULT_WEIGHT=60
 
@@ -244,10 +236,12 @@ run_domain() {
 
     t0=$SECONDS
     # `timeout` returns 124 when it kills the run; treat that as a failure.
-    output="$(timeout "$PER_DOMAIN_TIMEOUT" uv run --extra dev pytest "tests/$domain" -q -rf -n "$(workers_for "$domain")" 2>&1)"
+    # -rfs: failures first, then each skip with its reason, so a skip caused by a lost
+    # dependency shows in the log instead of passing silently.
+    output="$(timeout "$PER_DOMAIN_TIMEOUT" uv run --extra dev pytest "tests/$domain" -q -rfs -n "$(workers_for "$domain")" 2>&1)"
     status=$?
     secs=$((SECONDS - t0))
-    summary="$(printf '%s' "$output" | grep -oE '[0-9]+ (passed|failed)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')"
+    summary="$(printf '%s' "$output" | grep -oE '[0-9]+ (passed|failed|skipped)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')"
     [ -z "$summary" ] && summary="(no pytest summary; exit ${status})"
     summary="$summary(${secs}s)"
 
@@ -258,6 +252,7 @@ run_domain() {
         else
             printf '%-16s ok         %s\n' "$domain" "$summary"
         fi
+        printf '%s\n' "$output" | grep -E '^SKIPPED ' | sed "s/^/    [$domain] /" | head -n 40
         return
     fi
 
@@ -280,11 +275,12 @@ run_domain() {
 run_custom_authorizer() {
     local out status summary t0=$SECONDS
     printf '%s\n' "custom_authorizer (backend/src/auth/custom_authorizer, own package)"
-    out="$(cd src/auth/custom_authorizer && timeout "$PER_DOMAIN_TIMEOUT" uv run --extra dev python -m pytest tests/ -q -rf --no-cov 2>&1)"
+    out="$(cd src/auth/custom_authorizer && timeout "$PER_DOMAIN_TIMEOUT" uv run --extra dev python -m pytest tests/ -q -rfs --no-cov 2>&1)"
     status=$?
-    summary="$(printf '%s' "$out" | grep -oE '[0-9]+ (passed|failed)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')(+$((SECONDS - t0))s)"
+    summary="$(printf '%s' "$out" | grep -oE '[0-9]+ (passed|failed|skipped)|[0-9]+ errors?|no tests ran' | tr '\n' ' ')(+$((SECONDS - t0))s)"
     if [ "$status" -eq 0 ]; then
         printf '%-16s ok         %s\n' "custom_authorizer" "$summary"
+        printf '%s\n' "$out" | grep -E '^SKIPPED ' | sed 's/^/    [custom_authorizer] /' | head -n 40
     else
         printf '%-16s FAILED     %s\n' "custom_authorizer" "$summary"
         printf '@@result fail custom_authorizer\n'
@@ -340,6 +336,14 @@ run_unit() {
         *) run_domain "$1" ;;
     esac
 }
+# In CI, a missing moto or hypothesis is an error, not a skip: 20+ config and integrations
+# files carry `skipif(not HAS_MOTO)`, and a lost dev dependency would turn them into quiet
+# skips. Locally (no CI) the tests keep their own skip.
+if [ -n "${CI:-}" ] && ! uv run --extra dev python -c 'import moto, hypothesis' >/dev/null 2>&1; then
+    printf 'FAIL: moto or hypothesis is not importable in the backend dev env, and CI is set.\n'
+    uv run --extra dev python -c 'import moto, hypothesis' 2>&1 | tail -n 3
+    exit 1
+fi
 t_all=$SECONDS
 # Longest first, so the slowest domains do not start last and leave the other CPUs idle at the end.
 mapfile -t by_weight < <(for u in "${units[@]}"; do printf '%s %s\n' "${UNIT_WEIGHTS[$u]:-$DEFAULT_WEIGHT}" "$u"; done \

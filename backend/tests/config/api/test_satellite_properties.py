@@ -51,7 +51,8 @@ aws_region_strategy = st.builds(
     st.integers(min_value=1, max_value=9),
 )
 
-aws_account_id_strategy = st.from_regex(r"\d{12}", fullmatch=True)
+# [0-9], not \d: Hypothesis draws Unicode digits for \d, which the model refuses.
+aws_account_id_strategy = st.from_regex(r"[0-9]{12}", fullmatch=True)
 
 
 # ---------------------------------------------------------------------------

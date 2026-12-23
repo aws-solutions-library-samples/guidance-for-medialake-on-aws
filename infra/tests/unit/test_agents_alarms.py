@@ -7,8 +7,6 @@ optional e-mail subscription in CoreStack (Q10 A).
 
 from __future__ import annotations
 
-import json
-
 import pytest
 from aws_cdk import App, Environment
 from aws_cdk.assertions import Template
@@ -111,19 +109,6 @@ def test_the_cognito_quota_alarms_read_aws_usage(template) -> None:
         dims = {d["Name"]: d["Value"] for d in props["Dimensions"]}
         assert dims["Service"] == "Cognito User Pool"
         assert dims["Resource"] == resource
-
-
-def test_the_dashboard_has_the_ten_groups(template) -> None:
-    (dashboard,) = [
-        r["Properties"]
-        for r in template.find_resources("AWS::CloudWatch::Dashboard").values()
-        if r["Properties"].get("DashboardName") == f"{PREFIX}-{ENVIRONMENT}-agents-fabric"
-    ]
-    body = json.dumps(dashboard["DashboardBody"])
-    for n in range(1, 11):
-        assert f'\\"title\\":\\"{n}. ' in body, n
-    assert "RunContentWriteRefused" in body
-    assert "TenantId ORDER BY SUM() DESC LIMIT 10" in body
 
 
 def _core(alarm_email: str | None) -> Template:

@@ -1,7 +1,15 @@
 {
   "namespace": "audio.music-detection",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["audio"],
   "displayName": "Music Detection",
   "description": "Where music plays — one span per detected stretch of music, on the asset's own timeline.",
   "fields": [

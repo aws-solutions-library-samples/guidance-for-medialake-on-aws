@@ -396,7 +396,12 @@ def test_the_cold_copy_spares_and_blanks_the_erasure_events(audit_env, monkeypat
             "value": "t-doomed",
             "keep": (
                 "detail_type",
-                ("TenantDeletionRequested", "TenantDataErased", "TenantErasureVerified"),
+                (
+                    "TenantDeleted",
+                    "TenantDeletionRequested",
+                    "TenantDataErased",
+                    "TenantErasureVerified",
+                ),
             ),
         }
     ]
@@ -554,3 +559,45 @@ def test_an_ack_the_bus_does_not_accept_fails_the_invocation(audit_env, monkeypa
         mod.handler(
             {"detail-type": "TenantDeletionRequested", "detail": {"tenant_id": "t-doomed"}}, _CTX
         )
+
+
+def test_erase_mode_also_deletes_the_tenants_export_files(audit_env, monkeypatch):
+    """Export files are snapshots of the same data; the S3 lifecycle rule would
+    delete them within 7 days, but the erasure contract does not wait."""
+    monkeypatch.setenv("AUDIT_ERASURE_MODE", "erase")
+    monkeypatch.setenv("ACTIVITY_EXPORTS_BUCKET", "test-exports-bucket")
+    s3 = boto3.client("s3", region_name="us-east-1")
+    s3.create_bucket(Bucket="test-exports-bucket")
+    s3.put_object(
+        Bucket="test-exports-bucket", Key="activity-exports/t-doomed/job-1.csv", Body=b"x"
+    )
+    s3.put_object(
+        Bucket="test-exports-bucket", Key="activity-exports/t-doomed/job-2.ndjson", Body=b"x"
+    )
+    s3.put_object(Bucket="test-exports-bucket", Key="activity-exports/t-keep/job-3.csv", Body=b"x")
+    mod = _handler()
+
+    with patch.object(mod, "publish_event", return_value="evt-1"):
+        mod.handler(
+            {"detail-type": "TenantDeletionRequested", "detail": {"tenant_id": "t-doomed"}}, _CTX
+        )
+
+    keys = {
+        obj["Key"] for obj in s3.list_objects_v2(Bucket="test-exports-bucket").get("Contents", [])
+    }
+    assert keys == {"activity-exports/t-keep/job-3.csv"}
+
+
+def test_export_erasure_is_a_noop_when_the_bucket_is_not_wired(audit_env, monkeypatch):
+    """ACTIVITY_EXPORTS_BUCKET unset means no export was ever written; the pass
+    must not raise (and must still ack)."""
+    monkeypatch.setenv("AUDIT_ERASURE_MODE", "erase")
+    monkeypatch.delenv("ACTIVITY_EXPORTS_BUCKET", raising=False)
+    mod = _handler()
+
+    published = []
+    with patch.object(mod, "publish_event", side_effect=lambda e: published.append(e) or "evt-1"):
+        mod.handler(
+            {"detail-type": "TenantDeletionRequested", "detail": {"tenant_id": "t-doomed"}}, _CTX
+        )
+    assert any(getattr(e, "detail_type", "") == "TenantDataErased" for e in published)

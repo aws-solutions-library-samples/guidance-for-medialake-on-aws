@@ -18,9 +18,6 @@ sources:
 - id: prompts-repositories
   title: backend/src/prompts/infra/repositories.py
   resource: ../../../backend/src/prompts/infra/repositories.py
-- id: prompts-pipelines-gateway
-  title: backend/src/prompts/infra/pipelines_gateway.py
-  resource: ../../../backend/src/prompts/infra/pipelines_gateway.py
 - id: prompts-errors
   title: backend/src/prompts/domain/errors.py
   resource: ../../../backend/src/prompts/domain/errors.py
@@ -46,8 +43,8 @@ prompt is described in [authoring](authoring.md), and its versions in [versions]
 
 ### Creation
 
-- A new prompt starts as `draft` with an editable draft and no published version. The caller
-  becomes the owner. The category defaults to `chat` until the draft says otherwise.
+- A new prompt starts as `active` with an editable draft and no published version. The caller
+  becomes the owner. The prompt type (`standard` or `segmentation`) is chosen here and never changes.
 - The request needs a `name` of 1 to 100 characters. The `description` is at most 2,000 characters
   and `tags` has at most 20 entries. The request may carry an initial `draft`; when the draft has
   segments, its shape is validated as for a draft save. See [authoring](authoring.md).
@@ -111,9 +108,9 @@ in memory.
 | Parameter | Behaviour |
 |---|---|
 | `q` | Case-insensitive substring of the current or a previous name. |
-| `category` | Exact category of the latest published version, or of the draft before the first publish. |
+| `promptType` | `standard` or `segmentation`. |
 | `inputModality`, `outputModality` | The modality appears in the prompt's declared modalities. |
-| `capability` | One facet: `needsRoles`, `needsToolUse`, `needsMultimodal`, `needsStreaming`, `needsJsonOutput`, `needsTimeBasedSegmentation` or `needsEntityAnchor`. Any other value is a validation error that lists the supported facets. |
+| `worksWith` | A need the prompt has, derived from its content: for example vision, video, audio input or JSON output. |
 | `tags` | Comma-separated. The prompt must carry every tag. |
 | `status` | Exact status. Archived prompts appear only when this is `archived`. |
 | `owner` | An owner identifier, or `me` for the caller. |
@@ -167,23 +164,18 @@ event. See [events](events.md).
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft : create
-    draft --> active : publish
-    active --> active : publish
-    draft --> archived : archive
+    [*] --> active : create
     active --> archived : archive
-    archived --> draft : restore, no published version
-    archived --> active : restore, has published version
+    archived --> active : restore
 ```
 
-The diagram shows the lifecycle status of a prompt. The enumeration also defines `deprecated`, but
-no operation of the service sets it.
+The diagram shows the lifecycle status of a prompt. Whether a prompt has a published version is a
+separate fact (`latestVersion`), not a status.
 
 | Status | Meaning |
 |---|---|
-| `draft` | No version has been published. Nothing can resolve the prompt. |
-| `active` | At least one version is published. |
-| `archived` | Soft-deleted. The prompt does not appear in the default list and cannot be compiled. |
+| `active` | The prompt can be edited, published and compiled once a version exists. |
+| `archived` | Soft-deleted: not resolvable, refuses writes, and hidden from the default list until restored. |
 
 ## Interfaces
 
@@ -193,7 +185,7 @@ no operation of the service sets it.
 | `GET /prompts` | `prompts:read` | List. |
 | `GET /prompts/{prompt_ref}` | `prompts:read` | Read one prompt. |
 | `PATCH /prompts/{prompt_id}` | `prompts:update` | Change `name`, `description` or `tags`. |
-| `DELETE /prompts/{prompt_id}` | `prompts:delete` | Archive. |
+| `POST /prompts/{prompt_id}/archive` | `prompts:delete` | Archive. |
 | `POST /prompts/{prompt_id}/restore` | `prompts:delete` | Restore. |
 | `POST /prompts/{prompt_id}/duplicate` | `prompts:create` | Duplicate. |
 | `GET /prompts/{prompt_ref}/name-history` | `prompts:read` | Name revisions. |

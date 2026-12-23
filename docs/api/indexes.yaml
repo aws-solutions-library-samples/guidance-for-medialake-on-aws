@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: Media Lake Indexes API (content-index readiness)
+  version: 2.0.0
+  description: >
+    The read the block screen uses to show whether each field a block maps has reached the
+    tenant's content index. It covers only the content-index readiness route. The search-index
+    registry and the vector plane are described in the Indexes domain pages.
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/{stage}
+security:
+  - CognitoJwt: []
+paths:
+  /v1/indexes/content-indexes/{family}/paths:
+    parameters:
+      - name: family
+        in: path
+        required: true
+        description: The content index family. Only the families block namespaces map into.
+        schema: { type: string, enum: [assets, entities] }
+      - name: namespace
+        in: query
+        required: true
+        description: A block namespace, such as `custom.rights`.
+        schema: { type: string, minLength: 1 }
+    get:
+      operationId: getContentIndexPaths
+      summary: Per-path readiness of one block namespace in the caller's content index.
+      description: |
+        Read from the reconciler's own record for the caller's tenant; the search cluster is not
+        called. A path is `applied` when its backfill finished, `pending` when it is waiting
+        for a reconcile run or still backfilling, and `failed` with the reason the reconcile
+        recorded when the index refused it. A path the record does not list was either never
+        reconciled or already mapped: compare the block's `revision` (from
+        `GET /v1/schemas/blocks/{blockId}/index-state`) with this response's `revision`.
+      x-required-permission: search:read
+      responses:
+        '200':
+          description: The readiness of the namespace's paths.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentPathReadinessResponse' }
+        '400':
+          description: The `namespace` query parameter is missing.
+        '404':
+          description: Not a block-mapped family, or the tenant has no index record for it yet.
+
+components:
+  securitySchemes:
+    CognitoJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ContentPathReadinessResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [family, namespace, indexState, revision, lastRunAt, paths]
+          properties:
+            family: { type: string, enum: [assets, entities] }
+            namespace: { type: string }
+            indexState:
+              type: string
+              enum: [provisioning, pending-schemas, active, refused-capacity, tombstoned]
+            revision:
+              type: [integer, 'null']
+              description: The block revision (`publish_seq`) the last reconcile run read for the namespace, or null before it ran.
+            lastRunAt: { type: [string, 'null'] }
+            paths:
+              type: object
+              description: The path relative to the namespace, to its state.
+              additionalProperties:
+                type: object
+                required: [state]
+                properties:
+                  state: { type: string, enum: [applied, pending, failed] }
+                  reason:
+                    type: string
+                    maxLength: 300
+                    description: Why the index refused the path. Present for `failed` only.

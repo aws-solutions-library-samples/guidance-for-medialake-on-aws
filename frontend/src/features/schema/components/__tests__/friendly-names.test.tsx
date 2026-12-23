@@ -1,14 +1,11 @@
 /**
- * Friendly names and the usable-version column.
+ * The usable-version column.
  *
- * * The Add-mount block picker leads with the block's display name and keeps the namespace
- *   as the secondary line, and typing the namespace still finds the block.
- * * The Blocks list version column shows `resolvableMajor`, and names the state where no
- *   major can be mounted instead of reporting the latest (archived) one as usable.
+ * The Blocks list version column shows `resolvableMajor`, and names the state where no
+ * major is usable instead of reporting the latest (archived) one as usable.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 
 vi.mock('@/i18n', () => ({
   useI18n: () => ({
@@ -17,60 +14,8 @@ vi.mock('@/i18n', () => ({
   }),
 }));
 
-const BLOCKS = [
-  {
-    blockId: 'blk-tech',
-    namespace: 'tech.video',
-    displayName: 'Technical metadata',
-    plane: 'asset',
-    status: 'active',
-    latestMajor: 2,
-    resolvableMajor: 2,
-  },
-  {
-    blockId: 'blk-gone',
-    namespace: 'legacy.only',
-    displayName: 'Archived only',
-    plane: 'asset',
-    status: 'active',
-    latestMajor: 1,
-    resolvableMajor: null,
-  },
-];
-
-vi.mock('../../api', () => ({
-  useSchemaBlocksInfinite: () => ({ data: { pages: [{ data: { items: BLOCKS } }] } }),
-  useBlockVersions: () => ({ data: [], isLoading: false }),
-}));
-
-import { AddMountDialog } from '../AddMountDialog';
 import { buildBlockColumns } from '../blocks-columns';
 import type { SchemaBlock } from '../../types';
-
-describe('AddMountDialog block picker', () => {
-  it('shows the display name first, the namespace second, and hides unmountable blocks', async () => {
-    const user = userEvent.setup();
-    render(<AddMountDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} isPending={false} />);
-
-    await user.click(screen.getByRole('combobox', { name: 'MOUNTS.FIELD_BLOCK' }));
-    const listbox = await screen.findByRole('listbox');
-    const option = within(listbox).getByRole('option');
-    const lines = option.querySelectorAll('span > span');
-    expect(lines[0]).toHaveTextContent('Technical metadata');
-    expect(lines[1]).toHaveTextContent('tech.video · BLOCKS.PLANE_ASSET');
-    // `resolvableMajor: null` — nothing a mount could pin.
-    expect(within(listbox).queryByText('Archived only')).not.toBeInTheDocument();
-  });
-
-  it('still finds a block by its namespace', async () => {
-    const user = userEvent.setup();
-    render(<AddMountDialog isOpen onClose={vi.fn()} onSubmit={vi.fn()} isPending={false} />);
-
-    await user.type(screen.getByRole('combobox', { name: 'MOUNTS.FIELD_BLOCK' }), 'tech.vid');
-    const listbox = await screen.findByRole('listbox');
-    expect(within(listbox).getByText('Technical metadata')).toBeInTheDocument();
-  });
-});
 
 describe('blocks version column', () => {
   const t = (key: string, options?: Record<string, unknown>) =>

@@ -34,7 +34,6 @@ import {
 } from 'ai';
 import type { ResolvedEnforcement } from '../domain/destination-profile.js';
 import { providerTokenCounts, type SdkUsage } from './ai-usage.js';
-import type { OutputContract } from '../domain/prompt-ir.js';
 import {
     extractJson,
     schemaIsCheckableIgnoringLeafAssertions,
@@ -55,7 +54,8 @@ export interface ContractExecutionOptions {
     messages: ModelMessage[];
     schema: Record<string, unknown>;
     enforcement: ResolvedEnforcement;
-    contract: OutputContract;
+    /** `strict`: the author refuses a model that cannot enforce the schema natively. */
+    strict?: boolean;
     tools?: ToolSet;
     toolChoice?: 'auto' | 'required' | 'none';
     temperature?: number;

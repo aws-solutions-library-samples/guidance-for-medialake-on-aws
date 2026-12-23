@@ -302,4 +302,13 @@ class TestVocabulariesMatchTheSeededSchema:
             # voice and face agree.
             "face_match",
             "voice_face_match",
+            # how a participant's name was found, as the participant LINK records it
+            # (``has-participant`` declares ``nameSource`` on the edge, and a declared enum is
+            # a closed vocabulary): the on-screen name card, a web search that confirmed it, a
+            # reviewer's confirmation, the speaker's own turn, a name said in the transcript.
+            "lower_third",
+            "web_search",
+            "confirmed",
+            "own_turn",
+            "transcript",
         }

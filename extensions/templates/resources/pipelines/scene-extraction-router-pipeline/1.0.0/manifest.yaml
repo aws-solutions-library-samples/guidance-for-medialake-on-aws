@@ -42,15 +42,6 @@ spec:
       required: false
       default: Scene-Extraction-Routed
       description: Display name for the instantiated pipeline.
-    - name: content_routing_namespace_id
-      type: string
-      required: true
-      description: >-
-        The Content Routing schema's block id in THIS deployment (Schemas → Content
-        Routing; the id is in the URL). Extraction starts for an asset when the Content
-        Routing Pipeline publishes `scripted` on it, so the Content Routing Suite must be
-        imported first. Required: an id minted in another deployment is never valid here,
-        and a wrong one leaves a rule that matches nothing and a pipeline that never runs.
     # ── Tuning, shared with the manual pipeline ──────────────────────────────
     #
     # Declared here because this body references them; package-scoped, so one value

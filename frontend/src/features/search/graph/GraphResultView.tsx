@@ -6,7 +6,7 @@
  * moments as links that open the player at that time, and the step-by-step explanation
  * behind a disclosure. The full payload stays available in the chat's raw tool result.
  */
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { formatTimecode, momentsOf, momentSearch, shortName, type Moment } from './format';

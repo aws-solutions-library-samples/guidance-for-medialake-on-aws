@@ -10,7 +10,7 @@ import json
 import os
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import boto3
@@ -24,9 +24,11 @@ from domain.poll_interval import tick_input, tick_schedule_expression
 from domain.role_policies import (
     POLL_WORKER_RULES,
     QUEUE_WORKER_RULES,
+    LandingWorkerGrants,
     PolicyScope,
     PollWorkerGrants,
     QueueWorkerGrants,
+    landing_policy_document,
     policy_document,
 )
 from domain.route_refilter import build_s3_event_pattern
@@ -45,10 +47,27 @@ from infra.connector_plans import (
     run_plan,
     v2_bus_arn,
 )
+from infra.landing_plan import LandingWorkerSpec, landing_plan
 from shared_utilities import queue_tags
 from shared_utilities.custom_tags import merge_custom_tags
+from shared_utilities.runtime_network import vpc_access_statements
 
 logger = Logger(child=True)
+
+
+def _with_runtime_network(policy_json: str) -> str:
+    """The role policy, plus network-interface rights when the API is private.
+
+    A connector's functions are attached to the VPC then (``connector_plans``), and a
+    VPC-attached function's role must be able to make its network interfaces.
+    """
+    extra = vpc_access_statements()
+    if not extra:
+        return policy_json
+    document = json.loads(policy_json)
+    document["Statement"] = [*document["Statement"], *extra]
+    return json.dumps(document)
+
 
 #: Visibility timeout for a Tier-1 DLQ, in seconds. Must be at least the platform DLQ
 #: escalator's function timeout (the BACKGROUND profile, 300s) or Lambda refuses to
@@ -100,6 +119,11 @@ HOOKS_MAPPING_DELETE_DELAY_SECONDS = 2
 #: Attribute a provisioning failure carries when its rollback left resources behind:
 #: ``[(resource_type, physical_id), ...]`` (see ``ConnectorProvisioner._note_retained``).
 RETAINED_ATTRIBUTE = "retained_resources"
+
+#: How a landing bucket is named in the list of resources a teardown keeps: the runtime
+#: registry's keep-only bucket type (``ResourceType.S3_BUCKET``), recorded and listed, never
+#: deleted. The delete route registers it and answers it as kept.
+LANDING_BUCKET_RESOURCE_TYPE = "s3_bucket"
 
 
 def _listed(value: Any) -> list[str]:
@@ -225,6 +249,9 @@ class ConnectorProvisioner:
         self._logs = logs_client
         self._secretsmanager = secretsmanager_client
         self._is_satellite = False
+        #: Revokes a connector's public endpoint: ``(tenant_id, endpoint_id)``. ``None``
+        #: uses ``webhook_endpoints.delete_endpoint`` (tests stand one in).
+        self.endpoint_revoker: Callable[[str, str], None] | None = None
         # EventsV2 subscriber routes for the S3 events (infra.connector_routes); built
         # lazily, only for same-account connectors where the deployment runs V2.
         self._routes: Any = None
@@ -621,7 +648,9 @@ class ConnectorProvisioner:
             prefix=prefix,
             part_ingest=part_ingest,
         )
-        return policy_document(self._policy_scope(connector_id), grants, QUEUE_WORKER_RULES)
+        return _with_runtime_network(
+            policy_document(self._policy_scope(connector_id), grants, QUEUE_WORKER_RULES)
+        )
 
     def _policy_scope(self, connector_id: str) -> PolicyScope:
         """Where this provisioner's roles live, for the statement rules."""
@@ -996,6 +1025,24 @@ class ConnectorProvisioner:
         # A declared worker function's mappings, functions and queues, in that order.
         retained.extend(self._delete_worker_functions(resources))
 
+        # A landing connector's ingest function (its mapping is gone above). The control
+        # function below is the connector's worker; this one is not, so it goes always.
+        ingest_fn = resources.get("ingestFunctionName")
+        if ingest_fn:
+            try:
+                self.lambda_client.delete_function(FunctionName=ingest_fn)
+            except Exception as e:
+                if not _gone(e):
+                    logger.warning("Failed to delete ingest function", extra={"error": str(e)})
+                    retained.append(("lambda", ingest_fn))
+            if not self._delete_log_group(f"/aws/lambda/{ingest_fn}"):
+                retained.append(("log_group", f"/aws/lambda/{ingest_fn}"))
+
+        # A landing connector's hooks queue, key and endpoint, unless the worker's
+        # deactivation (``keep_worker``) deletes them itself.
+        if not keep_worker:
+            retained.extend(self._delete_endpoint_resources(resources))
+
         # Delete per-connector Lambda function, then its log group (the writer first).
         fn_name = None if keep_worker else resources.get("lambdaFunctionName")
         if fn_name:
@@ -1073,10 +1120,70 @@ class ConnectorProvisioner:
         if not keep_worker and not self._delete_connector_role(connector_id):
             retained.append(("iam_role", self._names.role(connector_id)))
 
+        # The landing bucket. A bucket this run made and has not filled (a failed create)
+        # is deleted, and only while it is empty: S3 refuses otherwise. A connector's
+        # delete names it as ``landingBucketName`` and it is KEPT: its copies are the
+        # customer's assets' bytes (design 4.12), so it is answered as a retained resource.
+        created_bucket = resources.get("landingBucketCreated")
+        if created_bucket and not self._delete_empty_bucket(created_bucket):
+            retained.append((LANDING_BUCKET_RESOURCE_TYPE, created_bucket))
+        kept_bucket = resources.get("landingBucketName")
+        if kept_bucket and kept_bucket != created_bucket:
+            retained.append((LANDING_BUCKET_RESOURCE_TYPE, kept_bucket))
+
         logger.info(
             "Connector infrastructure deprovisioned",
             extra={"connector_id": connector_id, "retained": [r[1] for r in retained]},
         )
+        return retained
+
+    def _delete_empty_bucket(self, bucket_name: str) -> bool:
+        """Delete a bucket if it is empty. True when it is gone; False when it is not."""
+        try:
+            self.s3.delete_bucket(Bucket=bucket_name)
+            logger.info("Landing bucket deleted", extra={"bucket": bucket_name})
+        except Exception as e:  # noqa: BLE001 — best-effort, like every teardown step
+            if error_code(e) == "NoSuchBucket":
+                return True
+            logger.warning(
+                "Landing bucket not deleted", extra={"bucket": bucket_name, "error": str(e)}
+            )
+            return False
+        return True
+
+    def _revoke_endpoint(self, tenant_id: str, endpoint_id: str) -> None:
+        """Revoke a connector's public endpoint (an endpoint already gone counts as revoked)."""
+        revoker = self.endpoint_revoker
+        if revoker is None:
+            from webhook_endpoints import delete_endpoint  # noqa: PLC0415
+
+            revoker = delete_endpoint
+        revoker(tenant_id, endpoint_id)
+
+    def _delete_endpoint_resources(self, resources: dict[str, str]) -> list[tuple[str, str]]:
+        """A connector's hooks mapping, public endpoint, queues and key secret, in that order.
+
+        The mapping first, so nothing reads a queue as it goes; the endpoint before the
+        queue it feeds. Each is best-effort and answers what it could not delete.
+        """
+        retained: list[tuple[str, str]] = []
+        mapping = resources.get("hooksMappingUUID")
+        if mapping and not self.delete_hooks_mapping(mapping):
+            retained.append(("event_source_mapping", mapping))
+        endpoint_id = resources.get("webhookEndpointId")
+        tenant_id = resources.get("tenantId")
+        if endpoint_id and tenant_id:
+            try:
+                self._revoke_endpoint(tenant_id, endpoint_id)
+            except Exception as e:  # noqa: BLE001 — the webhooks table goes with the stack
+                logger.warning("Connector endpoint not revoked", extra={"error": type(e).__name__})
+        for key in ("hooksQueueUrl", "hooksDlqUrl"):
+            url = resources.get(key)
+            if url and not self.delete_hooks_queue(url):
+                retained.append(("sqs_queue", url.rsplit("/", 1)[-1]))
+        secret = resources.get("webhookKeySecretArn")
+        if secret and not self.delete_webhook_key_secret(secret):
+            retained.append(("secret", secret))
         return retained
 
     def _delete_worker_functions(self, resources: dict[str, str]) -> list[tuple[str, str]]:
@@ -1256,8 +1363,6 @@ class ConnectorProvisioner:
         event_bus_name: str = "",
         published_detail_types: tuple[str, ...] | list[str] = (),
         function_queue_arns: Sequence[str] = (),
-        copy_bucket: str = "",
-        copy_prefix: str = "",
     ) -> str:
         """The inline policy of a ``poll`` connector's worker role, as a JSON document.
 
@@ -1282,10 +1387,10 @@ class ConnectorProvisioner:
             event_bus_name=event_bus_name,
             published_detail_types=tuple(published_detail_types),
             function_queue_arns=tuple(function_queue_arns),
-            copy_bucket=copy_bucket,
-            copy_prefix=copy_prefix,
         )
-        return policy_document(self._policy_scope(connector_id), grants, POLL_WORKER_RULES)
+        return _with_runtime_network(
+            policy_document(self._policy_scope(connector_id), grants, POLL_WORKER_RULES)
+        )
 
     def _create_poll_role(
         self, connector_id: str, tenant_id: str, policy: str, connector_type: str
@@ -1395,8 +1500,6 @@ class ConnectorProvisioner:
         event_bus_name: str = "",
         published_detail_types: tuple[str, ...] | list[str] = (),
         functions: Sequence[WorkerFunction] = (),
-        copy_bucket: str = "",
-        copy_prefix: str = "",
     ) -> dict[str, Any]:
         """A ``poll`` connector: one worker Lambda on its own scoped role, ticked by Scheduler.
 
@@ -1450,8 +1553,6 @@ class ConnectorProvisioner:
             event_bus_name=event_bus_name,
             published_detail_types=published_detail_types,
             functions=tuple(functions),
-            copy_bucket=copy_bucket,
-            copy_prefix=copy_prefix,
         )
         variables = poll_worker_environment(spec, self)
         # Each declared function's queue URL, so the size check below counts them; the
@@ -1472,6 +1573,77 @@ class ConnectorProvisioner:
             run, POLL_PLAN, failure_message="Poll connector provisioning failed — rolling back"
         )
         logger.info("Poll connector provisioned", extra={"connector_id": connector_id})
+        return run.result
+
+    def _landing_role_policy_document(self, connector_id: str, grants: LandingWorkerGrants) -> str:
+        """The inline policy of a landing connector's one role, as a JSON document.
+
+        With a private API every function of the connector joins the VPC, and they all run
+        as this one role, so it gains the network-interface rights like the other shapes.
+        """
+        return _with_runtime_network(
+            landing_policy_document(self._policy_scope(connector_id), grants)
+        )
+
+    def refresh_landing_role_policy(
+        self, connector_id: str, *, tenant_id: str, connector_type: str, grants: LandingWorkerGrants
+    ) -> None:
+        """Re-apply the current policy (and identity tags) to a landing connector's role."""
+        role_name = self._names.role(connector_id)
+        # Boundary first: IAM refuses the policy write on a role without it.
+        self._ensure_role_boundary(role_name, self._role_boundary_arn())
+        self.iam.put_role_policy(
+            RoleName=role_name,
+            PolicyName=self._names.policy(connector_id),
+            PolicyDocument=self._landing_role_policy_document(connector_id, grants),
+        )
+        self._converge_identity_tags(role_name, connector_id, tenant_id, connector_type)
+
+    def provision_landing_connector(self, spec: LandingWorkerSpec) -> dict[str, Any]:
+        """A landing connector: its bucket, an ingest function, a control function, one role.
+
+        The plan is :data:`infra.landing_plan.LANDING_PLAN` (design 4.3). The control
+        function's environment gains ``LANDING_BUCKET``, and so does every declared
+        function's (they copy it). A failure part-way tears down everything made so far,
+        the landing bucket included when this run made it and it is empty, and re-raises.
+        """
+        queue, poll = spec.queue, spec.poll
+        if not (queue.version_s3_bucket and queue.version_s3_key):
+            raise ValueError("A published ingest package artifact is required")
+        if not (poll.version_s3_bucket and poll.version_s3_key):
+            raise ValueError("A published worker version artifact is required")
+        if not poll.tick_role_arn:
+            raise ValueError(
+                "This deployment has no connector tick role (CONNECTOR_TICK_ROLE_ARN), "
+                "so nothing could invoke the connector's worker"
+            )
+        if self._is_satellite:
+            raise ValueError("Landing connectors run in the primary account only")
+        variables = poll_worker_environment(poll, self)
+        variables.update(function_queue_variables(self, spec.connector_id, poll.functions))
+        variables["LANDING_BUCKET"] = spec.bucket_name
+        missing = [
+            name for name in (poll.required_environment or []) if not str(variables.get(name) or "")
+        ]
+        if missing:
+            raise ValueError(
+                f"The worker requires environment the platform does not provide: {missing}"
+            )
+        # Before anything is created: there is nothing to roll back yet.
+        check_environment(variables)
+        # ``tenantId`` rides along so a rollback can revoke the endpoint it made.
+        run = PlanRun(
+            provisioner=self,
+            spec=spec,
+            created={"tenantId": spec.tenant_id},
+            values={"environment": variables},
+        )
+        run_plan(
+            run,
+            landing_plan(endpoint=spec.endpoint is not None),
+            failure_message="Landing connector provisioning failed — rolling back",
+        )
+        logger.info("Landing connector provisioned", extra={"connector_id": spec.connector_id})
         return run.result
 
     def set_tick_interval(self, schedule_name: str, *, minutes: int) -> bool:

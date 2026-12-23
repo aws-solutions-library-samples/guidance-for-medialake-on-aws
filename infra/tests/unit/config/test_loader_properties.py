@@ -205,7 +205,7 @@ class TestMissingLayerHandling:
             )
 
             # Create environment config
-            env_dir = project_root / "dev" / "base-config"
+            env_dir = project_root / "config" / "environments" / "dev"
             env_dir.mkdir(parents=True)
             env_config = {"deployment": {"name": "custom-name"}}
             (env_dir / "config.json").write_text(json.dumps(env_config), encoding="utf-8")

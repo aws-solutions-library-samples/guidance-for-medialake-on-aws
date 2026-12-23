@@ -1,16 +1,12 @@
 /**
  * Schema Service authoring surfaces.
  *
- * The authoring order is Field → Block → major → Profile → Mount, and the pages follow it.
- * Mounts have no page: they are addressed under a profile and returned inline on its detail
- * read, so they live inside `ProfileDetailPage`.
+ * The authoring order is Field → Block → major, and the pages follow it.
  */
 
 export { FieldsPage } from './FieldsPage';
 export { BlocksPage } from './BlocksPage';
 export { BlockDetailPage } from './BlockDetailPage';
-export { ProfilesPage } from './ProfilesPage';
-export { ProfileDetailPage } from './ProfileDetailPage';
 
 // ── Cross-feature API surface ────────────────────────────────────────────────
 // Exported because a block major is now the thing other features PIN. The prompts

@@ -37,12 +37,9 @@ from domain.vocabulary import Origin
 from shared_utilities.id_utils import is_valid_uuid
 
 __all__ = [
-    "AXIS_PREFIX",
     "BLOCK_PREFIX",
     "FIELD_PREFIX",
     "ID_PREFIXES",
-    "MOUNT_PREFIX",
-    "PROFILE_PREFIX",
     "mint_id",
     "resolve_supplied_id",
     "validate_supplied_id",
@@ -50,16 +47,11 @@ __all__ = [
 
 FIELD_PREFIX = "fld-"
 BLOCK_PREFIX = "blk-"
-MOUNT_PREFIX = "mnt-"
-PROFILE_PREFIX = "prf-"
-AXIS_PREFIX = "axs-"
 
 #: Every prefix this service mints. A supplied id must carry one of these —
 #: an id with an unknown prefix is an id from somewhere else, and accepting it
 #: would put a foreign namespace inside ours.
-ID_PREFIXES: frozenset[str] = frozenset(
-    {FIELD_PREFIX, BLOCK_PREFIX, MOUNT_PREFIX, PROFILE_PREFIX, AXIS_PREFIX}
-)
+ID_PREFIXES: frozenset[str] = frozenset({FIELD_PREFIX, BLOCK_PREFIX})
 
 #: ``{prefix}{uuid}``. The length is pinned by the UUID, so there is no separate
 #: length rule to drift from the charset rule.

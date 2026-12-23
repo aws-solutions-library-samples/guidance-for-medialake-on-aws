@@ -70,8 +70,9 @@ class TestDerivationPinsTheHydratedSet:
 
     def test_entity_views(self) -> None:
         assert set(derive_hydrated_set(REPO_ROOT).entity_views) == {
-            ("person-entity-view", "1.0.0"),
-            ("location-entity-view", "1.0.0"),
+            # 1.1.0 binds the participant link's `role` field (has-participant 2.0.0).
+            ("person-entity-view", "1.1.0"),
+            ("location-entity-view", "1.1.0"),
             ("narrative-location-entity-view", "1.0.0"),
             ("character-entity-view", "1.0.0"),
             ("production-location-entity-view", "1.0.0"),
@@ -182,10 +183,10 @@ class TestDerivationRules:
 
 class TestAgentVersionDerivation:
     def test_shipped_interface_agent_is_the_highest_version_dir(self) -> None:
-        assert latest_agent_version("interface-agent", REPO_ROOT) == "1.0.0"
+        assert latest_agent_version("interface-agent", REPO_ROOT) == "1.1.0"
         assert (
             agent_source_relpath("interface-agent", REPO_ROOT)
-            == "extensions/agents/interface-agent/1.0.0"
+            == "extensions/agents/interface-agent/1.1.0"
         )
 
     def test_no_v_prefix_dirs_remain(self) -> None:

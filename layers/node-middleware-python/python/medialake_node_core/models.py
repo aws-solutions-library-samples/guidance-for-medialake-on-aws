@@ -38,7 +38,13 @@ from medialake_node_core.http_client import (
 #: Header the Models Service reads to de-duplicate a resubmitted job.
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
-__all__ = ["ModelInvocationError", "ModelsClient"]
+#: Error code of the Models Service's per-run generation cap (429).
+RUN_GENERATION_LIMIT = "RUN_GENERATION_LIMIT"
+
+#: Vision route limits (``VisionRequestSchema``), mirrored so a bad call fails before a round trip.
+VISION_MAX_IMAGES = 8
+
+__all__ = ["GenerationLimitReached", "ModelInvocationError", "ModelsClient"]
 
 
 class ModelInvocationError(RuntimeError):
@@ -50,6 +56,32 @@ class ModelInvocationError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.status_code = status_code
+
+
+class GenerationLimitReached(ModelInvocationError):  # noqa: N818 - reads as a status, named by the plan
+    """429 ``RUN_GENERATION_LIMIT``: this run has used its ``pipelines.maxGenerationsPerRun``.
+
+    No job was written. A subclass of :class:`ModelInvocationError`, so a generic handler
+    still catches it; a generation node catches it first to report the cap. ``limit`` and
+    ``used`` come from the 429 body's ``error.details``; ``None`` when it sends none.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        status_code: int | None = None,
+        limit: int | None = None,
+        used: int | None = None,
+    ) -> None:
+        super().__init__(message, code=code, status_code=status_code)
+        self.limit = limit
+        self.used = used
+
+
+def _int_or_none(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 class ModelsClient:
@@ -511,6 +543,176 @@ class ModelsClient:
         }
         return self._post("/v1/models/segment", body)
 
+    def vision(
+        self,
+        model: Any,
+        images: list[str],
+        *,
+        top_k: int | None = None,
+        threshold: float | None = None,
+    ) -> dict[str, Any]:
+        """Classify images or detect objects in them (``POST /v1/models/vision``), inline.
+
+        Args:
+            model: A ``vision`` model on the ``internal-lambda`` transport; the route
+                refuses any other.
+            images: 1 to 8 ``s3://`` references under the tenant's derived
+                ``tenant/{t}/assets/`` or pipeline ``executions/{t}/`` prefix. The model
+                function reads them under its own role.
+            top_k: Labels per image for a classifier, 1 to 20.
+            threshold: Minimum detection score, 0 to 1.
+
+        Returns:
+            The route's answer: ``results[]`` per image, with ``labels`` or ``detections``
+            as the model's task decides.
+
+        Raises:
+            ValueError: An argument the route would refuse with 400.
+            ModelInvocationError: The service refused or the model failed.
+        """
+        if not images or len(images) > VISION_MAX_IMAGES:
+            raise ValueError(f"vision() takes 1 to {VISION_MAX_IMAGES} images, got {len(images)}")
+        if any(not isinstance(i, str) or not i.startswith("s3://") for i in images):
+            raise ValueError("vision() images must be s3:// URIs")
+        options: dict[str, Any] = {}
+        if top_k is not None:
+            if not 1 <= int(top_k) <= 20:
+                raise ValueError("top_k must be 1 to 20")
+            options["topK"] = int(top_k)
+        if threshold is not None:
+            if not 0 <= float(threshold) <= 1:
+                raise ValueError("threshold must be 0 to 1")
+            options["threshold"] = float(threshold)
+        body: dict[str, Any] = {
+            "model": self._model_field(model),
+            "input": {"images": list(images)},
+        }
+        if options:
+            body["options"] = options
+        return self._post("/v1/models/vision", body)
+
+    def generate_audio(
+        self,
+        model: Any,
+        prompt: str,
+        *,
+        duration_seconds: int | None = None,
+        voice_id: str | None = None,
+        source_asset_ids: list[str] | None = None,
+        options: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
+        wait_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        """Submit an audio generation job (``POST /v1/models/generate/audio``).
+
+        Counted against the run's ``pipelines.maxGenerationsPerRun`` by the Models
+        Service. The ``Idempotency-Key`` is the same per-call key every verb sends, so a
+        retried node rejoins its job and is not counted twice.
+
+        Args:
+            model: Alias or provider reference with audio generation.
+            prompt: The text to speak or the sound to make.
+            duration_seconds: 1 to 60.
+            voice_id: Voice for a text-to-speech model.
+            source_asset_ids: Assets this audio derives from (at most 8).
+            options: Endpoint-specific fields.
+            metadata: Request metadata for cost attribution.
+            wait_seconds: Wait for the job inline, 0 to 25. ``None`` uses the route's default.
+
+        Returns:
+            The job envelope (``jobId``, ``status``, ...), the handle ``models_jobs`` reads.
+
+        Raises:
+            ValueError: An argument the route would refuse with 400.
+            GenerationLimitReached: 429 ``RUN_GENERATION_LIMIT``; no job was written.
+            ModelInvocationError: Any other refusal, including 400 ``RUN_ID_REQUIRED``,
+                which is a layer bug: the client always sends the run id.
+        """
+        audio_input: dict[str, Any] = {"prompt": prompt}
+        if voice_id:
+            audio_input["voiceId"] = voice_id
+        return self._generate(
+            "/v1/models/generate/audio",
+            model,
+            audio_input,
+            duration_seconds=duration_seconds,
+            source_asset_ids=source_asset_ids,
+            options=options,
+            metadata=metadata,
+            wait_seconds=wait_seconds,
+        )
+
+    def generate_video(
+        self,
+        model: Any,
+        prompt: str | None = None,
+        *,
+        image_url: str | None = None,
+        image: dict[str, Any] | None = None,
+        duration_seconds: int | None = None,
+        source_asset_ids: list[str] | None = None,
+        options: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
+        wait_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        """Submit a video generation job (``POST /v1/models/generate/video``).
+
+        Same counting, key and errors as :meth:`generate_audio`. Needs a ``prompt``, an
+        ``image_url`` (HTTPS or ``data:`` URI) or an ``image`` media reference
+        (``{"kind": "asset", "assetId": ...}``); never both image forms.
+        """
+        if image_url and image:
+            raise ValueError("give either image_url or image, not both")
+        if not prompt and not image_url and not image:
+            raise ValueError("generate_video() needs a prompt, image_url or image")
+        video_input: dict[str, Any] = {}
+        if prompt:
+            video_input["prompt"] = prompt
+        if image_url:
+            video_input["imageUrl"] = image_url
+        if image:
+            video_input["image"] = image
+        return self._generate(
+            "/v1/models/generate/video",
+            model,
+            video_input,
+            duration_seconds=duration_seconds,
+            source_asset_ids=source_asset_ids,
+            options=options,
+            metadata=metadata,
+            wait_seconds=wait_seconds,
+        )
+
+    def _generate(
+        self,
+        path: str,
+        model: Any,
+        gen_input: dict[str, Any],
+        *,
+        duration_seconds: int | None,
+        source_asset_ids: list[str] | None,
+        options: dict[str, Any] | None,
+        metadata: dict[str, Any] | None,
+        wait_seconds: int | None,
+    ) -> dict[str, Any]:
+        """Shared body for the counted generation routes (audio, video)."""
+        if duration_seconds is not None:
+            if not 1 <= int(duration_seconds) <= 60:
+                raise ValueError("duration_seconds must be 1 to 60")
+            gen_input["durationSeconds"] = int(duration_seconds)
+        if source_asset_ids:
+            gen_input["sourceAssetIds"] = list(source_asset_ids)
+        if options:
+            gen_input["options"] = options
+        body: dict[str, Any] = {
+            "model": self._model_field(model),
+            "input": gen_input,
+            "metadata": metadata or {},
+        }
+        if wait_seconds is not None:
+            body["waitSeconds"] = int(wait_seconds)
+        return self._post(path, body)
+
     def get_job(self, job_id: str) -> dict[str, Any]:
         """Fetch an async job's status/result: ``GET /v1/models/jobs/{jobId}``.
 
@@ -673,11 +875,18 @@ class ModelsClient:
 
         if status is None or status >= 400:
             err = parsed.get("error", {}) if isinstance(parsed, dict) else {}
-            raise ModelInvocationError(
-                err.get("message") or f"Models Service returned status {status}",
-                code=err.get("code"),
-                status_code=status,
-            )
+            message = err.get("message") or f"Models Service returned status {status}"
+            if status == 429 and err.get("code") == RUN_GENERATION_LIMIT:
+                details = err.get("details")
+                details = details if isinstance(details, dict) else {}
+                raise GenerationLimitReached(
+                    message,
+                    code=err.get("code"),
+                    status_code=status,
+                    limit=_int_or_none(details.get("limit")),
+                    used=_int_or_none(details.get("used")),
+                )
+            raise ModelInvocationError(message, code=err.get("code"), status_code=status)
 
         # The service wraps success bodies in a {data, meta} envelope.
         if isinstance(parsed, dict) and "data" in parsed:
@@ -810,6 +1019,7 @@ _CALLER_CONTEXT_FIELDS = {
     "pipeline_id": "pipelineId",
     "node_id": "nodeId",
     "execution_id": "executionId",
+    "root_execution_id": "rootExecutionId",
     "node_run_id": "nodeRunId",
 }
 

@@ -12,7 +12,7 @@
  */
 
 import { useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@/shared/components/navigation/spaceLinks';
 import {
   ChevronRight,
   FolderPlus,
@@ -49,10 +49,14 @@ import { COLLECTIONS_LIST_PATH, COLLECTION_DETAIL_ROUTE } from '../paths';
 import { CollectionHeader } from './CollectionHeader';
 import { ExcludedItemsPanel } from './ExcludedItemsPanel';
 import { ItemsSection } from './ItemsSection';
+import { LibraryPreparePanel } from '../components/LibraryPreparePanel';
 
 export interface CollectionDetailRouteProps {
   collectionId: string;
 }
+
+/** A 403 on the collection or its ancestors is answered on the page ("no access"), not logged. */
+const NO_ACCESS_IS_SHOWN = [403] as const;
 
 export function CollectionDetailRoute({ collectionId }: CollectionDetailRouteProps) {
   const { t } = useI18n(['collections', 'common']);
@@ -60,7 +64,7 @@ export function CollectionDetailRoute({ collectionId }: CollectionDetailRoutePro
 
   useCollectionLive(collectionId);
 
-  const { data: record, isLoading } = useCollection(collectionId);
+  const { data: record, isLoading } = useCollection(collectionId, NO_ACCESS_IS_SHOWN);
   const favoriteIds = useFavoriteCollectionIds();
   const collection = record
     ? toCollectionSummary(record, { isFavorite: favoriteIds.has(record.id) })
@@ -69,7 +73,7 @@ export function CollectionDetailRoute({ collectionId }: CollectionDetailRoutePro
   // A deleted collection answers 404 for its children, rules and items: none is requested, and
   // none before the collection itself is known.
   const readsContents = record !== undefined && record.status !== 'deleted';
-  const { data: ancestors } = useCollectionAncestors(collectionId);
+  const { data: ancestors } = useCollectionAncestors(collectionId, NO_ACCESS_IS_SHOWN);
   const { data: rules } = useCollectionRules(collectionId, { enabled: readsContents });
   const childrenQuery = useCollectionChildren(collectionId, { enabled: readsContents });
   const children = toCollectionSummaries(
@@ -323,12 +327,21 @@ export function CollectionDetailRoute({ collectionId }: CollectionDetailRoutePro
           {t('DETAIL_V2.DELETED_CONTENTS')}
         </p>
       ) : (
-        <ItemsSection
-          collection={{ id: collectionId, name: collection.name }}
-          summary={collection}
-          canContribute={collection.canContribute}
-          hasRules={hasRules}
-        />
+        <>
+          {/* A voice / character / style collection is a reference library: its provider
+              resources are prepared here. Renders nothing for other types. */}
+          <LibraryPreparePanel
+            collectionId={collectionId}
+            collectionTypeId={collection.typeId}
+            canEdit={collection.canEdit}
+          />
+          <ItemsSection
+            collection={{ id: collectionId, name: collection.name }}
+            summary={collection}
+            canContribute={collection.canContribute}
+            hasRules={hasRules}
+          />
+        </>
       )}
 
       {hasRules && !isDeleted && (

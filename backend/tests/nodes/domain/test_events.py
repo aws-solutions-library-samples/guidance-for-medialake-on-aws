@@ -1,4 +1,4 @@
-"""Unit tests for domain events — NodeCreated, NodeUpdated, NodeDeprecated.
+"""Unit tests for domain events — NodeCreated, NodeUpdated.
 
 Verifies dataclass construction, source/detail_type defaults, and field assignment.
 
@@ -14,7 +14,7 @@ _src = str(Path(__file__).resolve().parents[3] / "src")
 if _src not in sys.path:
     sys.path.insert(0, _src)
 
-from nodes.domain.events import NodeCreated, NodeDeprecated, NodeUpdated
+from nodes.domain.events import NodeCreated, NodeUpdated
 
 # ---------------------------------------------------------------------------
 # NodeCreated
@@ -85,37 +85,4 @@ class TestNodeUpdated:
         assert event.node_id == ""
         assert event.version == ""
         assert event.category == ""
-        assert event.tenant_id == ""
-
-
-# ---------------------------------------------------------------------------
-# NodeDeprecated
-# ---------------------------------------------------------------------------
-
-
-class TestNodeDeprecated:
-    def test_source_default(self):
-        event = NodeDeprecated()
-        assert event.source == "media-lake.nodes"
-
-    def test_detail_type_default(self):
-        event = NodeDeprecated()
-        assert event.detail_type == "NodeDeprecated"
-
-    def test_fields_set_correctly(self):
-        event = NodeDeprecated(
-            node_id="legacy-transform",
-            deprecation_message="Use transform-v2 instead",
-            tenant_id="t-789",
-        )
-        assert event.node_id == "legacy-transform"
-        assert event.deprecation_message == "Use transform-v2 instead"
-        assert event.tenant_id == "t-789"
-        assert event.source == "media-lake.nodes"
-        assert event.detail_type == "NodeDeprecated"
-
-    def test_default_field_values(self):
-        event = NodeDeprecated()
-        assert event.node_id == ""
-        assert event.deprecation_message == ""
         assert event.tenant_id == ""

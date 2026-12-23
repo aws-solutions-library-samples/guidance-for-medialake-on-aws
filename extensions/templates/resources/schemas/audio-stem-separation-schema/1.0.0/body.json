@@ -1,0 +1,41 @@
+{
+  "namespace": "audio.stem-separation",
+  "scope": "asset",
+  "plane": "asset",
+  "displayName": "Audio Stem Separation",
+  "description": "Result of an external stem-separation run: its status, model and the output location of the speech, music and effects stems.",
+  "fields": [
+    {
+      "fieldId": "fld-2248dbbd-5681-4ba1-826c-547e79c8a984",
+      "name": "audiostemStatus"
+    },
+    {
+      "fieldId": "fld-97997dbb-10eb-4727-a248-6f580a13c7e8",
+      "name": "audiostemOutputUri"
+    },
+    {
+      "fieldId": "fld-ab83c45c-70ca-4369-a00b-29e2b3f8a1a5",
+      "name": "audiostemModel"
+    },
+    {
+      "fieldId": "fld-0d6f141f-b9e1-49e4-b905-7eda71f11159",
+      "name": "audiostemOutputBucket"
+    },
+    {
+      "fieldId": "fld-0618c225-1dbd-4414-850a-7905c50008bb",
+      "name": "audiostemSpeechKey"
+    },
+    {
+      "fieldId": "fld-92a61dfd-6c9f-42aa-b5db-241ae7f8e66c",
+      "name": "audiostemMusicKey"
+    },
+    {
+      "fieldId": "fld-9e10fccb-3fc7-4fa5-a3f2-1ea8f3fed982",
+      "name": "audiostemSfxKey"
+    },
+    {
+      "fieldId": "fld-5ac230d3-25e9-49a1-8964-83df298d04c0",
+      "name": "audiostemMetricsKey"
+    }
+  ]
+}

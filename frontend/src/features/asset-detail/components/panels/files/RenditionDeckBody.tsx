@@ -58,7 +58,9 @@ export const RenditionDeckBody = memo(function RenditionDeckBody({ rep }: Rendit
           </dd>
         </dl>
       )}
-      {rendition?.providerFacts && <ProviderDetails facts={rendition.providerFacts} />}
+      {rendition?.providerFacts && (
+        <ProviderDetails facts={rendition.providerFacts} formats={rep.technicalFormats} />
+      )}
 
       {components.length > 0 && (
         <section className="mt-2 border-t border-border/60 pt-2">

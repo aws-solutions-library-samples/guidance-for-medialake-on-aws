@@ -8,6 +8,7 @@ EventBridge ``Entry``, not into ``Detail``).
 """
 
 from dataclasses import dataclass, field, make_dataclass
+from typing import ClassVar
 
 from shared_utilities.event_constants import EventSources, EventTypes
 from shared_utilities.time_utils import utc_iso
@@ -154,6 +155,16 @@ class EntityMerged:
     performed_by: str = "identity-resolution-service"
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityMerged", init=False)
+    activity: ClassVar[dict] = {
+        "action": "merged",
+        "resource_type": "entity",
+        "resource_id": "canonical_entity_id",
+        # actor_type applies to worker auto-merges (performed_by is the
+        # identity-resolution service); API merges resolve the user from the
+        # request context, which wins over the field.
+        "actor_id": "performed_by",
+        "actor_type": "service",
+    }
 
 
 @dataclass
@@ -190,6 +201,13 @@ class EntityCreated:
     provenance: dict | None = None
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "entity",
+        "resource_id": "entity_id",
+        "resource_label": "name",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -222,6 +240,13 @@ class EntityUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityUpdated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "entity",
+        "resource_id": "entity_id",
+        "resource_label": "name",
+        "actor_id": "updated_by",
+    }
 
 
 @dataclass
@@ -244,6 +269,10 @@ class EntityDeleted:
     performed_by: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityDeleted", init=False)
+    # Projection-removal trigger (committed with every Trash and republished by
+    # the purge — see EntityTrashed's projection rule); the user-visible rows
+    # are EntityTrashed and EntityPurging.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -265,6 +294,12 @@ class EntityTrashed:
     purge_at: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityTrashed", init=False)
+    activity: ClassVar[dict] = {
+        "action": "trashed",
+        "resource_type": "entity",
+        "resource_id": "entity_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -282,6 +317,14 @@ class EntityPurging:
     reason: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityPurging", init=False)
+    # The irreversible commitment point carries the actor and reason, so it is
+    # the purge's activity row; EntityPurged is the completion tick.
+    activity: ClassVar[dict] = {
+        "action": "purged",
+        "resource_type": "entity",
+        "resource_id": "entity_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -296,6 +339,9 @@ class EntityPurged:
     tenant_id: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityPurged", init=False)
+    # Purge-completion tick for projection/Activity-document cleanup; the
+    # user-visible purge row is EntityPurging (actor and reason live there).
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -308,6 +354,12 @@ class EntityRestored:
     performed_by: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="EntityRestored", init=False)
+    activity: ClassVar[dict] = {
+        "action": "restored",
+        "resource_type": "entity",
+        "resource_id": "entity_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -331,6 +383,13 @@ class FaceIndexErasureRequested:
     requested_by: dict[str, str] = field(default_factory=dict)
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="FaceIndexErasureRequested", init=False)
+    # requested_by is a dict, not a string field, so it cannot be actor_id;
+    # the emitting API route's request context supplies the actor.
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "face_index",
+        "resource_id": "collection_id",
+    }
 
 
 @dataclass
@@ -356,6 +415,12 @@ class TenantDataErased:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 @dataclass
@@ -401,6 +466,12 @@ class RelationshipCreated:
     provenance: dict | None = None
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="RelationshipCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "relationship",
+        "resource_id": "relationship_id",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -434,6 +505,12 @@ class AssetRelationshipCreated:
     provenance: dict | None = None
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="AssetRelationshipCreated", init=False)
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "asset_link",
+        "resource_id": "relationship_id",
+        "actor_id": "created_by",
+    }
 
 
 @dataclass
@@ -484,6 +561,9 @@ class RelationshipUpdated:
     updated_by: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="RelationshipUpdated", init=False)
+    # Machine-written open live-link position moves (end_time / live flag)
+    # during ingest — high-frequency pipeline fact, not a discrete user act.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -521,6 +601,15 @@ class RelationshipDeleted:
     target_type: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="RelationshipDeleted", init=False)
+    # actor_type applies to worker emits (performed_by is "purge-worker" or the
+    # depiction deriver); API deletes resolve the user from the request context.
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "relationship",
+        "resource_id": "relationship_id",
+        "actor_id": "performed_by",
+        "actor_type": "service",
+    }
 
 
 @dataclass
@@ -537,6 +626,12 @@ class VoiceprintPurgeRequested:
     requested_by: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="VoiceprintPurgeRequested", init=False)
+    # Tenant-wide purge of stored voiceprints; no per-resource id or label.
+    activity: ClassVar[dict] = {
+        "action": "purged",
+        "resource_type": "voiceprint",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -554,6 +649,12 @@ class FacePurgeRequested:
     requested_at: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="FacePurgeRequested", init=False)
+    # Tenant-wide purge of enrolled faces; no per-resource id or label.
+    activity: ClassVar[dict] = {
+        "action": "purged",
+        "resource_type": "face",
+        "actor_id": "requested_by",
+    }
 
 
 @dataclass
@@ -580,6 +681,9 @@ class IdentityProposalOpened:
     team_id: str | None = None
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="IdentityProposalOpened", init=False)
+    # System-generated review-coordination fact consumed by the Reviews worker
+    # to open an item; not a user act.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -597,6 +701,9 @@ class IdentityProposalClosed:
     decided_by: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="IdentityProposalClosed", init=False)
+    # Review-coordination relay that cancels the still-open Reviews item; the
+    # reviewer's decision itself is recorded by the Reviews service.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -616,6 +723,14 @@ class IdentityProposalApplyFailed:
     message: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="IdentityProposalApplyFailed", init=False)
+    # A reviewer's decision silently not taking effect is exactly what an admin
+    # needs surfaced; the event carries no actor field.
+    activity: ClassVar[dict] = {
+        "action": "failed",
+        "resource_type": "identity_proposal",
+        "resource_id": "proposal_id",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -632,6 +747,12 @@ class IdentityNameScanRequested:
     requested_at: str = ""
     source: str = field(default="media-lake.entities", init=False)
     detail_type: str = field(default="IdentityNameScanRequested", init=False)
+    # One-off admin-triggered scan; the scan has no id or human label of its own.
+    activity: ClassVar[dict] = {
+        "action": "triggered",
+        "resource_type": "identity_scan",
+        "actor_id": "requested_by",
+    }
 
 
 def entity_updated(tenant_id: str, state: dict, updated_by: str) -> EntityUpdated:

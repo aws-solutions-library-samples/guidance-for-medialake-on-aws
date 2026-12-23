@@ -48,6 +48,7 @@ export function UsageTab({ promptId }: UsageTabProps) {
     { id: '7d', label: t('USAGE.PERIOD_7D') },
     { id: '30d', label: t('USAGE.PERIOD_30D') },
     { id: '90d', label: t('USAGE.PERIOD_90D') },
+    { id: '365d', label: t('USAGE.PERIOD_365D') },
   ];
 
   const numberFormat = new Intl.NumberFormat(currentLanguage);

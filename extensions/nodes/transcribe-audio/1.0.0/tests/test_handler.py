@@ -16,10 +16,9 @@ has normalized them.
 from __future__ import annotations
 
 import importlib.util
-import logging
 import json
+import logging
 import os
-import re
 import sys
 
 import pytest
@@ -972,7 +971,7 @@ def test_summary_field_names_are_a_subset_of_the_governing_schema():
 
     governed = {field["name"] for field in body["fields"]}
     assert governed, f"no fields in {body_path}"
-    assert _SUMMARY_KEYS <= governed, (
+    assert governed >= _SUMMARY_KEYS, (
         f"node summary keys {sorted(_SUMMARY_KEYS - governed)} are not in the "
         f"governing schema's fields {sorted(governed)}"
     )

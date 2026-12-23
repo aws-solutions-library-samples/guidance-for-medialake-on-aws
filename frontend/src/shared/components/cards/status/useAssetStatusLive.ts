@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuthUser } from '@/features/auth';
 import {
+  DEGRADED_POLL_MS,
   useRealtimeChannel,
   type RealtimeChannelState,
 } from '@/shared/realtime/useRealtimeChannel';
@@ -114,6 +115,12 @@ export function useAssetStatusLive(): RealtimeChannelState {
     // Frames may have been missed while disconnected — resync from server.
     onResubscribe: () => {
       void queryClient.invalidateQueries({ queryKey: assetQueryKeys.all });
+      // The cards on a search page read the search cache, which a status frame
+      // patches in place; with no frames it has to be refetched too.
+      void queryClient.invalidateQueries({ queryKey: searchKeys.all });
     },
+    // No socket (a private deployment): cards still leave "processing" on their own.
+    // Half the usual rate: this refetches the open asset list or search.
+    pollWhileDegradedMs: DEGRADED_POLL_MS * 2,
   });
 }

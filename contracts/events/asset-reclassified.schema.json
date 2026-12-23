@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/asset-reclassified.schema.json",
   "title": "AssetReclassified",
-  "description": "An asset's exclusive-axis value changed after ingest. The consumer rebuilds the COMPOSITION, not just the search document. Because that consumer is asynchronous and EventBridge is at-least-once and unordered, `classification_revision` is REQUIRED: without it a duplicate or reversed video->audio/audio->video pair leaves the composition permanently inconsistent with the classification, and the only symptom is missing search results. Open-content.",
+  "description": "An asset's media type changed after ingest. Consumers re-derive what depends on the media type (which blocks apply, the search document). Because they are asynchronous and EventBridge is at-least-once and unordered, `classification_revision` is REQUIRED: without it a duplicate or reversed video->audio/audio->video pair leaves the asset permanently inconsistent with the classification, and the only symptom is missing search results. Open-content.",
   "type": "object",
   "required": [
     "detail-type",
@@ -48,19 +48,15 @@
         },
         "before": {
           "type": "string",
-          "description": "Previous exclusive-axis value."
+          "description": "Previous media type."
         },
         "after": {
           "type": "string",
-          "description": "New exclusive-axis value."
+          "description": "New media type."
         },
         "classification_revision": {
           "$ref": "common.defs.schema.json#/$defs/revision",
-          "description": "Monotonic, bumped on every exclusive-axis change. The composition consumer applies COMPARE-AND-SET on this and drops a revision <= composition_revision, which is what makes it idempotent under at-least-once, unordered delivery."
-        },
-        "axis_id": {
-          "type": "string",
-          "description": "Which exclusive axis changed. Defaults to mediaType."
+          "description": "Monotonic, bumped on every media-type change. A consumer applies COMPARE-AND-SET on it and drops a revision it has already applied, which is what makes it idempotent under at-least-once, unordered delivery."
         },
         "reason": {
           "type": "string"

@@ -1,4 +1,8 @@
-import { DescribeEndpointCommand, SageMakerClient } from '@aws-sdk/client-sagemaker';
+import {
+    DescribeEndpointCommand,
+    SageMakerClient,
+    type ProductionVariantInstanceType,
+} from '@aws-sdk/client-sagemaker';
 import { mockClient } from 'aws-sdk-client-mock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,8 +28,9 @@ function pools(...entries: [string, number][]) {
     sagemaker.on(DescribeEndpointCommand).resolves({
         ProductionVariants: [
             {
+                VariantName: 'AllTraffic',
                 InstancePools: entries.map(([InstanceType, CurrentInstanceCount]) => ({
-                    InstanceType,
+                    InstanceType: InstanceType as ProductionVariantInstanceType,
                     CurrentInstanceCount,
                 })),
             },

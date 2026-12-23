@@ -53,6 +53,11 @@
  * - draws a linked range (a search match, or an interview's span and parts) in the
  *   theme's own scrubber, through the same `PROGRESS_BAR` marker bar as a file's player.
  *
+ * - says when the picture was recorded: for a timeline on a real clock (`epoch_utc`,
+ *   `epoch_tai`) the footer row reads "Recorded 2026-12-14T17:09:07-05:00", ISO 8601 in
+ *   the user's zone with its offset, following the playhead (see `wallClock.ts`). The
+ *   control bar keeps asset time; the timeline under the player reads time of day.
+ *
  * It deliberately leaves out what assumes a fixed-length file: no stored-position
  * resume, no frame-rate hint (frame-accurate timecode), no lane marker bars over a
  * timeline that is still growing.
@@ -66,11 +71,14 @@ import { whenMediaSessionReady } from '@/shared/api/mediaSession';
 import {
   createPlayerTimeStore,
   useOmakasePlayer,
+  usePlayerCurrentTime,
+  type PlayerTimeStore,
   type OmakaseThemeConfig,
   type PlayerControls,
 } from '@/shared/player';
 import { preconnectSegmentOrigin, watchSegmentOrigin } from '@/shared/player/segmentPreconnect';
 import { LivenessBadge } from '@/shared/components/live/LivenessBadge';
+import { formatIsoWithOffset, wallOriginMs } from '@/shared/utils/wallClock';
 import { useAsset } from '../../../api/queries';
 import { assetDetailKeys } from '../../../api/keys';
 import { useScrubThumbnailUrl, useSourcePlayback } from '../../../api/playback';
@@ -100,6 +108,8 @@ const CLAMP_TOLERANCE_SECONDS = 0.25;
 const THEME_CONFIG: OmakaseThemeConfig = {
   controlBarVisibility: 'enabled',
   playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2],
+  // The wall clock beside the player tells the time of day; the readout counts into the asset.
+  timeDisplay: 'elapsed',
 };
 
 const SCRUB_FILMSTRIP = 'still/filmstrip';
@@ -165,6 +175,33 @@ function useLiveScrubTrack(assetId: string, offsetSeconds: number | null): strin
   return track !== null && track.text === shifted ? track.url : undefined;
 }
 
+/**
+ * "Recorded <ISO with the local offset>" for the frame under the playhead. A leaf, as it
+ * re-renders on every time tick.
+ */
+function RecordedAt({
+  store,
+  originMs,
+  offsetSeconds,
+}: {
+  store: PlayerTimeStore;
+  originMs: number;
+  offsetSeconds: number;
+}) {
+  const { t } = useI18n(['assets']);
+  const playerSeconds = usePlayerCurrentTime(store);
+  const hourSeconds = Math.max(0, toHourSeconds(playerSeconds, offsetSeconds));
+  const iso = formatIsoWithOffset(originMs + Math.floor(hourSeconds) * 1000);
+  return (
+    <p
+      className="ml-auto font-mono text-[11px] text-text-secondary"
+      data-testid="live-source-recorded-at"
+    >
+      {t('LIVE_SOURCE.RECORDED_AT', { time: iso })}
+    </p>
+  );
+}
+
 export function LiveSourcePlayer({
   asset,
   events,
@@ -185,6 +222,8 @@ export function LiveSourcePlayer({
   });
   const timeline = polled?.mediaTimeline ?? asset.mediaTimeline ?? null;
   const liveness = timeline?.liveness ?? 'live';
+  // The UTC instant of hour time 0, when the timeline is on a real clock.
+  const wallOrigin = wallOriginMs(timeline);
   const phase = sourcePlaybackPhase(liveness);
 
   // New media means new analysis may have landed on the lanes: a window's transcript is
@@ -287,9 +326,7 @@ export function LiveSourcePlayer({
     keyboardShortcuts: embedded ? 'focus' : true,
     onMediaWillRelease,
   });
-  useEffect(() => {
-    setLoadStartSeconds(tamsMediaStartTime);
-  }, [tamsMediaStartTime]);
+  if (loadStartSeconds !== tamsMediaStartTime) setLoadStartSeconds(tamsMediaStartTime);
 
   // Hour time = player time − offset. `thumbnailOffsetSeconds` is media start minus
   // timeline start, so the offset is its negation (+0.249 s for a load whose first
@@ -386,8 +423,9 @@ export function LiveSourcePlayer({
   // that began a fraction of a second off the hour is not missing media.
   const showAvailability = isMediaMissingBeforeStart(timeline) && shadedPercent > 0;
   // Below the player box, never over it (see the header comment).
+  const showRecorded = wallOrigin !== null && isReady && tamsMediaStartTime !== null;
   const footer =
-    showBadge || showAvailability ? (
+    showBadge || showAvailability || showRecorded ? (
       <div className="w-full shrink-0" data-testid="live-source-footer">
         {showAvailability && (
           // The loaded range, with the part the store no longer holds shaded.
@@ -408,6 +446,9 @@ export function LiveSourcePlayer({
             <p className="text-[11px] text-text-secondary" data-testid="live-source-availability">
               {t('LIVE_SOURCE.AVAILABLE_FROM', { time: availableFromLabel })}
             </p>
+          )}
+          {showRecorded && (
+            <RecordedAt store={playerTimeStore} originMs={wallOrigin} offsetSeconds={offset} />
           )}
         </div>
       </div>

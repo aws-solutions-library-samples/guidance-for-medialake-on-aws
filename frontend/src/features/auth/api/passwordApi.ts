@@ -12,10 +12,7 @@ import { createAuthError, type AuthError } from '../types';
 
 /** Server error codes the password routes return (besides the generic ones). */
 export type PasswordErrorCode =
-  | 'INVALID_CODE'
-  | 'INVALID_CURRENT_PASSWORD'
-  | 'PASSWORD_POLICY_VIOLATION'
-  | 'TOO_MANY_ATTEMPTS';
+  'INVALID_CODE' | 'INVALID_CURRENT_PASSWORD' | 'PASSWORD_POLICY_VIOLATION' | 'TOO_MANY_ATTEMPTS';
 
 /** The server's error code, or `TOO_MANY_ATTEMPTS` for a 429 from WAF or API Gateway. */
 export function passwordErrorCode(error: unknown): PasswordErrorCode | null {

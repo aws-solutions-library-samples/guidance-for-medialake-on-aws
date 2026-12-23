@@ -9,24 +9,13 @@ alternative. If this condition is dropped, the ceiling silently widens.
 
 from __future__ import annotations
 
-import json
-import pathlib
-
-import pytest
-
-TEMPLATE = (
-    pathlib.Path(__file__).resolve().parents[3]
-    / "cdk.out"
-    / "m2-dev-UploadsServiceStack.template.json"
-)
+from tests._app_synth import shared_stack_template
 
 UPLOAD_OBJECT_ACTIONS = {"s3:PutObject", "s3:PutObjectTagging"}
 
 
 def _upload_statements() -> list[dict]:
-    if not TEMPLATE.exists():
-        pytest.skip("no synthesized template available (run cdk synth first)")
-    doc = json.loads(TEMPLATE.read_text())
+    doc = shared_stack_template("UploadsServiceStack")
     found = []
     for res in doc["Resources"].values():
         if res["Type"] != "AWS::IAM::Policy":

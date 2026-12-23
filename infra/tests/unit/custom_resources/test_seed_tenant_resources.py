@@ -115,7 +115,7 @@ def test_update_reconciles_existing_tenant_without_clobbering_name():
 
     old = table.get_item(Key={"PK": "TENANT#t-old", "SK": "CONFIG"}).get("Item")
     assert old["name"] == "Old Co", "reconcile clobbered the tenant's authoritative name"
-    assert "feature_flags" in old, "default flags not backfilled on reconcile"
+    assert "settings" in old, "default settings not backfilled on reconcile"
     marker = table.get_item(Key={"PK": "TENANT#t-old#RESOURCE_SEED", "SK": "MARKER"}).get("Item")
     assert marker["applied_hash"] == "h2"
 
@@ -146,7 +146,7 @@ def test_reconcile_is_noop_when_hash_unchanged():
 
     # Skipped → no defaults backfilled onto t-old.
     old = table.get_item(Key={"PK": "TENANT#t-old", "SK": "CONFIG"}).get("Item")
-    assert "feature_flags" not in old
+    assert "settings" not in old
 
 
 @mock_aws

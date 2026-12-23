@@ -47,8 +47,9 @@ PIPELINES = REPO_ROOT / "extensions" / "templates" / "resources" / "pipelines"
 PARITY_SCRIPT = REPO_ROOT / "scripts" / "diarization_parity.py"
 
 #: Metadata namespaces whose pointer names a document of this shape.
-#: ``diarization`` is the m2cv6 path's; ``speech.diarization`` the native producer's.
-TRANSCRIPT_NAMESPACES = {"diarization", "speech.diarization"}
+#: ``speech.diarization-output`` holds the output pointer of both the m2cv6 and the native
+#: async producers; ``speech.diarization`` is the native producer's run record.
+TRANSCRIPT_NAMESPACES = {"speech.diarization-output", "speech.diarization"}
 
 #: load-output config keys that name a field of the document (value = where it applies).
 FIELD_MAPPING = {
@@ -278,7 +279,9 @@ def _parity_constant(name: str) -> tuple[str, ...]:
     raise AssertionError(f"{name} not found in {PARITY_SCRIPT}")
 
 
-@pytest.mark.skipif(not PARITY_SCRIPT.exists(), reason="the scorer is not part of the public export")
+@pytest.mark.skipif(
+    not PARITY_SCRIPT.exists(), reason="the scorer is not part of the public export"
+)
 def test_the_scorer_requires_only_what_the_contract_requires(schema: dict) -> None:
     assert set(_parity_constant("REQUIRED_SENTENCE_FIELDS")) <= set(
         schema["$defs"]["sentence"]["required"]

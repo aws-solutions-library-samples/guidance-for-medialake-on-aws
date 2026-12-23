@@ -34,6 +34,7 @@ CATEGORY_TITLES = {
     "content_generation": "Content generation",
     "data_transformation": "Data transformation",
     "asset_operations": "Asset operations",
+    "collections": "Collections",
     "entities": "Entities",
     "review": "Review",
     "third_party_integration": "Third-party integration",

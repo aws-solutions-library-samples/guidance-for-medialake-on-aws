@@ -25,13 +25,10 @@ from __future__ import annotations
 import collections
 import json
 import re
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from tests._app_synth import inherited_env
+from tests._app_synth import shared_app_assembly
 
 #: 238 after the second round (dev config). Headroom for normal growth.
 #: +2 for asset downloads: the Downloads API role and the download-workers role. Kept
@@ -84,9 +81,9 @@ from tests._app_synth import inherited_env
 #: in the stack should hold.
 #: +8 measured when main was merged into the live-source line a second time (main's
 #: 284 is this line's base): ConnectorServiceStack's two EventBridge Scheduler roles
-#: (connector sync and tick schedules), the ServiceIdentityMigrationStack and
-#: ConnectorSettingsMigrationStack (3 each: migration role, provider framework role,
-#: provider waiter state machine role), PlatformConsoleServiceStack's post-deploy check
+#: (connector sync and tick schedules), the
+#: connector settings migration stack (3 roles; since removed, see below),
+#: PlatformConsoleServiceStack's post-deploy check
 #: role, and the webhooks ingress role that replaced a LambdaFactory role (net 0); less
 #: the asset-service upload-cleanup function this line retired (-1).
 #: +2 for the Transaction Search wait: its isComplete poller (only
@@ -196,7 +193,15 @@ from tests._app_synth import inherited_env
 #: (IntegrationServiceStack) and the connectors' integration authorization worker
 #: (ConnectorServiceStack), each on its own role (main alone: 336, up from the 334 counted
 #: above). Expected 355; confirm by synthesis.
-TOTAL_CEILING = 355
+#: -3 when the service identity migration stack was removed (its migration role, provider
+#: framework role and provider waiter state machine role): 355 - 3 = 352, confirmed by synthesis.
+#: -3 again when the connector settings migration stack was removed (same three roles):
+#: 352 - 3 = 349.
+#: +2: Prompts v3 adds the ``prompt-maintenance`` class (bindings projection + purge: catalog
+#: read/write, no executions access) and the prompt outbox sweep worker's role:
+#: 349 + 2 = 351. The ceiling is an upper bound: the app as this test synthesizes it has 341
+#: roles.
+TOTAL_CEILING = 351
 
 #: Logical-ID patterns of roles that must exist at most once per stack now.
 AT_MOST_ONE_PER_STACK: dict[str, str] = {
@@ -281,20 +286,8 @@ def roles(tmp_path_factory) -> list[tuple[str, str]]:
     A subprocess for the same reason as ``test_ssm_deploy_order``: ``app.py`` changes
     cwd at import and synthesizes at module scope.
     """
-    infra_root = Path(__file__).resolve().parents[2]
-    outdir = tmp_path_factory.mktemp("iam_role_ceiling") / "assembly"
-    env = {**inherited_env(), "CDK_OUTDIR": str(outdir), "JSII_DEPRECATED": "quiet"}
-    env.setdefault("MEDIALAKE_SYNTH_ACCOUNT", "111122223333")
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synth failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
+    del tmp_path_factory  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
 
     found = []
     _TEMPLATES.clear()

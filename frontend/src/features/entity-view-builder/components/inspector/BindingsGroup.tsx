@@ -51,10 +51,12 @@
  */
 
 import { useI18n } from '@/i18n';
+import { Input } from '@/shared/components/ui/primitives';
 import type { ViewSectionDefinition } from '@/features/entities/view-renderer';
 import type { CapabilitiesDocument } from '@/shared/api/capabilities';
 import type { RelationshipTypeOption } from '@/features/entities/api';
 import {
+  edgeFieldOptionsFor,
   MAX_TYPE_FIELDS,
   fieldOptionsFor,
   narrowToTypes,
@@ -65,11 +67,15 @@ import {
   ASSET_SECTION_COMPONENTS,
   DIRECTION_COMPONENTS,
   FIELD_COMPONENTS,
+  MAX_FACTS_SHOWN,
   NAMESPACE_COMPONENTS,
+  NAMESPACE_FIELD_PICKER_COMPONENTS,
+  SEGMENT_COMPONENTS,
+  SEGMENT_FIELD_DEFAULTS,
   hasBindings,
   hasDualSources,
 } from '../../model/componentCapabilities';
-import { FieldRowList, Group, Hint, SelectField } from './InspectorControls';
+import { FieldPicker, FieldRowList, Group, Hint, SelectField } from './InspectorControls';
 
 export interface BindingsGroupProps {
   section: ViewSectionDefinition;
@@ -98,6 +104,18 @@ export function BindingsGroup({
   const bindings = section.bindings ?? {};
   const fields = asStringList(bindings.fields);
   const assetType = asString(bindings.assetType);
+  // The edge fields of the contract the rows are (the second hop's when `via` is set), so the
+  // range pickers offer what the links actually carry; `null` falls back to free text.
+  const edgeOptions = SEGMENT_COMPONENTS.has(component)
+    ? edgeFieldOptionsFor(
+        relationshipTypes?.find(
+          (option) =>
+            option.id ===
+            (section.relationshipProfile?.via?.relationshipType ??
+              section.relationshipProfile?.relationshipType)
+        )
+      )
+    : null;
 
   return (
     <Group title={t('VIEW_BUILDER.INSPECTOR.BINDINGS_GROUP')} testId="inspector-bindings-group">
@@ -118,6 +136,21 @@ export function BindingsGroup({
             testId="inspector-binding-namespace"
           />
         )
+      ) : null}
+
+      {NAMESPACE_FIELD_PICKER_COMPONENTS.has(component) ? (
+        <>
+          <FieldRowList
+            label={t('VIEW_BUILDER.INSPECTOR.SHOWN_FIELDS_FIELD')}
+            options={options}
+            values={fields}
+            onChange={(next) => onSetBinding(section.id, 'fields', next)}
+            testId="inspector-binding-shown-fields"
+          />
+          <Hint testId="inspector-binding-shown-fields-note">
+            {t('VIEW_BUILDER.INSPECTOR.SHOWN_FIELDS_HINT')}
+          </Hint>
+        </>
       ) : null}
 
       {FIELD_COMPONENTS.has(component) ? (
@@ -164,6 +197,38 @@ export function BindingsGroup({
               {t('VIEW_BUILDER.INSPECTOR.FIELD_CAP', { max: MAX_TYPE_FIELDS })}
             </Hint>
           ) : null}
+        </>
+      ) : null}
+
+      {component === 'facts-strip' ? (
+        <Hint testId="inspector-facts-cap">
+          {t('VIEW_BUILDER.INSPECTOR.FACTS_CAP', { max: MAX_FACTS_SHOWN })}
+        </Hint>
+      ) : null}
+
+      {SEGMENT_COMPONENTS.has(component) ? (
+        <>
+          {(['startField', 'endField'] as const).map((key) => (
+            <SegmentFieldControl
+              key={key}
+              bindingKey={key}
+              value={asString(bindings[key])}
+              options={edgeOptions}
+              onSetBinding={(value) => onSetBinding(section.id, key, value)}
+              label={t(
+                key === 'startField'
+                  ? 'VIEW_BUILDER.INSPECTOR.SEGMENT_START_FIELD'
+                  : 'VIEW_BUILDER.INSPECTOR.SEGMENT_END_FIELD'
+              )}
+              defaultValue={SEGMENT_FIELD_DEFAULTS[key]}
+            />
+          ))}
+          <Hint testId="inspector-segment-fields-note">
+            {t('VIEW_BUILDER.INSPECTOR.SEGMENT_FIELDS_NOTE', {
+              start: SEGMENT_FIELD_DEFAULTS.startField,
+              end: SEGMENT_FIELD_DEFAULTS.endField,
+            })}
+          </Hint>
         </>
       ) : null}
 
@@ -235,6 +300,48 @@ export function BindingsGroup({
         </>
       ) : null}
     </Group>
+  );
+}
+
+/**
+ * One range-field binding of a segment bar: a picker over the declared edge fields when the
+ * catalog lists them, free text otherwise (the same fallback the edge-field rows make).
+ * Clearing it restores the default, which is what an absent binding means to the renderer.
+ */
+function SegmentFieldControl({
+  bindingKey,
+  value,
+  options,
+  onSetBinding,
+  label,
+  defaultValue,
+}: {
+  bindingKey: 'startField' | 'endField';
+  value: string | null;
+  options: ReturnType<typeof edgeFieldOptionsFor>;
+  onSetBinding: (value: string | null) => void;
+  label: string;
+  defaultValue: string;
+}) {
+  if (options !== null && options.length > 0) {
+    return (
+      <FieldPicker
+        label={label}
+        options={options}
+        value={value}
+        onChange={onSetBinding}
+        testId={`inspector-binding-${bindingKey}`}
+      />
+    );
+  }
+  return (
+    <Input
+      label={label}
+      value={value ?? ''}
+      placeholder={defaultValue}
+      onChange={(next: string) => onSetBinding(next.trim() === '' ? null : next)}
+      data-testid={`inspector-binding-${bindingKey}`}
+    />
   );
 }
 

@@ -56,7 +56,8 @@ export interface GenerationSnapshotInput {
     };
     prompt?: {
         promptId: string;
-        version: number;
+        /** The semantic version compiled (prompts v3). */
+        version: string;
         name?: string | null;
         slug?: string | null;
     } | null;
@@ -220,7 +221,7 @@ export interface AttestationPayload {
     tenantId: string;
     invocationId: string;
     promptId?: string;
-    promptVersion?: number;
+    promptVersion?: string;
     providerId: string;
     providerModelId: string;
     executionId?: string;
@@ -236,7 +237,7 @@ export function attestationPayload(input: {
     providerModelId: string;
     invokedAt: string;
     promptId?: string | null;
-    promptVersion?: number | null;
+    promptVersion?: string | null;
     executionId?: string | null;
     nodeRunId?: string | null;
 }): AttestationPayload {

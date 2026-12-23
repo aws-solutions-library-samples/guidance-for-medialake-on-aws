@@ -8,9 +8,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { renderHook } from '@testing-library/react';
 import { BAND_RANK } from '@/shared/types/health';
 import type { Connector } from '../../types';
-import { deriveConnectorFleetStatus, fleetSortRank } from '../useFleetHealth';
+import { deriveConnectorFleetStatus, fleetSortRank, useFleetHealth } from '../useFleetHealth';
 
 const connector = (connectorId: string, status: string): Connector =>
   ({ connectorId, status }) as unknown as Connector;
@@ -49,6 +50,22 @@ describe('deriveConnectorFleetStatus', () => {
     expect(fleet.lifecycle).toBe('provisioning');
     expect(fleet.band).toBe('unknown');
     expect(fleet.showsBand).toBe(false);
+  });
+
+  it('keeps a connector waiting for its setup out of the rollup, as not configured', () => {
+    // It has told us nothing: not healthy, and not an alert either.
+    const fleet = deriveConnectorFleetStatus('awaiting_setup');
+    expect(fleet.lifecycle).toBe('not_configured');
+    expect(fleet.band).toBe('unknown');
+    expect(fleet.showsBand).toBe(false);
+  });
+
+  it('counts a waiting connector as unknown in the fleet counts', () => {
+    const { result } = renderHook(() =>
+      useFleetHealth([connector('a', 'active'), connector('b', 'awaiting_setup')])
+    );
+    expect(result.current.counts).toEqual({ healthy: 1, unknown: 1, degraded: 0, error: 0 });
+    expect(result.current.attention).toBe(0);
   });
 
   it('resolves an unrecognised status to the active lifecycle so it still counts', () => {

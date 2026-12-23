@@ -25,6 +25,7 @@ __all__ = [
     "PUBLISH_DETAIL_TYPES",
     "RETIRE_DETAIL_TYPES",
     "SCHEMA_DETAIL_TYPES",
+    "SETTINGS_DETAIL_TYPES",
     "VERSION_RETIRE_DETAIL_TYPES",
     "namespace_for_type_slug",
     "normalise_publish_detail",
@@ -56,6 +57,12 @@ VERSION_RETIRE_DETAIL_TYPES: tuple[str, ...] = (
 #: read-plane consumer diffs the event's own previous/new presentation and re-displays
 #: entities ONLY when a display role (title/subtitle/thumbnail field) actually moved.
 PRESENTATION_DETAIL_TYPES: tuple[str, ...] = (EventTypes.BLOCK_PRESENTATION_UPDATED,)
+
+#: A block's index-affecting settings (index flags, loose-blob switch, applies-to) changed in
+#: place. Consumed by the read plane only, which refreshes the asset-predicate set. NOT part of
+#: :data:`SCHEMA_DETAIL_TYPES`: the type catalog and the drift plane read fields and
+#: presentation, and a settings change moves neither.
+SETTINGS_DETAIL_TYPES: tuple[str, ...] = (EventTypes.BLOCK_SETTINGS_UPDATED,)
 
 #: Every Schema detail-type the read plane and the type catalog react to — the union of the
 #: publish, retire and presentation tuples.

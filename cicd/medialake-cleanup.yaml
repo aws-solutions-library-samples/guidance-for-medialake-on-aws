@@ -23,6 +23,7 @@ Metadata:
           default: Configuration
         Parameters:
           - CleanupTimeout
+          - KeepBuckets
 
 Parameters:
   CleanupTimeout:
@@ -34,6 +35,14 @@ Parameters:
       spend on a stuck stack before escalating it to a forced delete
       (DeletionMode=FORCE_DELETE_STACK). Lower it to force sooner; raise it to
       give clean deletes more time before resources get skipped/orphaned.
+
+  KeepBuckets:
+    Type: CommaDelimitedList
+    Default: ''
+    Description: >-
+      S3 bucket names the sweep never deletes, even when they start with the
+      prefix. List the bucket that holds your deploy source ZIP or template
+      here if its name starts with the prefix.
 
 Resources:
 
@@ -465,6 +474,77 @@ Resources:
                   - bedrock-agentcore:Get*
                   - bedrock-agentcore:Delete*
                 Resource: '*'
+        # Rights that CAN be scoped, kept apart from the account-wide statement
+        # above so each one stays reviewable. The cleanup prefix is a run-time
+        # input, so a scope names the resource TYPE in this account and Region
+        # and the sweep code matches the prefix.
+        - PolicyName: ScopedTeardownAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # EventBridge V2 bus (AWS::EventsV2::EventBus). It lives in its own
+              # API, which the Lambda runtime's boto3 does not know (first in boto3
+              # 1.43.102), so cleanup_eventbridge_v2 goes through Cloud Control: it
+              # empties the bus (subscribers, event sources) and then deletes it.
+              # Cloud Control calls the V2 handlers with THIS role's credentials, so
+              # the handlers' own rights are granted here. Deleting the bus itself is
+              # covered by events:DeleteEventBus above. An event source's ARN is
+              # event-sourcev2/<provider>/<name>/<id>.
+              - Sid: EventsV2BusCleanup
+                Effect: Allow
+                Action:
+                  - events:DeleteSubscriber
+                  - events:DescribeSubscriber
+                  - events:DeleteEventSource
+                  - events:DescribeEventSource
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:event-busv2/*'
+                  - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:subscriber/*'
+                  - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:event-sourcev2/*'
+              # The V2 list calls name no resource: a grant on the bus or on
+              # subscriber ARNs is denied for ListSubscribers (probed in the
+              # infra stacks that call it), so they can only be granted on '*'.
+              # They return names and ARNs only; every mutation is scoped above.
+              - Sid: EventsV2Listing
+                Effect: Allow
+                Action:
+                  - events:ListSubscribers
+                  - events:ListEventSources
+                Resource: '*'
+              # Cloud Control API calls are authorised under the cloudformation:
+              # IAM prefix, on resource/* ARNs (probed: ListResources denied with
+              # "cloudformation:ListResources on arn:...:resource/*"). They name no
+              # resource type here, so what a call can reach is bounded by the
+              # underlying service's rights above, and cleanup_eventbridge_v2 only
+              # names AWS::EventsV2::* types and only ids whose bus carries the
+              # deployment prefix.
+              - Sid: CloudControlEventsV2
+                Effect: Allow
+                Action:
+                  - cloudformation:ListResources
+                  - cloudformation:GetResource
+                  - cloudformation:DeleteResource
+                  - cloudformation:GetResourceRequestStatus
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:resource/*'
+              # Deleting the deployer stack ({prefix}-deployer, cicd/medialake.yaml)
+              # runs as this role, because DeleteStack passes no role. CloudFormation
+              # reads the pipeline before it deletes it (codepipeline:GetPipeline), and
+              # invokes each custom-resource Lambda with a Delete request
+              # (lambda:InvokeFunction). Without these the first delete failed. Scoped
+              # to the names cicd/medialake.yaml gives them: {prefix}-pipeline-cdk-{uid}
+              # and {prefix}-fn-{cidr-alloc,slr-mgr,init-source,s3-cleanup}-{uid}.
+              - Sid: DeployerPipelineRead
+                Effect: Allow
+                Action: codepipeline:GetPipeline
+                Resource: !Sub 'arn:${AWS::Partition}:codepipeline:${AWS::Region}:${AWS::AccountId}:*-pipeline-cdk-*'
+              - Sid: DeployerCustomResourceInvoke
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*-fn-cidr-alloc-*'
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*-fn-slr-mgr-*'
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*-fn-init-source-*'
+                  - !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*-fn-s3-cleanup-*'
 
   # ============================================================
   # IAM Role for Step Functions
@@ -765,6 +845,61 @@ Resources:
               return False
 
 
+          # ApiStack ({prefix}-{env}-ApiStack) owns the shared REST API and its
+          # TokenAuthorizer. Every service stack of the environment attaches methods
+          # to that API and learns the authorizer id through SSM, so CloudFormation
+          # sees no export/import edge between them. A method still using the
+          # authorizer blocks its delete ("referenced in method POST /users/{proxy+}"),
+          # so ApiStack waits until the environment's other stacks are gone. The CDK
+          # app orders the same stacks with add_dependency, which only orders a
+          # deploy or `cdk destroy`; this tool never reads it.
+          API_STACK_SUFFIX = '-ApiStack'
+
+
+          def build_importers(names):
+              """Map stack name -> set of live importer stack names, for these stacks."""
+              importers = {}
+              for exporter, exp_names in build_exports_by_stack().items():
+                  if exporter not in names:
+                      continue
+                  for exp_name in exp_names:
+                      try:
+                          paginator = cfn.get_paginator('list_imports')
+                          for page in paginator.paginate(ExportName=exp_name):
+                              importers.setdefault(exporter, set()).update(
+                                  s for s in page.get('Imports', []) if s != exporter
+                              )
+                      except Exception as e:
+                          if 'is not imported' in str(e):
+                              continue
+                          print(f"list_imports({exp_name}) error: {e}")
+              return importers
+
+
+          def stacks_api_must_outlive(api_name, names, importers):
+              """Stacks that must be gone before `api_name` may be deleted.
+
+              The environment's other stacks, minus the ones ApiStack itself imports
+              from, directly or through a chain of imports: those can only be deleted
+              AFTER ApiStack, so waiting for them would deadlock.
+              """
+              scope = api_name[:-len('ApiStack')]
+              upstream = set()
+              changed = True
+              while changed:
+                  changed = False
+                  for exporter, importing in importers.items():
+                      if exporter in upstream:
+                          continue
+                      if api_name in importing or importing & upstream:
+                          upstream.add(exporter)
+                          changed = True
+              return sorted(
+                  n for n in names
+                  if n != api_name and n.startswith(scope) and n not in upstream
+              )
+
+
           def wait_for_stable(name, max_wait=120):
               """Poll stack until it leaves an in-progress state or timeout."""
               waited = 0
@@ -823,6 +958,9 @@ Resources:
               deferred = []  # have live importers — deleted in a later wave
 
               exports_by_stack = build_exports_by_stack()
+              all_names = [si['stackName'] for si in stacks]
+              importers = None  # built on first use: only ApiStack needs it
+              deferred_for_api = []  # wait for the stacks that use the API
 
               for stack_info in stacks:
                   name = stack_info['stackName']
@@ -857,6 +995,16 @@ Resources:
                       deferred.append(name)
                       continue
 
+                  # Ordering gate 2: ApiStack waits for the stacks that use its API.
+                  if name.endswith(API_STACK_SUFFIX):
+                      if importers is None:
+                          importers = build_importers(set(all_names))
+                      waiting_on = stacks_api_must_outlive(name, all_names, importers)
+                      if waiting_on:
+                          print(f"{name} waits for {len(waiting_on)} stack(s) that use its API")
+                          deferred_for_api.append(name)
+                          continue
+
                   try:
                       _delete(name)
                       triggered.append(name)
@@ -888,6 +1036,7 @@ Resources:
                   'skipped': skipped,
                   'cancelled': cancelled,
                   'deferred': deferred,
+                  'deferredForApi': deferred_for_api,
                   'triggeredCount': len(triggered),
                   'skippedCount': len(skipped),
                   'cancelledCount': len(cancelled),
@@ -1463,11 +1612,15 @@ Resources:
       Role: !GetAtt CleanupLambdaRole.Arn
       Timeout: 900
       MemorySize: 1024
+      Environment:
+        Variables:
+          KEEP_BUCKETS: !Join [',', !Ref KeepBuckets]
       Code:
         ZipFile: |
           import boto3
           import json
           import logging
+          import os
           import random
           import time
           from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1628,6 +1781,41 @@ Resources:
               if _is_not_found(exc):
                   return ('cleaned', f"{label} (already deleted)")
               return ('error', f"{label}: {exc}")
+
+
+          def list_all_buckets(s3):
+              """Every bucket in the account, following ListBuckets' ContinuationToken.
+
+              ListBuckets returns one page per call once the account holds more
+              buckets than a page; anything on a later page would never be swept.
+              """
+              buckets, token = [], None
+              while True:
+                  resp = s3.list_buckets(**({'ContinuationToken': token} if token else {}))
+                  buckets.extend(resp.get('Buckets', []))
+                  token = resp.get('ContinuationToken')
+                  if not token:
+                      return buckets
+
+
+          def cf_list_all(call, list_key, **kwargs):
+              """Every item of a CloudFront list call, following <list_key>.NextMarker.
+
+              list_origin_access_controls, list_cache_policies,
+              list_origin_request_policies, list_response_headers_policies and
+              list_functions return one page per call and page by Marker.
+              """
+              items, marker = [], None
+              while True:
+                  page_kwargs = dict(kwargs)
+                  if marker:
+                      page_kwargs['Marker'] = marker
+                  body = call(**page_kwargs).get(list_key, {})
+                  batch = body.get('Items', [])
+                  items.extend(batch)
+                  marker = body.get('NextMarker')
+                  if not marker or not batch:
+                      return items
 
 
           # =============================================================
@@ -1823,15 +2011,44 @@ Resources:
           # Individual resource cleanup functions (each runs in a thread)
           # =============================================================
 
+          def keep_buckets():
+              """Bucket names from the KEEP_BUCKETS env var (the KeepBuckets parameter)."""
+              raw = os.environ.get('KEEP_BUCKETS', '')
+              return {n.strip() for n in raw.split(',') if n.strip()}
+
+
+          def athena_pages(athena, op, **kwargs):
+              """Yield every page of an Athena list call by NextToken.
+
+              ``list_work_groups`` and ``list_prepared_statements`` have no boto3
+              paginator, so ``get_paginator`` raises for them. This loop works
+              for every Athena list call.
+              """
+              token = None
+              while True:
+                  page = getattr(athena, op)(**kwargs, **({'NextToken': token} if token else {}))
+                  yield page
+                  token = page.get('NextToken')
+                  if not token:
+                      return
+
+
           def cleanup_s3_buckets(prefix):
               """Empty and delete all S3 buckets matching prefix or tagged."""
               cleaned, errors = [], []
               s3 = make_client('s3')
               s3_resource = make_resource('s3')
               try:
-                  buckets = s3.list_buckets().get('Buckets', [])
+                  buckets = list_all_buckets(s3)
                   matching = set(b['Name'] for b in buckets if b['Name'].startswith(pfx(prefix)))
                   matching.update(get_tagged_names(prefix, 's3'))
+                  # Buckets the operator owns (the deploy source ZIP, the
+                  # uploaded template) are listed in the stack's KeepBuckets
+                  # parameter and are never emptied or deleted.
+                  keep = keep_buckets()
+                  for name in sorted(matching & keep):
+                      logger.info("s3://%s kept (KeepBuckets)", name)
+                  matching -= keep
 
                   def delete_bucket(name):
                       try:
@@ -2813,6 +3030,166 @@ Resources:
               return cleaned, errors
 
 
+          def _cc_identifiers(cc, type_name):
+              """Every identifier (an ARN) of one Cloud Control resource type, paged."""
+              found = []
+              for page in cc.get_paginator('list_resources').paginate(TypeName=type_name):
+                  for item in page.get('ResourceDescriptions', []):
+                      found.append(item['Identifier'])
+              return found
+
+
+          def _arn_name(arn):
+              """The resource name inside a V2 ARN: ``.../<kind>/<name>/<id>``, and for an
+              event source ``.../event-sourcev2/<provider>/<name>/<id>``."""
+              parts = arn.split(':', 5)[-1].split('/')
+              return parts[2] if parts[0] == 'event-sourcev2' else parts[1]
+
+
+          def _cc_delete_all(cc, type_name, labelled):
+              """Delete resources through Cloud Control and wait for every request.
+
+              Cloud Control deletes are asynchronous: ``delete_resource`` returns a
+              request token and the outcome is read from ``get_resource_request_status``.
+              ``labelled`` is ``[(arn, label)]``. A resource that is already gone counts as
+              cleaned.
+              """
+              cleaned, errors, pending = [], [], {}
+              for arn, label in labelled:
+                  try:
+                      event = cc.delete_resource(TypeName=type_name, Identifier=arn)['ProgressEvent']
+                  except Exception as e:
+                      if _is_not_found(e):
+                          cleaned.append(f"{label} (already deleted)")
+                      else:
+                          errors.append(f"{label}: {e}")
+                      continue
+                  pending[event['RequestToken']] = (label, event)
+              deadline = time.time() + 600
+              while pending:
+                  for token, (label, event) in list(pending.items()):
+                      if event.get('OperationStatus') in ('PENDING', 'IN_PROGRESS'):
+                          try:
+                              event = cc.get_resource_request_status(RequestToken=token)['ProgressEvent']
+                          except Exception as e:
+                              errors.append(f"{label}: {e}")
+                              del pending[token]
+                              continue
+                      status = event.get('OperationStatus')
+                      if status == 'SUCCESS':
+                          cleaned.append(label)
+                      elif status in ('FAILED', 'CANCEL_COMPLETE'):
+                          message = f"{event.get('ErrorCode', '')} {event.get('StatusMessage', '')}"
+                          if _is_not_found(message):
+                              cleaned.append(f"{label} (already deleted)")
+                          else:
+                              errors.append(f"{label}: {message.strip()}")
+                      else:
+                          pending[token] = (label, event)
+                          continue
+                      del pending[token]
+                  if pending:
+                      if time.time() > deadline:
+                          errors.extend(f"{label}: still deleting after 600 s" for label, _ in pending.values())
+                          break
+                      time.sleep(3)
+              return cleaned, errors
+
+
+          def cleanup_eventbridge_v2(prefix):
+              """Delete this deployment's EventBridge V2 buses (AWS::EventsV2::EventBus).
+
+              The V2 bus lives in its own API (``eventbridgev2``): the classic
+              ``events`` client never lists it, so ``cleanup_eventbridge`` cannot
+              see it. DataPlaneStack owns the bus, and a DataPlaneStack that is
+              force-deleted leaves it behind; the NEXT deploy then fails creating
+              ``<prefix>-<env>-events`` with "Resource already exists".
+
+              The Lambda runtime's boto3 is older than the ``eventbridgev2`` service
+              (first in boto3 1.43.102), so this uses the Cloud Control API, which every
+              boto3 has and which manages the four ``AWS::EventsV2::*`` types. A boto3
+              pin would have to ride in a layer this single-file template does not
+              build. (The first destroy that reached this code failed with "Unknown
+              service: 'eventbridgev2'" and left the bus behind.)
+
+              DeleteEventBus refuses while the bus has subscribers or event
+              sources, and the provisioners create both at run time (pipeline
+              trigger and connector route subscribers). So each bus is emptied
+              first -- subscribers, then event sources -- and only then deleted.
+              A dependant that cannot be removed leaves its bus in place and is
+              reported, because the bus delete would only fail on it.
+
+              Only buses named ``<prefix><separator>...`` are touched, and only the
+              subscribers and event sources that sit on one of them. The Cloud Control
+              list names a resource's ARN and nothing else, so each candidate is read
+              once to learn its bus.
+              """
+              cleaned, errors = [], []
+              try:
+                  cc = make_client('cloudcontrol')
+              except Exception as e:
+                  errors.append(f"events-v2-client: {e}")
+                  return cleaned, errors
+              try:
+                  buses = {
+                      arn: _arn_name(arn)
+                      for arn in _cc_identifiers(cc, 'AWS::EventsV2::EventBus')
+                      if _arn_name(arn).startswith(pfx(prefix))
+                  }
+              except Exception as e:
+                  errors.append(f"events-v2-buses-list: {e}")
+                  return cleaned, errors
+              if not buses:
+                  return cleaned, errors
+
+              # Subscribers first, then event sources, each only when on a prefixed bus.
+              # A bus whose dependants did not all go is kept, and reported.
+              blocked = set()
+              for type_name, kind in (
+                  ('AWS::EventsV2::Subscriber', 'subscriber'),
+                  ('AWS::EventsV2::EventSource', 'event-source'),
+              ):
+                  try:
+                      candidates = _cc_identifiers(cc, type_name)
+                  except Exception as e:
+                      errors.append(f"events-v2-{kind}s-list: {e}")
+                      blocked.update(buses)
+                      continue
+                  by_bus = {}
+                  for arn in candidates:
+                      try:
+                          bus_arn = json.loads(
+                              cc.get_resource(TypeName=type_name, Identifier=arn)
+                              ['ResourceDescription']['Properties']
+                          ).get('EventBusArn', '')
+                      except Exception as e:
+                          if not _is_not_found(e):
+                              errors.append(f"events-v2-{kind}:{_arn_name(arn)}: reading its bus: {e}")
+                              blocked.update(buses)
+                          continue
+                      if bus_arn in buses:
+                          by_bus.setdefault(bus_arn, []).append(arn)
+                  for bus_arn, arns in by_bus.items():
+                      done, failed = _cc_delete_all(
+                          cc, type_name,
+                          [(a, f"events-v2-{kind}:{_arn_name(a)}@{buses[bus_arn]}") for a in arns],
+                      )
+                      cleaned.extend(done)
+                      errors.extend(failed)
+                      if failed:
+                          blocked.add(bus_arn)
+
+              for bus_arn, name in buses.items():
+                  if bus_arn in blocked:
+                      continue
+                  done, failed = _cc_delete_all(
+                      cc, 'AWS::EventsV2::EventBus', [(bus_arn, f"events-v2-bus:{name}")]
+                  )
+                  cleaned.extend(done)
+                  errors.extend(failed)
+              return cleaned, errors
+
+
           # =============================================================
           # Cold tier / analytics chain: Athena -> Glue -> S3 Tables
           # =============================================================
@@ -2880,8 +3257,7 @@ Resources:
 
               workgroups = []
               try:
-                  paginator = athena.get_paginator('list_work_groups')
-                  for page in paginator.paginate():
+                  for page in athena_pages(athena, 'list_work_groups'):
                       for wg in page.get('WorkGroups', []):
                           name = wg.get('Name', '')
                           # 'primary' is the account default and is not deletable.
@@ -2911,8 +3287,7 @@ Resources:
 
                   # Prepared statements are also workgroup-scoped children.
                   try:
-                      ps_paginator = athena.get_paginator('list_prepared_statements')
-                      for page in ps_paginator.paginate(WorkGroup=name):
+                      for page in athena_pages(athena, 'list_prepared_statements', WorkGroup=name):
                           for stmt in page.get('PreparedStatements', []):
                               stmt_name = stmt.get('StatementName', '')
                               if not stmt_name:
@@ -3506,7 +3881,7 @@ Resources:
               cleaned, errors = [], []
               s3 = make_client('s3')
               try:
-                  buckets = s3.list_buckets().get('Buckets', [])
+                  buckets = list_all_buckets(s3)
               except Exception as e:
                   errors.append(f"s3-inventory-list-buckets: {e}")
                   return cleaned, errors
@@ -3594,7 +3969,7 @@ Resources:
               cleaned, errors = [], []
               s3 = make_client('s3')
               try:
-                  buckets = s3.list_buckets().get('Buckets', [])
+                  buckets = list_all_buckets(s3)
               except Exception as e:
                   errors.append(f"s3-lifecycle-list-buckets: {e}")
                   return cleaned, errors
@@ -3920,8 +4295,7 @@ Resources:
               # --- Origin Access Controls (OAC) ---
               try:
                   oacs = []
-                  resp = cf.list_origin_access_controls()
-                  for oac in resp.get('OriginAccessControlList', {}).get('Items', []):
+                  for oac in cf_list_all(cf.list_origin_access_controls, 'OriginAccessControlList'):
                       oac_name = oac.get('Name', '')
                       # Match prefix at start OR with region prepended (CDK
                       # sometimes generates "us-east-1<prefix>-..." style names)
@@ -3968,8 +4342,7 @@ Resources:
 
               # --- Cache Policies (custom only) ---
               try:
-                  resp = cf.list_cache_policies(Type='custom')
-                  for policy in resp.get('CachePolicyList', {}).get('Items', []):
+                  for policy in cf_list_all(cf.list_cache_policies, 'CachePolicyList', Type='custom'):
                       cp = policy.get('CachePolicy', {})
                       name = cp.get('CachePolicyConfig', {}).get('Name', '')
                       # Match prefix at start OR contained in name (CDK may
@@ -3990,8 +4363,9 @@ Resources:
 
               # --- Origin Request Policies (custom only) ---
               try:
-                  resp = cf.list_origin_request_policies(Type='custom')
-                  for policy in resp.get('OriginRequestPolicyList', {}).get('Items', []):
+                  for policy in cf_list_all(
+                      cf.list_origin_request_policies, 'OriginRequestPolicyList', Type='custom'
+                  ):
                       orp = policy.get('OriginRequestPolicy', {})
                       name = orp.get('OriginRequestPolicyConfig', {}).get('Name', '')
                       if (name.startswith(pfx(prefix)) or prefix in name) and orp['Id'] not in in_use_origin_request_policy_ids:
@@ -4010,8 +4384,9 @@ Resources:
 
               # --- Response Headers Policies (custom only) ---
               try:
-                  resp = cf.list_response_headers_policies(Type='custom')
-                  for policy in resp.get('ResponseHeadersPolicyList', {}).get('Items', []):
+                  for policy in cf_list_all(
+                      cf.list_response_headers_policies, 'ResponseHeadersPolicyList', Type='custom'
+                  ):
                       rhp = policy.get('ResponseHeadersPolicy', {})
                       name = rhp.get('ResponseHeadersPolicyConfig', {}).get('Name', '')
                       if (name.startswith(pfx(prefix)) or prefix in name) and rhp['Id'] not in in_use_response_headers_policy_ids:
@@ -4030,8 +4405,7 @@ Resources:
 
               # --- CloudFront Functions ---
               try:
-                  resp = cf.list_functions()
-                  for fn in resp.get('FunctionList', {}).get('Items', []):
+                  for fn in cf_list_all(cf.list_functions, 'FunctionList'):
                       name = fn.get('Name', '')
                       # Match by prefix at start OR with a region prefix (e.g.
                       # CDK names CloudFront Functions like
@@ -4308,9 +4682,13 @@ Resources:
                   instances, then -- once none remain -- unprotect and delete
                   the cluster itself. Safe to call repeatedly."""
                   try:
-                      instances = nc.describe_db_instances(
-                          Filters=[{'Name': 'db-cluster-id', 'Values': [ident]}]
-                      ).get('DBInstances', [])
+                      instances = [
+                          inst
+                          for page in nc.get_paginator('describe_db_instances').paginate(
+                              Filters=[{'Name': 'db-cluster-id', 'Values': [ident]}]
+                          )
+                          for inst in page.get('DBInstances', [])
+                      ]
                       for inst in instances:
                           inst_id = inst['DBInstanceIdentifier']
                           if inst.get('DBInstanceStatus') == 'deleting':
@@ -5985,6 +6363,8 @@ Resources:
                   ('SQS Queues', cleanup_sqs),
                   ('SNS Topics', cleanup_sns),
                   ('EventBridge', cleanup_eventbridge),
+                  # The V2 bus has its own API, which cleanup_eventbridge never calls.
+                  ('EventBridge V2', cleanup_eventbridge_v2),
                   # Athena -> Glue -> S3 Tables. ONE task, not three, because
                   # they are one dependency chain that must run in order — see
                   # cleanup_analytics_chain. Full form here (databases,

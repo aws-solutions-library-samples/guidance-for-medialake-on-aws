@@ -1,6 +1,6 @@
 # Live Source Availability
 
-`live-source-availability` · latest **1.0.0** · runs as `lambda`
+`live-source-availability` · latest **1.0.1** · runs as `lambda`
 
 > Writes where a TAMS source's stored media now starts onto its timeline and onto the derived assets that lost media.
 
@@ -26,6 +26,7 @@ reads nothing from the store.
 
 | Version | Released | Change | Notes |
 |---|---|---|---|
+| `1.0.1` | 2026-12-20 | fix | Finds the hours that lost media with the watched source's own clock, so it names the |
 | `1.0.0` | 2026-11-30 | feature | Initial release. Writes where a TAMS source's stored media now starts onto its timeline |
 
 ---

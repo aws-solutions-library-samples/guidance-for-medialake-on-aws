@@ -178,6 +178,11 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     # informational-only: nothing branches authorization on it.
     if user_email:
         access_claims["email"] = user_email
+    # The person's display name, for the same attribution chain (authorizer context
+    # ``displayName`` → activity actor labels). Informational only, like ``email``.
+    display_name = _display_name(event.get("request", {}).get("userAttributes", {}))
+    if display_name:
+        access_claims["name"] = display_name
 
     if active_tenant:
         access_claims["custom:tenant_id"] = active_tenant
@@ -274,6 +279,14 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     }
 
     return event
+
+
+def _display_name(attributes: dict[str, Any]) -> str:
+    """``given_name family_name`` from the Cognito user, else its ``name``; "" when neither."""
+    given = str(attributes.get("given_name") or "").strip()
+    family = str(attributes.get("family_name") or "").strip()
+    full = " ".join(part for part in (given, family) if part)
+    return full or str(attributes.get("name") or "").strip()
 
 
 def _encode_teams(team_groups: list[str]) -> str:

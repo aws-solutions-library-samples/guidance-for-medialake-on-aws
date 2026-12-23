@@ -32,9 +32,19 @@ LIVE_CHUNK_MS = 60_000
 #: ``auto`` on a file-backed asset: the larger of this and duration ÷ FILE_CHUNK_TARGET.
 FILE_CHUNK_MIN_MS = 300_000
 FILE_CHUNK_TARGET = 40
-#: A chunk whose rows would exceed this is refused (``SEGMENT_CHUNK_TOO_LARGE``) except on
-#: ``whole`` lanes, whose base item has continuation parts.
+#: The most one stored item of a chunk holds. A chunk whose rows pass it continues in
+#: ``C#{c}#P{i}`` items (any lane, ``whole`` included); only a single row over it is refused.
 CHUNK_BYTES_LIMIT = 350 * 1024
+#: The most stored items one chunk takes (its base and continuation parts). A replace puts
+#: the chunk and its history image in one transaction, so 2 x 4 items of at most
+#: ``CHUNK_BYTES_LIMIT`` (2.8 MB) stay under DynamoDB's 4 MB and 100-item transaction limits
+#: with room for the control items. About 1.4 MB of rows per chunk.
+CHUNK_ITEMS_LIMIT = 4
+#: The bytes one TransactWriteItems may carry, by the JSON measure the lane repository uses:
+#: under DynamoDB's 4 MB because the marshalled form and per-item overhead are larger. The
+#: repository reads these limits from this module at call time, so a test lowers them in
+#: one place.
+TRANSACTION_BYTES = 3_500_000
 #: Lanes with more chunks than this are range-only (reads and writes must carry a range).
 RANGE_ONLY_CHUNKS = 2_000
 #: The ``chunking: whole`` sentinel: one chunk spanning the asset.
@@ -181,12 +191,14 @@ class LaneGeometry:
 __all__ = [
     "AUTO",
     "CHUNK_BYTES_LIMIT",
+    "CHUNK_ITEMS_LIMIT",
     "FILE_CHUNK_MIN_MS",
     "FILE_CHUNK_TARGET",
     "LIVE_CHUNK_MS",
     "MS_PER_DAY",
     "MS_PER_HOUR",
     "RANGE_ONLY_CHUNKS",
+    "TRANSACTION_BYTES",
     "WHOLE",
     "LaneGeometry",
     "LaneTimeError",

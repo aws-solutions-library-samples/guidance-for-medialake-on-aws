@@ -1,0 +1,18 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.1
+notes: |
+  Floors Participants (`has-participant`) at ^2.0.0 and the News Interview Extraction Pipeline
+  at ^1.1.0. The pipeline writes each participant's stated role (free text such as a job
+  title) onto its `has-participant` links, and the edge now declares `role` instead of the
+  `participantRole` enum.
+
+  Installs the Organization and Topic Entity Views ^1.2.0, so the organizations and topics this
+  package creates open on a designed page. The pages bind Key Entities (`has-key-entity`), so
+  the package installs that relationship type; nothing in this package writes it, and
+  the Key stories section hides itself while empty.
+
+  Like 1.0.1, it takes the pipeline versions that declare the self-hosted models they call, so importing it installs them.

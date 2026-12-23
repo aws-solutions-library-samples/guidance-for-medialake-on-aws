@@ -11,9 +11,6 @@ Every case here is a way to produce a plausible-looking scene lane that is wrong
   treating missing as "starts" invents a boundary out of a coverage gap.
 * **Attributes drift between windows by design.** Majority vote with a deterministic
   tie-break is the only thing that makes the scene document reproducible.
-* **`mood` is declared on the schema and cannot be written.** The catalog defines it as an
-  enum with no allowed values, so it compiles to `enum: []` — a constraint nothing
-  satisfies, which would fail the whole lane batch wherever the namespace is pinned.
 """
 
 from __future__ import annotations
@@ -56,13 +53,9 @@ BUCKET = "bucket-1"
 #: tests/ -> 1.0.0 -> assemble-scenes -> nodes -> extensions -> repo root.
 _REPO_ROOT = Path(__file__).resolve().parents[5]
 
-#: The assembler this node is ported from, and the real shot lane it was settled against.
-#: Both live in `scenepipeline/`, which is a working copy of the microservices rather than
-#: a dependency — so the parity tests skip rather than fail when it is absent.
-#: tests/ -> 1.0.0 -> assemble-scenes -> nodes -> extensions -> repo root.
-_SME = Path(__file__).resolve().parents[5] / "scenepipeline" / "shot-metadata-enrichment-on-aws"
-_SOURCE = _SME / "lib" / "scene_assembly.py"
-_FIXTURE = _SME / "test" / "fixtures" / "meridian_shots.json"
+#: The parity tests against the source assembler and its Meridian shot lane were removed:
+#: both live in `scenepipeline/`, a working copy that is not in this repository, so those
+#: tests skipped on every run.
 
 
 # ---------------------------------------------------------------------------
@@ -1269,13 +1262,6 @@ class TestLaneRows:
         scene.update(scene_overrides or {})
         return lane_rows([scene], source_fps=FPS)
 
-    def test_mood_is_never_written(self) -> None:
-        """`scene-segment-schema` declares `mood`, and the catalog defines it as an enum
-        with NO allowed values — it compiles to `{"type": "string", "enum": []}`, which
-        nothing satisfies. Writing it fails the whole batch wherever the namespace is
-        pinned, and the batch failure names the field, not this decision."""
-        assert "mood" not in self._rows()[0]["payload"]
-
     @pytest.mark.parametrize(
         ("voted", "written"),
         [("day", "DAY"), ("night", "NIGHT"), ("dawn", "DAWN"), ("dusk", "DUSK")],
@@ -1571,116 +1557,6 @@ class TestManifestAgreesWithTheCode:
     def test_the_default_inline_cap_matches_the_code(self) -> None:
         cap = next(p for p in self._manifest()["parameters"] if p["name"] == "maxInlineBytes")
         assert cap["default"] == handler_module.DEFAULT_MAX_INLINE_BYTES
-
-
-@pytest.mark.skipif(
-    not (_SOURCE.is_file() and _FIXTURE.is_file()),
-    reason="the source assembler and its Meridian fixture are not in this checkout",
-)
-class TestParityWithTheSourceAssembler:
-    """The port must group and vote identically to the assembler it came from.
-
-    A drifted port is worse than none: it looks right and draws different scenes, so
-    every boundary downstream moves for a reason nobody can see.
-    """
-
-    @staticmethod
-    def _source() -> Any:
-        import sys
-
-        sys.path.insert(0, str(_SME / "lib"))
-        import scene_assembly  # noqa: PLC0415
-
-        return scene_assembly
-
-    @staticmethod
-    def _meridian_docs() -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]], list[int]]:
-        """A deterministic pseudo-enrichment over the real 97-shot Meridian lane.
-
-        Flags and attributes are derived from the shot id rather than randomised, so both
-        implementations see byte-identical input and a divergence is the port's, not the
-        fixture's. Shots 13 and 41 are deliberately LEFT OUT to exercise the gap rule on
-        both sides.
-        """
-        with open(_FIXTURE, encoding="utf-8") as handle:
-            raw = sorted(json.load(handle)["shots"], key=lambda s: s["shot_id"])
-        shots_by_id = {
-            int(s["shot_id"]): {
-                "shot_id": int(s["shot_id"]),
-                "start_time": float(s["start_time"]),
-                "end_time": float(s["end_time"]),
-            }
-            for s in raw
-        }
-        ordered = sorted(shots_by_id)
-        settings = ("street", "office", "loft", "office")
-        times = ("day", "night", "day")
-        moods = ("tense", "neutral")
-        docs: dict[int, dict[str, Any]] = {}
-        for shot_id in ordered:
-            if shot_id in (13, 41):
-                continue
-            docs[shot_id] = {
-                "shot_id": shot_id,
-                # Every fifth shot plus a couple of primes: runs of varied length, and
-                # two adjacent opens at 25/26 to exercise the empty-group guard.
-                "starts_new_scene": shot_id % 5 == 0 or shot_id in (26, 61),
-                "boundary_reason": "location_change",
-                "description": f"Shot {shot_id}.",
-                "setting": settings[shot_id % len(settings)],
-                "time_of_day": times[shot_id % len(times)],
-                "sentiment": moods[shot_id % len(moods)],
-                "notable": [f"n{shot_id % 3}"],
-                "brands": [{"name": f"b{shot_id % 4}", "where": str(shot_id)}],
-                "named_entities": [],
-            }
-        return docs, shots_by_id, ordered
-
-    def test_the_scenes_group_shot_for_shot(self) -> None:
-        docs, shots_by_id, ordered = self._meridian_docs()
-        mine = assemble_scenes(docs, shots_by_id, ordered)
-        theirs = self._source().assemble_scenes(docs, shots_by_id, ordered)
-        # strict: a different SCENE COUNT is itself a parity failure, and a lenient zip
-        # would compare the common prefix and pass.
-        assert len(mine) == len(theirs)
-        for a, b in zip(mine, theirs, strict=True):
-            assert a["start_shot_id"] == b["start_shot_id"]
-            assert a["end_shot_id"] == b["end_shot_id"]
-            assert a["shot_count"] == b["shot_count"]
-
-    def test_the_gaps_land_on_the_same_scenes(self) -> None:
-        docs, shots_by_id, ordered = self._meridian_docs()
-        mine = assemble_scenes(docs, shots_by_id, ordered)
-        theirs = self._source().assemble_scenes(docs, shots_by_id, ordered)
-        assert [s["shots_gap"] for s in mine] == [s["shots_gap"] for s in theirs]
-        assert sum(len(s["shots_gap"]) for s in mine) == 2
-
-    def test_the_votes_match(self) -> None:
-        docs, shots_by_id, ordered = self._meridian_docs()
-        mine = assemble_scenes(docs, shots_by_id, ordered)
-        theirs = self._source().assemble_scenes(docs, shots_by_id, ordered)
-        for field in ("setting", "time_of_day", "sentiment"):
-            assert [s[field] for s in mine] == [s[field] for s in theirs], field
-
-    def test_the_unions_match(self) -> None:
-        docs, shots_by_id, ordered = self._meridian_docs()
-        mine = assemble_scenes(docs, shots_by_id, ordered)
-        theirs = self._source().assemble_scenes(docs, shots_by_id, ordered)
-        assert [s["notable"] for s in mine] == [s["notable"] for s in theirs]
-        assert [s["brands"] for s in mine] == [s["brands"] for s in theirs]
-
-    def test_the_times_match(self) -> None:
-        docs, shots_by_id, ordered = self._meridian_docs()
-        mine = assemble_scenes(docs, shots_by_id, ordered)
-        theirs = self._source().assemble_scenes(docs, shots_by_id, ordered)
-        assert [s["start_time"] for s in mine] == [s["start_time"] for s in theirs]
-        assert [s["end_time"] for s in mine] == [s["end_time"] for s in theirs]
-
-    def test_the_fixture_is_the_real_lane(self) -> None:
-        """Guards the parity tests: a truncated fixture would make them vacuous."""
-        _, shots_by_id, ordered = self._meridian_docs()
-        assert len(ordered) == 97
-        assert shots_by_id[ordered[-1]]["end_time"] > 700
 
 
 def test_the_handler_has_no_provider_sdk_or_boto3_imports() -> None:
@@ -2215,13 +2091,12 @@ class TestTheTranscriptReason:
             / "resources"
             / "prompts"
             / "shot-window-enrichment-prompt"
-            / "1.4.0"
+            / "1.0.0"
             / "body.yaml"
         )
-        if not prompt_body.is_file():
-            pytest.skip("the prompt artifact is not in this checkout")
+        assert prompt_body.is_file(), f"the prompt artifact is missing: {prompt_body}"
         body = yaml.safe_load(prompt_body.read_text())
-        schema = body["draft"]["outputContract"]["jsonSchema"]
+        schema = body["draft"]["output"]["schema"]
         reason = schema["properties"]["shots"]["items"]["properties"]["boundary_reason"]
         # The prompt's own system text is the authority on which group each value is in.
         false_side = {

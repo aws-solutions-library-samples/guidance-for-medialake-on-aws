@@ -40,11 +40,15 @@ export function useAutoSaveDashboard(): { retry: () => void } {
   const saveRequestedRef = useRef(false);
   const cowCompletedRef = useRef(false);
   const draftRef = useRef(draft);
-  draftRef.current = draft;
   const saveStatusRef = useRef(saveStatus);
-  saveStatusRef.current = saveStatus;
   const activeDashboardRef = useRef(activeDashboard);
-  activeDashboardRef.current = activeDashboard;
+  // Latest values for the callbacks below. Declared before the effects that read them, so
+  // they are current by the time those run.
+  useEffect(() => {
+    draftRef.current = draft;
+    saveStatusRef.current = saveStatus;
+    activeDashboardRef.current = activeDashboard;
+  });
 
   const performCow = useCallback(async (): Promise<Dashboard | null> => {
     const active = activeDashboardRef.current;

@@ -91,7 +91,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:  # noqa: ARG
         # in an unversioned bucket); the consumer compares it with the catalog's.
         version_id = task.get("s3VersionId")
         try:
-            sqs.send_message(
+            # The engine deploys this Lambda from this directory alone, with no layers, so
+            # shared_utilities.sqs_send is not importable here. The body carries tenantId.
+            sqs.send_message(  # noqa: managed-queue
                 QueueUrl=SYNC_WORK_QUEUE_URL,
                 MessageBody=json.dumps(
                     {

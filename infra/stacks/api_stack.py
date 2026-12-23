@@ -41,10 +41,9 @@ from constructs._cdk import Construct
 from constructs.core import (
     ServiceAlarms,
     ServiceAlarmsProps,
-    ServiceDashboards,
-    ServiceDashboardsProps,
     import_alarm_topic,
 )
+from constructs.core.private_access import alias_private_api_host, private_deployment
 from constructs.data.eventsv2 import event_bus_env
 from constructs.edge.api_deployment import ApiDeploymentProvider, ApiDeploymentTrigger
 from constructs.edge.rest_api import BaseApiGateway, BaseApiGatewayProps
@@ -168,6 +167,21 @@ class ApiStack(Stack):
             self, SSMPaths.cognito_user_pool_id(props.resource_prefix, props.environment)
         )
 
+        # network.private_deployment: a PRIVATE API behind the execute-api endpoint CoreStack
+        # made. The endpoint id is read from SSM at deploy time, like every other
+        # cross-stack value here.
+        private_api = private_deployment(
+            resource_prefix=props.resource_prefix, environment=props.environment
+        )
+        private_endpoint_id = (
+            ssm.StringParameter.value_for_string_parameter(
+                self,
+                SSMPaths.private_api_vpc_endpoint_id(props.resource_prefix, props.environment),
+            )
+            if private_api
+            else None
+        )
+
         # Create base API Gateway (REGIONAL to avoid EDGE CloudFront double-hop
         # which strips the Authorization header)
         self._api_gateway = BaseApiGateway(
@@ -179,11 +193,25 @@ class ApiStack(Stack):
                 app_name=props.resource_prefix,
                 user_pool_id=user_pool_id_param,
                 deploy_api=props.deploy_api,
-                enable_waf=props.enable_waf,
+                # A private API has no public door for a web ACL to guard: the
+                # resource policy admits one VPC endpoint. Whether WAF can attach to
+                # a private stage was not verified, so it is left off rather than
+                # risk a failed deploy; the private UI's load balancer has its own.
+                enable_waf=props.enable_waf and not private_api,
                 allowed_origins=allowed_origins,
-                endpoint_type="REGIONAL",
+                endpoint_type=ApiGateway.PRIVATE if private_api else ApiGateway.REGIONAL,
+                vpc_endpoint_id=private_endpoint_id,
             ),
         )
+        if private_api:
+            # The endpoint has private DNS off, so the API's own name is aliased to
+            # it in a private hosted zone. Callers in the VPC keep the usual URL.
+            alias_private_api_host(
+                self,
+                rest_api_id=self._api_gateway.rest_api.rest_api_id,
+                resource_prefix=props.resource_prefix,
+                environment=props.environment,
+            )
 
         # Create custom authorizer AFTER API Gateway (needs rest_api_id)
         if props.use_custom_authorizer:
@@ -241,7 +269,7 @@ class ApiStack(Stack):
         )
 
     def _create_service_alarms(self) -> None:
-        """Per-domain Lambda alarms and dashboards, plus the edge 5XX/latency alarms.
+        """Per-domain health alarms, plus the edge 5XX/latency alarms.
 
         They live here rather than in the 22 domain service stacks because the
         alarms watch metric math over a function-name prefix and need no reference
@@ -283,21 +311,6 @@ class ApiStack(Stack):
                 resource_prefix=props.resource_prefix,
                 domains=domains,
                 alarm_topic=alarm_topic,
-                rest_api_name=rest_api_name,
-            ),
-        )
-
-        # The graphs an operator opens when one of those alarms fires. Same stack and
-        # same domain list on purpose: an alarm without its explaining graph sends
-        # people to build one by hand mid-incident, and a graph defined separately
-        # from its alarm drifts away from it.
-        ServiceDashboards(
-            self,
-            "ServiceDashboards",
-            props=ServiceDashboardsProps(
-                environment=props.environment,
-                resource_prefix=props.resource_prefix,
-                domains=domains,
                 rest_api_name=rest_api_name,
             ),
         )
@@ -584,12 +597,17 @@ class ApiStack(Stack):
             # pipeline save failed closed 503 ``nodes-catalog`` and deploy-time
             # hydration timed out (found live on a fresh deploy).
             "pipelines-api": [
+                # Who may run a pipeline as a team (design: pipeline-run-as): one
+                # question, GET /teams/{id}/admin-check. The Teams Lambda scopes this
+                # identity to that route, so teams:read opens nothing else.
+                "teams:read",
                 "pipelines:read",
                 "nodes:read",
                 "integrations.sfntargets:ensure",
                 "integrations.credentials:resolve",
                 # Pipeline save/validate checks every node's prompt binding through
-                # the public POST /prompts/{ref}/bindings/validate (prompts:read).
+                # the public POST /prompts/{ref}/bindings/validate (prompts:read), which
+                # also writes the binding row; a delete calls .../bindings/remove.
                 "prompts:read",
                 # The compound-trigger reconciler backfills a lost condition by
                 # reading GET /assets/{id}[?include=representations] and
@@ -736,6 +754,10 @@ class ApiStack(Stack):
             # that service, and a second implementation of them in the entities domain
             # would drift the first time the plane changes.
             "entities-rollup-worker": ["assets:read"],
+            # Activity ingest worker → GET /users/{id}. Names a user actor that a worker
+            # or a table-stream relay could only name by id (a deploy finished by the
+            # deploy worker, a collection change from the relay). The one read it makes.
+            "audit-service": ["users:read"],
             # Identity Erasure Worker + retention sweeper. The two
             # governed writes an erasure makes through other services' APIs, and nothing
             # else — every other step it performs is against its own table, its own
@@ -840,6 +862,58 @@ class ApiStack(Stack):
                 # scheduled run has no "who clicked this").
                 "assets:tier",
                 "assets:restore",
+                # The collections nodes (get/list/create/update/delete-collection and
+                # list/add/update/remove-collection-items) call the Collections API as
+                # the pipeline's own role. A tenant-scoped runtime role cannot name an
+                # actor, so the authorizer decides who the call acts as: the person who
+                # started the run, the pipeline's run-as user or team, or the pipeline
+                # itself (collections shared with everyone). This list is the ceiling
+                # for all three. ``collections:admin`` is deliberately absent: it would
+                # open every collection in the tenant to any pipeline author.
+                "collections:list",
+                "collections:read",
+                "collections:create",
+                "collections:update",
+                "collections:delete",
+                "collections.items:list",
+                "collections.items:add",
+                "collections.items:remove",
+                # set-asset-state, as the service: trash and restore (POST /assets/bulk/trash,
+                # POST /assets/*/restore) and the final removal of one representation
+                # (POST /assets/*/representations/*/remove). ``assets:delete`` also maps
+                # DELETE /assets/*/representations/*/components/*: the ceiling is
+                # capability-wide, not route-wide. The service refuses source/original,
+                # connector storage, a trashed or held asset, whatever this grants.
+                "assets:delete",
+                "assets.representations:remove",
+                # add-asset-comment (POST /assets/*/comments), send-notification
+                # (POST /notifications/send) and the two limits both read
+                # (GET /tenants/*/settings). The settings route binds the path tenant to
+                # the caller's own tenant and refuses a caller with none.
+                "assets.comments:write",
+                "notifications:send",
+                "tenants.settings:read",
+                # Phase 3 service nodes, all as the service. Each capability opens more
+                # than the node's own route; that wider reach is accepted:
+                # - ``assets:hold``: place-asset-hold (POST /assets/*/holds). Also the
+                #   release route (POST /assets/*/holds/*/release), which the assets
+                #   service refuses for a service caller, and the hold ``reason``,
+                #   ``reference`` and ``history`` on GET /assets/*/holds.
+                # - ``entities:delete``: set-entity-state trash (DELETE /entities/*). Also
+                #   POST /entities/bulk/delete. Never ``entities:purge``.
+                # - ``entities:restore``: set-entity-state restore
+                #   (POST /entities/*/restore). Also GET /entities/trash (read only).
+                # - ``connectors:sync``: start-connector-sync (POST /connectors/*/sync and
+                #   POST /connectors/*/sources/*/sync). Also the two retry routes,
+                #   POST /connectors/*/sync/*/failures/retry and
+                #   POST /connectors/*/asset-updates/retry: the only widening that writes.
+                # - ``teams.members:list``: resolve-team-members (GET /teams/*/members).
+                #   Also GET /teams/*/member-ids (read only).
+                "assets:hold",
+                "entities:delete",
+                "entities:restore",
+                "connectors:sync",
+                "teams.members:list",
                 # The vector index plane (L1 routes + L2 indexes). store-embeddings
                 # 2.0.0 reads a route to learn its write target and then writes
                 # vectors through it; both are gated on platform.indexes:*.
@@ -962,13 +1036,25 @@ class ApiStack(Stack):
             # (model and provider names, the prompt, parameters, sources) for the
             # intake URI before the copy, so the connector's registration records it
             # (PUT /assets/provenance-declarations). Service-only capability.
+            # ``prompts:update``: a playground run compiles the DRAFT
+            # (``POST /prompts/{ref}/compile`` with ``draft: true``), whose handler checks
+            # edit permission; the call carries the person (X-On-Behalf-Of-User), so the
+            # effective authority is this ceiling intersected with theirs.
+            # ``collections:read`` / ``collections.items:list``: a reference-library
+            # media part is resolved to the collection's assets.
             "models-api": [
                 "prompts:execute",
                 "prompts:read",
+                "prompts:update",
+                "collections:read",
+                "collections.items:list",
                 "integrations:read",
                 "assets:read",
                 "webhooks.callbacks:create",
                 "assets:declare_provenance",
+                # The per-run generation cap reads the tenant's limits
+                # (GET /tenants/*/settings).
+                "tenants.settings:read",
             ],
             # AgentsService → GET /models/pricing/rates. The agents-api prices the
             # cost facts the runtime reports (POST /agents/{id}/cost-facts), and it
@@ -985,10 +1071,24 @@ class ApiStack(Stack):
             # the referenced prompt version; runs never do.
             # ``teams:list`` and ``teams.members:list``: the TeamsClient lookups
             # POST /teams/keep-existing and GET /teams/{id}/member-ids,
-            # served by /teams/{proxy+}. No ``teams:read``: GET
-            # /teams/{id}/admin-check has no caller and stays uncallable (team-admin
-            # authority is a direct ADMIN# row read,.
-            "agents-api": ["models:read", "prompts:read", "teams:list", "teams.members:list"],
+            # served by /teams/{proxy+}. ``teams:read``: team-admin authority for team
+            # skills and team MCP servers, GET /teams/{id}/admin-check (TeamsClient),
+            # in place of a Teams table read. At the authorizer teams:read also maps
+            # GET /teams/{id} and GET /teams/{id}/admins; the Teams Lambda refuses this
+            # identity on both (agents_service_guard.refuse_scoped_service_callers), so
+            # the capability opens admin-check alone.
+            # ``prompts:execute``: the ``use_prompt`` tool compiles a prompt for Apply and
+            # records the applied execution (``POST /prompts/{ref}/executions``) on the chat
+            # user's behalf; ``models:invoke`` for a Run.
+            "agents-api": [
+                "models:read",
+                "models:invoke",
+                "prompts:read",
+                "prompts:execute",
+                "teams:list",
+                "teams:read",
+                "teams.members:list",
+            ],
             # Both AgentCore runtimes → POST /agents/runs/{runId}/context and
             # .../events. The IAM strategy takes this identity's tenant from
             # the run (GSI3), not from X-Tenant-ID, and refuses it on any other
@@ -1107,14 +1207,13 @@ class ApiStack(Stack):
                 "nodes:delete",
                 "integrations:read",
                 "integrations:list",
-                # The import plan's model requirements:
-                # `GET /models/runtime` for the installed inventory; an importer without
-                # it sees each requirement as "could not check". And
-                # `POST /models/runtime/requirements`, which installs a required model
-                # that is missing when the package is installed or upgraded. Bounded by
-                # the actor: an importer without platform.models:manage gets the
-                # refusal recorded in the installation, and the model stays uninstalled.
-                "platform.models:read",
+                # The models an import needs, through `POST /models/runtime/requirements`
+                # (route capability `templates:import`): a dry run for the preview and
+                # the wait, and the request at the start of the job. Intersected with
+                # the importing user, so `platform.models:manage` reaches the Models
+                # Service only for a user who holds it; that is what lets their import
+                # upgrade a model or install one that runs instances.
+                "templates:import",
                 "platform.models:manage",
             ],
             # Deploy-time hydration CR. Calls POST /templates/hydrate
@@ -1149,18 +1248,15 @@ class ApiStack(Stack):
             "permission-service": ["schemas:read"],
             # Scope owners → Schema Service namespace-config reads (GET /schemas/blocks/by-namespace/{ns}/config resolves the write-mode gate
             # on every versioned metadata write — a namespace IS a block in V2;
-            # route_permissions maps it to schemas:read). The same identities make the pipelines internal
-            # node-run verification call, which is a sanctioned permission-less
-            # route (no capability needed beyond the resolved identity).
+            # route_permissions maps it to schemas:read). The same identities make the
+            # node-run verification call, which needs pipelines:read like any caller.
             # Assets → Pipelines ``GET /pipelines/node-runs/{id}/verification`` (the
             # metadata write's execution-mode check) — a public pipelines:read route.
             # agents:verify_run — the agent run a gateway write names is verified
             # before the write is stamped origin agent (shared_utilities.agent_runs).
             # ``connectors:read``: GET /connectors/{id}/storage-root. A Location naming a
             # connector root the assets projection does not hold yet is repaired from
-            # the connectors API before it is refused. And GET
-            # /connectors/{id}/copy-targets: a copy's tags record an asset's source only
-            # under the copier's registered path.
+            # the connectors API before it is refused.
             "asset-service": [
                 "schemas:read",
                 "pipelines:read",
@@ -1194,7 +1290,14 @@ class ApiStack(Stack):
             # Entities → Agents run verification, same route as assets.
             # Entities → Assets `GET /assets/{id}/link-snapshot`: the read plane's snapshot
             # of the asset at the source end of an asset-sourced relationship. Read only.
+            # Entities → Users `GET /users`: naming the PERSON who made a link on a
+            # relationship row. Same reasoning as assets-service's comment authors: reading
+            # an entity page says nothing about the authority to enumerate a tenant, so
+            # without this every non-admin reader saw "A person" where an administrator saw
+            # a name (observed on a test deployment). List only, and the route returns just
+            # the names of the people on the rows it is already serving.
             "entity-service": [
+                "users:list",
                 "schemas:read",
                 "templates:read",
                 "models:invoke",
@@ -1211,13 +1314,11 @@ class ApiStack(Stack):
             # resolves prompts-api to an unseeded service with no capabilities
             # and every schema_service-pinned prompt fails closed at publish.
             #
-            # PromptsService → Pipelines Service ``GET /pipelines/prompt-references/
-            # {promptId}`` before archiving a prompt (fail-closed reference check).
-            # A public ``pipelines:read`` route, so the ceiling carries that
-            # capability. It used to be a permission-less ``/internal`` route
-            # because this row lacked it — the route was the workaround, this is
-            # the fix.
-            "prompts-api": ["schemas:read", "pipelines:read"],
+            # PromptsService → Config Service ``GET /config/system`` for the
+            # reference-library feature flags the validator checks.
+            # Archive no longer calls the Pipelines service: it reads the prompt's own
+            # binding rows.
+            "prompts-api": ["schemas:read", "config:read"],
             # ConfigService → Schema Service resolve, for the Search Profile field
             # catalog (plan C.2/C.3). An author needs to bind any field Schema
             # DECLARES, not only the subset a projection revision has already
@@ -1289,6 +1390,15 @@ class ApiStack(Stack):
             # IndexService content-index reconciler → GET /schemas/mappings (the block
             # mappings it applies to each tenant's content indexes). Read-only and the one route.
             "index-service": ["schemas:read"],
+            # Any platform function → POST /config/ofrep/v1/evaluate/flags (the release
+            # flag read, shared_utilities.release_flags). Every role of a stack that
+            # deploys after the API is bound to this identity (ServiceIdentity), so it
+            # holds NO capability: the flag read asks for none, and the authorizer
+            # refuses this identity on every other route, the permission-less ones
+            # included (route_permissions.release_flags_reader_may_call). Keep it empty.
+            # (A literal key, like the rest: ServiceIdentity.RELEASE_FLAGS_READER; an
+            # infra test reads this dict as a literal and another pins the spelling.)
+            "release-flags-reader": [],
         }
         for service_id, actions in registry.items():
             construct_id = f"SeedService{service_id.replace('-', ' ').title().replace(' ', '')}"
@@ -1581,6 +1691,15 @@ class ApiStack(Stack):
         pipelines_table_name = ResourceNames.table_name(
             PipelinesService.PIPELINES_TABLE, self._props.environment, prefix
         )
+        # A pipeline node's actor on a collections route (design: pipeline-run-as):
+        # the run's record names who started it, and Teams' per-member row lists that
+        # person's teams now. Deterministic names, like the tables above.
+        executions_table_name = ResourceNames.table_name(
+            PipelinesService.EXECUTIONS_TABLE, self._props.environment, prefix
+        )
+        teams_table_name = ResourceNames.table_name(
+            DynamoDB.TEAMS_TABLE, self._props.environment, prefix
+        )
         # Schema Service B3.2 — the authorizer resolves the principal's effective
         # metadata_grants with a scoped, FRESH (uncached) read of the permissions
         # table per authorization (new machinery — user permissions ride the JWT
@@ -1695,6 +1814,9 @@ class ApiStack(Stack):
             ),
             "AGENTS_TABLE_NAME": agents_table_name,
             "TENANTS_TABLE_NAME": config_table_name,
+            # ``pipeline_actor``: who started a run, and a person's teams.
+            "EXECUTIONS_TABLE_NAME": executions_table_name,
+            "TEAMS_TABLE_NAME": teams_table_name,
             # Service caller proof:
             # the SSM parameter holding the role each bound service must prove,
             # and the services that must send a proof (empty: a call with no
@@ -1952,6 +2074,48 @@ class ApiStack(Stack):
                 resources=[
                     f"arn:aws:dynamodb:{self.region}:{self.account}:table/{permissions_table_name}",
                 ],
+            )
+        )
+
+        # ``pipeline_actor``: who a pipeline node's collections call acts as. Two point
+        # reads, each limited to the attributes the decision uses: the run's record (its
+        # pipeline, its status and who started it) and Teams' per-member row (the
+        # person's team ids). GetItem only, base tables, never an index or a scan.
+        # The pipeline's run-as is a third point read, of the pipeline's own row, on
+        # every such call. It needs no statement here: the resource-row GetItem grant
+        # above already covers the pipelines table.
+        authorizer_lambda.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="PipelineActorRunRecord",
+                actions=["dynamodb:GetItem"],
+                resources=[
+                    f"arn:aws:dynamodb:{self.region}:{self.account}:table/{executions_table_name}",
+                ],
+                conditions={
+                    "ForAllValues:StringEquals": {
+                        "dynamodb:Attributes": [
+                            "PK",
+                            "SK",
+                            "pipeline_id",
+                            "status",
+                            "started_by_user_id",
+                        ]
+                    },
+                    "StringEqualsIfExists": {"dynamodb:Select": "SPECIFIC_ATTRIBUTES"},
+                },
+            )
+        )
+        authorizer_lambda.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="PipelineActorTeams",
+                actions=["dynamodb:GetItem"],
+                resources=[
+                    f"arn:aws:dynamodb:{self.region}:{self.account}:table/{teams_table_name}",
+                ],
+                conditions={
+                    "ForAllValues:StringEquals": {"dynamodb:Attributes": ["PK", "SK", "team_ids"]},
+                    "StringEqualsIfExists": {"dynamodb:Select": "SPECIFIC_ATTRIBUTES"},
+                },
             )
         )
 

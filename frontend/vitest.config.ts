@@ -4,6 +4,12 @@ import path from 'path'
 export default defineConfig({
   resolve: {
     alias: {
+      // The five Spaces SDK entry points, exactly: no other subpath resolves.
+      '@medialake/spaces-sdk/ui': path.resolve(__dirname, './src/spaces-sdk/ui'),
+      '@medialake/spaces-sdk/media': path.resolve(__dirname, './src/spaces-sdk/media'),
+      '@medialake/spaces-sdk/data': path.resolve(__dirname, './src/spaces-sdk/data'),
+      '@medialake/spaces-sdk/shell': path.resolve(__dirname, './src/spaces-sdk/shell'),
+      '@medialake/spaces-sdk/agents': path.resolve(__dirname, './src/spaces-sdk/agents'),
       '@': path.resolve(__dirname, './src'),
       '@workflow': path.resolve(__dirname, './src/features/workflow-canvas'),
       '@byomakase/omakase-player/dist/omakase-player.css': path.resolve(
@@ -31,9 +37,9 @@ export default defineConfig({
     // can tell a guarded implementation from an unguarded one depends on the machine
     // running it: the date-only guard was discriminated on a
     // `America/Los_Angeles` laptop and green under `TZ=UTC` with the fix removed. And
-    // frontend tests are not run by CI at all (`cicd/medialake.yaml` never invokes
-    // vitest, and there is no `.github/workflows/`), so "the gate" was whichever
-    // developer happened to run it.
+    // CI runs this suite as the `test:frontend` job in `.gitlab-ci.yml` (`make
+    // test-frontend`), but developers also run it locally, so the zone must not
+    // depend on the machine.
     //
     // `America/New_York` rather than UTC: a negative offset is what makes the whole
     // `formatDate`-meets-a-date-only-value class discriminating, and DST transitions in
@@ -45,6 +51,8 @@ export default defineConfig({
         url: 'http://localhost:3000',
       },
     },
+    // Copies the Spaces from extensions/spaces/ into src/spaces/ (generated, git-ignored).
+    globalSetup: ['./src/test/globalSetup.ts'],
     setupFiles: ['./src/test/setup.ts'],
     // Per-test and per-hook ceilings. The 5 s default is a hang detector, not a speed
     // target: the userEvent-heavy dialog tests take ~2 s alone but 5.2 s on a loaded CI

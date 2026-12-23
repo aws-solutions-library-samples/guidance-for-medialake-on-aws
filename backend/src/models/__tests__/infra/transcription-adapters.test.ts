@@ -20,7 +20,7 @@
  *  - fal auth is `Key`, not `Bearer`, and the balance-lock 403 is retryable.
  */
 import { mockClient } from 'aws-sdk-client-mock';
-import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
+import { LambdaClient, InvokeCommand, type InvokeCommandOutput } from '@aws-sdk/client-lambda';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     TranscriptionError,
@@ -115,7 +115,7 @@ function endSeconds(range: TimeRange): number {
 
 /** A fetch double returning one JSON body. */
 function jsonFetch(body: unknown, status = 200) {
-    return vi.fn(async () =>
+    return vi.fn(async (_url?: string, _init?: RequestInit) =>
         new Response(JSON.stringify(body), {
             status,
             headers: { 'Content-Type': 'application/json' },
@@ -1088,7 +1088,9 @@ describe('transcribe() dispatch for internal models', () => {
         lambdaMock.reset();
         lambdaMock.on(InvokeCommand).resolves({
             StatusCode: 200,
-            Payload: new TextEncoder().encode(JSON.stringify({ text: 'hi', language: 'en', segments: [] })),
+            Payload: new TextEncoder().encode(
+                JSON.stringify({ text: 'hi', language: 'en', segments: [] }),
+            ) as NonNullable<InvokeCommandOutput['Payload']>,
         });
         restore = installRuntimeModels([lambdaView('whisper-small-onnx')]);
         await transcribe(internalModel(), undefined, { audioUrl: 'https://x', audioS3Uri: 's3://b/k.wav' });
@@ -1127,7 +1129,7 @@ describe('the internal transport forwards the beam width', () => {
             StatusCode: 200,
             Payload: new TextEncoder().encode(
                 JSON.stringify({ text: 'hi', language: 'en', segments: [] }),
-            ),
+            ) as NonNullable<InvokeCommandOutput['Payload']>,
         });
     });
 

@@ -36,6 +36,27 @@
       "version": "1.0.0"
     },
     {
+      "instanceId": "n_write_tech",
+      "nodeType": "update-asset-metadata",
+      "alias": "write_technical_metadata",
+      "label": "Write Technical Metadata",
+      "category": "asset_operations",
+      "executionPattern": "lambda",
+      "position": {
+        "x": 560,
+        "y": 440
+      },
+      "configuration": {
+        "fail_on_invalid": false,
+        "grain": "representation",
+        "purpose": "source/original",
+        "technicalSourcePath": "technical",
+        "embedStandard": "mediainfo"
+      },
+      "retryPolicy": null,
+      "version": "1.0.0"
+    },
+    {
       "instanceId": "n_proxy",
       "nodeType": "audio-proxy",
       "alias": "audio_proxy",
@@ -92,6 +113,15 @@
       "sourceHandle": "trigger",
       "target": "n_media_info",
       "targetHandle": "source",
+      "dataType": "any",
+      "isPrimary": true
+    },
+    {
+      "id": "e_media_info_write_tech",
+      "source": "n_media_info",
+      "sourceHandle": "metadata",
+      "target": "n_write_tech",
+      "targetHandle": "upstream_result",
       "dataType": "any",
       "isPrimary": true
     },

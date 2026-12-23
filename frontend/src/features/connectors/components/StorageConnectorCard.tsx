@@ -43,6 +43,7 @@ import clsx from 'clsx';
 import { useConnectorTypeEntry } from '../api';
 import { roleDisplayName } from '../model/roleArn';
 import { hasProvisioningFailed, isProvisioning } from '../model/provisioning';
+import { isAwaitingSetup } from '../model/setup';
 import { ConnectorProvisioningBar } from './ConnectorProvisioningPanel';
 import { SyncConfirmDialog } from './SyncConfirmDialog';
 import { displayParameters, hasCapability, identityParameters } from '../model/settings';
@@ -74,6 +75,7 @@ const statusColorMap: Record<ConnectorStatus, 'success' | 'default' | 'danger' |
   error: 'danger',
   syncing: 'warning',
   provisioning: 'warning',
+  awaiting_setup: 'warning',
 };
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
@@ -90,6 +92,13 @@ function OverviewTab({ connector, t }: { connector: Connector; t: Translate }) {
           label={t('CONNECTORS.PROVISIONING.PROGRESS_ARIA')}
         />
       </div>
+    );
+  }
+  if (isAwaitingSetup(connector)) {
+    return (
+      <p className="pt-3 text-sm text-text-secondary" data-testid="connector-card-awaiting-setup">
+        {t('CONNECTORS.SETUP.CARD_NOTE')}
+      </p>
     );
   }
   if (hasProvisioningFailed(connector)) {
@@ -327,6 +336,9 @@ export function StorageConnectorCard({
   // While it is being created the API refuses every action but a read; a failed creation
   // can be deleted (and retried from its page).
   const isSettingUp = isProvisioning(connector);
+  // Waiting for the customer's setup: the API refuses pause, resume and sync with 409, so
+  // they are not offered, and the card says why. Edit and delete still work.
+  const isWaiting = isAwaitingSetup(connector);
   // The backend holds a sync lock while a sync runs (status ``syncing``); a second
   // request only 409s, so the button reflects the lock instead of offering it.
   const isSyncing = connector.status === 'syncing';
@@ -476,7 +488,7 @@ export function StorageConnectorCard({
               can only 403 — and on the capability that answers it, so
               never one the connector's worker cannot answer. */}
           <div className="flex flex-wrap items-center gap-1.5 pt-3 mt-auto border-t border-border/30">
-            {onToggleActive && !isSettingUp && (
+            {onToggleActive && !isSettingUp && !isWaiting && (
               <PermissionGate action="update" subject="Connector">
                 <Tooltip content={isActive ? t('CONNECTORS.PAUSE') : t('CONNECTORS.RESUME')}>
                   <Button
@@ -510,7 +522,7 @@ export function StorageConnectorCard({
                 </Button>
               </PermissionGate>
             )}
-            {canSync && !isSettingUp && (
+            {canSync && !isSettingUp && !isWaiting && (
               <PermissionGate action="sync" subject="Connector">
                 <Button
                   size="sm"

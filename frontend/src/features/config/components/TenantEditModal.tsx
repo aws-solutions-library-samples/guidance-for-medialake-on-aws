@@ -1,7 +1,7 @@
 /**
  * TenantEditModal Component
  *
- * Modal with tabs for editing tenant General info, Limits, Features, and Branding.
+ * Modal with tabs for editing tenant General info, Limits, Settings, and Branding.
  */
 
 import { useState, useCallback, useMemo } from 'react';
@@ -29,12 +29,7 @@ import {
 } from '@/features/tenants/api/tenantHooks';
 import { useGlobalUsers } from '@/features/users/api';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import type {
-  Tenant,
-  TenantLimits,
-  TenantFeatureFlags,
-  TenantBranding,
-} from '../types/config.types';
+import type { Tenant, TenantLimits, TenantSettings, TenantBranding } from '../types/config.types';
 
 interface TenantEditModalProps {
   isOpen: boolean;
@@ -42,19 +37,15 @@ interface TenantEditModalProps {
   tenant: Tenant;
   onUpdateName: (name: string) => void;
   onUpdateLimits: (limits: Partial<TenantLimits>) => void;
-  onUpdateFeatures: (features: Partial<TenantFeatureFlags>) => void;
+  onUpdateSettings: (settings: Partial<TenantSettings>) => void;
   onUpdateBranding: (branding: Partial<TenantBranding>) => void;
   isPending: boolean;
 }
 
-const FEATURE_KEYS: Array<keyof TenantFeatureFlags> = [
-  'semanticSearch',
-  'workflowCanvas',
-  'apiKeys',
-];
+const SETTING_KEYS: Array<keyof TenantSettings> = ['apiKeysEnabled'];
 
 // Defaults so the modal never crashes when opened from the tenant LIST (which
-// returns a compact summary without limits/featureFlags/branding). The full
+// returns a compact summary without limits/settings/branding). The full
 // detail is fetched by the caller and replaces these once loaded.
 const FALLBACK_LIMITS: TenantLimits = {
   maxUsers: 100,
@@ -62,11 +53,8 @@ const FALLBACK_LIMITS: TenantLimits = {
   maxAssets: 10000,
   maxCollections: 1000,
 };
-const FALLBACK_FEATURES: TenantFeatureFlags = {
-  semanticSearch: true,
-  workflowCanvas: false,
-  apiKeys: false,
-  onboardingEnabled: true,
+const FALLBACK_SETTINGS: TenantSettings = {
+  apiKeysEnabled: false,
 };
 const FALLBACK_BRANDING: TenantBranding = {};
 
@@ -76,7 +64,7 @@ export function TenantEditModal({
   tenant,
   onUpdateName,
   onUpdateLimits,
-  onUpdateFeatures,
+  onUpdateSettings,
   onUpdateBranding,
   isPending,
 }: TenantEditModalProps) {
@@ -84,9 +72,7 @@ export function TenantEditModal({
 
   const [name, setName] = useState(tenant.name);
   const [limits, setLimits] = useState<TenantLimits>(tenant.limits ?? FALLBACK_LIMITS);
-  const [features, setFeatures] = useState<TenantFeatureFlags>(
-    tenant.featureFlags ?? FALLBACK_FEATURES
-  );
+  const [settings, setSettings] = useState<TenantSettings>(tenant.settings ?? FALLBACK_SETTINGS);
   const [branding, setBranding] = useState<TenantBranding>(tenant.branding ?? FALLBACK_BRANDING);
 
   // Re-sync local form state when a different tenant is passed in
@@ -96,7 +82,7 @@ export function TenantEditModal({
     setPrevTenant(tenant);
     setName(tenant.name);
     setLimits(tenant.limits ?? FALLBACK_LIMITS);
-    setFeatures(tenant.featureFlags ?? FALLBACK_FEATURES);
+    setSettings(tenant.settings ?? FALLBACK_SETTINGS);
     setBranding(tenant.branding ?? FALLBACK_BRANDING);
   }
 
@@ -111,20 +97,18 @@ export function TenantEditModal({
     onUpdateLimits(limits);
   }, [limits, tenant.tenantId, onUpdateLimits]);
 
-  const handleSaveFeatures = useCallback(() => {
-    logger.debug('[TenantEditModal] Updating features', { tenantId: tenant.tenantId });
-    onUpdateFeatures(features);
-  }, [features, tenant.tenantId, onUpdateFeatures]);
+  const handleSaveSettings = useCallback(() => {
+    logger.debug('[TenantEditModal] Updating settings', { tenantId: tenant.tenantId });
+    onUpdateSettings(settings);
+  }, [settings, tenant.tenantId, onUpdateSettings]);
 
   const handleSaveBranding = useCallback(() => {
     logger.debug('[TenantEditModal] Updating branding', { tenantId: tenant.tenantId });
     onUpdateBranding(branding);
   }, [branding, tenant.tenantId, onUpdateBranding]);
 
-  const featureLabelMap: Record<string, string> = {
-    semanticSearch: t('TENANTS.SEMANTIC_SEARCH'),
-    workflowCanvas: t('TENANTS.WORKFLOW_CANVAS'),
-    apiKeys: t('TENANTS.API_KEYS'),
+  const settingLabelMap: Record<keyof TenantSettings, string> = {
+    apiKeysEnabled: t('TENANTS.API_KEYS'),
   };
 
   return (
@@ -139,7 +123,7 @@ export function TenantEditModal({
         <TabList aria-label={t('TENANTS.EDIT_TENANT')}>
           <Tab id="general">{t('TENANTS.GENERAL_TAB')}</Tab>
           <Tab id="limits">{t('TENANTS.LIMITS_TAB')}</Tab>
-          <Tab id="features">{t('TENANTS.FEATURES_TAB')}</Tab>
+          <Tab id="settings">{t('TENANTS.SETTINGS_TAB')}</Tab>
           <Tab id="branding">{t('TENANTS.BRANDING_TAB')}</Tab>
           <Tab id="members">{t('TENANTS.MEMBERS')}</Tab>
         </TabList>
@@ -236,21 +220,21 @@ export function TenantEditModal({
           </div>
         </TabPanel>
 
-        {/* Features Tab */}
-        <TabPanel id="features">
+        {/* Settings Tab */}
+        <TabPanel id="settings">
           <div className="space-y-3 py-4">
-            {FEATURE_KEYS.map((key) => (
+            {SETTING_KEYS.map((key) => (
               <div key={key} className="flex items-center justify-between py-1.5">
-                <span className="text-sm text-text">{featureLabelMap[key]}</span>
+                <span className="text-sm text-text">{settingLabelMap[key]}</span>
                 <Switch
-                  isSelected={features[key]}
-                  onChange={(selected) => setFeatures((f) => ({ ...f, [key]: selected }))}
-                  aria-label={featureLabelMap[key]}
+                  isSelected={settings[key]}
+                  onChange={(selected) => setSettings((s) => ({ ...s, [key]: selected }))}
+                  aria-label={settingLabelMap[key]}
                 />
               </div>
             ))}
             <div className="flex justify-end pt-2">
-              <Button variant="primary" onPress={handleSaveFeatures} isDisabled={isPending}>
+              <Button variant="primary" onPress={handleSaveSettings} isDisabled={isPending}>
                 {t('ACTIONS.SAVE_CHANGES')}
               </Button>
             </div>

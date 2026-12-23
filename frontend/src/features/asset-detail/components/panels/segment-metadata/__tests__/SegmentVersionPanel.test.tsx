@@ -331,6 +331,30 @@ describe('SegmentVersionPanel', () => {
     expect(screen.getByTestId('segment-restore-1')).toBeInTheDocument();
   });
 
+  it('marks a write that stopped before it finished as failed and offers no revert or restore', () => {
+    versionsResult = {
+      data: {
+        ...history,
+        items: [
+          {
+            ...history.items[1],
+            version: 4,
+            outcome: 'failed',
+            state: 'failed',
+            failedReason: 'the write stopped before it finished and was not recovered in time',
+          },
+          ...history.items.slice(1),
+        ],
+      },
+      isLoading: false,
+    };
+    renderPanel();
+    const chip = screen.getByTestId('segment-version-failed-4');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('stopped before it finished'));
+    expect(screen.queryByTestId('segment-revert-4')).toBeNull();
+    expect(screen.queryByTestId('segment-restore-4')).toBeNull();
+  });
+
   it('promotes a pending version through the promote mutation', async () => {
     renderPanel();
     await userEvent.click(screen.getByTestId('segment-promote-3'));

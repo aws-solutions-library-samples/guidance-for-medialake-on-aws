@@ -23,9 +23,15 @@ from aws_lambda_powertools.event_handler import APIGatewayRestResolver
 from aws_lambda_powertools.event_handler.exceptions import InternalServerError
 from domain.models import DeploymentStatus
 from infra.authorization import authorize
+
+try:
+    from routes._run_as import require_run_as_authority
+except ImportError:  # pragma: no cover — direct-module import path in tests
+    from ._run_as import require_run_as_authority
 from infra.repositories import PipelineRepository
 
 from shared_utilities import error_response, get_current_context, json_response
+from shared_utilities.activity import user_label
 from shared_utilities.exceptions import NotFoundError
 
 logger = Logger(child=True)
@@ -110,6 +116,8 @@ def _async_invoke_deploy_lambda(
         "tenant_id": tenant_id,
         "version_token": version_token,
         "user_id": user_id or "",
+        # Who asked, by name: the worker has no request context to label its events.
+        "user_label": user_label(get_current_context()),
     }
     client = _get_lambda_client()
     client.invoke(
@@ -153,6 +161,9 @@ def register_redeploy_pipeline_route(app: APIGatewayRestResolver) -> None:
 
         # One decision point: deploying requires a ``deploy`` grant.
         authorize("deploy", pipeline)
+        # A deploy puts the saved steps to work with the run-as's access (and writes the
+        # run-as onto the node role), so the deployer must be able to lend that access.
+        require_run_as_authority(ctx, pipeline, "deploy this pipeline")
 
         if pipeline.status not in _ALLOWED_REDEPLOY_STATUSES:
             logger.info(

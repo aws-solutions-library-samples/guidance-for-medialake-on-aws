@@ -87,6 +87,8 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from shared_utilities.live_sources.clock import wall_delta_seconds
+
 logger = logging.getLogger(__name__)
 
 NAMESPACE_ENV = "POWERTOOLS_METRICS_NAMESPACE"
@@ -202,9 +204,6 @@ STORE_ERROR_KIND_BY_CODE: Mapping[str, str] = {
     "STORE_RESPONSE_INVALID": "invalid",
 }
 
-#: TAI - UTC since 2017-01-01 (no leap second has been announced since).
-TAI_UTC_OFFSET_SECONDS = 37
-
 _NANOS = 1_000_000_000
 
 
@@ -213,24 +212,24 @@ def store_error_kind(code: str | None) -> str | None:
     return STORE_ERROR_KIND_BY_CODE.get(code or "")
 
 
-def head_lag_seconds(head_ns: Any, *, clock_kind: str | None, now: datetime) -> float | None:
-    """How far the head is behind wall time, read in the source's declared clock.
+def head_lag_seconds(
+    head_ns: Any, *, clock: Mapping[str, Any] | None, now: datetime
+) -> float | None:
+    """How far the head is behind wall time, read in the source's clock.
 
-    ``epoch_utc`` media time is Unix seconds; ``epoch_tai`` is ahead of UTC by
-    :data:`TAI_UTC_OFFSET_SECONDS`. Any other clock (or none) has no wall time, so no
-    lag. The clock is the connector's declaration: a store that stamps UTC under a TAI
-    declaration reads 37 s more lag than it has, which is why the store's own age
-    (:func:`store_age_seconds`) is shown beside it.
+    ``clock`` is ``{kind, offsetSeconds}`` (``live_sources.clock``): the connector's
+    setting for its store. A clock with no wall time (or none) has no lag. A store that
+    stamps UTC under a TAI setting reads 37 s more lag than it has, which is why the
+    store's own age (:func:`store_age_seconds`) is shown beside it.
     """
-    if clock_kind not in ("epoch_utc", "epoch_tai"):
+    delta = wall_delta_seconds(clock)
+    if delta is None:
         return None
     try:
         head = int(head_ns)
     except (TypeError, ValueError):
         return None
-    offset = TAI_UTC_OFFSET_SECONDS if clock_kind == "epoch_tai" else 0
-    wall = head / _NANOS - offset
-    return round(now.timestamp() - wall, 3)
+    return round(now.timestamp() - (head / _NANOS + delta), 3)
 
 
 def store_age_seconds(segments_updated: Any, *, now: datetime) -> float | None:

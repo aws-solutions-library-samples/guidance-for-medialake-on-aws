@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from config.errors import SourceNotFoundError, YAMLParseError
+from config.errors import ConfigurationError, SourceNotFoundError, YAMLParseError
 
 if TYPE_CHECKING:
     from config.models.yaml_models import DeploymentConfigYAML
@@ -194,18 +194,61 @@ class S3ConfigSource(ConfigSource):
 
     Lazily initializes the S3 client on first use.
 
+    Fails closed: only a real "not found" (404 / NoSuchKey) means the object is
+    missing. Any other error (AccessDenied, expired credentials, a bucket owned
+    by another account) raises :class:`ConfigurationError`, so a deploy never
+    silently goes ahead without the configuration it was told to read.
+
     Attributes:
         bucket_name: S3 bucket name
+        expected_bucket_owner: Optional 12-digit account id passed as
+            ``ExpectedBucketOwner`` on every call; S3 refuses the call when the
+            bucket belongs to another account.
     """
 
-    def __init__(self, bucket_name: str) -> None:
+    #: Error codes S3 returns for a missing object or key prefix.
+    _NOT_FOUND_CODES = frozenset({"404", "NoSuchKey", "NotFound"})
+
+    def __init__(self, bucket_name: str, expected_bucket_owner: str | None = None) -> None:
         """Initialize S3ConfigSource.
 
         Args:
             bucket_name: S3 bucket name
+            expected_bucket_owner: Optional account id the bucket must belong to
         """
         self.bucket_name = bucket_name
+        self.expected_bucket_owner = expected_bucket_owner
         self._s3_client: Any = None
+
+    def _owner_args(self) -> dict[str, str]:
+        """``ExpectedBucketOwner`` kwargs for an S3 call, when an owner is set."""
+        if self.expected_bucket_owner:
+            return {"ExpectedBucketOwner": self.expected_bucket_owner}
+        return {}
+
+    @classmethod
+    def _is_not_found(cls, error: Exception) -> bool:
+        """True when ``error`` is S3 saying the object does not exist."""
+        response = getattr(error, "response", None)
+        if not isinstance(response, dict):
+            return False
+        code = str(response.get("Error", {}).get("Code", ""))
+        return code in cls._NOT_FOUND_CODES
+
+    def _access_error(self, path: str, error: Exception) -> ConfigurationError:
+        """A fail-closed error for any S3 failure that is not "not found"."""
+        response = getattr(error, "response", None)
+        code = ""
+        if isinstance(response, dict):
+            code = str(response.get("Error", {}).get("Code", ""))
+        return ConfigurationError(
+            f"Could not read s3://{self.bucket_name}/{path}: {code or type(error).__name__}",
+            field_path=f"s3://{self.bucket_name}/{path}",
+            suggestion=(
+                "Check the deploy credentials can read this bucket and key, and that "
+                "the bucket belongs to the expected account"
+            ),
+        )
 
     @property
     def s3_client(self):
@@ -229,29 +272,31 @@ class S3ConfigSource(ConfigSource):
             SourceNotFoundError: If object doesn't exist
         """
         try:
-            response = self.s3_client.get_object(Bucket=self.bucket_name, Key=path)
-            content = response["Body"].read().decode("utf-8")
-            parsed: dict[str, Any] = json.loads(content)
-            return parsed
-
-        except self.s3_client.exceptions.NoSuchKey as e:
-            raise SourceNotFoundError(
-                message=f"Configuration not found in S3: s3://{self.bucket_name}/{path}",
-                field_path=f"s3://{self.bucket_name}/{path}",
-                expected="S3 object to exist",
-                suggestion=f"Upload configuration to s3://{self.bucket_name}/{path}",
-            ) from e
-
+            response = self.s3_client.get_object(
+                Bucket=self.bucket_name, Key=path, **self._owner_args()
+            )
         except Exception as e:
-            # Handle other S3 errors (permissions, etc.)
-            if "NoSuchKey" in str(type(e).__name__) or "404" in str(e):
+            if self._is_not_found(e):
                 raise SourceNotFoundError(
                     message=f"Configuration not found in S3: s3://{self.bucket_name}/{path}",
                     field_path=f"s3://{self.bucket_name}/{path}",
                     expected="S3 object to exist",
                     suggestion=f"Upload configuration to s3://{self.bucket_name}/{path}",
                 ) from e
-            raise
+            raise self._access_error(path, e) from e
+
+        content = response["Body"].read().decode("utf-8")
+        try:
+            parsed: dict[str, Any] = json.loads(content)
+        except json.JSONDecodeError as e:
+            raise YAMLParseError(
+                message=f"Invalid JSON syntax in s3://{self.bucket_name}/{path}: {e.msg}",
+                field_path=f"s3://{self.bucket_name}/{path}",
+                expected="Valid JSON syntax",
+                suggestion="Check for missing commas, brackets, or quotes",
+                line_number=e.lineno,
+            ) from e
+        return parsed
 
     def exists(self, path: str) -> bool:
         """Check if object exists in S3.
@@ -260,13 +305,18 @@ class S3ConfigSource(ConfigSource):
             path: S3 object key
 
         Returns:
-            True if object exists, False otherwise
+            True if object exists, False if S3 says it does not
+
+        Raises:
+            ConfigurationError: On any other S3 error (fail closed)
         """
         try:
-            self.s3_client.head_object(Bucket=self.bucket_name, Key=path)
+            self.s3_client.head_object(Bucket=self.bucket_name, Key=path, **self._owner_args())
             return True
-        except Exception:
-            return False
+        except Exception as e:
+            if self._is_not_found(e):
+                return False
+            raise self._access_error(path, e) from e
 
     def list_files(self, pattern: str) -> list[str]:
         """List objects matching a prefix pattern.
@@ -286,7 +336,7 @@ class S3ConfigSource(ConfigSource):
 
         try:
             paginator = self.s3_client.get_paginator("list_objects_v2")
-            pages = paginator.paginate(Bucket=self.bucket_name, Prefix=prefix)
+            pages = paginator.paginate(Bucket=self.bucket_name, Prefix=prefix, **self._owner_args())
 
             matches = []
             for page in pages:
@@ -298,8 +348,10 @@ class S3ConfigSource(ConfigSource):
 
             return matches
 
-        except Exception:
-            return []
+        except Exception as e:
+            # An empty prefix is an empty page, not an error, so every error here
+            # (AccessDenied, NoSuchBucket, expired credentials) fails closed.
+            raise self._access_error(prefix, e) from e
 
 
 class ConfigLoader:

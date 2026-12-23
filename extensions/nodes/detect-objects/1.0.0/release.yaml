@@ -1,0 +1,8 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Finds objects or labels in picked asset images with a platform vision
+  model, 8 images per call, with a tenant image cap, a dry run and per-image refusals.

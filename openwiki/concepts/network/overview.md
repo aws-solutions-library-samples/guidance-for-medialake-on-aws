@@ -23,6 +23,7 @@ group rule, and every network path with its source, destination, protocol and po
 | [Existing VPC mode](existing-vpc.md) | What changes when Media Lake deploys into a customer VPC, and the deploy-time checks |
 | [Connectivity matrix](connectivity-matrix.md) | One table of every path: source, destination, protocol, port, route and the control that allows it |
 | [Internet egress](internet-egress.md) | What still needs internet with every VPC endpoint on, apart from pipeline executions |
+| [Private deployment](private-access.md) | The one switch, `network.private_deployment`, that takes the REST API and the web UI off the public internet together |
 | [Deployment review notes](review-notes.md) | Network questions raised in a deployment review, each traced to its cause in code |
 
 ## The network in one picture
@@ -98,8 +99,10 @@ flowchart LR
 - **More VPC endpoints are an option.** `network.endpoints` can add an interface
   endpoint for each other AWS service the private subnets call. They are off by
   default. See [VPC and subnets](vpc-and-subnets.md#additional-endpoints-off-by-default).
-- **No VPC peering, Transit Gateway, VPN, load balancer or network ACL is created.**
-  A customer VPC may bring its own; Media Lake checks them but does not manage them.
+- **No VPC peering, Transit Gateway, VPN or network ACL is created, and no load balancer
+  unless `network.private_deployment` is on.** A customer VPC may bring its own; Media Lake checks
+  them but does not manage them. The default deployment is described on these pages.
+  [Private deployment](private-access.md) covers the one optional switch that changes it.
 
 ## How this was produced
 

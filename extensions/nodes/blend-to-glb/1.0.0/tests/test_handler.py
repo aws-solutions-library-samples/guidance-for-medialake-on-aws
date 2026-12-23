@@ -8,14 +8,13 @@ client so the execution-prefix artifact contract is exercised for real.
 from __future__ import annotations
 
 import logging
-from types import SimpleNamespace
 import subprocess
+from types import SimpleNamespace
 
+import handler as h
 import pytest
 from node_middleware import NodeContext, NodeInput
 from node_middleware.s3_helpers import S3Helpers
-
-import handler as h
 
 _PREFIX = "executions/t-1/p-1/e-1/"
 

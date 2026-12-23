@@ -5,6 +5,7 @@ from domain.schema_validator import (
     CAPABILITIES_KEY,
     CompiledArtifact,
     SchemaStatus,
+    capabilities_by_field_name,
     capabilities_of,
     field_capability,
     validate_patch,
@@ -51,13 +52,13 @@ def _artifact(status=SchemaStatus.ACTIVE, **kw):
 
 
 def test_valid_value_passes():
-    out = validate_value(_artifact(), "dc", {"title": "ok", "count": 3}, is_new_assignment=True)
+    out = validate_value(_artifact(), "dc", {"title": "ok", "count": 3})
     assert out.ok
     assert out.errors == []
 
 
 def test_type_mismatch_produces_field_error():
-    out = validate_value(_artifact(), "dc", {"count": "not-a-number"}, is_new_assignment=True)
+    out = validate_value(_artifact(), "dc", {"count": "not-a-number"})
     assert not out.ok
     err = out.errors[0]
     assert err["field"] == "count"
@@ -65,27 +66,27 @@ def test_type_mismatch_produces_field_error():
 
 
 def test_enum_violation_produces_field_error():
-    out = validate_value(_artifact(), "dc", {"kind": "z"}, is_new_assignment=True)
+    out = validate_value(_artifact(), "dc", {"kind": "z"})
     assert [e["field"] for e in out.errors] == ["kind"]
     assert out.errors[0]["rule"] == "enum"
 
 
 def test_missing_required_field_names_the_field():
-    out = validate_value(_artifact(required=["title"]), "dc", {"count": 1}, is_new_assignment=True)
+    out = validate_value(_artifact(required=["title"]), "dc", {"count": 1})
     assert not out.ok
     assert out.errors[0]["field"] == "title"
     assert out.errors[0]["rule"] == "required"
 
 
 def test_string_maxlength_violation():
-    out = validate_value(_artifact(), "dc", {"title": "toolong"}, is_new_assignment=True)
+    out = validate_value(_artifact(), "dc", {"title": "toolong"})
     assert out.errors[0]["field"] == "title"
     assert out.errors[0]["rule"] == "maxLength"
 
 
 def test_capabilities_block_does_not_break_validation():
     # The x-medialake-capabilities block must be ignored by the validator.
-    out = validate_value(_artifact(), "dc", {"title": "ok"}, is_new_assignment=True)
+    out = validate_value(_artifact(), "dc", {"title": "ok"})
     assert out.ok
 
 
@@ -95,26 +96,14 @@ def test_capabilities_block_does_not_break_validation():
 
 
 def test_archived_schema_rejects_every_write():
-    out = validate_value(
-        _artifact(status=SchemaStatus.ARCHIVED), "dc", {"title": "ok"}, is_new_assignment=False
-    )
+    out = validate_value(_artifact(status=SchemaStatus.ARCHIVED), "dc", {"title": "ok"})
     assert not out.ok
     assert out.errors[0]["rule"] == "schema_status"
     assert "archived" in out.errors[0]["message"].lower()
 
 
-def test_deprecated_schema_rejects_new_assignment():
-    out = validate_value(
-        _artifact(status=SchemaStatus.DEPRECATED), "dc", {"title": "ok"}, is_new_assignment=True
-    )
-    assert not out.ok
-    assert out.errors[0]["rule"] == "schema_status"
-
-
-def test_deprecated_schema_allows_existing_with_warning():
-    out = validate_value(
-        _artifact(status=SchemaStatus.DEPRECATED), "dc", {"title": "ok"}, is_new_assignment=False
-    )
+def test_deprecated_schema_accepts_the_write_with_a_warning():
+    out = validate_value(_artifact(status=SchemaStatus.DEPRECATED), "dc", {"title": "ok"})
     assert out.ok  # existing assignment keeps working
     assert out.warnings
     assert out.warnings[0]["rule"] == "schema_status"
@@ -122,9 +111,7 @@ def test_deprecated_schema_allows_existing_with_warning():
 
 def test_deprecated_existing_still_validates_payload():
     # A deprecated (existing) assignment still runs field validation.
-    out = validate_value(
-        _artifact(status=SchemaStatus.DEPRECATED), "dc", {"count": "bad"}, is_new_assignment=False
-    )
+    out = validate_value(_artifact(status=SchemaStatus.DEPRECATED), "dc", {"count": "bad"})
     assert not out.ok
     assert out.errors[0]["field"] == "count"
 
@@ -183,14 +170,78 @@ def test_patch_mixes_validated_and_unvalidated():
     assert errors == []
 
 
-def test_patch_new_vs_existing_deprecated():
+def test_a_deprecated_only_block_accepts_a_write_with_a_warning():
     arts = {"dc": _artifact(status=SchemaStatus.DEPRECATED)}
-    # New assignment (dc not in existing) → rejected.
-    status, errors, _ = validate_patch(arts, {"dc": {"title": "ok"}}, existing_namespaces=set())
+    status, errors, warnings = validate_patch(arts, {"dc": {"title": "ok"}})
+    assert status == ComplianceStatus.COMPLIANT
+    assert errors == []
+    assert warnings[0]["rule"] == "schema_status"
+
+
+def _closed(*, required=None, open_block=False):
+    schema = _compiled(required=required)
+    if open_block:
+        schema["additionalProperties"] = True
+    else:
+        schema["unevaluatedProperties"] = False
+    return CompiledArtifact(
+        schema_id="dc",
+        major=1,
+        resolved_version="1.2.0",
+        content_hash="h",
+        compiled_schema=schema,
+    )
+
+
+def test_a_closed_block_refuses_each_unknown_key_by_name():
+    status, errors, _ = validate_patch({"dc": _closed()}, {"dc": {"title": "ok", "x": 1, "y": 2}})
     assert status == ComplianceStatus.NON_COMPLIANT
-    # Existing assignment → compliant with warning.
-    status, errors, warnings = validate_patch(
-        arts, {"dc": {"title": "ok"}}, existing_namespaces={"dc"}
+    assert [(e["field"], e["rule"]) for e in errors] == [
+        ("x", "unevaluatedProperties"),
+        ("y", "unevaluatedProperties"),
+    ]
+
+
+def test_an_open_block_keeps_an_unknown_key_and_still_types_a_named_one():
+    arts = {"dc": _closed(open_block=True)}
+    assert validate_patch(arts, {"dc": {"title": "ok", "x": 1}})[0] == ComplianceStatus.COMPLIANT
+    status, errors, _ = validate_patch(arts, {"dc": {"count": "bad", "x": 1}})
+    assert status == ComplianceStatus.NON_COMPLIANT
+    assert [e["field"] for e in errors] == ["count"]
+
+
+def test_a_required_field_the_write_did_not_send_is_not_this_writes_failure():
+    arts = {"dc": _closed(required=["title"])}
+    value = {"count": 3}
+    assert validate_patch(arts, {"dc": value})[0] == ComplianceStatus.NON_COMPLIANT
+    status, errors, _ = validate_patch(arts, {"dc": value}, sent_keys={"dc": frozenset({"count"})})
+    assert status == ComplianceStatus.COMPLIANT
+    assert errors == []
+
+
+def test_a_stale_value_on_a_key_the_write_did_not_send_is_not_reported():
+    arts = {"dc": _closed()}
+    stored_and_merged = {"title": "ok", "count": "stale text"}
+    status, errors, _ = validate_patch(
+        arts, {"dc": stored_and_merged}, sent_keys={"dc": frozenset({"title"})}
     )
     assert status == ComplianceStatus.COMPLIANT
-    assert warnings
+    # ... but a key the write DID send is checked.
+    status, errors, _ = validate_patch(
+        arts, {"dc": stored_and_merged}, sent_keys={"dc": frozenset({"count"})}
+    )
+    assert status == ComplianceStatus.NON_COMPLIANT
+    assert [e["field"] for e in errors] == ["count"]
+
+
+def test_capabilities_by_field_name_reads_the_name_off_a_block_artifact():
+    caps = capabilities_by_field_name(
+        {
+            CAPABILITIES_KEY: {
+                "blk:fld": {"name": "title", "editable": False},
+                "plain": {"editable": True},
+            }
+        }
+    )
+    assert caps["title"]["editable"] is False
+    assert caps["plain"]["editable"] is True

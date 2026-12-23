@@ -53,8 +53,7 @@ function seededClient(active: boolean): QueryClient {
 
 function cachedActive(client: QueryClient): boolean | undefined {
   const cached = client.getQueryData(pipelineKeys.list({})) as
-    | { data?: { items?: Array<{ pipelineId: string; active?: boolean }> } }
-    | undefined;
+    { data?: { items?: Array<{ pipelineId: string; active?: boolean }> } } | undefined;
   return cached?.data?.items?.find((p) => p.pipelineId === PIPELINE_ID)?.active;
 }
 

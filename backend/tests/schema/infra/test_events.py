@@ -17,7 +17,6 @@ from domain.events import (
     EVENT_SOURCE,
     BlockArchived,
     BlockVersionPublished,
-    PathRemovalRequested,
 )
 from infra.events import publish_recorded, record
 from moto import mock_aws
@@ -68,17 +67,8 @@ class TestPublishRecorded:
             BlockVersionPublished(
                 block_id="blk-abc", tenant_id="t-456", namespace="technical.audio", major=2
             ),
-            PathRemovalRequested(
-                tenant_id="t-456",
-                profile_id="prf-1",
-                mount_id="mnt-1",
-                block_id="blk-abc",
-                major=1,
-                profile_revision=3,
-                removed_paths=[{"path": "technical.audio", "disposition": "removed"}],
-            ),
         ],
-        ids=["block-version-published", "path-removal-requested"],
+        ids=["block-version-published"],
     )
     @mock_aws
     def test_the_event_reaches_the_bus(self, event, _reset_events_client) -> None:

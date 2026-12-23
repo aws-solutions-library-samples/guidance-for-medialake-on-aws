@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from '@tanstack/react-router';
+import { mapOptions, usePathMap } from '@/shared/components/navigation/spaceLinks';
 import { logger } from '@/utils/logger';
 import { MarkerBarRegistry, type MarkerBarHost } from '@/shared/player/MarkerBarRegistry';
 import { readMarkerPayload } from '@/shared/player/markerBarProjection';
@@ -129,10 +130,13 @@ export function useMarkerBars({
   // Without a router (a unit-test harness) a story band click only seeks. `warn: false`
   // because the hook is legitimately rendered outside one there.
   const router = useRouter({ warn: false });
+  const pathMap = usePathMap();
+  const pathMapRef = useRef(pathMap);
   const routerRef = useRef(router);
   useEffect(() => {
     routerRef.current = router;
-  }, [router]);
+    pathMapRef.current = pathMap;
+  }, [router, pathMap]);
   const palette = useMarkerPalette();
   const hiddenLanes = useHiddenLanes();
   const candidateLanes = useCandidateLanes();
@@ -198,10 +202,12 @@ export function useMarkerBars({
         if (!payload) return;
         // A story band opens the story's page; its parts keep the seek-and-select below.
         if (payload.linkEntityId && routerRef.current) {
-          void routerRef.current.navigate({
-            to: '/metadata/entities/$entityId',
-            params: { entityId: payload.linkEntityId },
-          });
+          void routerRef.current.navigate(
+            mapOptions(pathMapRef.current, {
+              to: '/metadata/entities/$entityId',
+              params: { entityId: payload.linkEntityId },
+            })
+          );
           return;
         }
         // Selection and seek are one guarded transition while an edit is dirty.

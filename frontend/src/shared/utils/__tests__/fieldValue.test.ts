@@ -1,20 +1,27 @@
 /**
- * fieldValue — display formatting for loosely-typed metadata field values.
+ * fieldValue — display formatting keyed on a field's catalog type and unit.
  *
- * The cases that matter are the ones where inference could make a value WRONG
- * rather than merely ugly: an opaque id regrouped as a number, a zero-padded
- * string re-based, a pixel dimension given a thousands separator that makes it
- * look like a different number.
+ * The cases that matter are the ones where a guess could make a value WRONG rather than merely
+ * ugly: a string regrouped as a number or re-dated, a zero-padded string re-based, a pixel
+ * dimension given a thousands separator that makes it look like a different number. No case
+ * here depends on a field's name: the same value under any name reads the same.
  */
 import { describe, it, expect } from 'vitest';
+import { FIELD_UNITS, type FieldUnit } from '@/features/schema/jobs';
 import {
   coerceFieldNumber,
   formatBitrate,
   formatBytes,
+  formatFieldNumber,
   formatFieldValue,
   formatSampleRate,
   humanizeFieldLabel,
 } from '../fieldValue';
+
+const number = (unit?: FieldUnit): { type: string; unit: FieldUnit | null } => ({
+  type: 'number',
+  unit: unit ?? null,
+});
 
 describe('humanizeFieldLabel', () => {
   it('turns wire keys into labels across casing conventions', () => {
@@ -65,110 +72,119 @@ describe('formatFieldValue', () => {
     expect(formatFieldValue('   ')).toBe('');
   });
 
-  it('groups plain numbers with the locale separator', () => {
-    expect(formatFieldValue(1_048_576, 'frame_count')).toBe('1,048,576');
-    expect(formatFieldValue(1234.5678, 'score')).toBe('1,234.568');
+  it('groups a number with no unit, and a value with no format', () => {
+    expect(formatFieldValue(1_048_576, number())).toBe('1,048,576');
+    expect(formatFieldValue(1234.5678)).toBe('1,234.568');
+    expect(formatFieldValue(8_000_000)).toBe('8,000,000');
   });
 
-  it('selects units from the field name', () => {
-    expect(formatFieldValue(612_000_000, 'size_bytes')).toBe('583.65 MB');
-    expect(formatFieldValue(8_000_000, 'bitrate')).toBe('8.0 Mbps');
-    expect(formatFieldValue(8_000, 'bitrate_kbps')).toBe('8.0 Mbps');
-    expect(formatFieldValue(320, 'maxBitrateKbps')).toBe('320 kbps');
-    expect(formatFieldValue(8_000, 'bitrate')).toBe('8 kbps');
-    expect(formatFieldValue(48_000, 'sampleRate')).toBe('48 kHz');
-    expect(formatFieldValue(29.97, 'frame_rate')).toBe('29.97 fps');
-    expect(formatFieldValue(30, 'fps')).toBe('30 fps');
+  it('formats each unit once', () => {
+    expect(formatFieldValue(612_000_000, number('bytes'))).toBe('583.65 MB');
+    expect(formatFieldValue(8_000_000, number('bps'))).toBe('8.0 Mbps');
+    expect(formatFieldValue(8_000, number('kbps'))).toBe('8.0 Mbps');
+    expect(formatFieldValue(320, number('kbps'))).toBe('320 kbps');
+    expect(formatFieldValue(48_000, number('Hz'))).toBe('48 kHz');
+    expect(formatFieldValue(29.97, number('fps'))).toBe('29.97 fps');
+    expect(formatFieldValue(30, number('fps'))).toBe('30 fps');
+    expect(formatFieldValue(64, number('seconds'))).toBe(formatFieldNumber(64, 'seconds'));
+    expect(formatFieldValue(64, number('seconds'))).not.toBe('64');
+    expect(formatFieldValue(1200, number('ms'))).toBe('1.2s');
+    expect(formatFieldValue(1080, number('px'))).toBe('1080');
+    expect(formatFieldValue(-23.4, number('LUFS'))).toBe('-23.4');
+    expect(formatFieldValue(2026, number('plain'))).toBe('2026');
   });
 
-  it('leaves digit-for-digit integers ungrouped', () => {
-    // `1,080` invites a double-take about whether it is the same number as the
-    // 1080 in the probe output it is being compared against.
-    expect(formatFieldValue(1080, 'height')).toBe('1080');
-    expect(formatFieldValue(1920, 'pixel_width')).toBe('1920');
-    expect(formatFieldValue(2026, 'year')).toBe('2026');
-    expect(formatFieldValue(2026, 'release_year')).toBe('2026');
-    expect(formatFieldValue(3, 'version')).toBe('3');
+  it('formats every unit of the closed set', () => {
+    for (const unit of FIELD_UNITS) {
+      expect(formatFieldNumber(1500, unit)).not.toBe('');
+    }
   });
 
-  it('does not read a trailing "ms" out of a word that merely ends in it', () => {
-    // `rms` is an audio level, not a millisecond count.
-    expect(formatFieldValue(1200, 'rms')).toBe('1,200');
-    expect(formatFieldValue(1200, 'duration_ms')).not.toBe('1,200');
+  it('reads the unit, not the name: the same value under any name reads the same', () => {
+    // A field called `weight` with unit bytes is a size; one called `bitrate` with no unit is
+    // a grouped number.
+    expect(formatFieldValue(612_000_000, { type: 'integer', unit: 'bytes' })).toBe('583.65 MB');
+    expect(formatFieldValue(8_000_000, { type: 'integer', unit: null })).toBe('8,000,000');
   });
 
-  it('recognises the camelCase millisecond suffix', () => {
-    // The capital M is the word boundary, which is why this is matched
-    // case-sensitively and separately from the `_ms` form.
-    const camel = formatFieldValue(1200, 'latencyMs');
-    expect(camel).not.toBe('1,200');
-    expect(camel).toBe(formatFieldValue(1200, 'latency_ms'));
+  it('leaves digit-for-digit integers ungrouped under px and plain', () => {
+    // `1,080` invites a double-take about whether it is the same number as the 1080 in the
+    // probe output it is being compared against.
+    expect(formatFieldValue(1080, number('px'))).toBe('1080');
+    expect(formatFieldValue(1920, number('plain'))).toBe('1920');
+    expect(formatFieldValue(3, number('plain'))).toBe('3');
   });
 
   it('coerces only values that are genuinely quantities', () => {
-    expect(coerceFieldNumber(42, 'frames')).toBe(42);
-    expect(coerceFieldNumber('42', 'frames')).toBe(42);
-    expect(coerceFieldNumber('1280x720', 'resolution')).toBeNull();
-    expect(coerceFieldNumber('42', 'asset_id')).toBeNull(); // opaque token
-    expect(coerceFieldNumber('0042', 'track')).toBeNull(); // padding is significant
-    expect(coerceFieldNumber(Number.NaN, 'frames')).toBeNull();
-    expect(coerceFieldNumber(null, 'frames')).toBeNull();
+    expect(coerceFieldNumber(42)).toBe(42);
+    expect(coerceFieldNumber('42')).toBe(42);
+    expect(coerceFieldNumber('1280x720')).toBeNull();
+    expect(coerceFieldNumber('0042')).toBeNull(); // padding is significant
+    expect(coerceFieldNumber(Number.NaN)).toBeNull();
+    expect(coerceFieldNumber(null)).toBeNull();
   });
 
-  it('formats numeric strings, which every stringifying backend produces', () => {
-    expect(formatFieldValue('612000000', 'size_bytes')).toBe('583.65 MB');
-    expect(formatFieldValue('8000', 'bitrate_kbps')).toBe('8.0 Mbps');
-    expect(formatFieldValue('1048576', 'frame_count')).toBe('1,048,576');
+  it('reads a stringified number only for a number or integer field', () => {
+    expect(formatFieldValue('612000000', number('bytes'))).toBe('583.65 MB');
+    expect(formatFieldValue('8000', number('kbps'))).toBe('8.0 Mbps');
+    expect(formatFieldValue('1048576', { type: 'integer' })).toBe('1,048,576');
+    // The same text on a string field, or on a value with no field, is shown as written.
+    expect(formatFieldValue('1048576', { type: 'string' })).toBe('1048576');
+    expect(formatFieldValue('612000000')).toBe('612000000');
   });
 
-  it('leaves opaque tokens and padded numbers alone', () => {
-    // A digits-only id is a token, not a quantity.
-    expect(formatFieldValue('1048576', 'asset_id')).toBe('1048576');
-    expect(formatFieldValue('881234', 'runId')).toBe('881234');
-    // A leading zero is significant — regrouping would change what is read.
-    expect(formatFieldValue('00123', 'track')).toBe('00123');
-    // Including behind a sign: `-0042` is as padded as `0042`.
-    expect(formatFieldValue('-0042', 'offset')).toBe('-0042');
-    expect(formatFieldValue('+0042', 'offset')).toBe('+0042');
+  it('keeps a leading zero and a signed pad on a number field', () => {
+    expect(formatFieldValue('00123', number())).toBe('00123');
+    expect(formatFieldValue('-0042', number())).toBe('-0042');
+    expect(formatFieldValue('+0042', number())).toBe('+0042');
   });
 
-  it('does not re-date a token that happens to look like one', () => {
-    // An opaque key returns before every inference, date detection included:
-    // rewriting a code as `Aug 17, 2026` would change the string being quoted.
-    expect(formatFieldValue('2026-08-17', 'batch_code')).toBe('2026-08-17');
-    expect(formatFieldValue('2026-08-17', 'external_id')).toBe('2026-08-17');
-    // A real date field still formats.
-    expect(formatFieldValue('2026-08-17', 'created_at')).not.toBe('2026-08-17');
+  it('shows a string field as written, whatever it looks like', () => {
+    expect(formatFieldValue('00123', { type: 'string' })).toBe('00123');
+    expect(formatFieldValue('2026-08-17', { type: 'string' })).toBe('2026-08-17');
+    expect(formatFieldValue('881234', { type: 'string' })).toBe('881234');
+  });
+
+  it('draws a date or datetime field by its type', () => {
+    expect(formatFieldValue('2026-08-17', { type: 'date' })).not.toBe('2026-08-17');
+    expect(formatFieldValue('2026-08-17T10:30:00Z', { type: 'datetime' })).not.toBe(
+      '2026-08-17T10:30:00Z'
+    );
+    // A date field holding text that is not a date is shown as written.
+    expect(formatFieldValue('sometime in May', { type: 'date' })).toBe('sometime in May');
+  });
+
+  it('does not date a string with no field', () => {
+    expect(formatFieldValue('2026-08-17')).toBe('2026-08-17');
   });
 
   it('passes non-numeric strings through verbatim', () => {
-    expect(formatFieldValue('H.264', 'codec')).toBe('H.264');
-    expect(formatFieldValue('1280x720', 'resolution')).toBe('1280x720');
-    expect(formatFieldValue('s3://bucket/key.mp4', 'uri')).toBe('s3://bucket/key.mp4');
+    expect(formatFieldValue('H.264')).toBe('H.264');
+    expect(formatFieldValue('1280x720')).toBe('1280x720');
+    expect(formatFieldValue('s3://bucket/key.mp4')).toBe('s3://bucket/key.mp4');
   });
 
   it('renders booleans as words rather than as literals', () => {
     // i18n is stubbed to echo keys in this environment; the point is that a
     // boolean is translated rather than printed as `true`.
-    expect(formatFieldValue(true, 'has_audio')).not.toBe('true');
-    expect(formatFieldValue(false, 'has_audio')).not.toBe('false');
+    expect(formatFieldValue(true)).not.toBe('true');
+    expect(formatFieldValue(false)).not.toBe('false');
   });
 
-  it('formats array elements under the same key', () => {
-    expect(formatFieldValue([1024, 2048], 'size_bytes')).toBe('1 KB, 2 KB');
-    expect(formatFieldValue(['a', 'b'], 'tags')).toBe('a, b');
-    expect(formatFieldValue([], 'tags')).toBe('');
+  it('formats array items by the unit of the field', () => {
+    expect(formatFieldValue([1024, 2048], number('bytes'))).toBe('1 KB, 2 KB');
+    expect(formatFieldValue(['a', 'b'])).toBe('a, b');
+    expect(formatFieldValue([])).toBe('');
   });
 
   it('falls back to JSON for structures', () => {
-    expect(formatFieldValue({ a: 1 }, 'raw')).toBe('{"a":1}');
+    expect(formatFieldValue({ a: 1 })).toBe('{"a":1}');
   });
 });
 
 describe('formatFieldValue — empty structures', () => {
   it('shows an empty object as empty, not as "{}"', () => {
     expect(formatFieldValue({})).toBe('');
-    expect(formatFieldValue({}, 'exif')).toBe('');
   });
 
   it('still renders a populated object', () => {

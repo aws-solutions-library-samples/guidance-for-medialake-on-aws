@@ -26,7 +26,16 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, ClassVar, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    ValidationError,
+    field_validator,
+)
 
 from shared_utilities.webhooks.jwks import JwksCache, JwksError
 from shared_utilities.webhooks.signing import (
@@ -545,6 +554,7 @@ def _ed25519_verify_any(keys: list[dict[str, Any]], message: bytes, signature: b
 # ---------------------------------------------------------------------------
 
 _JWT_ALGORITHMS = ("RS256", "ES256", "EdDSA")
+_JWT_MAX_REQUIRED_CLAIMS = 8
 
 
 class JwtConfig(_Config):
@@ -560,6 +570,20 @@ class JwtConfig(_Config):
     #: Refuse tokens whose ``exp - iat`` exceeds this — a long-lived token in a webhook
     #: sender's config is a standing credential, not a per-request proof.
     max_lifetime_seconds: int = Field(default=3600, alias="maxLifetimeSeconds", ge=60, le=86400)
+    #: Claims the token must carry with exactly this value (same JSON type: ``true`` is not
+    #: ``"true"`` and not ``1``). Google's push token needs ``email`` and ``email_verified``
+    #: checked, as its page says. At most :data:`_JWT_MAX_REQUIRED_CLAIMS` entries.
+    required_claims: dict[str, StrictBool | StrictInt | StrictStr] = Field(
+        default_factory=dict, alias="requiredClaims", max_length=_JWT_MAX_REQUIRED_CLAIMS
+    )
+
+    @field_validator("required_claims")
+    @classmethod
+    def _claim_names(cls, value: dict[str, bool | int | str]) -> dict[str, bool | int | str]:
+        for name in value:
+            if not name or len(name) > 64:
+                raise ValueError("a required claim name is 1 to 64 characters")
+        return value
 
 
 class JwtVerifier:
@@ -653,6 +677,11 @@ def _check_claims(claims: dict[str, Any], config: JwtConfig, now: int) -> str | 
         return "token_issued_at_missing"
     if exp - start > config.max_lifetime_seconds:
         return "token_lifetime_too_long"
+    for name, expected in config.required_claims.items():
+        actual = claims.get(name)
+        # Same JSON type and value: ``True == 1`` in Python, a token's ``"true"`` is not ``true``.
+        if type(actual) is not type(expected) or actual != expected:
+            return "claim_mismatch"
     return None
 
 

@@ -44,6 +44,14 @@ export interface UseRealtimeChannelOptions {
    * state that may have changed while disconnected (typically an invalidate).
    */
   onResubscribe?: () => void;
+  /**
+   * Poll while the socket is not delivering: call `onResubscribe` this often
+   * (ms) for as long as `refetching` is true. Without it a surface that only
+   * listens shows nothing new where the socket cannot connect at all (a private
+   * deployment has no WebSocket endpoint the browser can reach). Leave unset
+   * when the caller already polls from the returned `refetching` flag.
+   */
+  pollWhileDegradedMs?: number;
 }
 
 export interface RealtimeChannelState {
@@ -54,6 +62,13 @@ export interface RealtimeChannelState {
   /** Show a "live paused — retrying" affordance. */
   showPausedIndicator: boolean;
 }
+
+/**
+ * How often a listen-only surface refreshes while the socket is not delivering.
+ * Slow enough that a page of open surfaces costs a few requests a minute; fast
+ * enough that a change made elsewhere shows up without a reload.
+ */
+export const DEGRADED_POLL_MS = 15_000;
 
 function sendFrame(action: 'subscribe' | 'unsubscribe', channel: string): void {
   // The WS $default route keys on `type` (see websocket_transport/ws/handlers.py),
@@ -223,6 +238,24 @@ export function useRealtimeChannel(
       logger.debug('[useRealtimeChannel] unsubscribed', { channel });
     };
   }, [channel]);
+
+  // The polling fallback. A hidden tab skips its tick and catches up when it is
+  // shown again, so a background tab does not keep calling the API.
+  const pollMs = options.pollWhileDegradedMs;
+  const shouldPoll = Boolean(channel) && live.refetching && Boolean(pollMs && pollMs > 0);
+  useEffect(() => {
+    if (!shouldPoll || !pollMs) return;
+    const tick = () => {
+      if (document.visibilityState === 'hidden') return;
+      onResubscribeRef.current?.();
+    };
+    const id = window.setInterval(tick, pollMs);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [shouldPoll, pollMs]);
 
   return {
     isLive: live.status === 'live',

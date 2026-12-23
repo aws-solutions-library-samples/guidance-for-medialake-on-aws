@@ -80,25 +80,173 @@ def test_a_malformed_range_is_refused() -> None:
         requirements.ensure_requirement(service.runtime(), SAT, "one point oh", actor="u-1")
 
 
-def test_the_route_needs_manage_and_answers_the_outcome(invoke) -> None:
-    body = {"modelId": SAT, "versionRange": RANGE, "dryRun": True}
-    denied = invoke("POST", "/models/runtime/requirements", permissions=TENANT_ADMIN, body=body)
-    assert denied["statusCode"] == 403, denied
+def _as_templates_service(invoke_raw, permissions: str, body: dict) -> dict:
+    """Call the route as the Templates Service on behalf of user u-1."""
+    return invoke_raw(
+        body,
+        claims={
+            "principalType": "service",
+            "principalId": "templates-service",
+            "userId": "u-1",
+            "tenantId": "t-1",
+            "permissions": permissions,
+        },
+    )
 
-    resp = invoke("POST", "/models/runtime/requirements", permissions=PLATFORM_ADMIN, body=body)
+
+@pytest.fixture
+def invoke_raw(lambda_context):
+    """POST the requirement route with exactly the authorizer context given."""
+    import json
+
+    from models.runtime.api import handler as api_handler
+
+    def _invoke(body: dict, *, claims: dict) -> dict:
+        path = "/models/runtime/requirements"
+        event = {
+            "httpMethod": "POST",
+            "path": path,
+            "resource": path,
+            "pathParameters": None,
+            "queryStringParameters": None,
+            "headers": {"Content-Type": "application/json"},
+            "body": json.dumps(body),
+            "isBase64Encoded": False,
+            "requestContext": {
+                "stage": "v1",
+                "requestId": "test-request-id",
+                "identity": {"sourceIp": "127.0.0.1"},
+                "httpMethod": "POST",
+                "path": path,
+                "resourcePath": path,
+                "authorizer": claims,
+            },
+            "stageVariables": None,
+        }
+        resp = api_handler.handler(event, lambda_context)
+        raw = resp.get("body") or ""
+        return {"statusCode": resp["statusCode"], "body": json.loads(raw) if raw else {}}
+
+    return _invoke
+
+
+def _body(*items, dry_run=True) -> dict:
+    return {
+        "requirements": [{"modelId": m, "versionRange": r} for m, r in items],
+        "dryRun": dry_run,
+    }
+
+
+def test_the_route_answers_every_requirement_in_order(invoke_raw) -> None:
+    resp = _as_templates_service(
+        invoke_raw, "templates:import", _body((SAT, RANGE), (SAT, ">=9.0.0"))
+    )
     assert resp["statusCode"] == 200, resp
-    data = resp["body"]["data"]
-    assert (data["modelId"], data["action"], data["version"], data["dryRun"]) == (
-        SAT,
-        "install",
-        "1.0.0",
-        True,
-    )
+    items = resp["body"]["data"]["items"]
+    assert [(i["modelId"], i["action"]) for i in items] == [(SAT, "install"), (SAT, "unavailable")]
+    assert _installations() == []
 
-    bad = invoke(
-        "POST",
-        "/models/runtime/requirements",
-        permissions=PLATFORM_ADMIN,
-        body={"modelId": SAT, "versionRange": "nope"},
+
+def test_the_route_accepts_the_templates_service_only(invoke, invoke_raw) -> None:
+    # A person holding every permission, platform ones included, cannot call it directly.
+    for permissions in (PLATFORM_ADMIN, TENANT_ADMIN):
+        denied = invoke(
+            "POST",
+            "/models/runtime/requirements",
+            permissions=permissions,
+            body=_body((SAT, RANGE)),
+        )
+        assert denied["statusCode"] == 403, denied
+    other = invoke_raw(
+        _body((SAT, RANGE)),
+        claims={
+            "principalType": "service",
+            "principalId": "pipelines-service",
+            "userId": "u-1",
+            "permissions": "templates:import",
+        },
     )
-    assert bad["statusCode"] == 400, bad
+    assert other["statusCode"] == 403, other
+    no_import = _as_templates_service(invoke_raw, "templates:read", _body((SAT, RANGE)))
+    assert no_import["statusCode"] == 403, no_import
+
+
+def test_an_importer_installs_a_per_call_model_and_the_audit_names_them(invoke_raw, audit) -> None:
+    resp = _as_templates_service(invoke_raw, "templates:import", _body((SAT, RANGE), dry_run=False))
+    assert resp["statusCode"] == 200, resp
+    (item,) = resp["body"]["data"]["items"]
+    assert item["action"] == "install"
+    assert len(_installations()) == 1
+    assert {e["actor_id"] for e in audit.of(service.AuditType.INSTALL_REQUESTED)} == {"u-1"}
+
+
+def test_an_importer_may_not_install_a_model_that_runs_instances(invoke_raw) -> None:
+    resp = _as_templates_service(
+        invoke_raw, "templates:import", _body(("allin1-structure", RANGE), dry_run=False)
+    )
+    (item,) = resp["body"]["data"]["items"]
+    assert item["action"] == "admin_required"
+    assert "platform.models:manage" in item["detail"]
+    assert _installations("allin1-structure") == []
+
+
+def test_a_platform_administrators_import_installs_it(invoke_raw) -> None:
+    resp = _as_templates_service(
+        invoke_raw,
+        "templates:import,platform.models:manage",
+        _body(("allin1-structure", RANGE)),
+    )
+    (item,) = resp["body"]["data"]["items"]
+    assert item["action"] == "install"
+
+
+def test_a_malformed_range_names_its_position(invoke_raw) -> None:
+    resp = _as_templates_service(invoke_raw, "templates:import", _body((SAT, RANGE), (SAT, "nope")))
+    assert resp["statusCode"] == 400, resp
+    assert "requirements[1].versionRange" in resp["body"]["error"]["message"]
+
+
+def _with_current(monkeypatch, *, status, version="1.0.0"):
+    """Make ``ensure_requirement`` see one installation of SAT in ``status``."""
+    from types import SimpleNamespace
+
+    from models.runtime.state.enums import ModelStatus
+    from models.runtime.state.identity import package_source_key
+
+    model = SimpleNamespace(
+        source_key=package_source_key(SAT),
+        aggregate_status=ModelStatus(status),
+        desired_version=version,
+        installation_id="inst-1",
+    )
+    monkeypatch.setattr(service, "list_installations", lambda rt: [SimpleNamespace(model=model)])
+
+
+@pytest.mark.parametrize(
+    ("status", "action"),
+    [
+        ("installing", "pending"),
+        ("upgrading", "pending"),
+        ("removing", "waiting"),
+        ("degraded", "waiting"),
+        ("ready", "met"),
+    ],
+)
+def test_an_installation_answers_by_its_state(monkeypatch, status, action) -> None:
+    _with_current(monkeypatch, status=status)
+    out = requirements.ensure_requirement(
+        service.runtime(), SAT, RANGE, actor="u-1", privileged=False
+    )
+    assert out.action == action
+
+
+def test_an_importer_may_not_upgrade_an_installed_model(monkeypatch) -> None:
+    _with_current(monkeypatch, status="ready", version="0.9.0")
+    out = requirements.ensure_requirement(
+        service.runtime(), SAT, RANGE, actor="u-1", privileged=False
+    )
+    assert (out.action, out.version, out.installation_id) == ("admin_required", "1.0.0", "inst-1")
+    privileged = requirements.ensure_requirement(
+        service.runtime(), SAT, RANGE, actor="u-1", dry_run=True
+    )
+    assert privileged.action == "upgrade"

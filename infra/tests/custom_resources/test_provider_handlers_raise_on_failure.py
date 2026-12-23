@@ -401,6 +401,18 @@ HANDLERS: dict[str, dict] = {
         "file": "infra/custom_resources/intake_bucket_cors/handler.py",
         "props": {"BucketName": "ml2-dev-uploads", "AllowedOrigins": ["https://app.example.com"]},
     },
+    "outbound_identity_federation": {
+        # The account already has the feature on: the one read answers with the issuer.
+        # A failed read must fail the resource (it must not answer with no issuer).
+        "file": "infra/custom_resources/outbound_identity_federation/handler.py",
+        "props": {"Revision": "1"},
+        "canned": {
+            "iam.GetOutboundWebIdentityFederationInfo": {
+                "IssuerIdentifier": "https://abc.tokens.sts.global.api.aws",
+                "JwtVendingEnabled": True,
+            }
+        },
+    },
     "mcp_client_callbacks": {
         # Registers the app domain's /oauth/callback on each MCP client family's Cognito
         # client (read-modify-write). A swallowed failure here leaves a family whose
@@ -503,38 +515,6 @@ HANDLERS: dict[str, dict] = {
             "Action": "GlueCatalog",
             "CatalogName": "s3tablescatalog",
             "FederatedIdentifier": "arn:aws:s3tables:us-east-1:123456789012:bucket/*",
-        },
-    },
-    # The live-source line's two one-shot migrations (async: on_event starts the work,
-    # is_complete polls it; the same file, so one entry covers both functions).
-    "service_identity_migration": {
-        "file": "infra/custom_resources/service_identity_migration/handler.py",
-        "function": "on_event",
-        "env": {
-            "AUTH_TABLE_NAME": "ml2-dev-auth",
-            "CONNECTORS_TABLE_NAME": "ml2-dev-connectors",
-            "RESOURCE_PREFIX": "ml2",
-            "ENVIRONMENT": "dev",
-            "FLEET_REDEPLOY_FN_ARN": _FN_ARN,
-            "CONNECTOR_PROVISIONING_FN_ARN": _FN_ARN,
-            "S3_TARGET_VERSION": "4.2.0",
-        },
-        "props": {"Revision": "1", "S3TargetVersion": "4.2.0"},
-        "canned": {
-            "lambda.Invoke": {"StatusCode": 200, "Payload": {"__bytes__": "{}"}},
-        },
-    },
-    "connector_settings_migration": {
-        "file": "infra/custom_resources/connector_settings_migration/handler.py",
-        "function": "on_event",
-        "env": {
-            "CONNECTORS_TABLE_NAME": "ml2-dev-connectors",
-            "CONNECTOR_PROVISIONING_FN_ARN": _FN_ARN,
-            "S3_TARGET_VERSION": "4.2.0",
-        },
-        "props": {"Revision": "1", "S3TargetVersion": "4.2.0"},
-        "canned": {
-            "lambda.Invoke": {"StatusCode": 200, "Payload": {"__bytes__": "{}"}},
         },
     },
     "agents_transaction_search": {
@@ -640,12 +620,6 @@ HANDLERS: dict[str, dict] = {
 #: Provider handlers deliberately NOT held to "raise on failure", with the reason.
 #: Keys are matched against the synthesized app in test_deploy_time_contracts.py.
 EXEMPT: dict[str, str] = {
-    "infra/custom_resources/connector_settings_migration/handler.py": (
-        "a connector whose migration fails is recorded in the progress item and the logs "
-        "and left for an operator, by design: one bad record must not fail the deploy. "
-        "Its own suite pins that and what does fail the resource "
-        "(tests/unit/custom_resources/test_connector_settings_migration.py)"
-    ),
     "infra/custom_resources/platform_seeder/handler.py": (
         "the Fabric seed reads back what it writes, which these stubs cannot fake; its "
         "own moto suite pins the contract "
@@ -662,6 +636,14 @@ EXEMPT: dict[str, str] = {
         "cannot reach; its own suite pins the contract "
         "(backend/tests/indexes/workers/test_content_index_reconcile.py::"
         "TestDeployHandler::test_a_failed_mapping_fails_the_resource)"
+    ),
+    "backend/src/deprovision/residue/handler.py": (
+        "an is_complete poller over the shared residue sweep: work left returns "
+        "IsComplete=False and is polled again (the Provider's total_timeout fails the "
+        "Delete), a blocker raises, and an AccessDenied class is skipped and reported "
+        "because the later hooks and CloudFormation still remove it; its own suite pins "
+        "that (backend/tests/deprovision/test_residue_handler.py::"
+        "test_blocked_raises_a_short_message_naming_the_resource)"
     ),
     "inline:codebuild_trigger.is_complete": (
         "an is_complete poller: an unreadable status returns IsComplete=False and is "
@@ -795,7 +777,7 @@ def test_every_handler_dir_under_custom_resources_is_covered():
     not_custom_resources = {"agent_gateway_interceptor"}  # an AgentCore Gateway interceptor
     # Pinned by its own suite over moto (read-after-write the stubs here cannot fake):
     # tests/unit/custom_resources/test_platform_seeder.py::test_a_failed_aws_call_fails_the_resource
-    own_suite = {"platform_seeder", "connector_settings_migration"}
+    own_suite = {"platform_seeder"}
     dirs = {
         p.name
         for p in (_INFRA / "custom_resources").iterdir()

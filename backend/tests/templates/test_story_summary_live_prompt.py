@@ -29,11 +29,11 @@ def _manifest() -> dict:
 
 
 def _schema() -> dict:
-    return _body()["draft"]["outputContract"]["jsonSchema"]
+    return _body()["draft"]["output"]["schema"]
 
 
 def _templates() -> str:
-    return "\n".join(s["templateBody"] for s in _body()["draft"]["segments"])
+    return _body()["draft"]["body"]
 
 
 _VALID = {
@@ -56,18 +56,16 @@ def test_the_manifest_names_the_tenant_prompt_and_version() -> None:
 
 
 def test_every_slot_is_declared_and_referenced() -> None:
-    slots = {s["name"]: s for s in _body()["draft"]["slots"]}
+    slots = {s["name"]: s for s in _body()["draft"]["variables"]}
     assert set(slots) == set(SLOTS)
     assert slots["title"]["required"] is True
     assert slots["parts"]["required"] is True
     assert slots["key_entities"]["required"] is False
-    assert set(re.findall(r"\{\{(\w+)\}\}", _templates())) == set(SLOTS)
+    assert (set(re.findall(r"\{\{(\w+)\}\}", _templates())) - {"outputSchema"}) == set(SLOTS)
 
 
-def test_no_segment_is_cached() -> None:
-    segments = _body()["draft"]["segments"]
-    assert {s["segmentId"] for s in segments} == {"system", "task", "shape"}
-    assert all(segment["cacheable"] is False for segment in segments)
+def test_the_prompt_is_not_cached() -> None:
+    assert _body()["draft"]["cache"] == "off"
 
 
 def test_the_contract_is_one_bounded_summary() -> None:
@@ -99,8 +97,7 @@ def test_stub_answers_fail_the_contract(answer: dict) -> None:
 
 
 def test_the_rules_ask_for_substance_from_the_parts_only() -> None:
-    system = next(s for s in _body()["draft"]["segments"] if s["segmentId"] == "system")
-    text = system["templateBody"]
+    text = _body()["draft"]["body"]
     assert "TWO TO FIVE SENTENCES" in text
     assert "ONLY WHAT THE PARTS SAY" in text
     assert "PLACEHOLDER IS REJECTED" in text

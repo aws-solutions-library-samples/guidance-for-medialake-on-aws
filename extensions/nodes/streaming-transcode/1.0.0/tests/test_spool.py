@@ -252,8 +252,10 @@ def test_read_waits_for_the_bytes_then_returns_them(tmp_path):
         s3.upload(2, b"B" * 100)
         spool.poll_once()
 
-    threading.Thread(target=later, daemon=True).start()
+    # The clock starts before the thread does. Started after it, a busy runner could hold this
+    # thread long enough for the measured wait to come out shorter than the upload's delay.
     started = time.monotonic()
+    threading.Thread(target=later, daemon=True).start()
     assert spool.read(90, 20) == b"A" * 10 + b"B" * 10
     assert time.monotonic() - started >= 0.25  # it waited for part 2
 

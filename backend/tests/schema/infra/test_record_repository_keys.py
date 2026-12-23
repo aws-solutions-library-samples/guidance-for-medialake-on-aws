@@ -238,21 +238,15 @@ def test_the_constants_module_documents_why_the_templates_must_be_imported() -> 
 #: So the default is inverted here: a catalog read is assumed to need the merge, and anything that
 #: does not must say why. Adding a read without either makes this test fail.
 _TENANT_ONLY_BY_DESIGN: dict[str, str] = {
-    # The parent record decides the partition; these take the OWNER's tenant explicitly, and
-    # `get_profile` / `list_profiles` are what resolve it. A fallback here would let a tenant
-    # profile borrow the platform's mounts.
-    "get_mount": "caller passes the owning tenant, resolved by get_profile",
-    "list_mounts": "caller passes the owning tenant, resolved by get_profile",
-    # Per-tenant by definition: a rollout row records what happened IN one tenant, and a
-    # dependency edge is between records that tenant can see. Merging would report the platform's
-    # rollout as the tenant's.
-    "list_dependents": "rollout and dependency rows are per-tenant facts, not catalog records",
     # Reads one partition on purpose, and must not fall back — it is the platform-ownership half
     # of `claim_namespace`'s guard, and a fallback would make that guard circular.
     "_namespace_claim_in": "the platform-ownership probe; a fallback would make the guard circular",
     # The single-partition half of `get_block_by_namespace`, which IS merge-aware. Same shape as
     # `_namespace_claim_in`: the helper reads one partition so its caller can order two.
     "_block_by_namespace_in": "the single-partition half of the merge-aware get_block_by_namespace",
+    # A draft is written to and read from the block's owning partition, which the caller
+    # resolves (`_write_tenant`). A tenant never holds a draft of a platform block.
+    "get_draft": "caller passes the owning tenant; a draft lives beside its block",
 }
 
 #: The helpers that MAKE a read merge-aware.
@@ -338,14 +332,15 @@ def test_a_namespace_claim_checks_the_platform_partition(repository_tree: ast.Mo
     """The claim row's key includes the tenant, so its conditional put constrains one partition.
     Without an explicit platform check a tenant claims a namespace the platform owns, and two
     blocks then generate into one ``metadata.{namespace}.*`` path in a shared index."""
-    methods = {
-        node.name: node
-        for node in ast.walk(repository_tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "claim_namespace"
+    functions = {
+        node.name: node for node in ast.walk(repository_tree) if isinstance(node, ast.FunctionDef)
     }
-    claim = methods.get("claim_namespace")
-    assert claim is not None, "claim_namespace is gone; the namespace guard moved without a test"
-    assert "_namespace_claim_in" in _calls_within(claim), (
-        "claim_namespace no longer probes the platform partition. Its conditional put only "
-        "constrains the caller's own, so a tenant can claim a platform-owned namespace."
-    )
+    for name in ("claim_namespace", "create_block_with_claim"):
+        writer = functions.get(name)
+        assert writer is not None, f"{name} is gone; the namespace guard moved without a test"
+        assert "_refuse_platform_owned" in _calls_within(writer), (
+            f"{name} no longer checks the platform partition. Its conditional put only "
+            "constrains the caller's own, so a tenant can claim a platform-owned namespace."
+        )
+    guard = functions.get("_refuse_platform_owned")
+    assert guard is not None and "_namespace_claim_in" in _calls_within(guard)

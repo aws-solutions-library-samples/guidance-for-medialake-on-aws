@@ -17,7 +17,8 @@ connector's own connectors-table partition (``PK = connector_pk(tenant, id)``):
   ``report_interval`` (stamped by every tick, so a quiet webhook source is still
   observed), ``error`` (``{code, message, origin}``: a store read, the store webhook
   check copied by the tick, or a refused publish), ``failure_count``, ``succeeded_at``,
-  ``clock`` (at registration), ``write_since`` (ns string: only derived ranges from here
+  ``clock`` and ``clock_offset_seconds`` (the connector's store-clock settings, stamped
+  by every tick: ``live_sources.clock``), ``write_since`` (ns string: only derived ranges from here
   get their own store Source) and the scope the TAMS pipelines' ``source-renditions-
   refresh`` node reports through ``PUT .../scope``: ``renditions_scope_source_ids``,
   ``flow_ids``, ``playing_external_id`` and ``playing_flow_ids``. Earlier workers wrote
@@ -25,7 +26,9 @@ connector's own connectors-table partition (``PK = connector_pk(tenant, id)``):
   ``derived_until``, ``analysed_until`` and ``writing_cuts``, which are no longer served.
 
 The wire adds what an operator reads from those rows (:func:`source_wire`):
-``headLagSeconds`` (wall now − head, read in the row's ``clock``; an open source only),
+``clock`` (``{kind, offsetSeconds?}``: what the TAMS pipelines' nodes cut the hours and
+write the timeline with), ``headLagSeconds`` (wall now − head, read in that clock; an
+open source only),
 ``storeAgeSeconds`` (now − ``segments_updated``, the store's own clock — shown beside the
 lag so a media clock read wrongly shows as a gap between the two instead of as lag),
 ``succeededAt``, ``failureCount``, ``writeSince`` and ``playingExternalId`` /
@@ -80,6 +83,7 @@ from decimal import Decimal
 from typing import Any
 
 from shared_utilities.health import HealthBand, HealthIssue
+from shared_utilities.live_sources.clock import clock_from
 from shared_utilities.live_sources.metrics import head_lag_seconds, store_age_seconds
 
 __all__ = [
@@ -251,12 +255,17 @@ def source_wire(
     return wire
 
 
+def _clock(state: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The source's clock ``{kind, offsetSeconds?}`` as its worker last recorded it."""
+    return clock_from(state.get("clock"), state.get("clock_offset_seconds"))
+
+
 def _stats(state: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
     """The per-source stats a state row says (see the module docstring)."""
     out: dict[str, Any] = {}
     head = _ns(state.get("head"))
     if head is not None and _ns(state.get("end")) is None:
-        lag = head_lag_seconds(head, clock_kind=state.get("clock"), now=now)
+        lag = head_lag_seconds(head, clock=_clock(state), now=now)
         if lag is not None:
             out["headLagSeconds"] = lag
     age = store_age_seconds(state.get("segments_updated"), now=now)
@@ -267,6 +276,9 @@ def _stats(state: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
     count = state.get("failure_count")
     if isinstance(count, (int, Decimal)) and not isinstance(count, bool):
         out["failureCount"] = int(count)
+    clock = _clock(state)
+    if clock is not None:
+        out["clock"] = clock
     write_since = _ns(state.get("write_since"))
     if write_since is not None:
         out["writeSince"] = write_since

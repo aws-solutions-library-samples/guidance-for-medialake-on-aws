@@ -50,6 +50,7 @@ class Notifications:
         APPROVAL_REJECTED = "approval_rejected"
         ASSET_SHARED = "asset_shared"
         SYSTEM_ANNOUNCEMENT = "system_announcement"
+        PIPELINE_MESSAGE = "pipeline_message"
 
         @classmethod
         def all_types(cls) -> list[str]:
@@ -66,6 +67,7 @@ class Notifications:
                 cls.APPROVAL_REJECTED,
                 cls.ASSET_SHARED,
                 cls.SYSTEM_ANNOUNCEMENT,
+                cls.PIPELINE_MESSAGE,
             ]
 
         @classmethod
@@ -109,6 +111,7 @@ class Notifications:
             "approval_rejected": {"toast": True, "center": True, "persist": True},
             "asset_shared": {"toast": False, "center": True, "persist": True},
             "system_announcement": {"toast": True, "center": True, "persist": True},
+            "pipeline_message": {"toast": False, "center": True, "persist": True},
         }
 
         @classmethod

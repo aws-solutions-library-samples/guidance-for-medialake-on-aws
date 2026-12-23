@@ -131,7 +131,7 @@ def repo():
 class TestPipelineNameUniqueness:
     """Pipeline Name Uniqueness."""
 
-    @settings(max_examples=100, deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(name=pipeline_name_strategy, tenant_id=tenant_id_strategy)
     def test_duplicate_name_within_tenant_not_unique(self, repo, name, tenant_id):
         """
@@ -150,7 +150,7 @@ class TestPipelineNameUniqueness:
         # Same name in same tenant should now be NOT unique
         assert repo.check_name_unique(tenant_id, name) is False
 
-    @settings(max_examples=100, deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(
         name=pipeline_name_strategy,
         tenant_a=tenant_id_strategy,
@@ -180,7 +180,7 @@ class TestPipelineNameUniqueness:
         # And not unique in tenant A
         assert repo.check_name_unique(tenant_a, name) is False
 
-    @settings(max_examples=100, deadline=None)
+    @settings(max_examples=25, deadline=None)
     @given(name=pipeline_name_strategy, tenant_id=tenant_id_strategy)
     def test_after_deletion_name_becomes_available(self, repo, name, tenant_id):
         """

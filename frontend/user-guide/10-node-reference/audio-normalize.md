@@ -12,8 +12,9 @@ Runs on AWS Lambda (HEAVY profile, 600-second timeout; about 25 GiB of source at
 rate). Use it for steps that usually find the WAV already made, such as the 16 kHz speech copy: an
 in-line reuse returns without a decode, so a Fargate task start would cost more than the work. To
 decode whole originals of any length, use
-[Audio Normalize (canonical WAV, Fargate)](../audio-normalize-fargate/README.md); the two share
-the same handler, so they produce the same analysis WAV.
+[Audio Normalize (canonical WAV, Fargate)](../audio-normalize-fargate/README.md). That node has no
+handler of its own: its image runs this node's `src/`, so the two produce the same analysis WAV
+and a change here ships in both.
 
 ## Inputs
 

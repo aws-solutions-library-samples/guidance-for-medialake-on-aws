@@ -93,7 +93,7 @@ def _raw_settings_item() -> dict:
             "thumbnails": "mlake-thumbs",
             "processing": "mlake-proc",
         },
-        "feature_flags": {"semantic_search": True, "api_keys": False},
+        "tenant_defaults": {"api_keys_enabled": False},
         "default_tenant_id": "default",
     }
 

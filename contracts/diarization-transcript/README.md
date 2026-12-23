@@ -12,7 +12,7 @@ machine with no change to any reader.
 |---|---|
 | Producer | `extensions/nodes/build-diarization-output/*/src/transcript.py` |
 | Reader | `load-output`'s `diarization-json` preset, every version |
-| Reader | every shipped body that configures `load-output` against the `diarization` or `speech.diarization` namespace |
+| Reader | every shipped body that configures `load-output` against the `speech.diarization-output` or `speech.diarization` namespace |
 | Scorer | `scripts/diarization_parity.py` (`REQUIRED_*_FIELDS`) |
 
 All four are checked against the one schema by `contracts/tests/test_diarization_transcript.py`,

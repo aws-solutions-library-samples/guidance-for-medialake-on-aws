@@ -28,6 +28,14 @@
     {
       "fieldId": "fld-08c31f3b-d66a-4d57-aea7-2ffc1f782a37",
       "name": "sourceAssetId"
+    },
+    {
+      "fieldId": "fld-f34e33f4-1578-48f0-ab27-4a276ffc9885",
+      "name": "assignedBy"
+    },
+    {
+      "fieldId": "fld-135d7d91-5ac4-4452-b332-d8d8d55baee7",
+      "name": "evidence"
     }
   ],
   "relationship": {

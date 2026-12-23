@@ -20,6 +20,7 @@ const ALL_CATEGORIES: NodeCategory[] = [
   'review',
   'entities',
   'asset_operations',
+  'collections',
   'third_party_integration',
   'flow',
 ];

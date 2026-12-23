@@ -20,6 +20,7 @@ import {
   createResourceHooks,
   type ApiResponse,
   type ApiItemsResponse,
+  type RequestOptions,
 } from '@/shared/api';
 import {
   DEFAULT_RECONCILE_DELAY_MS,
@@ -40,7 +41,11 @@ import type {
   BreakerState,
   Connector,
   ConnectorFilters,
+  ConnectorSetupView,
   ConnectivityTestResult,
+  SetupCheckResult,
+  SetupSecretMade,
+  SyncMode,
   CreateConnectorInput,
   ConnectorTypeEntry,
   CreateFolderInput,
@@ -65,6 +70,7 @@ import type { AvailableBucket } from '../types';
 import type { AggregateConnectorMetrics, ConnectorMetrics, MetricWindow } from '../types';
 import { applyMergePatch, catalogEntryFor } from '../model/settings';
 import { newIdempotencyKey } from '../model/provisioning';
+import { attachmentFilename, isJsonDocument, parseSetupSecretAnswer } from '../model/setup';
 
 // Watched sources (connectors that declare `sources`).
 export * from './sources';
@@ -472,23 +478,207 @@ export function isTerminalSyncStatus(status: string | undefined): boolean {
 /** Poll interval for sync history / job status while a sync is in flight. */
 export const SYNC_ACTIVE_POLL_MS = 3 * 1000;
 
+export interface TriggerSyncInput {
+  connectorId: string;
+  /** `copy` (the default) copies what the catalog lacks; `count` only lists and reports totals. */
+  mode?: SyncMode;
+}
+
 export function useTriggerSync() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (connectorId: string) => {
-      logger.debug('[useTriggerSync] Triggering', { connectorId });
-      const response = await api.post<ApiResponse<{ syncId: string }>>(
-        `connectors/${connectorId}/sync`
+    mutationFn: async ({ connectorId, mode = 'copy' }: TriggerSyncInput) => {
+      logger.debug('[useTriggerSync] Triggering', { connectorId, mode });
+      const response = await api.post<ApiResponse<{ syncId: string; mode?: SyncMode }>>(
+        `connectors/${connectorId}/sync`,
+        { mode }
       );
       return response.data;
     },
-    onSuccess: (_data, connectorId) => {
+    onSuccess: (_data, { connectorId }) => {
       queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
       queryClient.invalidateQueries({ queryKey: connectorSyncKeys.history(connectorId) });
     },
     onError: (error) => {
       logger.error('[useTriggerSync] Failed', { error });
+    },
+  });
+}
+
+// Setup (a type that declares `setup`: the customer deploys their side, then Check connection)
+
+export const connectorSetupKeys = {
+  all: ['connectors', 'setup'] as const,
+  view: (id: string) => [...connectorSetupKeys.all, 'view', id] as const,
+};
+
+/**
+ * The steps and values the customer needs. Not retried: a 409 (`SETUP_UNAVAILABLE`,
+ * `SETUP_NOT_SUPPORTED`, `CONNECTOR_PROVISIONING`) is an answer, not a blip. An empty
+ * id leaves the query off.
+ */
+export function useConnectorSetup(connectorId: string) {
+  return useQuery<ConnectorSetupView, ApiError>({
+    queryKey: connectorSetupKeys.view(connectorId),
+    queryFn: async () => {
+      try {
+        const response = await api.get<ApiResponse<ConnectorSetupView>>(
+          `connectors/${connectorId}/setup`
+        );
+        return response.data;
+      } catch (error) {
+        throw ApiError.fromUnknown(error);
+      }
+    },
+    enabled: !!connectorId,
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+/**
+ * Check the customer's side. A pass on an `awaiting_setup` connector activates it on the
+ * server, so the connector and the lists are read again whatever the answer says.
+ */
+export function useCheckConnectorSetup() {
+  const queryClient = useQueryClient();
+
+  return useMutation<SetupCheckResult, ApiError, string>({
+    mutationFn: async (connectorId) => {
+      try {
+        const response = await api.post<ApiResponse<SetupCheckResult>>(
+          `connectors/${connectorId}/setup/check`
+        );
+        return response.data;
+      } catch (error) {
+        throw ApiError.fromUnknown(error);
+      }
+    },
+    onSuccess: (result, connectorId) => {
+      if (result.passed) {
+        void queryClient.invalidateQueries({ queryKey: connectorKeys.detail(connectorId) });
+        void queryClient.invalidateQueries({ queryKey: connectorKeys.lists() });
+        void queryClient.invalidateQueries({ queryKey: connectorSetupKeys.view(connectorId) });
+      }
+    },
+    onError: (error) => {
+      logger.error('[useCheckConnectorSetup] Failed', { code: error.code, status: error.status });
+    },
+  });
+}
+
+/** What a template download did: the name the file was saved under. Never its content. */
+export interface SetupTemplateSaved {
+  filename: string;
+}
+
+/** Hand the browser a file to save, from memory; nothing is kept after the click. */
+function saveAsFile(text: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Revoked after the click has been handled, so the save is not cut short.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * Download the filled-in template of a `file` setup (`GET connectors/{id}/setup/template`,
+ * offered when the view says `template.download: true`). The answer's body IS the
+ * template, a JSON document with no envelope; it is saved as served, under the name its
+ * `Content-Disposition` gives (`medialake-setup.json` when it gives none).
+ *
+ * The body is never cached or logged: the read asks the browser not to store it, it is
+ * saved inside the request and dropped, and the mutation's result holds only the file name.
+ */
+export function useDownloadSetupTemplate() {
+  return useMutation<SetupTemplateSaved, ApiError, string>({
+    mutationFn: async (connectorId) => {
+      // The refusal (409 SETUP_UNAVAILABLE) is shown by the panel, not the global handler.
+      const options: RequestOptions = { cache: 'no-store', suppressGlobalError: true };
+      let text: string;
+      let disposition: string | null;
+      try {
+        const response = await api.raw().get(`connectors/${connectorId}/setup/template`, options);
+        disposition = response.headers.get('Content-Disposition');
+        text = await response.text();
+      } catch (error) {
+        throw ApiError.fromUnknown(error);
+      }
+      if (!isJsonDocument(text)) {
+        throw ApiError.fromUnknown(new Error('The template answer is not a JSON document'));
+      }
+      const filename = attachmentFilename(disposition);
+      saveAsFile(text, filename);
+      return { filename };
+    },
+    // Code and status only: never the body.
+    onError: (error) => {
+      logger.error('[useDownloadSetupTemplate] Failed', { code: error.code, status: error.status });
+    },
+  });
+}
+
+/** What "Make a new key" is asked with. */
+export interface MakeSetupSecretInput {
+  connectorId: string;
+  /** A name in the setup view's `secrets`. */
+  name: string;
+  /**
+   * Receives the new key. This is the only way the key leaves the request: the mutation's
+   * own result holds the name alone, so no cache, devtools or global handler sees the key.
+   */
+  onMade: (made: SetupSecretMade) => void;
+}
+
+/** The mutation's result: never the key. */
+export interface SetupSecretAsked {
+  name: string;
+}
+
+/**
+ * Make a NEW setup key (`POST connectors/{id}/setup/secret` with `{name}`). The answer is
+ * `{name, value, previousValidUntil}`; a stored key is never read back.
+ *
+ * The key is a secret shown once, so: it is handed to `onMade` and not returned (the
+ * mutation cache keeps only the name); the request asks the browser not to store the
+ * answer; there is no retry (a second request would make a second key and end the grace
+ * of the one before); a finished mutation is dropped at once; errors are logged by code and
+ * status only, and refusals are shown by the panel, not the global handler.
+ */
+export function useMakeSetupSecret() {
+  return useMutation<SetupSecretAsked, ApiError, MakeSetupSecretInput>({
+    mutationFn: async ({ connectorId, name, onMade }) => {
+      const options: RequestOptions = { cache: 'no-store', suppressGlobalError: true };
+      let body: unknown;
+      try {
+        const response = await api.post<ApiResponse<unknown>>(
+          `connectors/${connectorId}/setup/secret`,
+          { name },
+          options
+        );
+        body = response?.data;
+      } catch (error) {
+        throw ApiError.fromUnknown(error);
+      }
+      const made = parseSetupSecretAnswer(body, name);
+      if (!made) {
+        // The answer is not named: it may hold the key.
+        throw ApiError.fromUnknown(new Error('The new key answer is not in the expected shape'));
+      }
+      onMade(made);
+      return { name: made.name };
+    },
+    retry: false,
+    gcTime: 0,
+    onError: (error) => {
+      logger.error('[useMakeSetupSecret] Failed', { code: error.code, status: error.status });
     },
   });
 }

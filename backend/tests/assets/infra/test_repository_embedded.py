@@ -2,6 +2,8 @@
 
 import boto3
 import pytest
+from boto3.dynamodb.conditions import Key
+from infra import keys
 from moto import mock_aws
 
 TABLE = "test-assets-table"
@@ -66,19 +68,18 @@ def test_block_round_trip_reassembles_parts_numerically(repo):
     # 11 parts so P10 vs P2 lexical ordering would corrupt reassembly
     parts = [_part("makernotes", i, [{"path": f"F{i}", "value": str(i)}]) for i in range(11)]
 
-    committed = repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1", "a1", "rep1", 1, _meta("makernotes", parts=11, count=11), parts
     )
 
-    assert committed is True
     block = repo.get_embedded_block("t1", "a1", "rep1", 1, "makernotes")
     assert block["field_count"] == 11
     assert [f["path"] for f in block["fields"]] == [f"F{i}" for i in range(11)]
     assert "PK" not in block
 
 
-def test_extraction_immutability_re_put_skips_and_preserves(repo):
-    repo.put_embedded_block(
+def test_a_re_run_replaces_the_block(repo):
+    repo.replace_embedded_block(
         "t1",
         "a1",
         "rep1",
@@ -87,31 +88,148 @@ def test_extraction_immutability_re_put_skips_and_preserves(repo):
         [_part("exif", 0, [{"path": "A", "value": "1"}])],
     )
 
-    committed = repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1",
         "a1",
         "rep1",
         1,
-        _meta("exif", count=1),
+        {**_meta("exif", count=1), "extracted_at": "2026-08-01T00:00:00Z"},
         [_part("exif", 0, [{"path": "A", "value": "DIFFERENT"}])],
     )
 
-    assert committed is False
     block = repo.get_embedded_block("t1", "a1", "rep1", 1, "exif")
-    # NOTE: part rows are overwritten pre-meta-check by design (identical
-    # content on legit re-runs); the META row — count/provenance — is the
-    # immutable commit marker.
-    assert block["extracted_at"] == "2026-07-15T00:00:00Z"
+    assert block["extracted_at"] == "2026-08-01T00:00:00Z"
+    assert block["fields"] == [{"path": "A", "value": "DIFFERENT"}]
+
+
+def test_a_re_run_with_fewer_parts_leaves_no_stale_part(repo):
+    many = [_part("exif", i, [{"path": f"F{i}", "value": "x"}]) for i in range(4)]
+    repo.replace_embedded_block("t1", "a1", "rep1", 1, _meta("exif", parts=4), many)
+
+    repo.replace_embedded_block("t1", "a1", "rep1", 1, _meta("exif", parts=1), many[:1])
+
+    block = repo.get_embedded_block("t1", "a1", "rep1", 1, "exif")
+    assert [f["path"] for f in block["fields"]] == ["F0"]
+    rows = repo._query_all(
+        KeyConditionExpression=Key("PK").eq(keys.emb_pk("t1", "a1"))
+        & Key("SK").begins_with(keys.sk_emb_part_prefix("rep1", 1, "exif"))
+    )
+    assert len(rows) == 1
+
+
+def test_a_re_run_with_no_parts_removes_every_old_part(repo):
+    repo.replace_embedded_block(
+        "t1", "a1", "rep1", 1, _meta("exif"), [_part("exif", 0, [{"path": "A", "value": "1"}])]
+    )
+
+    repo.replace_embedded_block("t1", "a1", "rep1", 1, _meta("exif", parts=0, count=0), [])
+
+    assert repo.get_embedded_block("t1", "a1", "rep1", 1, "exif")["fields"] == []
+
+
+def test_a_failed_part_write_leaves_the_old_meta(repo):
+    repo.replace_embedded_block(
+        "t1", "a1", "rep1", 1, _meta("exif"), [_part("exif", 0, [{"path": "A", "value": "1"}])]
+    )
+    real_put = repo._table.put_item
+    calls = {"n": 0}
+
+    class _Table:
+        def __getattr__(self, name):
+            return getattr(repo._table_real, name)
+
+        def put_item(self, **kwargs):
+            calls["n"] += 1
+            if kwargs["Item"].get("entity_type") == "embedded_block_part":
+                raise RuntimeError("dynamo down")
+            return real_put(**kwargs)
+
+    repo._table_real = repo._table
+    repo._table = _Table()
+    with pytest.raises(RuntimeError):
+        repo.replace_embedded_block(
+            "t1",
+            "a1",
+            "rep1",
+            1,
+            {**_meta("exif"), "extracted_at": "2026-08-01T00:00:00Z"},
+            [_part("exif", 0, [{"path": "A", "value": "NEW"}])],
+        )
+    repo._table = repo._table_real
+
+    assert repo.get_embedded_block("t1", "a1", "rep1", 1, "exif")["extracted_at"] == (
+        "2026-07-15T00:00:00Z"
+    )
+
+
+def test_the_named_values_and_block_versions_ride_on_the_meta_row(repo):
+    repo.replace_embedded_block(
+        "t1",
+        "a1",
+        "rep1",
+        1,
+        _meta("mediainfo"),
+        [_part("mediainfo", 0, [{"path": "video.width", "value": "1920"}])],
+        named={"technical.video": {"width": 1920, "frameRate": 29.97}},
+        block_versions={"technical.video": "1.2.0"},
+    )
+
+    meta = repo.list_embedded_block_metas("t1", "a1", "rep1", 1)[0]
+    assert meta["named"]["technical.video"]["width"] == 1920
+    assert float(meta["named"]["technical.video"]["frameRate"]) == 29.97
+    assert meta["block_versions"] == {"technical.video": "1.2.0"}
+    assert "fields" not in meta
+
+
+def test_a_row_without_named_values_has_none(repo):
+    repo.replace_embedded_block("t1", "a1", "rep1", 1, _meta("exif"), [])
+
+    meta = repo.list_embedded_block_metas("t1", "a1", "rep1", 1)[0]
+    assert "named" not in meta and "block_versions" not in meta
+
+
+def test_copy_embedded_blocks_carries_every_standard_to_the_new_version(repo):
+    repo.replace_embedded_block(
+        "t1",
+        "a1",
+        "rep1",
+        "v1",
+        _meta("mediainfo", parts=2),
+        [
+            _part("mediainfo", 0, [{"path": "A", "value": "1"}]),
+            _part("mediainfo", 1, [{"path": "B", "value": "2"}]),
+        ],
+        named={"technical.video": {"width": 1920}},
+        block_versions={"technical.video": "1.0.0"},
+    )
+    repo.replace_embedded_block(
+        "t1", "a1", "rep1", "v1", _meta("exif"), [_part("exif", 0, [{"path": "M", "value": "x"}])]
+    )
+
+    copied = repo.copy_embedded_blocks("t1", "a1", "rep1", "v1", "a2", "rep9", "v7")
+
+    assert copied == 2
+    metas = repo.list_embedded_block_metas("t1", "a2", "rep9", "v7")
+    assert [m["standard"] for m in metas] == ["exif", "mediainfo"]
+    media = repo.get_embedded_block("t1", "a2", "rep9", "v7", "mediainfo")
+    assert [f["path"] for f in media["fields"]] == ["A", "B"]
+    assert media["named"]["technical.video"]["width"] == 1920
+    assert media["representation_id"] == "rep9"
+    assert repo.get_embedded_block("t1", "a1", "rep1", "v1", "mediainfo") is not None
+
+
+def test_copying_nothing_is_fine(repo):
+    assert repo.copy_embedded_blocks("t1", "a1", "rep1", "v1", "a2", "rep9", "v7") == 0
 
 
 def test_metas_listing_excludes_parts_and_other_versions(repo):
-    repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1", "a1", "rep1", 1, _meta("exif"), [_part("exif", 0, [{"path": "A", "value": "1"}])]
     )
-    repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1", "a1", "rep1", 1, _meta("iptc"), [_part("iptc", 0, [{"path": "B", "value": "2"}])]
     )
-    repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1",
         "a1",
         "rep1",
@@ -128,8 +246,8 @@ def test_metas_listing_excludes_parts_and_other_versions(repo):
 
 def test_version_prefix_is_hash_terminated(repo):
     """v1 listing must not pick up v12 blocks (EMB#1# vs EMB#12#…)."""
-    repo.put_embedded_block("t1", "a1", "rep1", 1, _meta("exif"), [])
-    repo.put_embedded_block("t1", "a1", "rep1", 12, _meta("exif", version=12), [])
+    repo.replace_embedded_block("t1", "a1", "rep1", 1, _meta("exif"), [])
+    repo.replace_embedded_block("t1", "a1", "rep1", 12, _meta("exif", version=12), [])
 
     metas = repo.list_embedded_block_metas("t1", "a1", "rep1", 1)
 
@@ -148,7 +266,7 @@ def test_get_asset_tree_excludes_embedded_rows(repo):
         "a1",
         {"representation_id": "rep1", "purposes": ["master"], "structure": "single_file"},
     )
-    repo.put_embedded_block(
+    repo.replace_embedded_block(
         "t1",
         "a1",
         "rep1",

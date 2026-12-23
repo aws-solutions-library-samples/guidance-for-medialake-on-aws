@@ -111,7 +111,7 @@ packages = ["src/media_lake_layers"]
 include = ["src", "pyproject.toml", "README.md"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "shared-utilities/tests", "media-processing/tests", "data-access/tests", "opensearch-client/tests", "neptune-client/tests"]
+testpaths = ["tests", "shared-utilities/tests", "opensearch-client/tests", "neptune-client/tests"]
 python_files = ["test_*.py"]
 # importlib mode lets multiple members ship a `tests` package without
 # module-path collisions when the whole workspace is run from the root.

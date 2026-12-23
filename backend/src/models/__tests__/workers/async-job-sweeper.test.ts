@@ -55,7 +55,15 @@ vi.mock('@aws-lambda-powertools/metrics', () => ({
     MetricUnit: { Count: 'Count' },
 }));
 
-const { handler, hasLiveLease } = await import('../../workers/async-job-sweeper/index.js');
+const { handler: middyHandler, hasLiveLease } = await import(
+    '../../workers/async-job-sweeper/index.js'
+);
+// The middy-wrapped handler takes `{ signal }` as its third argument, not a callback.
+const handler = (
+    event: Parameters<typeof middyHandler>[0],
+    context: Parameters<typeof middyHandler>[1],
+    _callback?: unknown,
+) => middyHandler(event, context, { signal: new AbortController().signal });
 
 const NOW = Date.parse('2026-11-04T04:00:00.000Z');
 const PAST = '2026-11-04T03:30:00.000Z';

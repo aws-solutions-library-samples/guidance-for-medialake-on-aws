@@ -1,0 +1,13 @@
+{
+  "id": "agents",
+  "name": "Agents",
+  "icon": "MessagesSquare",
+  "description": "Chat with the assistant: your conversations on the left, the selected one beside them.",
+  "version": "1.0.0",
+  "entry": "src/index.tsx",
+  "scopes": ["agents:read", "agents:invoke", "assets:read", "search:read"],
+  "handles": [],
+  "example": false,
+  "accent": "violet",
+  "tagline": "Ask, find and act in chat"
+}

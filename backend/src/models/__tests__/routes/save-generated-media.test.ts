@@ -5,7 +5,7 @@
  * rather than leaving some outputs registered with provenance and others not.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RequestContext } from '../../api/router.js';
+import type { RequestContext } from '@medialake/utilities';
 
 const calls: string[] = [];
 const mockGetJob = vi.fn();

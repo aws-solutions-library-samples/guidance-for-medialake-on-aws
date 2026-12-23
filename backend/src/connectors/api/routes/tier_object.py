@@ -21,8 +21,6 @@ Answers 202 once the command is on the connector's queue.
 
 from __future__ import annotations
 
-import json
-
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError
 from aws_lambda_powertools.metrics import MetricUnit
 from domain.tiering import TIER_COMMANDS, tiering_settings
@@ -31,6 +29,7 @@ from pydantic import Field, model_validator
 from shared_utilities import get_current_context, json_response
 from shared_utilities.exceptions import MediaLakeError, NotFoundError
 from shared_utilities.models import BaseRequest
+from shared_utilities.sqs_send import send_message
 
 from handler import _get_sqs_client, app, logger, metrics, repository, tracer
 
@@ -128,9 +127,11 @@ def tier_object(connector_id: str):
         "tenantId": ctx.tenant_id,
         "requestedBy": ctx.user_id,
     }
-    _get_sqs_client().send_message(
-        QueueUrl=queue_url,
-        MessageBody=json.dumps({k: v for k, v in message.items() if v is not None}),
+    send_message(
+        queue_url,
+        {k: v for k, v in message.items() if v is not None},
+        tenant_id=ctx.tenant_id,
+        client=_get_sqs_client(),
     )
     metrics.add_metric(name="TierObjectRequested", unit=MetricUnit.Count, value=1)
     logger.info(

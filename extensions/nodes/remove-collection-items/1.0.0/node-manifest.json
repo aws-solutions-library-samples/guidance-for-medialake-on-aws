@@ -1,0 +1,168 @@
+{
+  "node_id": "remove-collection-items",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "collections",
+  "title": "Remove Collection Items",
+  "description": "Removes items from a collection by reference key, asset id or reference. The assets themselves are untouched.",
+  "icon": "trash-2",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "connections": {
+    "inputs": [
+      {
+        "name": "upstream_result",
+        "kinds": [
+          "any"
+        ],
+        "label": "Upstream Result",
+        "description": "Output from the upstream node. May carry collection_id, items or rows the Source Path parameters read."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "removed",
+        "kinds": [
+          "data"
+        ],
+        "label": "Removed",
+        "description": "collection_id, results, summary {removed, skipped, failed} and ref_keys.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "collection_id",
+            "type": "string",
+            "description": "The collection's id."
+          },
+          {
+            "path": "ref_keys",
+            "type": "array",
+            "description": "The reference keys that were sent."
+          },
+          {
+            "path": "truncated",
+            "type": "boolean",
+            "description": "True when Remove All stopped at Max Items with more left."
+          },
+          {
+            "path": "results",
+            "type": "array",
+            "description": "One answer per key: status removed, skipped or failed."
+          },
+          {
+            "path": "summary",
+            "type": "object",
+            "description": "Counts of what happened."
+          },
+          {
+            "path": "summary.removed",
+            "type": "number",
+            "description": "Items removed."
+          },
+          {
+            "path": "summary.skipped",
+            "type": "number",
+            "description": "Keys that were not members."
+          },
+          {
+            "path": "summary.failed",
+            "type": "number",
+            "description": "Keys the API could not remove."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Structured NodeError when the Collections API refuses the call or is unreachable.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "collectionId",
+      "type": "text",
+      "label": "Collection",
+      "description": "The collection's id. Empty reads collection_id from the upstream node's output.",
+      "input_mode": "either",
+      "allow_expression": true,
+      "face": true
+    },
+    {
+      "name": "items",
+      "type": "json",
+      "value_schema": {
+        "type": [
+          "array",
+          "object",
+          "string"
+        ]
+      },
+      "label": "Items",
+      "description": "What to use, as a JSON list. Each entry is an asset id, a reference ({kind: asset | asset_segment | entity, ...}), a collection item, or an object with assetId (or entityId) and an extent or start/end in seconds. Empty reads Items Source Path.",
+      "input_mode": "either",
+      "allow_expression": true,
+      "face": false
+    },
+    {
+      "name": "itemsSourcePath",
+      "type": "text",
+      "label": "Items Source Path",
+      "description": "Dot-path into the upstream output to a list of items, read when Items is empty. A row with a start and end in seconds and no asset id is a part of the run's subject asset.",
+      "face": true
+    },
+    {
+      "name": "removeAll",
+      "type": "boolean",
+      "label": "Remove All",
+      "description": "Remove every item of the collection, up to Max Items. Ignores Items.",
+      "default": false,
+      "face": true
+    },
+    {
+      "name": "maxItems",
+      "type": "number",
+      "label": "Max Items",
+      "description": "Most items Remove All removes (1-5000).",
+      "default": 1000,
+      "integer": true,
+      "min": 1,
+      "max": 5000,
+      "visible_when": {
+        "field": "removeAll",
+        "equals": true
+      },
+      "face": false
+    },
+    {
+      "name": "failOnItemErrors",
+      "type": "boolean",
+      "label": "Fail On Item Errors",
+      "description": "Fail the step when any entry could not be removed.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "collection",
+    "items",
+    "assets",
+    "segments",
+    "remove"
+  ],
+  "write_scope": "shared_resource",
+  "map_compatible": false
+}

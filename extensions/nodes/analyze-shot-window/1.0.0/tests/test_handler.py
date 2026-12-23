@@ -32,7 +32,7 @@ from handler import (
 )
 from node_middleware import NodeContext, NodeInput, NodeTransientError
 
-PROMPT = {"promptId": "shot-window-enrichment-prompt", "alias": "latest"}
+PROMPT = {"promptId": "shot-window-enrichment-prompt", "range": "^1"}
 MODEL = {"kind": "providerModel", "providerId": "bedrock", "providerModelId": "a-vision-model"}
 
 
@@ -232,47 +232,49 @@ def run(win: dict[str, Any], models: FakeModels, **overrides: Any) -> dict[str, 
     return run_ctx(win, models, **overrides)[1]
 
 
-class TestTheSlotsTheModelActuallyReceives:
-    def test_frames_and_labels_are_objects_keyed_by_slot(self) -> None:
-        """Objects, not arrays: `{{frames.0}}` on a list renders empty and the image
-        vanishes while the call still succeeds and still bills."""
+class TestTheVariablesTheModelActuallyReceives:
+    def test_frames_are_grouped_per_shot_in_window_order(self) -> None:
+        """The v3 prompt loops over `shots`: one entry per shot, its frames as images,
+        the context shot flagged."""
         models = FakeModels([doc(1), doc(2)])
         run(window([1, 2], context=0), models)
-        slots = models.calls[0]["prompt"]["slots"]
-        assert isinstance(slots["frames"], dict)
-        assert isinstance(slots["labels"], dict)
-        assert sorted(slots["frames"]) == ["f0", "f1", "f2"]
-        assert sorted(slots["labels"]) == ["f0", "f1", "f2"]
+        variables = models.calls[0]["prompt"]["variables"]
+        shots = variables["shots"]
+        assert [shot["shotId"] for shot in shots] == ["0", "1", "2"]
+        assert [shot["context"] for shot in shots] == [True, False, False]
+        assert all(len(shot["frames"]) == 1 for shot in shots)
+        assert "frames" not in variables and "labels" not in variables
 
     def test_every_frame_is_presigned_to_an_https_url(self) -> None:
         """A provider cannot fetch s3://; the Models Service would substitute a text
         apology and the model would answer about frames it never saw."""
         models = FakeModels([doc(1)])
         run(window([1]), models)
-        for url in models.calls[0]["prompt"]["slots"]["frames"].values():
-            assert url.startswith("https://")
+        for shot in models.calls[0]["prompt"]["variables"]["shots"]:
+            for url in shot["frames"]:
+                assert url.startswith("https://")
 
-    def test_labels_and_frames_share_their_keys_exactly(self) -> None:
-        """A label without its frame, or the reverse, misattributes every image after it."""
-        models = FakeModels([doc(1), doc(2)])
-        run(window([1, 2], context=0), models)
-        slots = models.calls[0]["prompt"]["slots"]
-        assert set(slots["frames"]) == set(slots["labels"])
+    def test_several_frames_of_one_shot_stay_together(self) -> None:
+        models = FakeModels([doc(1)])
+        win = window([1])
+        win["frames"].append(frame("f1", 1))
+        run(win, models)
+        (shot,) = models.calls[0]["prompt"]["variables"]["shots"]
+        assert len(shot["frames"]) == 2
 
-    def test_the_window_metadata_slots_are_strings(self) -> None:
+    def test_the_window_metadata_variables_are_strings(self) -> None:
         models = FakeModels([doc(7)])
         run(window([7], context=6, index=3), models)
-        slots = models.calls[0]["prompt"]["slots"]
-        assert slots["window_index"] == "3"
-        assert slots["required_shot_ids"] == "7"
-        assert slots["context_shot_id"] == "6"
+        variables = models.calls[0]["prompt"]["variables"]
+        assert variables["window_index"] == "3"
+        assert variables["required_shot_ids"] == "7"
+        assert variables["context_shot_id"] == "6"
 
-    def test_the_first_window_says_none_for_its_context(self) -> None:
-        """'none' rather than an empty string: the prompt prints it, and an empty value
-        reads as a missing slot rather than as an absent context."""
+    def test_the_first_window_has_an_empty_context(self) -> None:
+        """Empty, so the prompt's `{{#if context_shot_id}}` block renders nothing."""
         models = FakeModels([doc(1)])
         run(window([1]), models)
-        assert models.calls[0]["prompt"]["slots"]["context_shot_id"] == "none"
+        assert models.calls[0]["prompt"]["variables"]["context_shot_id"] == ""
 
     def test_the_transcript_is_passed_through_verbatim(self) -> None:
         """Passed, not re-rendered. `shot-window-plan` 2.1.0 already wrote it in the frame
@@ -281,14 +283,14 @@ class TestTheSlotsTheModelActuallyReceives:
         block = "[12.00s -> 13.50s] spk_0: we should go inside"
         models = FakeModels([doc(1)])
         run(window([1], transcript=block), models)
-        assert models.calls[0]["prompt"]["slots"]["transcript"] == block
+        assert models.calls[0]["prompt"]["variables"]["transcript"] == block
 
     def test_a_silent_window_sends_an_empty_transcript_rather_than_omitting_it(self) -> None:
         """The prompt's transcript segment is conditional, so empty renders nothing and
         the judgement is the pictures-only one."""
         models = FakeModels([doc(1)])
         run(window([1], transcript=""), models)
-        assert models.calls[0]["prompt"]["slots"]["transcript"] == ""
+        assert models.calls[0]["prompt"]["variables"]["transcript"] == ""
 
     def test_a_window_from_the_previous_planner_still_compiles(self) -> None:
         """A `shot-window-plan` 2.0.0 window carries no `transcript` key at all. Defaulted
@@ -298,7 +300,7 @@ class TestTheSlotsTheModelActuallyReceives:
         win = window([1])
         assert "transcript" not in win
         run(win, models)
-        assert models.calls[0]["prompt"]["slots"]["transcript"] == ""
+        assert models.calls[0]["prompt"]["variables"]["transcript"] == ""
 
     def test_no_messages_are_ever_sent(self) -> None:
         """`input.messages` is ignored when a prompt is compiled, so anything put there is
@@ -321,7 +323,7 @@ class TestTheSlotsTheModelActuallyReceives:
         models = FakeModels([doc(1)])
         run(window([1]), models)
         ref = models.calls[0]["prompt"]["promptRef"]
-        assert ref == {"promptId": PROMPT["promptId"], "alias": "latest"}
+        assert ref == {"promptId": PROMPT["promptId"], "range": "^1"}
 
 
 class TestTheCeiling:
@@ -629,11 +631,11 @@ class TestRefusals:
         with pytest.raises(AnalyzeShotWindowError, match="s3:// or https://"):
             run(win, models)
 
-    def test_a_frame_without_a_slot_key_raises(self) -> None:
+    def test_a_frame_without_a_shot_id_raises(self) -> None:
         models = FakeModels([doc(1)])
         win = window([1])
-        win["frames"][0]["slot"] = ""
-        with pytest.raises(AnalyzeShotWindowError, match="no slot key"):
+        del win["frames"][0]["shot_id"]
+        with pytest.raises(AnalyzeShotWindowError, match="no shot_id"):
             run(win, models)
 
     def test_an_https_frame_passes_through_unsigned(self) -> None:
@@ -641,7 +643,7 @@ class TestRefusals:
         win = window([1])
         win["frames"][0]["s3_uri"] = "https://cdn.invalid/frame.jpg"
         run(win, models)
-        assert models.calls[0]["prompt"]["slots"]["frames"]["f0"] == "https://cdn.invalid/frame.jpg"
+        assert models.calls[0]["prompt"]["variables"]["shots"][0]["frames"] == ["https://cdn.invalid/frame.jpg"]
 
 
 class TestTheTransport:
@@ -790,9 +792,9 @@ class TestWhichFailuresAreRetried:
             (lambda w: w.update(frames=[]), "no frames"),
             (lambda w: w.update(shot_ids=[]), "no required shot_ids"),
             (lambda w: w["frames"][0].update(s3_uri="/tmp/f.jpg"), "s3:// or https://"),
-            (lambda w: w["frames"][0].update(slot=""), "no slot key"),
+            (lambda w: w["frames"][0].pop("shot_id"), "no shot_id"),
         ],
-        ids=["frameless", "no-shot-ids", "bad-uri", "no-slot"],
+        ids=["frameless", "no-shot-ids", "bad-uri", "no-shot-id"],
     )
     def test_a_deterministic_problem_is_not_retryable(self, mutate: Any, match: str) -> None:
         """These answer the same way on every attempt; retrying only spends the money
@@ -902,7 +904,7 @@ class TestTheAnswerIsLoggedBeforeFailing:
 
 
 class TestAttribution:
-    def test_the_spend_is_attributed_to_the_prompt_and_alias(self) -> None:
+    def test_the_spend_is_attributed_to_the_prompt_and_binding(self) -> None:
         """Without this the tokens are still billed, just not traceable to a prompt
         version — a silent loss, since the node's answer is unaffected."""
         models = FakeModels([doc(1)])
@@ -910,7 +912,7 @@ class TestAttribution:
         calls = ctx.record_model_invocation_from_result.calls
         assert len(calls) == 1
         assert calls[0]["prompt_id"] == PROMPT["promptId"]
-        assert calls[0]["prompt_alias"] == PROMPT["alias"]
+        assert calls[0]["prompt_alias"] == PROMPT["range"]
         assert calls[0]["result"]["usage"]["inputTokens"] == 17452
 
     def test_a_handed_off_invocation_attributes_nothing_yet(self) -> None:
@@ -955,81 +957,42 @@ def test_the_handler_has_no_provider_sdk_imports() -> None:
 # ---------------------------------------------------------------------------
 
 
-class TestTheSlotMapping:
-    """Why this config exists at all.
+class TestTheVariableMapping:
+    """The node supplies every variable it computes under its own name (the manifest's
+    `supplied_variables`, which the pipeline save check counts as supplied). `variables`
+    is an optional rename for a prompt variant."""
 
-    `create_pipeline` validates that a node supplies every slot its prompt declares
-    required-with-no-default, and it reads the KEYS of this map. 1.0.0 computed its slots
-    and declared nothing, so every shipped pipeline binding it was refused with PIPE_020
-    on `frames`, `labels` and `required_shot_ids`. The platform's only other injection
-    route, `imageSlot`, names ONE slot and cannot describe five.
-    """
-
-    def test_the_default_is_the_identity_mapping(self) -> None:
-        """A hand-built pipeline needs no config: the defaults are the slot names the
-        shipped prompt declares."""
+    def test_the_default_supplies_every_computed_variable(self) -> None:
         models = FakeModels([doc(1)])
         run(window([1]), models)
-        slots = models.calls[0]["prompt"]["slots"]
-        assert sorted(slots) == [
-            "context_shot_id",
-            "frames",
-            "labels",
-            "required_shot_ids",
-            "transcript",
-            "window_index",
-        ]
-        assert sorted(slots["frames"]) == ["f0"]
+        variables = models.calls[0]["prompt"]["variables"]
+        assert sorted(variables) == sorted(handler_module.SUPPLIED_VARIABLES)
 
-    def test_an_explicit_identity_mapping_behaves_the_same(self) -> None:
+    def test_a_prompt_variant_can_rename_a_variable_without_a_node_version(self) -> None:
         models = FakeModels([doc(1)])
-        run(window([1]), models, slots=dict(handler_module.DEFAULT_SLOT_MAP))
-        assert sorted(models.calls[0]["prompt"]["slots"]) == sorted(handler_module.DEFAULT_SLOT_MAP)
-
-    def test_a_prompt_variant_can_rename_a_slot_without_a_node_version(self) -> None:
-        """The point of the indirection: the prompt's slot NAMES are no longer hardcoded
-        in the handler."""
-        models = FakeModels([doc(1)])
-        run(
-            window([1]),
-            models,
-            slots={"images": "frames", "captions": "labels"},
-        )
-        slots = models.calls[0]["prompt"]["slots"]
-        assert sorted(slots) == ["captions", "images"]
-        assert sorted(slots["images"]) == ["f0"]
-        assert sorted(slots["captions"]) == ["f0"]
+        run(window([1]), models, variables={"windows": "shots"})
+        variables = models.calls[0]["prompt"]["variables"]
+        assert "windows" in variables and "shots" not in variables
+        assert variables["windows"][0]["shotId"] == "1"
 
     def test_a_value_the_node_does_not_compute_is_refused_with_the_options(self) -> None:
         models = FakeModels([doc(1)])
         with pytest.raises(AnalyzeShotWindowError, match="does not compute"):
-            run(window([1]), models, slots={"frames": "frames", "x": "nope"})
-
-    def test_a_mapping_without_frames_is_refused(self) -> None:
-        """Not pedantry: a prompt compiled with no `frames` renders every image segment
-        empty, so the call succeeds, bills, and judges boundaries on the labels alone."""
-        models = FakeModels([doc(1)])
-        with pytest.raises(AnalyzeShotWindowError, match="no \\['frames'\\]"):
-            run(window([1]), models, slots={"labels": "labels"})
-
-    def test_a_mapping_without_labels_is_refused(self) -> None:
-        models = FakeModels([doc(1)])
-        with pytest.raises(AnalyzeShotWindowError, match="no \\['labels'\\]"):
-            run(window([1]), models, slots={"frames": "frames"})
+            run(window([1]), models, variables={"x": "nope"})
 
     def test_a_non_mapping_is_refused(self) -> None:
         models = FakeModels([doc(1)])
         with pytest.raises(AnalyzeShotWindowError, match="must be a map"):
-            run(window([1]), models, slots="frames")
+            run(window([1]), models, variables="frames")
 
-    def test_the_manifest_default_matches_the_code(self) -> None:
-        """Two statements of one mapping drift, and the drift is silent: a default the
-        validator reads but the handler does not honour."""
+    def test_the_manifest_declares_the_supplied_variables(self) -> None:
+        """Two statements of one list drift silently: the save check reads the manifest,
+        the handler computes the values."""
         manifest = json.loads(
             (Path(__file__).resolve().parents[1] / "node-manifest.json").read_text()
         )
-        declared = next(p for p in manifest["parameters"] if p["name"] == "slots")["default"]
-        assert declared == handler_module.DEFAULT_SLOT_MAP
+        declared = sorted(v["name"] for v in manifest["supplied_variables"])
+        assert declared == sorted(handler_module.SUPPLIED_VARIABLES)
 
     def test_the_manifest_declares_this_version(self) -> None:
         manifest = json.loads(

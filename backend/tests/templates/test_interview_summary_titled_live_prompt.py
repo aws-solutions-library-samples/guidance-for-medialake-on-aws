@@ -39,11 +39,11 @@ def _manifest() -> dict:
 
 
 def _schema() -> dict:
-    return _body()["draft"]["outputContract"]["jsonSchema"]
+    return _body()["draft"]["output"]["schema"]
 
 
 def _templates() -> str:
-    return "\n".join(s["templateBody"] for s in _body()["draft"]["segments"])
+    return _body()["draft"]["body"]
 
 
 _VALID = {
@@ -75,13 +75,13 @@ def test_the_manifest_names_its_own_tenant_prompt() -> None:
 
 
 def test_the_slots_are_the_untitled_prompt_s() -> None:
-    slots = {s["name"] for s in _body()["draft"]["slots"]}
-    assert slots == set(SLOTS) == {s["name"] for s in _body(BASE, "1.0.0")["draft"]["slots"]}
-    assert set(re.findall(r"\{\{(\w+)\}\}", _templates())) == set(SLOTS)
+    slots = {s["name"] for s in _body()["draft"]["variables"]}
+    assert slots == set(SLOTS) == {s["name"] for s in _body(BASE, "1.0.0")["draft"]["variables"]}
+    assert (set(re.findall(r"\{\{(\w+)\}\}", _templates())) - {"outputSchema"}) == set(SLOTS)
 
 
-def test_no_segment_is_cached() -> None:
-    assert all(s["cacheable"] is False for s in _body()["draft"]["segments"])
+def test_the_prompt_is_not_cached() -> None:
+    assert _body()["draft"]["cache"] == "off"
 
 
 def test_the_contract_adds_a_bounded_title() -> None:
@@ -90,7 +90,7 @@ def test_the_contract_adds_a_bounded_title() -> None:
     assert schema["required"] == ["description", "title", "participants"]
     title = schema["properties"]["title"]
     assert (title["minLength"], title["maxLength"]) == (10, 120)
-    base = _body(BASE, "1.0.0")["draft"]["outputContract"]["jsonSchema"]["properties"]
+    base = _body(BASE, "1.0.0")["draft"]["output"]["schema"]["properties"]
     assert schema["properties"]["description"] == base["description"]
     assert schema["properties"]["participants"] == base["participants"]
 
@@ -116,8 +116,7 @@ def test_stub_answers_fail_the_contract(answer: dict) -> None:
 
 
 def test_the_rules_ask_for_a_title_of_the_whole_interview() -> None:
-    system = next(s for s in _body()["draft"]["segments"] if s["segmentId"] == "system")
-    text = system["templateBody"]
+    text = _body()["draft"]["body"]
     assert "THE TITLE: THE WHOLE INTERVIEW IN A FEW WORDS" in text
     assert "never five or more" in text
     assert "PLACEHOLDER IS REJECTED" in text

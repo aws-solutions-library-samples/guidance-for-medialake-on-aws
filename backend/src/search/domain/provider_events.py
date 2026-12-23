@@ -19,6 +19,7 @@ This module is pure: no AWS imports.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from shared_utilities import EventTypes
 
@@ -34,6 +35,12 @@ class SearchProviderRequested:
     performed_by: str = ""
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SEARCH_PROVIDER_REQUESTED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "added",
+        "resource_type": "search_provider",
+        "resource_id": "provider_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -45,6 +52,12 @@ class SearchProviderDeletionRequested:
     performed_by: str = ""
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SEARCH_PROVIDER_DELETION_REQUESTED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "search_provider",
+        "resource_id": "provider_id",
+        "actor_id": "performed_by",
+    }
 
 
 @dataclass
@@ -62,6 +75,9 @@ class SearchProviderSyncRequested:
     poll_job_id: str = ""
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SEARCH_PROVIDER_SYNC_REQUESTED, init=False)
+    #: Doubles as the worker's self-repost poll tick while a job runs, so a
+    #: declaration here would log one activity row per status check, not per act.
+    activity: ClassVar[None] = None
 
 
 @dataclass
@@ -72,6 +88,11 @@ class SearchProviderReady:
     documents_indexed: int = 0
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SEARCH_PROVIDER_READY, init=False)
+    activity: ClassVar[dict] = {
+        "action": "enabled",
+        "resource_type": "search_provider",
+        "resource_id": "provider_id",
+    }
 
 
 @dataclass
@@ -82,6 +103,12 @@ class SearchProviderFailed:
     error: str = ""
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SEARCH_PROVIDER_FAILED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "failed",
+        "resource_type": "search_provider",
+        "resource_id": "provider_id",
+        "severity": "warning",
+    }
 
 
 @dataclass
@@ -91,3 +118,8 @@ class SearchProviderDeleted:
     knowledge_base_id: str = ""
     source: str = field(default=SOURCE, init=False)
     detail_type: str = field(default=EventTypes.SEARCH_PROVIDER_DELETED, init=False)
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "search_provider",
+        "resource_id": "provider_id",
+    }

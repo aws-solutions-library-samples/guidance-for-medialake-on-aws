@@ -33,19 +33,15 @@ review and would otherwise be re-introduced silently:
 * `UpdateBlockRequest.rename-namespace.invalid` — renaming a Block namespace,
   which is the wire identifier the `_block` stamp, grants and mapping paths are
   built from.
-* `CacheKeyInputs.profile-ids-only.invalid` — a cache key without the mount-table
-  digest, i.e. the key that could not see a profile edit.
 * `UpdateFieldPresentationRequest.semantic-attribute.invalid` — a semantic
   attribute on the update path.
 
 WHAT THIS TEST DELIBERATELY DOES NOT CLAIM
 ------------------------------------------
-Three rules are **server** rules that no JSON Schema can express, so their
+Two rules are **server** rules that no JSON Schema can express, so their
 fixtures are stored as *legal shapes* and this file only pins the shape:
-opacity of a supplied `fieldId` (`SCHEMA-040`), a mount tightening a capability
-flag (since `tightenings` is free-form), and the class-9
-`(plane, position)` collision (`SCHEMA-056`, which needs the rest of the mount
-table). Those belong to the provider suite, and the corpus gives it a concrete
+opacity of a supplied `fieldId` (`SCHEMA-040`), and a member tightening a
+capability flag (since `tightenings` is free-form). Those belong to the provider suite, and the corpus gives it a concrete
 input and a concrete expected `Problem` body to assert against.
 """
 
@@ -199,43 +195,29 @@ class TestContractInvariantsAreExpressedInTheSpec:
         assert set(ref.get("required", [])) == {"fieldId", "name"}
         assert "major" not in props, "there is no FieldVersion, so a reference has no major"
 
-    def test_cache_key_inputs_require_the_mount_table_digest(self) -> None:
-        required = set(COMPONENTS["CacheKeyInputs"].get("required", []))
-        assert "mountTableDigest" in required, (
-            "the compilation cache key must cover the effective mount table, or a profile "
-            "edit cannot invalidate it"
-        )
-        assert "tenantId" in required
-
-    def test_mount_supports_both_kinds(self) -> None:
-        kind = COMPONENTS["Mount"]["properties"]["kind"]
-        assert set(kind["enum"]) == {"path", "slot"}, (
-            "a slot mount is keyed relatively so it materialises at every mount of its parent block"
-        )
-
-    def test_conflict_class_9_has_an_error_code(self) -> None:
+    def test_there_is_no_profile_mount_axis_or_composition_in_the_spec(self) -> None:
         raw = SPEC_PATH.read_text(encoding="utf-8")
-        assert "SCHEMA-056" in raw, "class 9 needs a distinct code"
+        for gone in ("/schemas/profiles", "/schemas/axes", "/schemas/compositions", "mountId"):
+            assert gone not in raw, f"{gone} is still in the contract"
+        for component in ("Mount", "SchemaProfile", "Axis", "CacheKeyInputs", "ResolveRequest"):
+            assert component not in COMPONENTS, component
+
+    def test_the_impact_route_replaces_the_dependents_route(self) -> None:
+        assert "/v1/schemas/blocks/{blockId}/impact" in SPEC["paths"]
+        assert "/v1/schemas/blocks/{blockId}/dependents" not in SPEC["paths"]
 
     def test_version_status_separates_draft_from_active(self) -> None:
         """The ACTION is `publish`; the resulting STATE is `active`.
 
-        `superseded` is deliberately absent — in V2 the pinnable unit is the
-        major and mounts legitimately pin older ones, so a newer major does not
-        supersede an older one. The full table lives in
-        `contracts/schema/lifecycle.json` and is gated by
+        `superseded` marks an older row of a major whose newer minor or patch is live.
+        The full table lives in `contracts/schema/lifecycle.json` and is gated by
         `test_lifecycle_contract.py`.
         """
         enum = set(COMPONENTS["VersionStatus"]["enum"])
-        assert {"draft", "active", "deprecated", "archived"} == enum
-        assert "superseded" not in enum
+        assert {"draft", "active", "superseded", "deprecated", "archived"} == enum
 
-    def test_no_delete_action_is_advertised(self) -> None:
-        """Req 21.3: mount removal is `schemas:update`, not a delete action.
-
-        Checks the declared permissions rather than grepping the file, so the
-        prose that *explains* the absence does not trip the guard.
-        """
+    def test_the_delete_permission_is_the_only_delete_action_advertised(self) -> None:
+        """Delete covers what was never published: a block, a field no published version uses."""
         declared: set[str] = set()
         for ops in SPEC["paths"].values():
             for verb, op in ops.items():
@@ -244,12 +226,8 @@ class TestContractInvariantsAreExpressedInTheSpec:
                 perm = op.get("x-required-permission")
                 if perm:
                     declared.add(perm)
-        assert not any(p.endswith(":delete") for p in declared), (
-            f"a delete action is advertised: {sorted(declared)}"
-        )
-        removal = SPEC["paths"]["/v1/schemas/profiles/{profileId}/mounts/{mountId}"]["delete"]
-        assert removal["x-required-permission"] == "schemas:update", (
-            "removing a mount is an edit to its profile, so it takes schemas:update"
+        assert {p for p in declared if p.endswith(":delete")} <= {"schemas:delete"}, sorted(
+            declared
         )
 
     def test_request_bodies_are_closed(self) -> None:
@@ -282,13 +260,9 @@ class TestContractInvariantsAreExpressedInTheSpec:
             f"from or checked against this: {missing}"
         )
 
-    def test_mutating_profile_operations_require_if_match(self) -> None:
-        """A lost update on a mount table is a silent correctness bug."""
+    def test_mutating_config_operations_require_if_match(self) -> None:
+        """A lost update is a silent correctness bug."""
         must_guard = [
-            ("/v1/schemas/profiles/{profileId}", "patch"),
-            ("/v1/schemas/profiles/{profileId}/mounts", "post"),
-            ("/v1/schemas/profiles/{profileId}/mounts/{mountId}", "patch"),
-            ("/v1/schemas/profiles/{profileId}/mounts/{mountId}", "delete"),
             ("/v1/schemas/blocks/{blockId}/config", "patch"),
         ]
         for route, verb in must_guard:

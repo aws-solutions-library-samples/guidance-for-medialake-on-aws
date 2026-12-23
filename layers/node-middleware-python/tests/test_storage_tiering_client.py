@@ -40,11 +40,11 @@ def test_request_tier_posts_one_selector_and_returns_the_items():
     http.post.return_value = _response(
         202, {"data": {"items": [{"outcome": "queued"}], "summary": {"queued": 1}}}
     )
-    out = _accessor(http).request_tier("a-1", tier="offline", include_derived=True)
+    out = _accessor(http).request_tier("a-1", tier="offline")
     assert out["summary"] == {"queued": 1}
     url, kwargs = http.post.call_args.args[0], http.post.call_args.kwargs
     assert url == "https://asset-service.internal/v1/assets/a-1/tier"
-    assert kwargs["json"] == {"includeDerived": True, "dryRun": False, "tier": "offline"}
+    assert kwargs["json"] == {"dryRun": False, "tier": "offline"}
 
     _accessor(http).request_tier("a-1", representation_id="rep-1", storage_class="GLACIER")
     assert http.post.call_args.args[0].endswith("/v1/assets/a-1/representations/rep-1/tier")

@@ -1,0 +1,10 @@
+api_version: medialake.release/v1
+released_at: 2026-12-20
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  The Seasons table drew only each season's name. It now has a Type column (shown only when
+  the rows mix kinds), the season's number, when it first aired and how many episodes it has.
+  A column no row has a value for is left out.

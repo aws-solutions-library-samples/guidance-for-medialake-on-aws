@@ -14,6 +14,7 @@ import { ApiError } from '@/shared/api';
 import { useCollectionTypes, useDeleteCollectionType } from '../../api';
 import type { CollectionType } from '../../types';
 import { TypeEditorDialog } from './TypeEditorDialog';
+import { TypeBlockLink } from './TypeBlockLink';
 import { typeName } from '../../typeName';
 
 export function TypesAdminPage() {
@@ -76,6 +77,12 @@ export function TypesAdminPage() {
               </p>
               {type.description && (
                 <p className="truncate text-xs text-text-secondary">{type.description}</p>
+              )}
+              {type.block?.namespace && (
+                <p className="flex items-center gap-1 text-xs text-text-secondary">
+                  {t('collections:TYPES_ADMIN.BLOCK_LINK_LABEL')}
+                  <TypeBlockLink namespace={type.block.namespace} />
+                </p>
               )}
             </div>
             <div className="flex gap-1">

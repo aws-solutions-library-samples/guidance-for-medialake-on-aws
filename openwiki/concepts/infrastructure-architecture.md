@@ -4,7 +4,7 @@ title: Infrastructure Architecture (Observed CDK Graph)
 description: CDK stack hierarchy, Lambda factory profiles, SSM contracts, FGAC roles, naming, and deployment
   gates.
 status: stable
-generated: { by: "kiro", at: "2026-12-05T05:52:52.376Z" }
+generated: { by: "kiro", at: "2026-12-19T01:02:21.069Z" }
 verified:
   - by: process:validate-okf
     at: 2026-09-02T00:00:00+00:00
@@ -13,7 +13,7 @@ verified:
   - by: process:okf-quality-audit
     at: 2026-09-07T20:01:32+00:00
   - by: openwiki/0.7.1
-    at: 2026-12-05T19:47:42.063Z
+    at: 2026-12-19T01:02:21.069Z
 sources:
   - id: infra-app-py
     title: infra/app.py
@@ -146,7 +146,8 @@ mandatory, else `ValueError`). **Concurrency comes from `infrastructure.lambda` 
 `base-config.json`**, which `app.py` registers per environment as `LambdaSettings`
 (`lambda_settings.py`) for every factory to find. `provisioned_concurrency` resolves per function
 as `functions` > `categories` (`api` = the `api`/`api_parallel`/`api_max` profiles, `authorizer`) >
-`default`; defaults are authorizer 30, `media-api` 3, `assets-api` 2, `search-api` 1, everything else 0. `reserved_concurrency`
+`default`; defaults are authorizer 30, `media-api` 3, `assets-api` 2, `search-api` 1,
+`agents-gateway-interceptor` 1, everything else 0. `reserved_concurrency`
 has a global `enabled` switch, then `functions` > value set in code > `categories` > `default`.
 
 A provisioned function's `live` alias points at a version published by

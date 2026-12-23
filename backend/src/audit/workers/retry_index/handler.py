@@ -27,45 +27,26 @@ metrics = Metrics()
 processor = BatchProcessor(event_type=EventType.SQS)
 
 
-#: Which OpenSearch projection a retry message asks for. The indexer enqueues
-#: ``stream: "activity"`` when the activity-logs write failed and omits the key
-#: for the audit-logs write. Anything else is a malformed message.
-_STREAM_INDEXERS = {
-    "audit": ("index_audit_event", "audit-event"),
-    "activity": ("index_activity_event", "activity-event"),
-}
-
-
 def record_handler(record: SQSRecord) -> None:
-    """Retry indexing a single audit event into the stream the message names."""
+    """Retry indexing a single audit event into the activity-events index."""
     payload = json.loads(record.body)
     event_id = payload["event_id"]
     tenant_id = payload["tenant_id"]
-    stream = payload.get("stream") or "audit"
-    if stream not in _STREAM_INDEXERS:
-        # Raising fails this record in the partial-batch response → DLQ, instead
-        # of "retrying" by writing the wrong projection and acking.
-        raise ValueError(f"Unknown retry stream {stream!r} for event {event_id}")
-    indexer_name, resource_scope = _STREAM_INDEXERS[stream]
-    # Looked up at call time so the gateway stays patchable in tests.
-    index = getattr(search_gateway, indexer_name)
 
     audit_record = repositories.get_audit_record(tenant_id, event_id)
     if audit_record is None:
-        logger.warning(
-            "Audit record not found for retry", extra={"event_id": event_id, "stream": stream}
-        )
+        logger.warning("Audit record not found for retry", extra={"event_id": event_id})
         return
 
     try:
-        index(audit_record)
+        search_gateway.index_activity_event(audit_record)
     except FgacDenialError:
         # Non-retryable — ack message, publish denial event
         denial = FgacDenial(
             tenant_id=tenant_id,
             domain="audit",
             action="index",
-            resource_scope=resource_scope,
+            resource_scope="activity-event",
         )
         publish_event(denial)
         return  # ack — do NOT re-raise

@@ -20,9 +20,9 @@ from typing import Any
 #: ADMIN action no system set but tenant administrators (``*:*``) holds.
 FORCE_DELETE_PERMISSION = "connectors:manage"
 
-#: Rows of the connector's partition a forced delete keeps: the soft-deleted record, its
-#: sync history, and the list of connectors that copy into it.
-KEPT_SORT_KEYS = frozenset({"INFO", "COPY_TARGETS"})
+#: Rows of the connector's partition a forced delete keeps: the soft-deleted record and its
+#: sync history.
+KEPT_SORT_KEYS = frozenset({"INFO"})
 KEPT_SORT_KEY_PREFIXES = ("SYNC#",)
 
 #: ``kind`` values of the ``mayRemain`` list.
@@ -40,7 +40,7 @@ def may_remain(capabilities: Iterable[str], *, copies: bool) -> list[dict[str, A
     """What a forced delete may leave outside the platform, from the declaration.
 
     ``capabilities`` are the type's declared capabilities; ``copies`` is whether it declares
-    a ``copy_target`` (it writes into another connector's bucket).
+    a ``landing_bucket`` (it copies into a bucket of its own, which a delete keeps).
     """
     declared = set(capabilities)
     left: list[dict[str, Any]] = []
@@ -70,9 +70,9 @@ def may_remain(capabilities: Iterable[str], *, copies: bool) -> list[dict[str, A
             {
                 "kind": OPEN_UPLOADS,
                 "message": (
-                    "Unfinished multipart uploads under this connector's path in the target "
-                    "bucket were not aborted. A bucket lifecycle rule that aborts incomplete "
-                    "uploads removes them."
+                    "Unfinished multipart uploads in this connector's landing bucket were not "
+                    "aborted. The bucket's lifecycle rule aborts incomplete uploads after "
+                    "7 days."
                 ),
             }
         )

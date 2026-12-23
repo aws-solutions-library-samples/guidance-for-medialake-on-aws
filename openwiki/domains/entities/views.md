@@ -110,6 +110,63 @@ code, a dotted JSON path and a severity. Blocking findings refuse the write (`EN
 warnings are reported and allowed. The same validator runs on editor saves, the public create and update
 path, the publish gate, the wizard and AI generation, and the revalidation worker.
 
+A `relationship-table` section draws the linked entity's name, then the columns its
+`relationshipProfile.tableColumns` lists, in that order. Each column has a `source`:
+
+| Source | The cell shows | Keys |
+|---|---|---|
+| `type` | The linked entity's type name, for a table that mixes types. | none |
+| `target` | A field of the linked entity. | `fields` |
+| `edge` | A field of the link. | `fields` |
+| `length` | The time between a start and an end field of the linked entity. | `fields` (start), `endFields` |
+| `linked` | Who made the link, and when. | none |
+
+`fields` and `endFields` are lists tried in order, and the cell shows the first that has a value, so one
+"Start" column serves interviews (`startTime`), stories (`startAt`) and events (`startsAt`). Every column
+takes an optional `label` for its header. A table holds at most 12 columns and a list at most 6 names. A
+profile without `tableColumns` draws one `edge` column per `edgeFields` entry. No column is added that
+the definition does not list, so who made a link shows only when a `linked` column is authored. While
+`hideEmptyFields` is on, a field column no loaded row fills is left out, and so is the `type` column
+while every loaded row is one type.
+
+The table measures its own width, not the window's
+(`frontend/src/features/entities/view-renderer/relationships/RelationshipTableSection.tsx`). Under
+30rem it draws no header row: each row is the name on its own line, then each value that is not empty
+with its column header in front of it. A time inside an interview's range, from its start up to its
+end, is a link that opens the programme there; the end itself is text. An empty cell is a dash that
+reads "Not recorded". A value that is an instant, such as a story's start, is drawn as the reader's
+local date and time; a calendar day stays a date. A group with one member left on the page, because
+the others hid themselves when empty, does not draw its label above that member
+(`frontend/src/features/entities/view-renderer/GroupBand.tsx`).
+
+A section with no `label` takes a default heading
+(`frontend/src/features/entities/view-renderer/sectionHeading.ts`): a relationship list its
+relationship's default, a fields section bound to one field that field's humanized name, any other
+fields section "Details", and `entity-graph` or `graph-launcher` "Related entities". Only a section
+with none of these reads the fallback word "Section".
+
+The semantic stage judges the list in `backend/src/entities/domain/view_semantics.py`: an `edge` name
+the relationship does not declare is `ENTITYVIEW-028`, the same rule as `edgeFields`; a `target` or
+`length` list (start or end) in which no name is declared by any entity type the rows can be is
+`ENTITYVIEW-049`, and one declared name is enough, since the others are alternatives for other types;
+and `tableColumns` on a component other than
+`relationship-table` is the inert-configuration warning `ENTITYVIEW-012`. The wizard prunes an `edge`
+column's unknown names the way it prunes `edgeFields` (`backend/src/entities/domain/wizard_rules.py`).
+
+For `ENTITYVIEW-049` the gate reads the field summaries of the types the rows can be, off their
+catalog rows, tenant partition first and then the system one
+(`backend/src/entities/infra/semantic_resolution.py`). It does so only when a definition authors a
+`target` or `length` column. A type with no row or no summary is not installed and is left out of the
+judgement: when every reachable type is known and none declares a name in the list the rule refuses
+(`ENTITYVIEW-049`); when some are unknown and no known type declares one it is only a warning
+(`ENTITYVIEW-050`, a separate advisory code) naming the types that were not checked, so a misspelt
+name is visible without refusing a column meant for a type installed later; when a known type
+declares one, or no reachable type is known, nothing is reported. Types are never filled in from the
+shipped catalogue. The designer draws the warning under the column's field list
+(`frontend/src/features/entity-view-builder/components/inspector/TableColumnsEditor.tsx`). The rule
+never counts `asset`: an asset is not an entity type, so a row whose counterpart is an asset has no
+entity fields to show.
+
 ### Lifecycle
 
 ```mermaid

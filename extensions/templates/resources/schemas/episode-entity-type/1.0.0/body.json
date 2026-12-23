@@ -36,11 +36,18 @@
     }
   ],
   "presentation": {
+    "fieldDisplay": [
+      { "name": "name", "show": "card", "job": "title" },
+      { "name": "slug", "show": "card" },
+      { "name": "episodeNumber", "show": "card", "job": "subtitle" },
+      { "name": "synopsis", "show": "card" },
+      { "name": "airDate", "show": "card" },
+      { "name": "runtimeMinutes", "show": "card" },
+      { "name": "productionCode", "show": "card" }
+    ],
     "icon": "film",
     "color": "violet",
     "pluralDisplayName": "Episodes",
-    "titleField": "name",
-    "subtitleField": "episodeNumber",
     "listColumns": [
       "name",
       "episodeNumber",

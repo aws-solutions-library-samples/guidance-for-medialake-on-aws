@@ -101,6 +101,7 @@ from shared_utilities.fan_out_events import (
     sanitize_fan_out_detail,
 )
 from shared_utilities.refs import RefError, owning_asset_id, parse_ref
+from shared_utilities.sqs_send import PLATFORM_TENANT, TENANT_ATTRIBUTE, send_message
 from shared_utilities.time_utils import utc_iso
 from shared_utilities.trigger_envelope import (
     TRIGGER_OUTPUT_SCHEMA,
@@ -405,6 +406,39 @@ def _identify_trigger_source(event_detail: dict[str, Any]) -> str:
     return f"{source}/{detail_type}"
 
 
+#: Origins a person starts. Every other origin (a connector, a schedule, a domain
+#: event, a webhook, a parent pipeline) names a machine in ``triggeredBy``, not a user.
+_PERSON_ORIGINS: frozenset[str] = frozenset(
+    {
+        OriginKind.MANUAL.value,
+        OriginKind.RUN_GROUP.value,
+        OriginKind.AGENT.value,
+        OriginKind.RERUN.value,
+        OriginKind.BATCH.value,
+    }
+)
+
+
+def _run_starter(detail: dict[str, Any], initiator_user_id: str) -> str:
+    """The user id of the person who started this run, ``""`` when no person did.
+
+    The explicit initiator (``detail.initiator_user_id`` / ``detail.triggered_by``,
+    which a Re-run overlays on the replayed original) wins; then, for a run a parent pipeline
+    started, the parent's own run starter (``detail.parent_run_starter``, empty when no person
+    started the parent), so a grandchild carries it too; otherwise ``origin.triggeredBy`` when
+    the origin is one a person starts.
+    """
+    if initiator_user_id:
+        return initiator_user_id
+    if detail.get("initiated_by") == "parent":
+        return str(detail.get("parent_run_starter") or "")
+    envelope = detail.get("envelope")
+    origin = envelope.get("origin") if isinstance(envelope, dict) else None
+    if not isinstance(origin, dict) or origin.get("kind") not in _PERSON_ORIGINS:
+        return ""
+    return str(origin.get("triggeredBy") or "")
+
+
 def _resolve_tenant_id(event_payload: dict[str, Any]) -> str:
     """Return the tenant that owns the triggering event, or the env fallback.
 
@@ -435,6 +469,24 @@ def _resolve_tenant_id(event_payload: dict[str, Any]) -> str:
         if isinstance(value, str) and value:
             return value
     return TENANT_ID
+
+
+def _record_tenant(record: dict[str, Any]) -> str:
+    """The tenant to stamp on a record this worker puts back on a queue.
+
+    The tenant already on the record's message attributes wins; otherwise the one the
+    event body carries, as for an execution. A record that names none is platform-scoped.
+    """
+    attributes = record.get("messageAttributes") or {}
+    stamped = (attributes.get(TENANT_ATTRIBUTE) or {}).get("stringValue")
+    if isinstance(stamped, str) and stamped.strip():
+        return stamped
+    try:
+        payload = json.loads(record.get("body") or "{}")
+    except ValueError:
+        payload = {}
+    tenant = _resolve_tenant_id(payload) if isinstance(payload, dict) else TENANT_ID
+    return tenant or PLATFORM_TENANT
 
 
 #: How the run's correlation id was obtained. Persisted on the execution row so a
@@ -603,6 +655,70 @@ def _resolve_cause_execution_from_node_run(tenant_id: str, cause: dict[str, str]
         cause["cause_execution_id"] = execution_id
 
 
+def _root_execution_id(tenant_id: str, parent_execution_id: str) -> str:
+    """The run at the top of a child run's chain, read from the parent's ``EXEC#`` row.
+
+    This worker writes ``root_execution_id`` on every run's row before the run starts
+    (:func:`_record_run_root`), so a parent row without one, or no parent row, is refused:
+    the message raises, is retried and then dead-lettered, and never starts under a
+    fresh budget. Never read from the trigger message.
+    """
+    if not EXECUTIONS_TABLE:
+        raise RuntimeError("EXECUTIONS_TABLE not configured; cannot read the parent run's root")
+    item = (
+        _get_dynamodb_resource()
+        .Table(EXECUTIONS_TABLE)
+        .get_item(
+            Key={"PK": f"TENANT#{tenant_id}", "SK": f"EXEC#{parent_execution_id}"},
+            ProjectionExpression="root_execution_id",
+            ConsistentRead=True,
+        )
+        .get("Item")
+        or {}
+    )
+    root = item.get("root_execution_id")
+    if not isinstance(root, str) or not root:
+        raise RuntimeError(
+            f"Parent run {parent_execution_id} has no recorded root; refusing to start its child"
+        )
+    return root
+
+
+def _record_run_root(
+    tenant_id: str, execution_id: str, pipeline_id: str, root_execution_id: str
+) -> None:
+    """Write the run at the top of this run's chain onto its row, BEFORE the start.
+
+    Every run gets one: its own id for a top-level run. :func:`_root_execution_id` reads it
+    when this run starts a child, and refuses a row without it, so the write is fatal to
+    the start, like :func:`_record_run_starter`. Written once (``if_not_exists``).
+    """
+    if not EXECUTIONS_TABLE:
+        raise RuntimeError("EXECUTIONS_TABLE not configured; cannot record the run's root")
+    _get_dynamodb_resource().Table(EXECUTIONS_TABLE).update_item(
+        Key={"PK": f"TENANT#{tenant_id}", "SK": f"EXEC#{execution_id}"},
+        UpdateExpression=(
+            "SET #eid = if_not_exists(#eid, :eid), #tid = if_not_exists(#tid, :tid), "
+            "#pid = if_not_exists(#pid, :pid), #type = if_not_exists(#type, :type), "
+            "#rex = if_not_exists(#rex, :rex)"
+        ),
+        ExpressionAttributeNames={
+            "#eid": "execution_id",
+            "#tid": "tenant_id",
+            "#pid": "pipeline_id",
+            "#type": "type",
+            "#rex": "root_execution_id",
+        },
+        ExpressionAttributeValues={
+            ":eid": execution_id,
+            ":tid": tenant_id,
+            ":pid": pipeline_id,
+            ":type": "EXECUTION",
+            ":rex": root_execution_id,
+        },
+    )
+
+
 def _resolve_trigger_depth(tenant_id: str, cause: dict[str, str]) -> int:
     """How many event-chained starts precede this one, within its correlation.
 
@@ -708,6 +824,8 @@ def _refs_from_domain_event(detail: dict[str, Any]) -> list[dict[str, Any]]:
 
 #: EventBridge source of the Collections domain. Only its events may name a collection subject.
 COLLECTIONS_EVENT_SOURCE = "media-lake.collections"
+#: EventBridge source of the Reviews domain.
+REVIEWS_EVENT_SOURCE = "media-lake.reviews"
 
 
 def _collection_id_from_domain_event(detail: dict[str, Any]) -> str:
@@ -1833,22 +1951,18 @@ def _requeue_single_flight_hold(record: dict[str, Any], held: SingleFlightHeld) 
     delay = hold_delay_seconds(TRIGGER_SINGLE_FLIGHT_DELAY_SECONDS)
     attributes = {
         # The shared attempt counter travels unchanged: holds do not spend it.
-        RETRY_ATTEMPT_ATTRIBUTE: {
-            "DataType": "Number",
-            "StringValue": str(_retry_attempt_of(record)),
-        },
-        SINGLE_FLIGHT_DEADLINE_ATTRIBUTE: {"DataType": "Number", "StringValue": str(int(deadline))},
-        SINGLE_FLIGHT_HOLDER_ATTRIBUTE: {
-            "DataType": "String",
-            "StringValue": held.holder or "(none)",
-        },
+        RETRY_ATTEMPT_ATTRIBUTE: str(_retry_attempt_of(record)),
+        SINGLE_FLIGHT_DEADLINE_ATTRIBUTE: str(int(deadline)),
+        SINGLE_FLIGHT_HOLDER_ATTRIBUTE: held.holder or "(none)",
     }
     try:
-        _get_sqs_client().send_message(
-            QueueUrl=queue_url,
-            MessageBody=record.get("body", ""),
-            DelaySeconds=delay,
-            MessageAttributes=attributes,
+        send_message(
+            queue_url,
+            record.get("body", ""),
+            tenant_id=_record_tenant(record),
+            attributes=attributes,
+            delay_seconds=delay,
+            client=_get_sqs_client(),
         )
     except Exception:
         logger.exception("Failed to re-queue a held start — falling back to SQS retry")
@@ -2231,16 +2345,13 @@ def _requeue_with_backoff(record: dict[str, Any], attempt: int) -> bool:
 
     delay = _retry_delay_seconds(attempt)
     try:
-        _get_sqs_client().send_message(
-            QueueUrl=queue_url,
-            MessageBody=record.get("body", ""),
-            DelaySeconds=delay,
-            MessageAttributes={
-                RETRY_ATTEMPT_ATTRIBUTE: {
-                    "DataType": "Number",
-                    "StringValue": str(attempt + 1),
-                }
-            },
+        send_message(
+            queue_url,
+            record.get("body", ""),
+            tenant_id=_record_tenant(record),
+            attributes={RETRY_ATTEMPT_ATTRIBUTE: str(attempt + 1)},
+            delay_seconds=delay,
+            client=_get_sqs_client(),
         )
     except Exception:
         logger.exception(
@@ -2570,6 +2681,62 @@ def _subject_name(detail: dict[str, Any]) -> str:
         return ""
     name = key.rstrip("/").rsplit("/", 1)[-1].strip()
     return name[:_SUBJECT_NAME_MAX]
+
+
+def _record_run_starter(tenant_id: str, execution_id: str, pipeline_id: str, user_id: str) -> None:
+    """Write the person who started this run onto the execution row, BEFORE the start.
+
+    The custom authorizer reads ``started_by_user_id`` to decide whose access a
+    collections node of this run acts with (design: pipeline-run-as). It is written before
+    ``StartExecution`` and its failure fails the start, so no node of a run a person
+    started can ever make a call while the row says nobody started it: that call would be
+    decided as the pipeline itself or its run-as, which is a different set of collections.
+
+    Written once (``if_not_exists``), like every attribute this worker owns, so a
+    redelivery cannot replace the starter. The identity keys are seeded so the row exists
+    whichever writer arrives first.
+    """
+    if not EXECUTIONS_TABLE:
+        raise RuntimeError("EXECUTIONS_TABLE not configured; cannot record who started the run")
+    table = _get_dynamodb_resource().Table(EXECUTIONS_TABLE)
+    table.update_item(
+        Key={"PK": f"TENANT#{tenant_id}", "SK": f"EXEC#{execution_id}"},
+        UpdateExpression=(
+            "SET #eid = if_not_exists(#eid, :eid), #tid = if_not_exists(#tid, :tid), "
+            "#pid = if_not_exists(#pid, :pid), #type = if_not_exists(#type, :type), "
+            "#sbu = if_not_exists(#sbu, :sbu)"
+        ),
+        ExpressionAttributeNames={
+            "#eid": "execution_id",
+            "#tid": "tenant_id",
+            "#pid": "pipeline_id",
+            "#type": "type",
+            "#sbu": "started_by_user_id",
+        },
+        ExpressionAttributeValues={
+            ":eid": execution_id,
+            ":tid": tenant_id,
+            ":pid": pipeline_id,
+            ":type": "EXECUTION",
+            ":sbu": user_id,
+        },
+    )
+
+
+def _recorded_run_starter(
+    event_payload: dict[str, Any], detail: dict[str, Any], *, parent_execution_id: str
+) -> str:
+    """The signed-in person who started this run, or ``""`` when nobody did.
+
+    Only a start the Pipelines API asked for names a person (a manual run, a run group, a
+    Re-run, an agent run for a user): those routes write ``triggered_by`` or
+    ``initiator_user_id`` from the authenticated caller. An asset or service event that
+    happens to carry such a field names nobody, and neither does a child an
+    invoke-pipeline step started: no person started that run.
+    """
+    if parent_execution_id or not _is_explicit_start(event_payload, detail):
+        return ""
+    return str(detail.get("initiator_user_id") or detail.get("triggered_by") or "").strip()
 
 
 def _stamp_execution_attributes(
@@ -3095,6 +3262,23 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
         logger.error("ENTRY_INSTANCE_IDS not configured")
         return
 
+    # A review this pipeline opened never starts it (Q28): the review events name the
+    # opening pipeline in ``detail.pipeline_id``. Acked, not requeued; another pipeline's
+    # review still starts a run. Needs the deployed PIPELINE_ID, so a bare ``detail``
+    # fallback id never matches itself.
+    if (
+        PIPELINE_ID
+        and event_payload.get("source") == REVIEWS_EVENT_SOURCE
+        and detail.get("pipeline_id") == PIPELINE_ID
+    ):
+        logger.info(
+            "Dropping review event: this pipeline opened the review",
+            extra={"pipeline_id": PIPELINE_ID, "detail_type": event_payload.get("detail-type")},
+        )
+        metrics.add_metric(name="TriggerSelfReviewDropped", unit="Count", value=1)
+        _publish_trigger_rejected(event_payload, "self_review")
+        return
+
     trigger_source = _identify_trigger_source(event_payload)
     correlation_id, correlation_quality = _resolve_correlation(event_payload)
     cause = _resolve_cause(event_payload)
@@ -3200,6 +3384,15 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
     # invoke-pipeline "One per item, don't wait": no step waits for this child, so its
     # completion must not be bridged back (the router would only buffer it).
     parent_awaits = detail.get("parent_awaits") is not False
+    # The run at the top of the chain: the Models Service counts generation spend against it,
+    # so a child run cannot start a fresh budget. Read from the parent's own row, never from
+    # the message, so a sender cannot name a fresh root or another run's. A top-level run
+    # is its own root.
+    root_execution_id = (
+        _root_execution_id(tenant_id, parent_execution_id)
+        if parent_execution_id
+        else execution_name
+    )
 
     # Compound trigger: fold the observation into the asset's durable row and only
     # continue when this delivery is the one that starts the run. Everything below
@@ -3457,6 +3650,10 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
         "context": {
             "tenant_id": tenant_id,
             "pipeline_id": pipeline_id,
+            # ALWAYS present: every node's Parameters read both, and a JSONPath to a
+            # missing field fails the state with States.Runtime.
+            "pipeline_name": PIPELINE_NAME,
+            "triggered_by": _run_starter(detail, initiator_user_id),
             "execution_id": execution_name,
             "data_bucket": data_bucket,
             "derived_bucket": DERIVED_BUCKET,
@@ -3499,14 +3696,18 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
             # Initiator flows through so terminal ingestion can stamp it on
             # the completion events (initiator-scoped notifications).
             **({"initiator_user_id": initiator_user_id} if initiator_user_id else {}),
-            # SPAWNED lineage: flows into every node's
-            # context block (parent_execution_id/parent_pipeline_id on
-            # NodeContext) and lineage events.
+            # SPAWNED lineage: flows into every node's context block
+            # (parent_execution_id, parent_pipeline_id, root_execution_id on
+            # NodeContext) and lineage events. ALWAYS present (the parent keys "" and
+            # the root this run's own id for a top-level run): every node's Parameters
+            # read the three, and a JSONPath to a missing field fails the state with
+            # States.Runtime.
+            "parent_execution_id": parent_execution_id,
+            "parent_pipeline_id": parent_pipeline_id,
+            "root_execution_id": root_execution_id,
             **(
                 {
-                    "parent_execution_id": parent_execution_id,
                     "parent_node_run_id": parent_node_run_id,
-                    "parent_pipeline_id": parent_pipeline_id,
                     **({} if parent_awaits else {"parent_awaits": False}),
                 }
                 if parent_execution_id
@@ -3521,6 +3722,14 @@ def _process_record(record: dict[str, Any], *, gate: dict[str, Any] | None = Non
         execution_input["superseded_ids"] = list(gate.get("superseded_ids") or [])
 
     try:
+        started_by = _recorded_run_starter(
+            event_payload, detail, parent_execution_id=parent_execution_id
+        )
+        if started_by:
+            # Before the start, and fatal to it: see :func:`_record_run_starter`.
+            _record_run_starter(tenant_id, execution_name, pipeline_id, started_by)
+        # Before the start, and fatal to it: a child of this run reads it (spend cap).
+        _record_run_root(tenant_id, execution_name, pipeline_id, root_execution_id)
         execution_arn = _start_execution(
             sfn_client,
             state_machine_arn,
@@ -3683,11 +3892,13 @@ def _forward_ordered(record: dict[str, Any], ordered_types: dict[str, bool]) -> 
     deduplication_id = _ordered_key(detail.get("deduplication_id"))
     if not group_id or not deduplication_id:
         raise OrderedKeysMissing(detail_type)
-    _get_sqs_client().send_message(
-        QueueUrl=ORDERED_QUEUE_URL,
-        MessageBody=record.get("body") or "{}",
-        MessageGroupId=group_id,
-        MessageDeduplicationId=deduplication_id,
+    send_message(
+        ORDERED_QUEUE_URL,
+        record.get("body") or "{}",
+        tenant_id=_record_tenant(record),
+        group_id=group_id,
+        deduplication_id=deduplication_id,
+        client=_get_sqs_client(),
     )
     metrics.add_metric(name="TriggerRecordForwardedOrdered", unit="Count", value=1)
     return True

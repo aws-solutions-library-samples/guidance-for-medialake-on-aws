@@ -66,6 +66,14 @@ class SSMPaths:
         return f"/{resource_prefix}/{environment}/source/revision"
 
     @staticmethod
+    def external_config(resource_prefix: str, environment: str) -> str:
+        """The external deploy config applied by scripts/resolve-deploy-config.py.
+
+        ``s3://bucket/key@<version> sha256:<12 hex>``, or ``none``.
+        """
+        return f"/{resource_prefix}/{environment}/source/external-config"
+
+    @staticmethod
     def ui_bucket_name(resource_prefix: str, environment: str) -> str:
         """SSM path for the UI hosting S3 bucket name.
 
@@ -506,6 +514,51 @@ class SSMPaths:
     def api_gateway_stage_arn(resource_prefix: str, environment: str) -> str:
         """Get SSM path for API Gateway stage ARN."""
         return f"/{resource_prefix}/{environment}/api-gateway/stage-arn"
+
+    # Private API (network.private_deployment). Written by CoreStack only in that mode.
+    @staticmethod
+    def private_api_vpc_endpoint_id(resource_prefix: str, environment: str) -> str:
+        """SSM path for the ``execute-api`` interface endpoint the private API answers on."""
+        return f"/{resource_prefix}/{environment}/api-gateway/private/vpc-endpoint-id"
+
+    @staticmethod
+    def private_api_vpc_endpoint_eni_ids(resource_prefix: str, environment: str) -> str:
+        """SSM path for the endpoint's network interface ids (comma-separated).
+
+        One per private subnet, so a consumer can split it with the registered
+        subnet count (``constructs.core.vpc_import.subnet_count``).
+        """
+        return f"/{resource_prefix}/{environment}/api-gateway/private/vpc-endpoint-eni-ids"
+
+    @staticmethod
+    def private_api_vpc_endpoint_dns_entry(resource_prefix: str, environment: str) -> str:
+        """SSM path for the endpoint's regional DNS entry, ``<hosted zone id>:<dns name>``.
+
+        ApiStack aliases the private API's own host name to it in a private hosted zone,
+        so callers in the VPC keep using ``<api-id>.execute-api.<region>.amazonaws.com``.
+        """
+        return f"/{resource_prefix}/{environment}/api-gateway/private/vpc-endpoint-dns-entry"
+
+    # Private UI (network.private_deployment). Written by CoreStack only in that mode.
+    @staticmethod
+    def private_ui_s3_endpoint_id(resource_prefix: str, environment: str) -> str:
+        """SSM path for the S3 interface endpoint the UI load balancer forwards to."""
+        return f"/{resource_prefix}/{environment}/ui/private/s3-endpoint-id"
+
+    @staticmethod
+    def private_ui_s3_endpoint_eni_ids(resource_prefix: str, environment: str) -> str:
+        """SSM path for that endpoint's network interface ids (comma-separated)."""
+        return f"/{resource_prefix}/{environment}/ui/private/s3-endpoint-eni-ids"
+
+    @staticmethod
+    def private_ui_agentcore_endpoint_id(resource_prefix: str, environment: str) -> str:
+        """SSM path for the ``bedrock-agentcore`` endpoint behind the UI's ``/runtimes/*``."""
+        return f"/{resource_prefix}/{environment}/ui/private/agentcore-endpoint-id"
+
+    @staticmethod
+    def private_ui_agentcore_endpoint_eni_ids(resource_prefix: str, environment: str) -> str:
+        """SSM path for that endpoint's network interface ids (comma-separated)."""
+        return f"/{resource_prefix}/{environment}/ui/private/agentcore-endpoint-eni-ids"
 
     @staticmethod
     def api_gateway_waf_acl_arn(resource_prefix: str, environment: str) -> str:

@@ -18,6 +18,14 @@ class FgacDenial:
     resource_scope: str
     source: str = field(default="media-lake.audit", init=False)
     detail_type: str = field(default="FgacDenial", init=False)
+    activity: ClassVar[dict] = {
+        "action": "denied",
+        "resource_type": "index",
+        "resource_id": "resource_scope",
+        # A scoping or role-mapping defect in the audit service's own role, never a
+        # user error: an anomaly to investigate.
+        "severity": "error",
+    }
     outcome: str = field(default="DENY", init=False)
     reason: str = field(default="FGAC_DENY", init=False)
 
@@ -43,6 +51,12 @@ class TenantDataErased:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.audit", init=False)
     detail_type: str = field(default="TenantDataErased", init=False)
+    activity: ClassVar[dict] = {
+        "action": "erased",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+        "severity": "critical",
+    }
 
 
 @dataclass
@@ -67,3 +81,8 @@ class TenantErasureVerified:
     erasure_contract_version: str = "1"
     source: str = field(default="media-lake.audit", init=False)
     detail_type: str = field(default="TenantErasureVerified", init=False)
+    activity: ClassVar[dict] = {
+        "action": "verified",
+        "resource_type": "tenant",
+        "resource_id": "tenant_id",
+    }

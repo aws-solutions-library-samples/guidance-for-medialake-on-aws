@@ -17,9 +17,9 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 
 ## User guide (ships with the frontend)
 
-214 files:
+240 files:
 
-* `frontend/user-guide/` - 214 files
+* `frontend/user-guide/` - 240 files
 
 ## Extension authoring guides
 
@@ -27,21 +27,23 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 * `extensions/connectors/AUTHORING.md`
 * `extensions/images/AUTHORING.md`
 * `extensions/nodes/AUTHORING.md`
+* `extensions/spaces/AUTHORING.md`
 * `extensions/templates/AUTHORING.md`
 
 ## Extension package READMEs
 
-466 files:
+508 files:
 
 * `extensions/agents/` - 2 files
 * `extensions/blocks/` - 4 files
 * `extensions/claude-plugin/` - 2 files
-* `extensions/connectors/` - 3 files
+* `extensions/connectors/` - 7 files
 * `extensions/images/` - 20 files
 * `extensions/model-runtime-drivers/` - 2 files
 * `extensions/models/` - 16 files
-* `extensions/nodes/` - 189 files
-* `extensions/templates/` - 228 files
+* `extensions/nodes/` - 215 files
+* `extensions/spaces/` - 5 files
+* `extensions/templates/` - 235 files
 
 ## Contract documentation
 
@@ -64,6 +66,7 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 
 * `docs/api/agents.yaml`
 * `docs/api/image-manifest.schema.json`
+* `docs/api/indexes.yaml`
 * `docs/api/models-manifests.schema.json`
 * `docs/api/models-runtime.openapi.yaml`
 * `docs/api/node-manifest.schema.json`
@@ -78,44 +81,13 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 * `docs/releases/index.md`
 * `docs/releases/v2.0.0-beta.1.md`
 * `docs/releases/v2.0.0-beta.2.md`
+* `docs/releases/v2.0.0-beta.3.md`
 
 ## Release-note fragments
 
-* `docs/release-notes/fragments/asset-search-renditions-reindex.md`
-* `docs/release-notes/fragments/bedrock-geography.md`
-* `docs/release-notes/fragments/config-overrides-last-layer.md`
-* `docs/release-notes/fragments/connector-sync-at-scale.highlight.md`
-* `docs/release-notes/fragments/connector-sync-at-scale.md`
-* `docs/release-notes/fragments/entity-embeddings-description.md`
-* `docs/release-notes/fragments/entity-feature-player.highlight.md`
-* `docs/release-notes/fragments/existing-vpc.highlight.md`
-* `docs/release-notes/fragments/faces-default-on.md`
-* `docs/release-notes/fragments/integration-connection-probes.highlight.md`
-* `docs/release-notes/fragments/live-source-materialize-removed.md`
-* `docs/release-notes/fragments/live-speaker-labels.highlight.md`
-* `docs/release-notes/fragments/live-stories.highlight.md`
-* `docs/release-notes/fragments/media-lake-2-public-beta.highlight.md`
-* `docs/release-notes/fragments/narrative-characters.md`
-* `docs/release-notes/fragments/representation-version-backfill.md`
-* `docs/release-notes/fragments/review-queues.highlight.md`
-* `docs/release-notes/fragments/review-queues.md`
-* `docs/release-notes/fragments/runtime-staged-audio-models.md`
-* `docs/release-notes/fragments/s3-connector-4-3-and-asset-search-7.md`
-* `docs/release-notes/fragments/s3-first-part-intake.highlight.md`
-* `docs/release-notes/fragments/schema-catalog-search.highlight.md`
-* `docs/release-notes/fragments/schema-renames.md`
-* `docs/release-notes/fragments/schema-single-model.md`
-* `docs/release-notes/fragments/search-channel-kinds.md`
-* `docs/release-notes/fragments/source-media-info-video-object.md`
-* `docs/release-notes/fragments/source-renditions-view.highlight.md`
-* `docs/release-notes/fragments/stage-media-range-no-registration.md`
-* `docs/release-notes/fragments/standalone-resource-dependencies.highlight.md`
-* `docs/release-notes/fragments/tams-connector-pipelines.md`
-* `docs/release-notes/fragments/tams-source-preview.highlight.md`
-* `docs/release-notes/fragments/tams-webhook-mode.highlight.md`
-* `docs/release-notes/fragments/tenant-content-indexes.md`
-* `docs/release-notes/fragments/voice-registry-dev-flag.md`
-* `docs/release-notes/fragments/vpc-endpoints-optional.md`
+96 files:
+
+* `docs/release-notes/` - 96 files
 
 ## Agent skills and role briefs
 
@@ -155,7 +127,6 @@ appears outside these homes. Placement rules: "Where documentation lives" in `AG
 * `extensions/README.md`
 * `frontend/README.md`
 * `frontend/src/authorization/README.md`
-* `infra/tests/quarantine/README.md`
 * `layers/README.md`
 * `layers/authorizer-deps/README.md`
 * `layers/connector/README.md`

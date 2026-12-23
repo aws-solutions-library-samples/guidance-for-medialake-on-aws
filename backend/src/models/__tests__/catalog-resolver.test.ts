@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { RequestContext, RouteConditions } from '../domain/models.js';
+import type { ProviderType, RequestContext, RouteConditions } from '../domain/models.js';
 
 // The resolveRouter and resolveTarget suites that used to live here were
 // removed with the functions themselves: the alias-native migration deleted
@@ -177,7 +177,7 @@ describe('conditionsMatch', () => {
 describe('resolveModelReference — pinned Region', () => {
     function row(providerId: string, region: string) {
         return {
-            providerId,
+            providerId: providerId as ProviderType,
             tenantId: 'tenant-1',
             providerModelId: 'm',
             modelName: 'm',
@@ -195,7 +195,7 @@ describe('resolveModelReference — pinned Region', () => {
     async function resolvedRegion(providerId: string, rowRegion: string, pin: string) {
         mockGetProviderModel.mockResolvedValue(row(providerId, rowRegion));
         const resolved = await resolveModelReference(
-            { providerId, providerModelId: 'm', region: pin },
+            { providerId: providerId as ProviderType, providerModelId: 'm', region: pin },
             makeContext(),
         );
         return resolved.region;

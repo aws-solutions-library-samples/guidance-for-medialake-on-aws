@@ -28,8 +28,7 @@ _BODY = (
 
 def _schema() -> dict:
     body = yaml.safe_load(_BODY.read_text())
-    contract = body["draft"]["outputContract"]
-    return contract.get("schema") or contract["jsonSchema"]
+    return body["draft"]["output"]["schema"]
 
 
 def _segment(**overrides: object) -> dict:

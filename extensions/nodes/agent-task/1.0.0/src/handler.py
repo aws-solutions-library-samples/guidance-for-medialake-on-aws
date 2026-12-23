@@ -107,19 +107,19 @@ def _resolve_task_prompt(node_config: dict, execution_context: dict) -> str:
     source = node_config.get("task_prompt_source", "inline")
 
     if source == "prompt_service":
-        # prompt_reference is the canonical object {promptId, alias} (matching
-        # the analyze-image/generate-text prompt field). Tolerate a legacy bare
-        # string (== promptId, no alias) for backward compatibility.
-        prompt_ref = node_config.get("prompt_reference", "")
-        if isinstance(prompt_ref, dict):
-            prompt_id = prompt_ref.get("promptId", "")
-            alias = prompt_ref.get("alias") or ""
+        # prompt_reference is the canonical object {promptId, range | label | version}
+        # (matching the analyze-image/generate-text prompt field). Tolerate a legacy
+        # bare string (== promptId, the current major) for backward compatibility.
+        raw_ref = node_config.get("prompt_reference", "")
+        if isinstance(raw_ref, dict):
+            prompt_id = str(raw_ref.get("promptId") or "")
+            reference = _binding_from(raw_ref)
         else:
-            prompt_id = str(prompt_ref or "")
-            alias = ""
+            prompt_id = str(raw_ref or "")
+            reference = {"range": _DEFAULT_RANGE}
         if prompt_id:
             # Call Prompts Service to resolve the prompt
-            return _fetch_prompt_from_service(prompt_id, alias, execution_context)
+            return _fetch_prompt_from_service(prompt_id, reference, execution_context)
         # Fallback to inline if prompt_reference is empty
         logger.warning("prompt_reference empty, falling back to inline")
 
@@ -137,7 +137,7 @@ def _resolve_task_prompt(node_config: dict, execution_context: dict) -> str:
 def _instructions_from_ir(ir: dict) -> str:
     """Flatten a compiled IR into the single instructions string an agent takes.
 
-    The v2 ``/compile`` response is an ordered list of role-tagged messages of
+    The ``/compile`` response is an ordered list of role-tagged messages of
     typed parts, not a rendered string — the Prompt Service stopped emitting one
     because a provider-agnostic IR is the whole point of the boundary. An agent
     invocation has exactly one instructions field, so the text parts are joined
@@ -184,15 +184,27 @@ def _instructions_from_ir(ir: dict) -> str:
     return "\n\n".join(lines)
 
 
-def _fetch_prompt_from_service(prompt_id: str, alias: str, execution_context: dict) -> str:
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
+
+
+def _binding_from(ref: dict[str, Any]) -> dict[str, str]:
+    """ONE of version, label, range from a prompt reference; the current major by default."""
+    for key in ("version", "label", "range"):
+        value = ref.get(key)
+        if isinstance(value, str) and value.strip():
+            return {key: value.strip()}
+    return {"range": _DEFAULT_RANGE}
+
+
+def _fetch_prompt_from_service(
+    prompt_id: str, reference: dict[str, str], execution_context: dict
+) -> str:
     """Compile a prompt via the Prompts Service and flatten it to instructions.
 
-    ``alias`` selects a published version (empty = the prompt's default). The
-    execution context's ``variables`` become the compile call's **slots** — the
-    render-time values. They are deliberately not template variables: those are
-    frozen into the published version at publish time, and letting a pipeline
-    supply them at invocation would let a node silently restructure a governed
-    prompt.
+    ``reference`` selects a published version: a major range (``^1``), a label or
+    an exact version. The execution context's ``variables`` become the compile
+    call's **variables** — the render-time values the prompt declares.
 
     The call is SigV4-signed and carries ``X-Tenant-ID``: ``/prompts/*/compile``
     requires ``prompts:execute`` and rejects a tenant-less service call rather
@@ -215,9 +227,10 @@ def _fetch_prompt_from_service(prompt_id: str, alias: str, execution_context: di
         raise ValueError("tenant_id missing from execution context; cannot compile prompt")
 
     url = f"{api_base}/prompts/{urllib.parse.quote(prompt_id)}/compile"
-    compile_body: dict[str, Any] = {"slots": execution_context.get("variables", {}) or {}}
-    if alias:
-        compile_body["alias"] = alias
+    compile_body: dict[str, Any] = {
+        "variables": execution_context.get("variables", {}) or {},
+        **reference,
+    }
 
     response = _signed_post(url, compile_body, tenant_id=tenant_id, timeout=15)
     result = response.get("data", response)
@@ -227,9 +240,8 @@ def _fetch_prompt_from_service(prompt_id: str, alias: str, execution_context: di
         "Compiled prompt for agent task",
         extra={
             "prompt_id": prompt_id,
-            "alias": alias,
+            "binding": next(iter(reference.values()), ""),
             "prompt_version": result.get("version"),
-            "redacted_slots": result.get("redactedSlots") or [],
         },
     )
 
@@ -238,7 +250,7 @@ def _fetch_prompt_from_service(prompt_id: str, alias: str, execution_context: di
     # task, so fail here where the cause is still visible.
     if not instructions.strip():
         raise ValueError(
-            f"Prompt {prompt_id} (alias={alias or 'default'}) compiled to empty instructions"
+            f"Prompt {prompt_id} ({next(iter(reference.values()), '')}) compiled to empty instructions"
         )
     return instructions
 

@@ -17,12 +17,16 @@ from models import InvalidSignatureError
 from strategies.gateway_client_strategy import DependencyError
 from strategies.iam_strategy import IAMStrategy
 
+from .signed_identity import CONTEXT, IDENTITY_HEADERS, identified
+
 ACCOUNT = "123456789012"
 _API = f"arn:aws:execute-api:us-east-1:{ACCOUNT}:api123/v1"
 _C2 = f"{_API}/POST/agents/runs/r1/context"
 _TEAMS = f"{_API}/POST/teams/keep-existing"
 RUNTIME_ROLE = "m2-dev-AgentsService-WorkflowRuntimeRole-ABC"
 AGENTS_API_ROLE = "m2-dev-DataPlaneStack-OpenSearchPlatformCategoryRol-XYZ"
+#: What the verified role is bound to: this suite tests the caller proof, not the binding.
+_SERVICES = ("agents-api", "agents-run-contract", "assets-api")
 
 
 class FakeVerifier:
@@ -62,6 +66,8 @@ def _strategy(verifier, *, required="", run_role=RUNTIME_ROLE, metrics=None):
                 role_param=lambda _path: f"arn:aws:iam::{ACCOUNT}:role/{AGENTS_API_ROLE}",
                 metric=(metrics.append if metrics is not None else (lambda *_a: None)),
             )
+    # The identity proof and the caller proof come from one credential set: one role.
+    identified(s, verifier.role, _SERVICES)
     s._validate_rate_limit = lambda *_a, **_k: None
     s._get_service_identity = lambda sid: MagicMock(
         service_id=sid,
@@ -77,12 +83,13 @@ def _auth(s, service, arn, proof="proof-url", tenant=None):
     headers = {
         "Authorization": "AWS4-HMAC-SHA256 Credential=AKIA/x, SignedHeaders=host, Signature=x",
         "X-Source-Service": service,
+        **IDENTITY_HEADERS,
     }
     if proof:
         headers["X-ML-Caller-Proof"] = proof
     if tenant:
         headers["X-Tenant-ID"] = tenant
-    return asyncio.run(s.authenticate(headers, request_context={}, method_arn=arn))
+    return asyncio.run(s.authenticate(headers, request_context=CONTEXT, method_arn=arn))
 
 
 class TestRunContract:

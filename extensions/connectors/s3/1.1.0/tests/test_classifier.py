@@ -62,6 +62,49 @@ def test_mtl_extension_is_not_a_document():
     assert r["format"] == "mtl"
 
 
+@pytest.mark.parametrize("key", ["m/scene.dae", "m/part.3mf", "m/mesh.off", "m/SCENE.DAE"])
+def test_dae_3mf_off_extension_classifies_as_model(key):
+    """.dae/.3mf/.off are 3D models, not documents or archives (extension-only)."""
+    r = classify_object(key)
+    assert r["mediaType"] == "model"
+
+
+@pytest.mark.parametrize(
+    "key,sniffed,fmt",
+    [
+        ("m/scene.dae", "text/xml", "dae"),  # COLLADA is XML -> was "document"
+        ("m/scene.dae", "application/xml", "dae"),
+        ("m/part.3mf", "application/zip", "3mf"),  # 3MF is a zip -> was "archive"
+        ("m/mesh.off", "text/plain", "off"),
+    ],
+)
+def test_dae_3mf_off_win_over_sniffed_mime(monkeypatch, key, sniffed, fmt):
+    """libmagic reports text/xml, application/zip or text/plain for these; the
+    known extension must win so model pipelines see mediaType 'model'."""
+    import sys
+    import types
+
+    data = b"x" * 64
+
+    class _Body:
+        def read(self):
+            return data
+
+    class _S3:
+        def get_object(self, **kwargs):
+            return {"Body": _Body()}
+
+    monkeypatch.setitem(sys.modules, "boto3", types.SimpleNamespace(client=lambda name: _S3()))
+    monkeypatch.setitem(
+        sys.modules,
+        "magic",
+        types.SimpleNamespace(from_buffer=lambda buf, mime=False: sniffed if mime else "x"),
+    )
+    r = classify_object(key, size=len(data), bucket="b")
+    assert r["mediaType"] == "model"
+    assert r["format"] == fmt
+
+
 def test_blend_extension_classifies_as_project():
     r = classify_object("cars/bugatti.blend")
     assert r["mediaType"] == "project"

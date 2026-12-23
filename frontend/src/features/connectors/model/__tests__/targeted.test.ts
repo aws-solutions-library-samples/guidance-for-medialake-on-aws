@@ -41,7 +41,6 @@ describe('isCleanupFailure', () => {
 
   it.each([
     ['CLEANUP_IN_PROGRESS', 409],
-    ['CONNECTOR_TARGETED', 409],
     ['FORBIDDEN', 403],
     ['CONNECTOR_PROVISIONING', 409],
   ])('is false for %s', (code, status) => {

@@ -3,28 +3,29 @@
 Defines request and response models for tenant management and system settings.
 """
 
-from pydantic import StrictBool, BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from shared_utilities.models import BaseRequest, BaseResponse
 
 
 # =============================================================================
-# Tenant Feature Flags (config-service local)
+# Tenant Defaults (config-service local)
 # =============================================================================
 #
 # Tenant request and response models belong to the tenants service
 # (backend/src/tenants/).
-# ``TenantFeatureFlags`` is retained because it is still used locally by
-# ``SystemSettingsResponse`` (system-settings feature-flag surface), which is
+# ``TenantDefaults`` is retained because it is still used locally by
+# ``SystemSettingsResponse`` (the tenant-defaults surface), which is
 # config-service-owned and unrelated to tenant CRUD.
 
 
-class TenantFeatureFlags(BaseModel):
-    """Feature flags surfaced in system settings (config-service local)."""
+class TenantDefaults(BaseModel):
+    """The tenant settings new tenants start with (config-service local)."""
 
-    semanticSearch: bool = True
-    workflowCanvas: bool = True
-    apiKeys: bool = True
+    apiKeysEnabled: bool = True
+    voiceLibrary: bool = False
+    characterLibrary: bool = False
+    styleLibrary: bool = False
 
 
 # =============================================================================
@@ -43,7 +44,7 @@ class SystemSettingsResponse(BaseResponse):
     """Response model for system settings."""
 
     buckets: BucketConfig = Field(default_factory=BucketConfig)
-    featureFlags: TenantFeatureFlags = Field(default_factory=TenantFeatureFlags)
+    tenantDefaults: TenantDefaults = Field(default_factory=TenantDefaults)
     defaultTenantId: str = "default"
 
     @classmethod
@@ -57,40 +58,64 @@ class SystemSettingsResponse(BaseResponse):
             if settings.buckets
             else BucketConfig()
         )
-        features = (
-            TenantFeatureFlags(
-                semanticSearch=settings.feature_flags.semantic_search,
-                workflowCanvas=settings.feature_flags.workflow_canvas,
-                apiKeys=settings.feature_flags.api_keys,
+        tenant_defaults = (
+            TenantDefaults(
+                apiKeysEnabled=settings.tenant_defaults.api_keys_enabled,
+                voiceLibrary=settings.tenant_defaults.voice_library,
+                characterLibrary=settings.tenant_defaults.character_library,
+                styleLibrary=settings.tenant_defaults.style_library,
             )
-            if settings.feature_flags
-            else TenantFeatureFlags()
+            if settings.tenant_defaults
+            else TenantDefaults()
         )
         return cls(
             buckets=buckets,
-            featureFlags=features,
+            tenantDefaults=tenant_defaults,
             defaultTenantId=settings.default_tenant_id,
         )
 
 
-class UpdateSystemFeatureFlags(BaseModel):
-    """Partial feature-flag toggles for system settings."""
+class UpdateTenantDefaults(BaseModel):
+    """Partial tenant-default settings for system settings.
 
-    semanticSearch: bool | None = None
-    workflowCanvas: bool | None = None
-    apiKeys: bool | None = None
+    Unknown members are refused, so a client that still sends a removed name
+    (``apiKeys``, ``semanticSearch``, ``workflowCanvas``) gets a 400 instead of a silent no-op.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    apiKeysEnabled: bool | None = None
+    voiceLibrary: bool | None = None
+    characterLibrary: bool | None = None
+    styleLibrary: bool | None = None
 
 
 class UpdateSystemSettingsRequest(BaseRequest):
     """Partial update for platform system settings ("tenant defaults").
 
-    Only the feature-flag catalog new tenants inherit is editable here; buckets
+    Only the tenant defaults new tenants inherit are editable here; buckets
     and ``defaultTenantId`` are deploy-time infrastructure, not runtime-editable.
-    Each flag is optional so an admin can toggle one without resending the rest;
+    Each setting is optional so an admin can change one without resending the rest;
     the repository merges field-by-field.
     """
 
-    featureFlags: UpdateSystemFeatureFlags | None = None
+    tenantDefaults: UpdateTenantDefaults | None = None
+
+
+# =============================================================================
+# Release Flag Models
+# =============================================================================
+
+
+class UpdateReleaseFlagsRequest(BaseRequest):
+    """PATCH /config/release-flags.
+
+    ``flags`` maps a catalog key to ``true`` or ``false`` (store that value) or ``null``
+    (reset to the catalog default). At least one key. Extra fields are refused, and a value
+    must be a real boolean, so ``"true"`` and ``1`` are 400.
+    """
+
+    flags: dict[str, StrictBool | None] = Field(min_length=1)
 
 
 # =============================================================================
@@ -117,6 +142,64 @@ class UpdateTenantOnboardingPolicyRequest(BaseRequest):
     # is exactly the kind of coercion that makes a policy look saved when it is not
     # what the client meant.
     enabled: StrictBool
+
+
+class LibraryFlags(BaseModel):
+    """The reference-library flags, resolved for the tenant."""
+
+    voiceLibrary: bool = False
+    characterLibrary: bool = False
+    styleLibrary: bool = False
+
+
+class CostConfirmationResponse(BaseResponse):
+    enabled: bool = True
+    thresholdUsd: float = 1.0
+
+
+class TenantPolicyResponse(BaseResponse):
+    """GET/PUT /config/policy — the tenant's effective feature policy."""
+
+    featureFlags: LibraryFlags = Field(default_factory=LibraryFlags)
+    costConfirmation: CostConfirmationResponse = Field(default_factory=CostConfirmationResponse)
+    updatedBy: str | None = None
+    updatedAt: str | None = None
+
+    @classmethod
+    def from_domain(cls, policy) -> "TenantPolicyResponse":
+        return cls(
+            featureFlags=LibraryFlags(
+                voiceLibrary=policy.voice_library,
+                characterLibrary=policy.character_library,
+                styleLibrary=policy.style_library,
+            ),
+            costConfirmation=CostConfirmationResponse(
+                enabled=policy.cost_confirmation.enabled,
+                thresholdUsd=policy.cost_confirmation.threshold_usd,
+            ),
+            updatedBy=policy.updated_by,
+            updatedAt=policy.updated_at,
+        )
+
+
+class UpdateLibraryFlags(BaseModel):
+    """Partial library-flag toggles; an absent flag is left as it is."""
+
+    voiceLibrary: StrictBool | None = None
+    characterLibrary: StrictBool | None = None
+    styleLibrary: StrictBool | None = None
+
+
+class UpdateCostConfirmation(BaseModel):
+    enabled: StrictBool | None = None
+    thresholdUsd: float | None = Field(default=None, ge=0, le=100_000)
+
+
+class UpdateTenantPolicyRequest(BaseRequest):
+    """PUT /config/policy body (partial; the repository merges field-by-field)."""
+
+    featureFlags: UpdateLibraryFlags | None = None
+    costConfirmation: UpdateCostConfirmation | None = None
 
 
 class SystemOnboardingResponse(BaseResponse):

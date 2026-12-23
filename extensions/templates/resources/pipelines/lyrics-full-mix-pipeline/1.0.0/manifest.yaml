@@ -45,3 +45,12 @@ spec:
     - type: depends_on
       target: analysis-audio-pipeline
       version_range: ^1.0.0
+    - type: depends_on
+      target: audio-lyrics-summary-schema
+      version_range: ^1.0.0
+    - type: depends_on
+      target: audio-separation-schema
+      version_range: ^1.0.0
+    - type: depends_on
+      target: audio-structure-schema
+      version_range: ^1.0.0

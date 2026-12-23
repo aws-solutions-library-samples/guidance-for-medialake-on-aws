@@ -49,6 +49,14 @@ _PROFILE_ID = re.compile(
 )
 
 
+#: The validation stack's residue sweep (and the deprovision stack's, which deletes dead
+#: EdgeStacks at teardown start) reach the edge region to remove what an
+#: earlier deployment left in us-east-1 (EdgeStack, CLOUDFRONT WAF, ACM, edge SSM,
+#: WAF log groups). Allowed only in the forms the residue role and its EDGE_REGION
+#: variable use: an ARN region segment and the variable's value.
+_VALIDATION_STACK_ALLOWED = re.compile(r":us-east-1:|\"EDGE_REGION\"\s*:\s*\"us-east-1\"")
+
+
 def _allowed_prefixes(region: str) -> set[str]:
     return {*BedrockModels.geo_preference(region), "global"}
 
@@ -75,6 +83,8 @@ def _edge_region_violation(path: Path, text: str) -> str | None:
         return None
     if stack.endswith("-UIStack"):
         text = _UI_STACK_ALLOWED.sub("", text)
+    if stack.endswith(("-deployment-validation", "-DeprovisionStack")):
+        text = _VALIDATION_STACK_ALLOWED.sub("", text)
     count = text.count(EDGE_REGION)
     if not count:
         return None

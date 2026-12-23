@@ -27,11 +27,12 @@ plane. This library is the single source of truth for:
 | `events/entity-merged.schema.json` | `EntityMerged` | `media-lake.entities` |
 | `events/metadata-alias-updated.schema.json` | `MetadataAliasUpdated` | scope owner (`media-lake.assets\|entities\|collections`) |
 | `events/representation-registered.schema.json` | `RepresentationRegistered` | `media-lake.assets` |
-| `events/path-removal-requested.schema.json` | `PathRemovalRequested` (carries the path-removal plan of a profile mount delete) | `media-lake.schema` |
+| `events/representation-removed.schema.json` | `RepresentationRemoved` (one representation deleted for good) | `media-lake.assets` |
 | `events/content-index-reconciled.schema.json` | `ContentIndexReconciled` (one reconcile run of a per-tenant content index family finished) | `media-lake.indexes` |
 | `events/tenant-data-erased.schema.json` | `TenantDataErased` (a domain finished erasing a deleted tenant) | `media-lake.templates`, `media-lake.indexes`, `media-lake.auth`, `media-lake.collections`, `media-lake.tenants`, `media-lake.search` |
 | `events/tenant-activated.schema.json` | `TenantActivated` (a provisioning tenant's content indexes are all reconciled) | `media-lake.tenants` |
 | `events/block-presentation-updated.schema.json` | `BlockPresentationUpdated` (a block's presentation PATCH, with the previous presentation) | `media-lake.schema` |
+| `events/block-settings-updated.schema.json` | `BlockSettingsUpdated` (a block's index flags, loose-blob switch or applies-to changed in place, with the new `publish_seq`) | `media-lake.schema` |
 | `events/webhook-received.schema.json` | `WebhookReceived` | `media-lake.webhooks` (ingress) |
 | `events/trigger-rejected.schema.json` | `TriggerRejected` | `media-lake.pipelines` (trigger worker) |
 | `events/resource-renamed.schema.json` | `ResourceRenamed` | every owner service, from its DynamoDB stream (`shared_utilities.name_history`) |
@@ -104,6 +105,26 @@ participates in asset identity.
 > Metadata-versioning events are emitted by the **scope owner**, never the
 > pipeline. The middleware only drives the `PATCH /metadata` write that
 > triggers them (see `openwiki/concepts/metadata-versioning.md`).
+
+## Release flags
+
+`release-flags/flags.json` is the one list of release flags: a feature turned on or off for
+the whole deployment, deleted once the feature is released. `release-flags/flags.schema.json`
+is its schema. Each flag has a kebab-case `key`, a boolean `default`, an `owner`, a `removeBy`
+date (`YYYY-MM-DD`) and a one-sentence `description`. Today it holds one flag, `spaces`.
+
+Two mirrors repeat the list, and a parity test on each side compares it with the JSON:
+
+- Python: `RELEASE_FLAGS` in `shared_utilities.release_flags` (`layers/shared-utilities`),
+  checked by `layers/shared-utilities/tests/test_release_flags.py`.
+- TypeScript: `RELEASE_FLAGS` in `frontend/src/features/release-flags/catalog.ts`.
+
+A test on each side fails once today is past a flag's `removeBy`. A platform admin's stored
+value beats the catalog default (Config service, `release_flags` map of the system settings
+row). The Config routes are `POST /config/ofrep/v1/evaluate/flags` (OFREP bulk evaluation),
+`GET /config/release-flags` and `PATCH /config/release-flags`. A change publishes one
+`ReleaseFlagChanged` event (`media-lake.config`) per flag. How to add, flip and remove a flag:
+`openwiki/runbooks/runbook-release-flags.md`.
 
 ## Agent Fabric contracts
 

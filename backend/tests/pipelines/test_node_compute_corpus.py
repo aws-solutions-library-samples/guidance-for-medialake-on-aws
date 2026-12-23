@@ -30,10 +30,10 @@ def test_every_rewritten_manifest_is_in_the_corpus() -> None:
     """The corpus covers every node the rewrite touched, and each still exists.
 
     A node authored after the rewrite was written with ``compute`` and had no old
-    keys to compare, so it is not in it (181 nodes, the live-source nodes included).
+    keys to compare, so it is not in it (178 nodes, the live-source nodes included).
     """
     assert set(_CORPUS) <= set(_MANIFESTS)
-    assert len(_CORPUS) == 181
+    assert len(_CORPUS) == 178
 
 
 @pytest.mark.parametrize("key", sorted(_CORPUS))

@@ -80,7 +80,7 @@ not edit it by hand. The permission each route requires is defined in
 | GET | `/pipelines/executions/<executionId>/cost` | Return the priced per-step breakdown for an execution. | path: `executionId` | 200; standard envelope |
 | GET | `/pipelines/executions/<executionId>/playback/events` | Playback query surfaces. | path: `executionId`<br>query: `redriveEpoch`, `pageSize`, `cursor`, `eventTypes` | 503; standard envelope |
 | GET | `/pipelines/executions/<executionId>/playback/state` | Playback query surfaces. | path: `executionId` | 503 / 200; standard envelope |
-| POST | `/pipelines/executions/<executionId>/resume` | Resume the SAME execution from its failed step (native SFN redrive). | path: `executionId` | 202; standard envelope |
+| POST | `/pipelines/executions/<executionId>/resume` | Resume the SAME execution at its failed node (native SFN redrive); 409 if it would fail again. | path: `executionId` | 202; standard envelope |
 | POST | `/pipelines/executions/<executionId>/retry` | Retry a failed execution. | path: `executionId` | 202; standard envelope |
 | GET | `/pipelines/executions/<executionId>/snapshot` | the as-ran pipeline graph. | path: `executionId` | 200; standard envelope |
 | GET | `/pipelines/executions/<executionId>/steps` | List the persisted step-execution rows for an execution. | path: `executionId` | 200; standard envelope |
@@ -213,13 +213,13 @@ Content-Type: application/json
 ```
 
 Body model: `UpdatePipelineRequest` from `backend/src/pipelines/api/routes/update_pipeline.py`. Required fields are shown above.
-Optional fields: `name`, `description`, `configuration`, `tags`, `autoAdoptPatches`, `templateVersion`, `teamId`.
+Optional fields: `name`, `description`, `configuration`, `tags`, `autoAdoptPatches`, `templateVersion`, `teamId`, `runAs`.
 
 **Response — 200 (standard envelope)**
 
 ```json
 {
-  "data": "<result of {'pipeline_id': pipelineId, 'updated_fields': updated_fields, 'current_version': pipeline.current_v\u2026>",
+  "data": "<result of data>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -227,7 +227,7 @@ Optional fields: `name`, `description`, `configuration`, `tags`, `autoAdoptPatch
 }
 ```
 
-Implementation result: `{'pipeline_id': pipelineId, 'updated_fields': updated_fields, 'current_version': pipeline.current_v…`.
+Implementation result: `data`.
 
 </details>
 
@@ -940,7 +940,7 @@ Body model: `RollbackRequest` from `backend/src/pipelines/api/routes/manage_vers
 
 ```json
 {
-  "data": "<result of {'pipeline_id': pipelineId, 'new_version': new_version, 'rolled_back_to': body.target_version}>",
+  "data": "<result of {'pipeline_id': pipelineId, 'new_version': new_version, 'rolled_back_to': body.target_version, 'con\u2026>",
   "meta": {
     "requestId": "<request-id>",
     "timestamp": "<ISO-8601>"
@@ -948,7 +948,7 @@ Body model: `RollbackRequest` from `backend/src/pipelines/api/routes/manage_vers
 }
 ```
 
-Implementation result: `{'pipeline_id': pipelineId, 'new_version': new_version, 'rolled_back_to': body.target_version}`.
+Implementation result: `{'pipeline_id': pipelineId, 'new_version': new_version, 'rolled_back_to': body.target_version, 'con…`.
 
 </details>
 

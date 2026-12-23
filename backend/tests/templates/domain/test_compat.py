@@ -54,27 +54,13 @@ SCHEMA = {
 }
 
 
-def test_schema_additive_change_is_compatible() -> None:
+def test_a_schema_resource_is_not_judged_here() -> None:
+    """The schema service picks a block's version from the body at import (its bump
+    classifier), so the template's own release version is only the package's label."""
     new = copy.deepcopy(SCHEMA)
-    new["fields"].append({"fieldId": "f3", "name": "venue"})
-    new["relationship"]["targetTypes"].append("person")
-    new["description"] = "edited"
-    assert _codes("schema", SCHEMA, new) == []
-
-
-def test_schema_breaking_changes() -> None:
-    new = copy.deepcopy(SCHEMA)
+    new["fields"] = []
     new["namespace"] = "entity.talk"
-    new["fields"] = [{"fieldId": "f1", "name": "headline"}]
-    new["keyPolicy"] = {"mode": "minted"}
-    new["relationship"]["sourceTypes"] = []
-    assert _codes("schema", SCHEMA, new) == [
-        "schema.fields.removed:f2",
-        "schema.fields.renamed:f1",
-        "schema.keyPolicy.changed",
-        "schema.namespace.changed",
-        "schema.relationship.sourceTypes.removed:asset",
-    ]
+    assert _codes("schema", SCHEMA, new) == []
 
 
 # ---------------------------------------------------------------------------
@@ -362,12 +348,12 @@ def test_unknown_kind_is_refused() -> None:
 
 def _gate(**kw):
     defaults = {
-        "kind": "schema",
+        "kind": "prompt",
         "ref": "resource 'interview'",
         "version": "1.1.0",
         "base_version": "1.0.0",
-        "old_body": SCHEMA,
-        "new_body": {**SCHEMA, "fields": []},
+        "old_body": PROMPT,
+        "new_body": {"draft": {**PROMPT["draft"], "slots": []}},
     }
     return assert_semver_honest(**{**defaults, **kw})
 
@@ -377,24 +363,27 @@ def test_gate_refuses_a_breaking_minor_with_template_035() -> None:
         _gate()
     assert exc.value.error_code == "TEMPLATE-035"
     assert {c["code"] for c in exc.value.changes} == {
-        "schema.fields.removed:f1",
-        "schema.fields.removed:f2",
+        "prompt.slots.removed:hint",
+        "prompt.slots.removed:transcript",
     }
 
 
 def test_gate_passes_a_new_major_and_a_compatible_minor() -> None:
     assert _gate(base_version=None) == []
-    assert _gate(new_body=SCHEMA) == []
+    assert _gate(new_body=PROMPT) == []
 
 
 def test_waivers_cover_exactly_the_named_changes() -> None:
     with pytest.raises(NonMajorBreakingChangeError):
-        _gate(waivers=["schema.fields.removed:f1"])
-    waived = _gate(waivers=["schema.fields.removed:f1", "schema.fields.removed:f2"])
-    assert [c.code for c in waived] == ["schema.fields.removed:f1", "schema.fields.removed:f2"]
+        _gate(waivers=["prompt.slots.removed:hint"])
+    waived = _gate(waivers=["prompt.slots.removed:hint", "prompt.slots.removed:transcript"])
+    assert [c.code for c in waived] == [
+        "prompt.slots.removed:hint",
+        "prompt.slots.removed:transcript",
+    ]
 
 
 def test_a_declared_breaking_release_must_be_a_new_major() -> None:
     with pytest.raises(NonMajorBreakingChangeError, match="breaking: true"):
-        _gate(new_body=SCHEMA, declared_breaking=True)
+        _gate(new_body=PROMPT, declared_breaking=True)
     assert _gate(base_version=None, declared_breaking=True) == []

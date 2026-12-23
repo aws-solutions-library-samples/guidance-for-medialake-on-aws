@@ -20,9 +20,9 @@ answers that.
 
 from __future__ import annotations
 
-import json
-
 import pytest
+
+from tests._app_synth import shared_stack_template
 
 TRANSCRIBE_ACTIONS = {
     "transcribe:StartTranscriptionJob",
@@ -98,30 +98,12 @@ def test_media_read_is_granted_to_the_async_worker(models_service_template):
 
 @pytest.fixture(scope="module")
 def models_service_template() -> dict:
-    """The synthesized ModelsServiceStack template.
+    """The ModelsServiceStack template from the run's shared app synth.
 
-    ``cdk.out`` ACCUMULATES: it keeps templates from every prefix ever synthesized in this
-    checkout, so a glob can match several stacks that differ by generations of code. Taking
-    the first alphabetically made this assertion depend on which prefix happened to sort
-    first, and a stale template from an earlier account produced a confident, completely
-    false failure — it reported the Transcribe grant sitting on the API role long after the
-    fix had moved it to the worker, because the file it read predated the fix.
-
-    The newest template by mtime is the one the current synth wrote, so that is the one
-    asserted against. Kept as a skip rather than a hard failure when nothing is there: this
-    reads an artifact it does not produce.
+    This used to read the repo's ``cdk.out``, which ACCUMULATES templates from every prefix
+    ever synthesized in a checkout: a stale template produced a confident, false failure
+    (it reported the Transcribe grant on the API role long after the fix moved it to the
+    worker). The shared synth (``tests/_app_synth.py``) is fresh on every run, so no
+    ``cdk synth`` step is needed and nothing stale can be read.
     """
-    from pathlib import Path
-
-    # infra/tests/stacks/<file> → parents[3] is the repo root, which is where
-    # `cdk synth` writes cdk.out (matching REPO_ROOT in
-    # tests/test_no_secrets_in_lambda_env.py).
-    repo_root = Path(__file__).resolve().parents[3]
-    candidates = sorted(
-        repo_root.glob("cdk.out/*-ModelsServiceStack.template.json"),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    if not candidates:
-        pytest.skip("no synthesized ModelsServiceStack template in cdk.out — run `cdk synth` first")
-    return json.loads(candidates[0].read_text(encoding="utf-8"))
+    return shared_stack_template("ModelsServiceStack")

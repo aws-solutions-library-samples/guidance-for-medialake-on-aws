@@ -1,9 +1,20 @@
 {
   "namespace": "editorial.segments",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "storyType", "show": "card" },
+      { "name": "people", "show": "card" },
+      { "name": "organizations", "show": "card" },
+      { "name": "locationsMentioned", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video", "audio"],
   "displayName": "Programme segments",
-  "description": "The parts of a programme that are not interviews (headlines, market recaps, summaries, breaks, promos, clips), one marker each, with the people, organisations and places they name.",
+  "description": "The parts of a programme that are not interviews (programme frames, monologues, clips, untyped stretches and non-speech), one marker each, with its kind as the story type and the people, organisations and places they name.",
   "fields": [
     {
       "fieldId": "fld-de5cbccc-3b31-46ac-8ae7-ba7da7a97ab4",
@@ -18,13 +29,11 @@
       "name": "storyType",
       "tightenings": {
         "enum": [
-          "headlines",
-          "market_recap",
-          "summary",
-          "break",
-          "promo",
+          "programme_frame",
+          "monologue",
           "clip",
-          "other"
+          "untyped",
+          "non_speech"
         ]
       }
     },

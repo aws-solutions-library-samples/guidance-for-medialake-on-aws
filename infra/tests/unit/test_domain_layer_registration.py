@@ -79,6 +79,7 @@ class TestObservableDomainsHaveHealthPermissions:
 
     #: Domains whose API path differs from the domain name.
     _PATH_OVERRIDES = {
+        "audit": "activity",  # the audit domain serves the activity stream
         "schema": "schemas",
         "dashboard": "dashboards",
         "platform_ops": None,  # served under platform/observability, not /platform_ops

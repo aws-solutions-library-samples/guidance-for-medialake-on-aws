@@ -18,6 +18,13 @@ class DashboardCreated:
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="DashboardCreated", init=False)
 
+    activity: ClassVar[dict] = {
+        "action": "created",
+        "resource_type": "dashboard",
+        "resource_id": "dashboard_id",
+        "resource_label": "name",
+    }
+
 
 @dataclass
 class DashboardDeleted:
@@ -27,6 +34,12 @@ class DashboardDeleted:
     tenant_id: str = ""
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="DashboardDeleted", init=False)
+
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "dashboard",
+        "resource_id": "dashboard_id",
+    }
 
 
 @dataclass
@@ -40,6 +53,12 @@ class DashboardLayoutUpdated:
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="DashboardLayoutUpdated", init=False)
 
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "dashboard",
+        "resource_id": "dashboard_id",
+    }
+
 
 @dataclass
 class WidgetAdded:
@@ -51,6 +70,12 @@ class WidgetAdded:
     widget_type: str = ""
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="WidgetAdded", init=False)
+
+    activity: ClassVar[dict] = {
+        "action": "added",
+        "resource_type": "widget",
+        "resource_id": "widget_id",
+    }
 
 
 @dataclass
@@ -64,6 +89,12 @@ class WidgetRemoved:
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="WidgetRemoved", init=False)
 
+    activity: ClassVar[dict] = {
+        "action": "removed",
+        "resource_type": "widget",
+        "resource_id": "widget_id",
+    }
+
 
 @dataclass
 class TenantStandardUpdated:
@@ -75,6 +106,11 @@ class TenantStandardUpdated:
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="TenantStandardUpdated", init=False)
 
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "tenant_standard_dashboard",
+    }
+
 
 @dataclass
 class TenantStandardRemoved:
@@ -84,6 +120,11 @@ class TenantStandardRemoved:
     last_version: int = 0
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="TenantStandardRemoved", init=False)
+
+    activity: ClassVar[dict] = {
+        "action": "deleted",
+        "resource_type": "tenant_standard_dashboard",
+    }
 
 
 @dataclass
@@ -98,3 +139,8 @@ class PlatformDefaultUpdated:
     allow_user_customization: bool = True
     source: str = field(default="media-lake.dashboard", init=False)
     detail_type: str = field(default="PlatformDefaultUpdated", init=False)
+
+    activity: ClassVar[dict] = {
+        "action": "updated",
+        "resource_type": "platform_default_dashboard",
+    }

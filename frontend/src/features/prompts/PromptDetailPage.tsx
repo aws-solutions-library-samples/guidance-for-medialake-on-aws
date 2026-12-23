@@ -1,17 +1,26 @@
 /**
- * Prompt detail page.
+ * Prompt page: header with the name, prompt-type chip, label chips and
+ * actions; tabs Editor | Versions | Usage. The Editor tab holds the draft editor and
+ * the playground; Versions the published versions, labels and diffs; Usage the
+ * rollups and execution log. Source (export / import) is a dialog off the header.
  *
- * Header (name / status / version / facets / actions) + the draft editor (with save
- * & publish) and a usage section below. Versions, aliases, compare and rollback
- * live in a right-side drawer rather than tabs.
  */
 
 import { useCallback, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { motion } from 'framer-motion';
-import { Archive, ArchiveRestore, ArrowLeft, History, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, FileCode2, Pencil } from 'lucide-react';
 import { useI18n } from '@/i18n';
-import { Button, Chip, Spinner, Surface, toast } from '@/shared/components/ui/primitives';
+import {
+  Button,
+  Chip,
+  Spinner,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  toast,
+} from '@/shared/components/ui/primitives';
 import { PageHeader } from '@/shared/components/layout';
 import { ActorLabel } from '@/shared/components/ui/ActorLabel';
 // Version currency: a prompt this tenant imported from a
@@ -26,28 +35,13 @@ import { UpdateAvailableChip } from '@/features/templates/components/TemplateUpd
 import { useArchivePrompt, usePrompt, useRestorePrompt, useUpdatePrompt } from './api';
 import { usePromptPermissions } from './hooks/usePromptPermissions';
 import { formatDateTime } from './utils/format';
-import type { PromptStatus, UpdatePromptInput } from './types';
-import { DerivedFacets } from './components/DerivedFacets';
-import { DraftEditorTab } from './components/DraftEditorTab';
+import type { UpdatePromptInput } from './types';
+import { EditorTab } from './components/EditorTab';
 import { UsageTab } from './components/UsageTab';
-import { VersionsDrawer } from './components/VersionsDrawer';
+import { VersionsTab } from './components/VersionsTab';
+import { SourceDialog } from './components/SourceDialog';
 import { EditMetadataDialog } from './components/EditMetadataDialog';
 import { ArchivePromptDialog } from './components/ArchivePromptDialog';
-
-/** All four v2 lifecycle states — see the catalog page for why v1's two are wrong. */
-const STATUS_CLASSES: Record<PromptStatus, string> = {
-  draft: 'bg-status-info-bg text-status-info-text',
-  active: 'bg-status-success-bg text-status-success-text',
-  deprecated: 'bg-status-warning-bg text-status-warning-text',
-  archived: 'bg-surface text-text-secondary',
-};
-
-const STATUS_KEYS: Record<PromptStatus, string> = {
-  draft: 'STATUS.DRAFT',
-  active: 'STATUS.ACTIVE',
-  deprecated: 'STATUS.DEPRECATED',
-  archived: 'STATUS.ARCHIVED',
-};
 
 interface PromptDetailPageProps {
   promptId: string;
@@ -73,7 +67,7 @@ export function PromptDetailPage({ promptId }: PromptDetailPageProps) {
 
   const [showEdit, setShowEdit] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
-  const [showVersions, setShowVersions] = useState(false);
+  const [showSource, setShowSource] = useState(false);
 
   const handleBack = useCallback(() => {
     navigate({ to: '/workflows/prompts' as string });
@@ -158,18 +152,35 @@ export function PromptDetailPage({ promptId }: PromptDetailPageProps) {
         description={prompt.description || undefined}
         badge={
           <>
-            <Chip size="sm" className={STATUS_CLASSES[prompt.status] ?? ''}>
-              {t(STATUS_KEYS[prompt.status] ?? 'STATUS.ACTIVE')}
+            <Chip size="sm" className="bg-status-info-bg text-status-info-text">
+              {t(`PROMPT_TYPE.${prompt.promptType.toUpperCase()}`)}
             </Chip>
-            {prompt.latestPublishedVersion ? (
+            {isArchived && (
+              <Chip size="sm" className="bg-surface text-text-secondary">
+                {t('STATUS.ARCHIVED')}
+              </Chip>
+            )}
+            {prompt.latestVersion ? (
               <Chip size="sm" className="bg-primary/15 text-primary font-mono">
-                {t('CATALOG.VERSION_SHORT', { version: prompt.latestPublishedVersion })}
+                {t('CATALOG.VERSION_SHORT', { version: prompt.latestVersion })}
               </Chip>
             ) : (
               <Chip size="sm" className="bg-surface text-text-secondary">
                 {t('CATALOG.UNVERSIONED')}
               </Chip>
             )}
+            {Object.entries(prompt.labels ?? {})
+              .filter(([label]) => label !== 'latest')
+              .map(([label, version]) => (
+                <Chip
+                  key={label}
+                  size="sm"
+                  className="bg-status-success-bg text-status-success-text"
+                  title={version}
+                >
+                  {label} → {version}
+                </Chip>
+              ))}
             {/* Only when the source template has a newer version this tenant may
                 see. Carries the click-through to the source entry; there is no
                 update control, because acting on a newer version is a fresh import
@@ -179,9 +190,14 @@ export function PromptDetailPage({ promptId }: PromptDetailPageProps) {
         }
         actions={
           <>
-            <Button variant="secondary" size="sm" onPress={() => setShowVersions(true)}>
-              <History className="w-4 h-4 mr-1.5" />
-              {t('VERSIONS.OPEN')}
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={() => setShowSource(true)}
+              data-testid="prompt-source"
+            >
+              <FileCode2 className="w-4 h-4 mr-1.5" />
+              {t('SOURCE.OPEN')}
             </Button>
             {canEdit ? (
               <Button variant="ghost" size="sm" onPress={() => setShowEdit(true)}>
@@ -228,7 +244,11 @@ export function PromptDetailPage({ promptId }: PromptDetailPageProps) {
         ) : null}
         <span>
           {t('DETAIL.OWNER')} {/* A Cognito sub rendered verbatim where a person's name belongs. */}
-          <ActorLabel actorId={prompt.owner} className="text-text" />
+          <ActorLabel
+            actorId={prompt.owner}
+            unresolvedLabel={t('OWNER_OTHER')}
+            className="text-text"
+          />
         </span>
         <span>
           {t('DETAIL.UPDATED')}{' '}
@@ -242,23 +262,22 @@ export function PromptDetailPage({ promptId }: PromptDetailPageProps) {
         </div>
       ) : null}
 
-      {/* The catalog's facets describe the *published* prompt (they only track the
-          draft while it is unpublished), so this is the routing view a consumer
-          picking the prompt by alias would see — not the editor's live state. */}
-      <Surface variant="card" className="p-5">
-        <h2 className="mb-3 text-sm font-semibold text-text">{t('DETAIL.PUBLISHED_FACETS')}</h2>
-        <DerivedFacets
-          category={prompt.category}
-          modalityIo={prompt.modalityIo}
-          capabilityRequirements={prompt.capabilityRequirements}
-        />
-      </Surface>
-
-      <DraftEditorTab promptId={promptId} />
-
-      <section className="border-t border-border pt-2">
-        <UsageTab promptId={promptId} />
-      </section>
+      <Tabs defaultSelectedKey="editor">
+        <TabList aria-label={t('DETAIL.TABS')}>
+          <Tab id="editor">{t('DETAIL.TAB_EDITOR')}</Tab>
+          <Tab id="versions">{t('DETAIL.TAB_VERSIONS')}</Tab>
+          <Tab id="usage">{t('DETAIL.TAB_USAGE')}</Tab>
+        </TabList>
+        <TabPanel id="editor">
+          <EditorTab prompt={prompt} />
+        </TabPanel>
+        <TabPanel id="versions">
+          <VersionsTab prompt={prompt} />
+        </TabPanel>
+        <TabPanel id="usage">
+          <UsageTab promptId={promptId} />
+        </TabPanel>
+      </Tabs>
 
       {showEdit ? (
         <EditMetadataDialog
@@ -275,8 +294,8 @@ export function PromptDetailPage({ promptId }: PromptDetailPageProps) {
         onClose={() => setShowArchive(false)}
         onConfirm={handleArchive}
       />
-      {showVersions ? (
-        <VersionsDrawer promptId={promptId} onClose={() => setShowVersions(false)} />
+      {showSource ? (
+        <SourceDialog promptId={promptId} slug={prompt.slug} onClose={() => setShowSource(false)} />
       ) : null}
     </motion.div>
   );

@@ -21,3 +21,20 @@ def refuse_while_provisioning(item: dict | None) -> Any:
             "This connector is still being provisioned. Wait for it to finish.",
         )
     return None
+
+
+def refuse_while_awaiting_setup(item: dict | None, *, command: str) -> Any:
+    """The 409 ``CONNECTOR_AWAITING_SETUP`` while the connector waits for its customer-side
+    setup. ``command`` names what was refused (sync, pause, resume or enable), for the message.
+
+    Such a connector takes edit, delete, ``setup`` and ``setup/check``; only a passing
+    setup check makes it ``active``, so no other command may.
+    """
+    if item is not None and run_state.is_awaiting_setup(item):
+        return error_response(
+            409,
+            "CONNECTOR_AWAITING_SETUP",
+            f"This connector is waiting for its setup, so it cannot {command} yet. "
+            "Finish the setup and run Check connection.",
+        )
+    return None

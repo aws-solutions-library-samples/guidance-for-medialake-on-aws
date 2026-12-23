@@ -4,7 +4,7 @@ An index template governs index CREATION only. A live write index keeps the mapp
 was born with, so a field added to a ``dynamic: strict`` template is rejected on every
 deployed environment until that index happens to roll over. The provisioner closes the
 gap with a per-deploy ``put_mapping`` — but only for rollover entries that pass
-``mappings``. audit-logs and search-telemetry had it; the Playback state/events indices
+``mappings``. activity-events and search-telemetry had it; the Playback state/events indices
 did not, and when the cause-edge fields were added every execution-state write on a test deployment
 failed with ``strict_dynamic_mapping_exception`` (``cause_resolution``).
 
@@ -53,7 +53,7 @@ def test_the_scan_finds_the_known_entries() -> None:
     """Guard the guard: a refactor that renames the keys would make this vacuous."""
     names = {name for _, name, _ in _rollover_entries()}
     assert {
-        "OsConst.AUDIT_LOGS_INITIAL_INDEX",
+        "OsConst.ACTIVITY_EVENTS_INITIAL_INDEX",
         "OsConst.PLAYBACK_STATE_INDEX",
         "OsConst.PLAYBACK_EVENTS_INITIAL_INDEX",
     } <= names, names

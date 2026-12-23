@@ -16,13 +16,7 @@ function isCancellation(error: unknown): boolean {
 }
 
 export type PreviewStatus =
-  | 'idle'
-  | 'loading'
-  | 'ready'
-  | 'playing'
-  | 'paused'
-  | 'seeking'
-  | 'error';
+  'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'seeking' | 'error';
 
 export interface PreviewControllerState {
   status: PreviewStatus;

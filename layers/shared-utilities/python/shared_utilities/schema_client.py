@@ -29,8 +29,7 @@ Every other outcome raises :class:`SchemaUnavailableError` (503): no base URL, a
 5xx, a 401/403, and a ``200`` whose body is not the ``{data: {...}}`` envelope. An unreadable
 ``200`` is a failure, never "nothing there" (reference branch ``974dadcd75``: a pager read
 ``items`` flat out of a ``{data, meta}`` envelope and saw an empty catalog). The caller
-decides what a failure means for its write: the entities path refuses, the assets path keeps
-its documented unvalidated semantics.
+decides what a failure means for its write: the metadata write paths refuse it with a 503.
 
 **Caches.**
 
@@ -39,8 +38,8 @@ its documented unvalidated semantics.
   hash a ``(tenant, blockId, major)`` currently answers, and its status (a deprecate or an
   archive changes the status, not the hash), is held for :data:`CONFIG_TTL_SECONDS`.
 * Namespace config and block-by-namespace: the mutable policy class, held for
-  :data:`CONFIG_TTL_SECONDS` (60 s) per ``(tenant, namespace)``. A ``404`` is cached too
-  (it is an answer); a failure is not.
+  :data:`CONFIG_TTL_SECONDS` (60 s) per ``(tenant, namespace)``. A ``404`` is never cached
+  ("no block" must not outlive the publish that fixes it), and neither is a failure.
 """
 
 from __future__ import annotations
@@ -324,8 +323,11 @@ class SchemaClient:
             f"{urllib.parse.quote(namespace, safe='')}{suffix}"
         )
         data = self._get(tenant_id, path)
+        if data is None:
+            # A 404 is not held: "no block yet" must not outlive the publish that fixes it.
+            return None
         self._namespace_reads[key] = (now + self._ttl, data)
-        return None if data is None else dict(data)
+        return dict(data)
 
     def list_mappings(
         self, tenant_id: str, *, kinds: tuple[str, ...] = (), page_size: int = 200
@@ -348,6 +350,47 @@ class SchemaClient:
             if cursor:
                 query.append(("cursor", cursor))
             path = f"{ServicePaths.SCHEMAS}/mappings?{urllib.parse.urlencode(query)}"
+            data = self._get(tenant_id, path)
+            page = (data or {}).get("items")
+            if not isinstance(page, list):
+                raise SchemaUnavailableError(
+                    f"The schema service answered {path} without a `data.items` list"
+                )
+            items.extend(item for item in page if isinstance(item, dict))
+            pagination = (data or {}).get("pagination") or {}
+            cursor = pagination.get("nextCursor")
+            if not pagination.get("hasMore") or not cursor:
+                return items
+
+    def list_blocks(
+        self,
+        tenant_id: str,
+        *,
+        scope: str | None = None,
+        status: str | None = None,
+        page_size: int = 100,
+    ) -> list[dict[str, Any]]:
+        """Blocks visible to ``tenant_id`` (``GET /schemas/blocks``), all pages.
+
+        Each item carries ``blockId``, ``namespace``, ``scope`` and ``resolvableMajor``. Not
+        cached here: the one caller, the tag worker, holds its own answer for
+        :data:`CONFIG_TTL_SECONDS`, so a block published a moment ago is seen within that bound.
+
+        Raises:
+            SchemaUnavailableError: the service could not answer a page, or answered a 200
+                without ``data.items``.
+        """
+        items: list[dict[str, Any]] = []
+        cursor: str | None = None
+        while True:
+            query = [("pageSize", str(page_size))]
+            if scope:
+                query.append(("scope", scope))
+            if status:
+                query.append(("status", status))
+            if cursor:
+                query.append(("cursor", cursor))
+            path = f"{ServicePaths.SCHEMAS}/blocks?{urllib.parse.urlencode(query)}"
             data = self._get(tenant_id, path)
             page = (data or {}).get("items")
             if not isinstance(page, list):

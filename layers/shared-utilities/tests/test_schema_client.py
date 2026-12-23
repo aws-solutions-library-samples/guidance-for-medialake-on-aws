@@ -186,19 +186,27 @@ class TestCaches:
         client.namespace_config("t-2", "ns")
         assert http.get.call_count == 2
 
-    def test_a_404_is_cached_and_a_failure_is_not(self):
+    def test_a_404_and_a_failure_are_not_cached(self):
         http = MagicMock()
         http.get.side_effect = HttpNotFoundError(message="nope")
         client = _client(http)
-        client.namespace_config(TENANT, "ns")
-        client.namespace_config(TENANT, "ns")
-        assert http.get.call_count == 1
+        assert client.namespace_config(TENANT, "ns") is None
+        assert client.block_by_namespace(TENANT, "ns") is None
+        assert client.namespace_config(TENANT, "ns") is None
+        assert http.get.call_count == 3
+
+        # A block published after the 404 is visible to the very next read.
+        http.get.side_effect = None
+        http.get.return_value = _response({"data": {"blockId": "b"}})
+        assert client.namespace_config(TENANT, "ns") == {"blockId": "b"}
+        assert client.namespace_config(TENANT, "ns") == {"blockId": "b"}
+        assert http.get.call_count == 4
 
         http.get.side_effect = HttpTimeoutError(message="slow")
         for _ in range(2):
             with pytest.raises(SchemaUnavailableError):
                 client.namespace_config(TENANT, "other")
-        assert http.get.call_count == 3
+        assert http.get.call_count == 6
 
     def test_an_artifact_body_is_memoised_by_content_hash(self):
         clock = _Clock()
@@ -292,3 +300,43 @@ class TestListMappings:
         ]
         with pytest.raises(SchemaUnavailableError):
             _client(http).list_mappings(TENANT)
+
+
+class TestListBlocks:
+    @staticmethod
+    def _page(items, cursor=None):
+        return _response(
+            {
+                "data": {
+                    "items": items,
+                    "pagination": {"nextCursor": cursor, "hasMore": cursor is not None},
+                }
+            }
+        )
+
+    def test_pages_to_the_end_with_scope_and_status(self):
+        http = MagicMock()
+        http.get.side_effect = [
+            self._page([{"blockId": "blk-1"}], cursor="c-2"),
+            self._page([{"blockId": "blk-2"}]),
+        ]
+        items = _client(http).list_blocks(TENANT, scope="representation", status="active")
+        assert [item["blockId"] for item in items] == ["blk-1", "blk-2"]
+        first, second = (call.args[0] for call in http.get.call_args_list)
+        assert first.startswith("/schemas/blocks?")
+        assert "scope=representation" in first and "status=active" in first
+        assert "cursor" not in first
+        assert "cursor=c-2" in second
+
+    @pytest.mark.parametrize("body", [{"data": {"pagination": {}}}, {"data": {"items": {"a": 1}}}])
+    def test_a_200_without_an_items_list_is_unavailable_not_empty(self, body):
+        http = MagicMock()
+        http.get.return_value = _response(body)
+        with pytest.raises(SchemaUnavailableError):
+            _client(http).list_blocks(TENANT)
+
+    def test_a_failed_page_is_unavailable(self):
+        http = MagicMock()
+        http.get.side_effect = HttpServerError("boom")
+        with pytest.raises(SchemaUnavailableError):
+            _client(http).list_blocks(TENANT)

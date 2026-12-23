@@ -56,7 +56,10 @@ resolved permissions is described in [resolution](resolution.md).
 A permission string has the form `resource:action`. The service accepts a string when:
 
 - the resource is `*`, a resource of the shared registry, or a hierarchy pattern `prefix.*` whose
-  prefix is a registered resource, such as `platform.*`; and
+  prefix is a registered resource, such as `platform.*`, or `spaces.<id>`, the entry permission
+  of one Space, where `<id>` is lowercase letters, digits and single hyphens, starting with a
+  letter, at most 32 characters (no dot, slash, capital or percent sign); the service holds no
+  list of Spaces, so a set that names a Space absent from the build grants nothing; and
 - the action is `*` or an action of the shared registry.
 
 A string that fails either test makes the request fail with `BAD_REQUEST`. A set is permit-only: a
@@ -96,7 +99,12 @@ resolved-permissions records described in [resolution](resolution.md).
 
 `GET /permissions/registry` returns the registry that the service validates against:
 `schemaVersion`, `actionCategories` (the action names grouped by category, without the wildcard)
-and `resourceGroups` (the registered resources grouped by their first segment).
+and `resourceGroups` (the registered resources grouped by their first segment). The category `space`
+holds the one action `open`, and `spaces` is the registered resource it applies to
+(`spaces.<id>:open`). The tenant wildcard `*:*` grants every Space's entry permission; the
+platform wildcard `platform.*:*` grants none.
+
+The registry does not list `spaces.<id>` as a resource, but the create route accepts a set that grants `spaces.<id>:open` (`permissions/domain/validation.py`). Console's Assign screen makes one such set per Space, named `Space access: <id>`, and recognises it by what it grants, not by its name (`frontend/src/features/settings/permissions/spaces/spaceSet.ts`).
 
 ### Update
 
@@ -188,10 +196,10 @@ The system sets have fixed identifiers. The seeding writes them for every tenant
 
 | Identifier | Name | Permissions | Pipeline grants | Metadata grants |
 |---|---|---|---|---|
-| `system-viewer` | Viewer | Read and list capabilities on content, search, entities, reviews, prompts and pipelines; comments and notifications for the member; own dashboards | `view` on every pipeline | None |
-| `system-editor` | Editor | The Viewer capabilities plus authoring of content, schemas, integrations, reviews, templates, prompts, agents and skills | `view`, `edit`, `test`, `trigger` on every pipeline | `write`, `promote`, `rollback` on every namespace |
+| `system-viewer` | Viewer | Read and list capabilities on content, search, entities, reviews, prompts and pipelines; comments and notifications for the member; own dashboards; the entry permission `spaces.library:open` | `view` on every pipeline | None |
+| `system-editor` | Editor | The Viewer capabilities plus authoring of content, schemas, integrations, reviews, templates, prompts, agents and skills; the entry permissions `spaces.library:open`, `spaces.agents:open` and `spaces.console:open` | `view`, `edit`, `test`, `trigger` on every pipeline | `write`, `promote`, `rollback` on every namespace |
 | `tenant-administrators` | Admin | `*:*` | Every action on every pipeline | `write`, `promote`, `rollback` on every namespace |
-| `platform-operators` | Platform operator | `platform.*:*` | None | None |
+| `platform-operators` | Platform operator | `platform.*:*` and `spaces.console:open` | None | None |
 
 A membership role grants a baseline: `viewer` maps to `system-viewer`, `editor` to
 `system-editor` and `admin` to `tenant-administrators`. The role `none` maps to nothing. A team or a

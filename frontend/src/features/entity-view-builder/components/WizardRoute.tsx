@@ -161,14 +161,13 @@ function Wizard({ entityTypeId, displayName, handoff, onOpenEditor, onExit }: Wi
   // Guarded by `resumeHandled` rather than by the query's state: the query is refetched
   // after a save, and a prompt that reappeared then would interrupt the author mid-wizard
   // with a question about their own last action.
-  useEffect(() => {
-    if (resumeHandled || progress.isLoading || progress.isError) return;
+  if (!resumeHandled && !progress.isLoading && !progress.isError) {
+    setResumeHandled(true);
     if (progress.data) {
       setSavedRevision(progress.data.revision);
       setResumeOpen(true);
     }
-    setResumeHandled(true);
-  }, [progress.data, progress.isLoading, progress.isError, resumeHandled]);
+  }
 
   // Re-ask the server for the plan whenever the answers or the step that needs it change.
   // `planFor` is called imperatively rather than through a query key so that the request
@@ -218,7 +217,9 @@ function Wizard({ entityTypeId, displayName, handoff, onOpenEditor, onExit }: Wi
   // the same signature the planner keys on — the SUBSTITUTED one — so the two cannot
   // disagree about "current", and switching to the AI path does not read as stale.
   const planSignature = JSON.stringify(planAnswersFor(answers));
-  const isPlanCurrent = lastPlanned.current === planSignature;
+  // The mutation remembers what it was last asked, which is what `lastPlanned` records.
+  const isPlanCurrent =
+    planner.variables !== undefined && JSON.stringify(planner.variables.answers) === planSignature;
   useEffect(() => {
     if (!needsPlan) return;
     if (lastPlanned.current === planSignature) return;

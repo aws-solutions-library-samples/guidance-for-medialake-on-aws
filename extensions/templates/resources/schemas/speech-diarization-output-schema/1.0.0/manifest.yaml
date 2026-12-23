@@ -1,0 +1,21 @@
+# Conforms to docs/api/templates-manifests.schema.json (kind: StandaloneResource).
+api_version: medialake.templates/v1
+kind: StandaloneResource
+metadata:
+  standalone_resource_id: speech-diarization-output-schema
+  name: Speech Diarization Output
+  kind: schema
+  description: >-
+    Where a speech-diarization run left its output: status, speaker and sentence counts, the output bucket and URI, and the keys of the transcript, captions and speakers files.
+  category: audio
+  tags: [speech, diarization, speakers, schema, governed]
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/resources/schemas/speech-diarization-output-schema/1.0.0
+  declared_version: "1.0.0"
+  body:
+    content_type: application/json
+    path: body.json
+  variables: []
+  dependencies: []

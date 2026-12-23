@@ -20,7 +20,8 @@
 
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Building2, Check } from 'lucide-react';
+import { Building2, Check, ChevronDown } from 'lucide-react';
+import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { logger } from '@/utils/logger';
 import { Avatar, Badge, Button, Menu, MenuItem, Spinner } from '@/config/design-system';
@@ -43,7 +44,7 @@ function roleBadge(role: string, label: string) {
   return <Badge variant={ROLE_BADGE_VARIANT[role] ?? 'default'}>{label}</Badge>;
 }
 
-export function TenantSwitcher() {
+export function TenantSwitcher({ look = 'chip' }: { look?: 'chip' | 'bar' } = {}) {
   const { t } = useI18n('settings');
   const navigate = useNavigate();
   const { data: tenants } = useMyTenants();
@@ -113,21 +114,38 @@ export function TenantSwitcher() {
   );
 
   // ---- Chip (ToggleButton-style trigger) ----
-  const chip = (
-    <Button
-      variant="secondary"
-      size="sm"
-      isDisabled={isPending}
-      aria-label={t('TENANTS.SWITCH_TENANT')}
-    >
-      {isPending ? (
-        <Spinner size="sm" aria-hidden="true" />
-      ) : (
-        <Building2 className="w-4 h-4 text-primary" aria-hidden="true" />
-      )}
-      <span className="truncate max-w-[140px]">{chipLabel}</span>
-    </Button>
-  );
+  // `look="bar"`: the Spaces shell bar's "/ <name>" text with a small arrow (the launcher mock-up).
+  const chip =
+    look === 'bar' ? (
+      <Button
+        variant="unstyled"
+        isDisabled={isPending}
+        aria-label={t('TENANTS.SWITCH_TENANT')}
+        className={clsx(
+          'flex h-8 min-w-0 items-center gap-1 rounded-md px-1 text-sm text-text-secondary',
+          'transition-colors duration-150 hover:text-text',
+          'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+        )}
+      >
+        {isPending ? <Spinner size="sm" aria-hidden="true" /> : null}
+        <span className="truncate max-w-[140px]">{chipLabel}</span>
+        <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+      </Button>
+    ) : (
+      <Button
+        variant="secondary"
+        size="sm"
+        isDisabled={isPending}
+        aria-label={t('TENANTS.SWITCH_TENANT')}
+      >
+        {isPending ? (
+          <Spinner size="sm" aria-hidden="true" />
+        ) : (
+          <Building2 className="w-4 h-4 text-primary" aria-hidden="true" />
+        )}
+        <span className="truncate max-w-[140px]">{chipLabel}</span>
+      </Button>
+    );
 
   const renderRow = (tenant: TenantMembership) => (
     <span className="flex items-center gap-2 w-full">

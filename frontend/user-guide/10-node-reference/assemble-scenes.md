@@ -105,14 +105,7 @@ The scene lane is written back on the **shot lane's** timebase (frames over the 
 rate), so a scene lines up with its own first shot in the timeline and nothing is lost to
 the repeating decimal at 29.97.
 
-### `mood` is declared on the schema and cannot be written
-
-`scene-segment-schema` declares `label`, `confidence`, `notes`, `summary` and `mood`.
-The platform catalog defines `mood` as an `enum` with **no allowed values**, which compiles
-to `{"type": "string", "enum": []}` — a constraint no value satisfies. Writing it fails the
-*whole* lane batch wherever the namespace is pinned, and the failure names the field rather
-than this reasoning. Verified by compiling the field. The free-text equivalent travels as
-`summary`.
+### Fields the schema does not declare
 
 Fields the schema does not declare — `sceneIndex`, `setting`, `timeOfDay`, `sentiment`,
 `personIds`, `shotsGap`, … — are written anyway and **do persist**: the compiled segment

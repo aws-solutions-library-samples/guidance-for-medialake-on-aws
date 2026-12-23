@@ -65,11 +65,13 @@ describe('authorization fixtures use real backend resources', () => {
    * rather than silently tolerating them. Each is the same defect shape as the
    * `workflows` entry this test was written for: the subject is gated on a
    * resource no grant ever names, so only a `*:*` admin can reach the surface
-   * (ApiKey ← `auth.apikeys`, AuditLog ← `activity` / `integrations.audit`,
+   * (ApiKey ← `auth.apikeys`,
    * Tenant ← `tenants.display`, Role / Group ← nothing). Remove an entry here
-   * when its mapping is fixed; add nothing new.
+   * when its mapping is fixed; add nothing new. (`audit` was removed when the
+   * activity rebuild mapped the real `activity` resource to the Activity
+   * subject and retired AuditLog.)
    */
-  const KNOWN_PHANTOM_MAPPINGS = new Set(['apikeys', 'audit', 'groups', 'roles', 'tenants']);
+  const KNOWN_PHANTOM_MAPPINGS = new Set(['apikeys', 'groups', 'roles', 'tenants']);
 
   it('every scope granted to a persona names a backend resource', () => {
     const unknown = new Set<string>();

@@ -19,6 +19,7 @@ import { AgentsErrorCode } from '@/shared/api/agentsErrorCodes';
 import { Badge, Button, Dialog, Input, Surface } from '@/shared/components/ui/primitives';
 import type { PartProps } from './partRegistry';
 import { fieldsFromSchema, type SchemaField } from './inputSchema';
+import { useFocusComposerAfter } from '../runtime/composerFocus';
 
 interface ActionView {
   id: string;
@@ -81,8 +82,12 @@ export function ApprovalCard({ part, onDecided }: ApprovalCardProps) {
 
   const status = action.data?.status ?? 'pending';
   const decided = status !== 'pending' && status !== 'awaiting-approval';
+  // The decided card shows its outcome, not its buttons: the message box takes the focus.
+  // Waiting counts from the first read, so a card restored already decided takes nothing.
+  const answered = useFocusComposerAfter(action.data !== undefined && !decided);
 
   const decide = async (decision: 'approve' | 'reject') => {
+    answered();
     setBusy(true);
     setNotice(null);
     try {

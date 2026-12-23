@@ -1,0 +1,13 @@
+api_version: medialake.release/v1
+released_at: 2026-12-20
+date_source: authored
+change_kind: fix
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Reads the clock from the watched source instead of assuming TAI. The TAMS connector
+  (1.2.0) records how its store stamps media time, and the node writes that clock on the
+  source timeline and on every hour it mints, so shown times are real wall time. Each new
+  hour now starts on the real hour: on a TAI store that is 37 seconds later than 1.0.0 cut
+  it. Hours already cut keep their times. A source with no recorded clock fails with
+  SOURCE_CLOCK_MISSING, so the connector must be on 1.2.0.

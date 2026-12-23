@@ -101,9 +101,11 @@ presentation, validated by `BlockPresentationRequest`. It applies to any scope.
 
 ### Geo display role
 
-`Presentation.geo_field` names a type's point as its geo display role. It applies to entity and
-collection types only. Publish checks that the named field is a `geoPoint` (`assert_type_presentation_pointers`).
-The seeded `location` and `production-location` name `coordinates`.
+The `geo` job on a `fieldDisplay` entry names a type's point as its geo display role. It applies to
+entity and collection types only. Publish checks that the named field is a `geoPoint`
+(`assert_field_jobs_resolve`, `SCHEMA-083` otherwise). The events and the entity type catalog still
+carry it as the derived `geo_field` key. The seeded `location` and `production-location` hold the
+job on `coordinates`.
 
 ### Contract validation in the Blocks API
 

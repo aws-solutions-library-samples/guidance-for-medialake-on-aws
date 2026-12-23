@@ -24,6 +24,7 @@ import { logger } from '@/utils/logger';
 import { useChatActions, useChatViewVisible, useActiveSessionId, useChatSessions } from '../store';
 import type { MediaLakeAgUiAgent } from './MediaLakeAgUiAgent';
 import { messageText, derivePreview, deriveTitle } from '../utils/sessionMeta';
+import { getIdentityEpoch } from '../store/chatStore';
 
 interface ChatRunNotifierProps {
   /** The chat session this runtime/agent instance belongs to. */
@@ -133,6 +134,10 @@ export function ChatRunNotifier({ sessionId, agent }: ChatRunNotifierProps) {
   // ── AG-UI protocol subscription: the authoritative run lifecycle ──────────
   useEffect(() => {
     if (!agent || !sessionId) return undefined;
+    // A run that finishes after the signed-in user or the tenant changed belongs to the old one:
+    // it flags and renames nothing in the new one.
+    const identity = getIdentityEpoch();
+    const changed = () => identity !== getIdentityEpoch();
 
     const sub = agent.subscribe({
       onRunStartedEvent: ({ event, messages }) => {
@@ -156,6 +161,7 @@ export function ChatRunNotifier({ sessionId, agent }: ChatRunNotifierProps) {
         // Refresh the row with the agent's reply regardless of outcome. Titles
         // are derived here (not on run start) so the rename reaches a session
         // that the server has definitely registered.
+        if (changed()) return;
         syncSessionMeta(sessionId, messages, { allowTitle: true });
         // Only a successful completion is "the agent answered you". An
         // `interrupt` outcome means the run is paused awaiting input, which is

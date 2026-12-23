@@ -63,6 +63,7 @@ def _seed_pipeline(
     trigger_form: list[dict] | None = None,
     state_machine_arn: str | None = "arn:aws:states:us-east-1:123456789012:stateMachine:sm-x",
     alias_arn: str | None = "arn:aws:states:us-east-1:123456789012:stateMachine:sm-x:production",
+    step_types: tuple[str, ...] = (),
 ) -> None:
     trigger_config: dict = {}
     if accepts is not None:
@@ -99,7 +100,19 @@ def _seed_pipeline(
                             "execution_pattern": "lambda",
                             "position": {"x": 0, "y": 0},
                             "configuration": trigger_config,
-                        }
+                        },
+                        *(
+                            {
+                                "instance_id": f"n_step{index:04d}",
+                                "node_type": step_type,
+                                "alias": f"step_{index}",
+                                "category": "collections",
+                                "execution_pattern": "lambda",
+                                "position": {"x": 200 * (index + 1), "y": 0},
+                                "configuration": {},
+                            }
+                            for index, step_type in enumerate(step_types)
+                        ),
                     ],
                     "edges": [],
                     "settings": {},
@@ -398,6 +411,21 @@ TYPED_IMAGES = [
 
 def _by_id(result: dict) -> dict:
     return {p["pipelineId"]: p for p in result["body"]["data"]["pipelines"]}
+
+
+class TestRunsThatChangeCollections:
+    """A run a person starts acts as that person on collections routes, so the launch
+    step is told which pipelines can change collections (design: pipeline-run-as)."""
+
+    def test_a_pipeline_with_a_writing_collections_step_says_so(self, env):
+        _seed_pipeline("p-writes", step_types=("list-collection-items", "add-collection-items"))
+        _seed_pipeline("p-reads", step_types=("list-collection-items", "get-collection"))
+        _seed_pipeline("p-plain")
+
+        found = _by_id(_resolve(env["resolver"], _make_event({"subjects": IMAGES})))
+        assert found["p-writes"]["changesCollections"] is True
+        assert found["p-reads"]["changesCollections"] is False
+        assert found["p-plain"]["changesCollections"] is False
 
 
 class TestTypedSubjects:

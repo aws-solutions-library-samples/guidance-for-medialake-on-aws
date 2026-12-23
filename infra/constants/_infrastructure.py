@@ -622,6 +622,10 @@ class IAM:
     LAMBDA_BASIC_EXECUTION_POLICY_ARN = f"arn:aws:iam::aws:policy/{LAMBDA_BASIC_EXECUTION_POLICY}"
     LAMBDA_VPC_EXECUTION_POLICY = "service-role/AWSLambdaVPCAccessExecutionRole"
 
+    #: IAM's limit on a managed policy document, in characters with whitespace removed
+    #: (IAM quotas). Exceeding it fails the deploy at CreatePolicy.
+    MANAGED_POLICY_MAX_CHARS = 6144
+
 
 # =============================================================================
 # API Gateway Constants
@@ -683,6 +687,13 @@ class ApiGateway:
     # /assets/{id}/resolve`` and ``POST /assets/{id}/playback-link`` return signed
     # or presigned media URLs. The other methods return none, and the root
     # ``/assets`` (list, create) keeps its trace.
+    #
+    # ``/connectors/{proxy+}`` POST: ``POST /connectors/{id}/setup/secret`` answers a
+    # NEW setup key in its response body, shown once to the person who asked (design
+    # A.10). Data trace would write that key to the execution log group. A method
+    # setting cannot target one route below a proxy, so every ``POST`` below
+    # ``/connectors/`` loses body logging with it. The other methods return no key, and
+    # the root ``/connectors`` (list, create) keeps its trace.
     NO_DATA_TRACE_ROUTE_METHODS: dict[str, tuple[str, ...]] = {
         "/me/account": ("GET",),
         "/me/account/change-password": ("POST",),
@@ -690,6 +701,7 @@ class ApiGateway:
         "/me/active-tenant": ("GET", "PUT"),
         "/me/assistant-context": ("GET",),
         "/assets/{proxy+}": ("GET", "POST"),
+        "/connectors/{proxy+}": ("POST",),
     }
 
     # Public password reset (no authorizer; backend/src/auth/password_reset). The
@@ -807,6 +819,8 @@ class ApiGateway:
         "X-Amz-Security-Token",
         "X-Origin-Verify",
         "X-Api-Key",
+        # The caller's claim of the active Space; logged when well formed, never decided on.
+        "X-Space-Id",
     ]
 
 
@@ -1051,6 +1065,13 @@ class VPC:
     # 251 usable addresses per AZ is ample for model ENIs; 10.0.19.0+ stays free.
     MODEL_SUBNET_GROUP_NAME = "ModelIsolated"
     MODEL_SUBNET_MASK = 24
+    # Smallest private subnet that may also host runtime models
+    # (models_use_private_subnets). A /26 leaves 59 usable addresses per AZ for
+    # Lambda, OpenSearch, Neptune, Batch, endpoint and model interfaces together;
+    # a model-only subnet may be a /28 (11 usable).
+    # infra/custom_resources/network_lookup/checks.py keeps the same value (the
+    # lookup Lambda cannot import constants; a test checks they are equal).
+    SHARED_SUBNET_SMALLEST_MASK = 26
 
     # Number of AZs to use
     AZ_COUNT = 3
@@ -1069,7 +1090,8 @@ class VpcEndpoints:
 
     * ``execute-api``: its endpoint serves private APIs only, and with private DNS on
       it stops calls to public APIs from the VPC. Media Lake's shared REST API is a
-      public regional API that VPC workloads call.
+      public regional API that VPC workloads call. ``network.private_deployment`` creates this
+      endpoint itself, with private DNS off, when the API is made private.
     * ``cognito-idp``: its endpoint does not serve a user pool that has a domain, and
       Media Lake's user pool has one.
     """
@@ -1260,6 +1282,10 @@ class EnvVars:
     # output contract may request. Deployment-tunable because a pass is a cost
     # multiplier over the whole media, not a formatting detail.
     MAX_PROMPT_PASS_COUNT = "MAX_PROMPT_PASS_COUNT"
+    # prompts v3
+    PROMPT_EXECUTION_RETENTION_DAYS = "PROMPT_EXECUTION_RETENTION_DAYS"
+    PROMPT_USAGE_ROLLUP_DAYS = "PROMPT_USAGE_ROLLUP_DAYS"
+    TEMPLATES_SERVICE_PRINCIPAL = "TEMPLATES_SERVICE_PRINCIPAL"
 
     # Templates service environment variables
     TEMPLATES_TABLE_NAME = "TEMPLATES_TABLE_NAME"
@@ -1311,6 +1337,28 @@ class EnvVars:
     INDEXES_SERVICE_URL_LEGACY = "INDEXES_SERVICE_URL"
     NODES_SERVICE_URL_LEGACY = "NODES_SERVICE_URL"
     INTEGRATIONS_SERVICE_URL_LEGACY = "INTEGRATIONS_SERVICE_URL"
+
+    #: Every variable that hands a function the shared REST API's URL. With
+    #: ``network.private_deployment`` on, LambdaFactory attaches a function carrying any of
+    #: them to the VPC, because a private API answers only through the VPC endpoint.
+    #: A new name that carries the URL belongs here. No test catches a name this set
+    #: misses: synthesize with ``network.private_deployment`` on and look for a function that
+    #: has the API URL and no ``VpcConfig``.
+    API_ADDRESS_ENV_KEYS: frozenset[str] = frozenset(
+        {
+            PLATFORM_API_BASE_URL,
+            ASSET_SERVICE_URL_LEGACY,
+            MODELS_SERVICE_URL_LEGACY,
+            INDEXES_SERVICE_URL_LEGACY,
+            NODES_SERVICE_URL_LEGACY,
+            INTEGRATIONS_SERVICE_URL_LEGACY,
+            "API_BASE_URL",
+            "ASSETS_API_URL",
+            "ENTITIES_API_URL",
+            "MEDIALAKE_API_ENDPOINT",
+            "REVIEWS_API_URL",
+        }
+    )
     # MediaConvert vars injected into node Lambdas that submit transcoding jobs.
     MEDIACONVERT_ENDPOINT_URL = "MEDIACONVERT_ENDPOINT_URL"
     MEDIACONVERT_EXECUTION_ROLE_ARN = "MEDIACONVERT_EXECUTION_ROLE_ARN"

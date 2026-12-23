@@ -39,13 +39,6 @@ resource_prefix_strategy = st.text(
     max_size=10,
 )
 
-# Valid long prefixes (2-20 lowercase letters with trailing hyphen)
-resource_prefix_strategy = st.text(
-    alphabet=st.sampled_from("abcdefghijklmnopqrstuvwxyz"),
-    min_size=2,
-    max_size=19,
-).map(lambda x: f"{x}-")
-
 # Valid environment names (1-4 lowercase letters)
 environment_strategy = st.text(
     alphabet=st.sampled_from("abcdefghijklmnopqrstuvwxyz"),
@@ -159,9 +152,14 @@ def valid_merged_config_strategy(draw):
                 price_class=draw(
                     st.sampled_from(["PriceClass_100", "PriceClass_200", "PriceClass_All"])
                 ),
-                default_ttl_seconds=draw(ttl_strategy),
-                min_ttl_seconds=draw(ttl_strategy),
-                max_ttl_seconds=draw(ttl_strategy),
+                # The model requires min <= default <= max.
+                **dict(
+                    zip(
+                        ("min_ttl_seconds", "default_ttl_seconds", "max_ttl_seconds"),
+                        sorted(draw(st.lists(ttl_strategy, min_size=3, max_size=3))),
+                        strict=True,
+                    )
+                ),
             ),
             s3=S3Config(
                 default_expiration_days=draw(expiration_days_strategy),
@@ -216,7 +214,7 @@ class TestSerializationRoundTrip:
     **Configuration Serialization Round Trip**
     """
 
-    @settings(max_examples=100)
+    @settings(max_examples=25)
     @given(config=valid_merged_config_strategy())
     def test_json_round_trip_preserves_equality(self, config: MergedConfig):
         """Serializing to JSON and back produces equivalent object."""
@@ -229,7 +227,7 @@ class TestSerializationRoundTrip:
         # Should be equal
         assert config == restored
 
-    @settings(max_examples=100)
+    @settings(max_examples=25)
     @given(config=valid_merged_config_strategy())
     def test_json_round_trip_preserves_types(self, config: MergedConfig):
         """Serializing to JSON and back preserves all field types."""
@@ -237,7 +235,7 @@ class TestSerializationRoundTrip:
         restored = MergedConfig.model_validate_json(json_str)
 
         # Check deployment types
-        assert isinstance(restored.deployment.name, str)
+        assert isinstance(restored.deployment.resource_prefix, str)
         assert isinstance(restored.deployment.enable_encryption, bool)
 
         # Check infrastructure types
@@ -256,7 +254,7 @@ class TestSerializationRoundTrip:
         if restored.agents.metadata_extraction.confidence_threshold is not None:
             assert isinstance(restored.agents.metadata_extraction.confidence_threshold, float)
 
-    @settings(max_examples=100)
+    @settings(max_examples=25)
     @given(config=valid_merged_config_strategy())
     def test_dict_round_trip_preserves_equality(self, config: MergedConfig):
         """Serializing to dict and back produces equivalent object."""

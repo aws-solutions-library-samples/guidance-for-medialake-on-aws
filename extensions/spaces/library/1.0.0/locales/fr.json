@@ -1,0 +1,16 @@
+{
+  "NAV": {
+    "LABEL": "Médiathèque",
+    "SEARCH": "Recherche",
+    "ASSETS": "Médias",
+    "COLLECTIONS": "Collections",
+    "ENTITIES": "Entités"
+  },
+  "TOP": {
+    "SEARCH_LABEL": "Rechercher dans la médiathèque",
+    "SEARCH_PLACEHOLDER": "Rechercher dans la médiathèque",
+    "ASSISTANT": "Assistant",
+    "BIN": "Panier"
+  },
+  "NOT_FOUND": "Cette page n'existe pas dans la médiathèque."
+}

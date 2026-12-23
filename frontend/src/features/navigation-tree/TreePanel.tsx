@@ -20,7 +20,7 @@ export interface TreePanelProps {
  * No sticky offset, no fixed positioning, no scroll listeners, no measured geometry. All of
  * that existed to keep the panel in view while the PAGE scrolled, and the page no longer
  * scrolls: the collections page is a fixed shell whose only scrolling region is the grid
- * beside this panel (see `collections/all.tsx`). A panel inside a shell that does not move
+ * beside this panel (see `collections/index.tsx`). A panel inside a shell that does not move
  * cannot scroll away, so `h-full` is the whole implementation.
  *
  * Two things the previous versions got wrong are worth keeping in mind before adding any of

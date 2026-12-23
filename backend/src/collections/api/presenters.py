@@ -55,7 +55,6 @@ def collection_view(resolved: Resolved, counts: Counts | None = None) -> dict[st
         "path": list(c.path),
         "path_version": c.path_version,
         "type_id": c.type_id,
-        "block_major": c.block_major,
         "metadata": c.metadata,
         "cover": cover_view(c),
         "inherit": c.inherit,
@@ -70,6 +69,8 @@ def collection_view(resolved: Resolved, counts: Counts | None = None) -> dict[st
         "my_permission": permission_view(resolved),
         "counts": counts_view(counts),
     }
+    if c.block_version:
+        view["block_version"] = c.block_version
     if resolved.access.can_delete and c.deleted_at:
         view["deleted_at"] = c.deleted_at
         view["deleted_by"] = c.deleted_by

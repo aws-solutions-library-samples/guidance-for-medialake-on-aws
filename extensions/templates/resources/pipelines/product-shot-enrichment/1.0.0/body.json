@@ -1,5 +1,5 @@
 {
-  "description": "Product Shot Enrichment golden path: manual-trigger (image, per-asset fan-out) fans out to image-metadata-extract (deterministic image analysis via Sharp) and to analyze-text (generates the product description/tags via Models Service + Prompts Service prompt-compile-by-prompt_id), then analyze-text -> update-asset-metadata. The image-analysis branch is parallel (not in-line) because image-metadata-extract emits 'image_metadata' which analyze-text's 'text'/'data' input does not accept (PIPE_007); analyze-text draws its inputs from prompt variables. Base template is TMDB-free by design (AR-12): configure the TMDB integration to activate the optional TMDB-enriched variant.",
+  "description": "Product Shot Enrichment golden path: manual-trigger (image, per-asset fan-out) -> image-metadata (measured image facts) -> analyze-text (generates the product description/tags via Models Service + Prompts Service prompt-compile-by-prompt_id, with the measured image facts as a line of text in the image_metadata prompt variable) -> update-asset-metadata. Base template is TMDB-free by design (AR-12): configure the TMDB integration to activate the optional TMDB-enriched variant.",
   "nodes": [
     {
       "instanceId": "n_a1b2c3d4",
@@ -67,11 +67,12 @@
         "reasoningEffort": "low",
         "prompt": {
           "promptId": "product-shot-description",
-          "alias": "latest"
+          "range": "^1"
         },
-        "slots": {
+        "variables": {
           "asset_name": "{{nodes.manual_trigger.output.asset_id}}",
-          "instructions": "{{nodes.manual_trigger.output.params.instructions}}"
+          "image_metadata": "{{nodes.image_metadata.output.technical.width ?? \"unknown\"}} x {{nodes.image_metadata.output.technical.height ?? \"unknown\"}} px, {{nodes.image_metadata.output.technical.bands ?? \"unknown\"}} bands, colour space {{nodes.image_metadata.output.technical.interpretation ?? \"unknown\"}}, alpha channel {{nodes.image_metadata.output.technical.has_alpha ?? \"unknown\"}}",
+          "instructions": "{{nodes.manual_trigger.output.params.instructions ?? \"\"}}"
         }
       },
       "retryPolicy": null,
@@ -92,9 +93,9 @@
         "assetId": "{{nodes.manual_trigger.output.asset_id}}",
         "fail_on_invalid": true,
         "grain": "asset",
-        "namespace": "descriptive",
+        "namespace": "descriptive.generated",
         "metadata": {
-          "product_description": "{{nodes.generate_description.output.analysis}}"
+          "productDescription": "{{nodes.generate_description.output.analysis}}"
         }
       },
       "retryPolicy": null,
@@ -112,9 +113,9 @@
       "isPrimary": true
     },
     {
-      "id": "e_trigger_describe",
-      "source": "n_a1b2c3d4",
-      "sourceHandle": "trigger",
+      "id": "e_imgmeta_describe",
+      "source": "n_b2c3d4e5",
+      "sourceHandle": "metadata",
       "target": "n_c3d4e5f6",
       "targetHandle": "input",
       "dataType": "any",

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/prompt-version-published.schema.json",
   "title": "PromptVersionPublished",
-  "description": "A prompt version was published. The agents SkillRegistry adds a selectable PromptTemplateRef version for pickers and publish validation. name and content_digest are additive in schema version 2; content_digest is sha256 over the version's canonical content, which the copy made at agent and skill publish is checked against. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "description": "A prompt version was published. version is semantic (MAJOR.MINOR.PATCH) and bump says which component moved, computed from the signature diff. content_digest is sha256 over the version's canonical content; the Templates lineage worker compares it against the release it imported. prompt_type and produces replace the former category and modality lists. Source media-lake.prompts; open-content (unknown fields ignored).",
   "type": "object",
   "required": [
     "detail-type",
@@ -23,6 +23,7 @@
         "event_id",
         "prompt_id",
         "version",
+        "bump",
         "name",
         "content_digest",
         "published_by"
@@ -48,8 +49,16 @@
           "type": "string"
         },
         "version": {
-          "type": "integer",
-          "minimum": 1
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "bump": {
+          "type": "string",
+          "enum": [
+            "major",
+            "minor",
+            "patch"
+          ]
         },
         "name": {
           "type": "string"
@@ -58,7 +67,14 @@
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$"
         },
-        "category": {
+        "prompt_type": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "segmentation"
+          ]
+        },
+        "produces": {
           "type": "string"
         },
         "input_modalities": {
@@ -67,14 +83,18 @@
             "type": "string"
           }
         },
-        "output_modalities": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+        "pass_count": {
+          "type": "integer",
+          "minimum": 0
         },
         "published_by": {
           "type": "string"
+        },
+        "source_template_version": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

@@ -90,7 +90,7 @@ describe('syncElevenLabsModels', () => {
     ])('throws on %i %s instead of returning an empty catalog', async (status, code) => {
         const body = JSON.stringify({ detail: { code, message: 'echoed secret-ish text' } });
         _setFetchFn(vi.fn().mockResolvedValue(new Response(body, { status })) as unknown as typeof fetch);
-        const error = await syncElevenLabsModels('t1', 'bad').catch((e: Error) => e);
+        const error = (await syncElevenLabsModels('t1', 'bad').catch((e: Error) => e)) as Error;
         expect(error).toBeInstanceOf(Error);
         expect(error.message).toContain(String(status));
         expect(error.message).toContain(code);

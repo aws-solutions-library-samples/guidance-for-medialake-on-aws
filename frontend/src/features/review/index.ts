@@ -1,7 +1,7 @@
 /**
  * Review Feature — Public Exports
  *
- * Wave 1: real API hooks + queue/list surfaces. TanStack Query owns server
+ * Real API hooks + queue/list surfaces. TanStack Query owns server
  * state. The rich review workspace comes later.
  */
 

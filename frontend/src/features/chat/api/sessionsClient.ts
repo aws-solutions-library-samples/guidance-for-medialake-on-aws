@@ -8,6 +8,15 @@
 import { api } from '@/shared/api';
 import type { ChatMessage, ChatSession, ContentBlock } from '../types';
 
+/**
+ * A server time as epoch milliseconds. A missing or unreadable value becomes 0, which readers
+ * take as "no time" (the store sorts it by `createdAt`, the launcher shows none), never NaN.
+ */
+function toTime(value: unknown): number {
+  const ms = new Date(value as string).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 interface SessionApiResponse {
   sessionId: string;
   agentId: string;
@@ -72,8 +81,8 @@ export async function createServerSession(
   return {
     id: s.sessionId,
     title: s.title || 'New Conversation',
-    createdAt: new Date(s.createdAt).getTime(),
-    updatedAt: new Date(s.updatedAt).getTime(),
+    createdAt: toTime(s.createdAt),
+    updatedAt: toTime(s.updatedAt),
     messageCount: s.messageCount,
     agentId: s.agentId,
   };
@@ -95,8 +104,8 @@ export async function listServerSessions(agentId?: string): Promise<ChatSession[
   return sessions.map((s) => ({
     id: s.sessionId,
     title: s.title || 'New Conversation',
-    createdAt: new Date(s.createdAt).getTime(),
-    updatedAt: new Date(s.updatedAt).getTime(),
+    createdAt: toTime(s.createdAt),
+    updatedAt: toTime(s.updatedAt),
     messageCount: s.messageCount,
     agentId: s.agentId,
   }));
@@ -111,8 +120,8 @@ export async function getServerSession(sessionId: string): Promise<ChatSession> 
   return {
     id: s.sessionId,
     title: s.title || 'New Conversation',
-    createdAt: new Date(s.createdAt).getTime(),
-    updatedAt: new Date(s.updatedAt).getTime(),
+    createdAt: toTime(s.createdAt),
+    updatedAt: toTime(s.updatedAt),
     messageCount: s.messageCount,
     agentId: s.agentId,
   };
@@ -138,6 +147,8 @@ interface MessagePart {
   type: string;
   version: string;
   payload: Record<string, unknown>;
+  /** A part over 64 KiB is stored by reference: no `payload`, only this. */
+  payloadRef?: unknown;
 }
 
 /** Stored part types the restored transcript renders as parts. */
@@ -205,8 +216,17 @@ export async function listServerMessages(
   const messages: ChatMessage[] = (response.data?.items ?? []).map((m) => {
     const blocks = partsToBlocks(m.parts ?? []);
     const renderParts = (m.parts ?? []).filter((p) => RESTORED_PART_TYPES.has(p.type));
+    const heldByReference =
+      m.role === 'user' &&
+      (m.parts ?? []).some(
+        (p) =>
+          p.type === 'text' &&
+          p.payloadRef != null &&
+          typeof (p.payload as { text?: unknown } | undefined)?.text !== 'string'
+      );
     return {
       ...(renderParts.length > 0 ? { renderParts } : {}),
+      ...(heldByReference ? { heldByReference } : {}),
       id: `${sessionId}:${m.sequence}`,
       role: (m.role === 'tool' ? 'assistant' : m.role || 'assistant') as ChatMessage['role'],
       blocks,

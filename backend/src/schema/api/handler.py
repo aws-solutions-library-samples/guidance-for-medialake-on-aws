@@ -24,10 +24,9 @@ from routes import (  # noqa: E402, F401
     block_versions,
     blocks,
     capabilities,
-    compositions,
     fields,
+    index_state,
     mappings,
-    profiles,
 )
 
 from shared_utilities import api_middleware

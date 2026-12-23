@@ -178,3 +178,53 @@ class TestPlaceholderOrdering:
                     f"{logical_id} ({layer_name}) is not ordered after its placeholder "
                     "parameters, so its published ARN can be clobbered."
                 )
+
+
+class TestTriggersReadTheirOutputsBack:
+    """After a SUCCEEDED build each trigger reads back the placeholders its build
+    overwrites, so a build that left one on its seed fails the deploy instead of the
+    first consumer's CreateFunction."""
+
+    @staticmethod
+    def _placeholder_names(template: assertions.Template) -> set[str]:
+        return {
+            resource["Properties"]["Name"]
+            for resource in template.find_resources("AWS::SSM::Parameter").values()
+            if resource.get("Properties", {}).get("Value") == PLACEHOLDER_ARN
+        }
+
+    def test_every_trigger_reads_back_at_least_one_placeholder(self, template):
+        for logical_id, resource in _trigger_resources(template).items():
+            names = resource["Properties"].get("PostconditionParameters")
+            assert names, f"{logical_id} never checks that its build wrote its output"
+
+    def test_only_seeded_placeholders_of_the_built_variant_are_read(self, template):
+        """A non-default variant is never built, so checking it would always fail."""
+        seeded = self._placeholder_names(template)
+        for logical_id, resource in _trigger_resources(template).items():
+            for name in resource["Properties"].get("PostconditionParameters", []):
+                assert name in seeded, f"{logical_id} checks {name}, which nothing seeds"
+                if "/layers/" in name:
+                    assert "/python3.13/arm64/" in name, f"{logical_id} checks {name}"
+
+    def test_every_built_variant_placeholder_is_read_by_some_trigger(self, template):
+        checked = {
+            name
+            for resource in _trigger_resources(template).values()
+            for name in resource["Properties"].get("PostconditionParameters", [])
+        }
+        built = {
+            name
+            for name in self._placeholder_names(template)
+            if "/layers/" not in name or "/python3.13/arm64/" in name
+        }
+        assert built - checked == set()
+
+    def test_triggers_carry_the_shared_forbidden_prefixes(self, template):
+        from constants import BuildPlaceholders
+
+        assert PLACEHOLDER_ARN == BuildPlaceholders.LAYER_ARN
+        for resource in _trigger_resources(template).values():
+            assert resource["Properties"]["PlaceholderPrefixes"] == list(
+                BuildPlaceholders.FORBIDDEN_PREFIXES
+            )

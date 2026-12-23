@@ -129,7 +129,9 @@ export function CommentThreadView({
             const parentIsRoot = !parent || parent.commentId === root.commentId;
             const replyToName = parentIsRoot
               ? null
-              : parent.authorDisplayName?.trim() || resolveUser(parent.author.id);
+              : parent.authorLabel?.trim() ||
+                parent.authorDisplayName?.trim() ||
+                resolveUser(parent.author.id);
             return (
               <div
                 key={reply.commentId}

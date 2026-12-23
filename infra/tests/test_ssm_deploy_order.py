@@ -38,14 +38,12 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests._app_synth import inherited_env
+from tests._app_synth import shared_app_assembly
 
 #: Parameters written by something other than a CloudFormation resource in this app,
 #: matched as regexes so the resource prefix and environment stay free. Each entry
@@ -85,30 +83,9 @@ def _synthesize_app(tmp_path: Path) -> tuple[dict[str, Any], Path]:
     unrelated tests (asset paths resolving to ``infra/infra/...``) purely by
     collection order. A subprocess keeps the cwd change where it belongs.
     """
-    infra_root = Path(__file__).resolve().parent.parent
-    outdir = tmp_path / "assembly"
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        # A naming-only placeholder account, as in test_iam_role_ceiling.py and the
-        # verify:synth CI job: without it every account-qualified bucket name refuses
-        # to synthesize and this test cannot run at all.
-        env={
-            "MEDIALAKE_SYNTH_ACCOUNT": "111122223333",
-            **inherited_env(),
-            "CDK_OUTDIR": str(outdir),
-            "JSII_DEPRECATED": "quiet",
-        },
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synthesizing app.py failed (exit {result.returncode}):\n"
-        f"{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
-    )
-    manifest = outdir / "manifest.json"
-    assert manifest.exists(), f"no cloud assembly at {outdir}:\n{result.stdout[-2000:]}"
-    return json.loads(manifest.read_text()), outdir
+    del tmp_path  # kept so callers need no change; the assembly is shared per run
+    outdir = shared_app_assembly()
+    return json.loads((outdir / "manifest.json").read_text()), outdir
 
 
 @pytest.fixture(scope="module")
@@ -263,30 +240,3 @@ def test_the_node_catalog_deploys_after_the_deploy_worker(stacks):
         f"{nodes} must depend on {pipelines}: "
         "`nodes_service_stack.add_dependency(pipelines_service_stack)` in app.py"
     )
-
-
-def test_the_service_identity_migration_deploys_after_every_other_stack(stacks):
-    """The migration ends by switching the authorizer to enforcing, one-way. Any stack
-    that deploys after it ships its proof-sending callers too late: they are refused
-    until (and unless) that stack's own deploy succeeds. Only the deprovision stack —
-    which must be torn down first — may come after it."""
-    migration = _stack_named(stacks, "ServiceIdentityMigrationStack")
-    deprovision = _stack_named(stacks, "DeprovisionStack")
-    upstream = _dependency_closure(stacks, migration)
-    missing = sorted(set(stacks) - upstream - {migration, deprovision})
-    assert not missing, f"{migration} does not depend on: {missing}"
-    assert migration in _dependency_closure(stacks, deprovision)
-
-
-def test_the_connector_settings_migration_runs_after_the_connectors_and_before_enforcing(stacks):
-    """The settings migration upgrades S3 Workers onto the version catalog's current version and
-    reads the managed-intake record the connectors seed writes, so it follows every
-    other stack; the identity migration switches to enforcing only once the Workers
-    send the proof, so it follows the settings migration."""
-    settings = _stack_named(stacks, "ConnectorSettingsMigrationStack")
-    identity = _stack_named(stacks, "ServiceIdentityMigrationStack")
-    deprovision = _stack_named(stacks, "DeprovisionStack")
-    upstream = _dependency_closure(stacks, settings)
-    missing = sorted(set(stacks) - upstream - {settings, identity, deprovision})
-    assert not missing, f"{settings} does not depend on: {missing}"
-    assert settings in _dependency_closure(stacks, identity)

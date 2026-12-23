@@ -23,7 +23,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 
 _entities_src = str(Path(__file__).resolve().parents[2].parent / "src" / "entities")
 if _entities_src not in sys.path:
@@ -88,7 +88,7 @@ def _put(repo: DisplayArtRepository, entity_id: str, slot: str = "poster") -> di
         height=1200,
         origin="human",
         created_by="user-1",
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -158,7 +158,7 @@ class TestTenantReadIsBoundedAndSaysSo:
             height=1200,
             origin="human",
             created_by="user-2",
-            ctx=test_ctx(),
+            ctx=make_test_ctx(),
         )
 
         rows, _ = repo.list_for_tenant(TENANT)

@@ -383,12 +383,15 @@ def test_the_failure_consumer_can_hand_a_retrieval_failure_to_the_downloads_queu
     assert "download-jobs" not in text
 
 
-def test_the_assets_api_reads_a_connectors_copiers(template: Template) -> None:
-    """A copy's tags record an asset's source only under the copier's registered path,
-    which the Assets API reads from GET /connectors/{id}/copy-targets."""
+def test_the_assets_api_no_longer_reads_a_connectors_copiers(template: Template) -> None:
+    """A copy's tags count only when they name the registering worker's own connector, so
+    the Assets API holds no grant to read GET /connectors/{id}/copy-targets (the route is
+    gone), and still reads GET /connectors/{id}/storage-root."""
     texts = [
         json.dumps(resource["Properties"]["PolicyDocument"])
         for resource in template.find_resources("AWS::IAM::Policy").values()
         if "AssetsApi" in json.dumps(resource["Properties"].get("Roles", []))
     ]
-    assert any("GET/v1/connectors/*/copy-targets" in text for text in texts)
+    assert texts
+    assert not any("copy-targets" in text for text in texts)
+    assert any("GET/v1/connectors/*/storage-root" in text for text in texts)

@@ -108,8 +108,9 @@ The core row holds one collection.
 | `name`, `description` | Text of at most 255 and 2,000 characters. Sibling names are not unique. |
 | `owner` | `{kind, id}` where `kind` is `user`, `team` or `tenant`. A `tenant` owner marks an [orphaned collection](lifecycle.md#orphaned-collections). |
 | `parent_id`, `path`, `path_version` | The parent and the ancestor ids, root first. `parent_id` is the truth. `path` is a derived copy for subtree reads. [Hierarchy](hierarchy.md) explains both. |
-| `type_id`, `block_major` | The [type](types.md) and the major version of its Schema block that the collection was written against. |
+| `type_id` | The [type](types.md). Its block's newest live major validates the metadata. |
 | `metadata` | An object of at most 64 KiB, validated against the block. |
+| `block_version` | The full `MAJOR.MINOR.PATCH` of the block artifact `metadata` was last checked against. Absent for a type with no block. |
 | `cover`, `auto_cover` | The three [cover](cover-art.md) slots, and the first four item ref keys that the automatic cover shows. |
 | `grants` | Three maps, `users`, `teams` and `tenant`, each keyed by grantee id. Each entry holds the level, the optional expiry, the granter and the grant time. See [sharing](sharing.md). |
 | `inherit` | Whether grants of ancestors count. Default true. |

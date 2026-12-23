@@ -6,8 +6,8 @@
  * a one-file change. React-free on purpose: the palette and the onboarding registry import it.
  */
 
-/** The collections list and tree. */
-export const COLLECTIONS_LIST_PATH = '/collections/all' as const;
+/** The collections list and tree: the section root, which every Collections screen lives under. */
+export const COLLECTIONS_LIST_PATH = '/collections' as const;
 /** The route pattern of one collection (the TanStack `to` value). */
 export const COLLECTION_DETAIL_ROUTE = '/collections/$collectionId' as const;
 /** Collection types administration. */
@@ -16,12 +16,12 @@ export const COLLECTION_TYPES_PATH = '/collections/types' as const;
 export const COLLECTIONS_ORPHANED_PATH = '/collections/orphaned' as const;
 
 /** Static pages under `/collections`; any other single segment is a collection id. */
-const STATIC_SEGMENTS = ['all', 'types', 'orphaned'] as const;
+const STATIC_SEGMENTS = ['types', 'orphaned'] as const;
 
 /** Any page of the Collections section. */
 export const COLLECTIONS_SECTION_PATTERN = /^\/collections(\/|$)/;
 /** Only the list page. */
-export const COLLECTIONS_LIST_PATTERN = /^\/collections\/all\/?$/;
+export const COLLECTIONS_LIST_PATTERN = /^\/collections\/?$/;
 /** One collection's own page: not a static page. Group 1 is the id. */
 export const COLLECTION_DETAIL_PATTERN = new RegExp(
   `^/collections/(?!(?:${STATIC_SEGMENTS.join('|')})/?$)([^/]+)/?$`

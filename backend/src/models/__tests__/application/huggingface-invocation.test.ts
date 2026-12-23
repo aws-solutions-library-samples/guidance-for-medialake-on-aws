@@ -275,7 +275,10 @@ describe('speech-to-text', () => {
     });
 
     it('reads the bytes inline for DeepInfra (as a Blob) and hf-inference (raw)', async () => {
-        const download = vi.fn(async () => ({ bytes: Buffer.from([1, 2, 3]), contentType: 'audio/wav' }));
+        const download = vi.fn(async (_url?: string, _options?: unknown) => ({
+            bytes: Buffer.from([1, 2, 3]),
+            contentType: 'audio/wav',
+        }));
         const plain = { input: { ...request.input, diarize: false } };
         const deep = await transcriptionSubmitArgs(call('deepinfra'), plain, download as never);
         expect(deep.args.data).toBeInstanceOf(Blob);
@@ -288,11 +291,14 @@ describe('speech-to-text', () => {
         const fail = vi.fn(async () => {
             throw new Error('bucket.s3.amazonaws.com answered 403');
         });
-        const err = await transcriptionSubmitArgs(
+        const err = (await transcriptionSubmitArgs(
             call('deepinfra'),
             { input: { audioUrl: 'https://bucket.s3.amazonaws.com/a.wav?X-Amz-Signature=secret' } },
             fail as never,
-        ).catch((e: unknown) => e as { message: string; statusCode?: number });
+        ).catch((e: unknown) => e as { message: string; statusCode?: number })) as {
+            message: string;
+            statusCode?: number;
+        };
         expect(err.message).toMatch(/could not be read from bucket\.s3\.amazonaws\.com/);
         expect(err.message).not.toContain('secret');
         expect(toErrorOutcome(err)).toMatchObject({ httpStatus: 422 });

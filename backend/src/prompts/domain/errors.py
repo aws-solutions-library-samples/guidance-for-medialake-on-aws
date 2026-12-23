@@ -285,3 +285,114 @@ class ExecutionNotFoundError(ConflictError):
         )
         self.error_code = "PROMPTS-029"
         self.status_code = 404
+
+
+# ---------------------------------------------------------------------------
+# Prompts v3 (semantic versions, labels, bindings, the extended body grammar)
+# ---------------------------------------------------------------------------
+
+
+class PartialNotAvailableError(ValidationError):
+    """PROMPTS-030 — ``{{> name}}`` is reserved for including prompts."""
+
+    def __init__(self, line: int, column: int) -> None:
+        super().__init__(
+            f"Including prompts is not available yet ('{{{{> }}}}' at line {line}, column {column})"
+        )
+        self.error_code = "PROMPTS-030"
+
+
+class VariantsNotAvailableError(ValidationError):
+    """PROMPTS-031 — ``variants`` is reserved for model-specific bodies."""
+
+    def __init__(self) -> None:
+        super().__init__("Model-specific variants are not available yet", field="variants")
+        self.error_code = "PROMPTS-031"
+
+
+class ContentValidationError(ValidationError):
+    """PROMPTS-032 — the prompt content is not storable as declared."""
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message, field=field)
+        self.error_code = "PROMPTS-032"
+
+
+class LabelNotFoundError(ConflictError):
+    """PROMPTS-033 — label does not exist on the prompt."""
+
+    def __init__(self, prompt_id: str, label: str) -> None:
+        super().__init__(f"Label '{label}' not found for prompt '{prompt_id}'")
+        self.error_code = "PROMPTS-033"
+        self.status_code = 404
+
+
+class LabelReadOnlyError(ConflictError):
+    """PROMPTS-034 — ``latest`` is managed by publish and cannot be written."""
+
+    def __init__(self, label: str = "latest") -> None:
+        super().__init__(f"The '{label}' label is managed by publish and is read-only")
+        self.error_code = "PROMPTS-034"
+
+
+class InsufficientBumpError(ValidationError):
+    """PROMPTS-035 — the requested bump is below the computed minimum."""
+
+    def __init__(self, requested: str, computed: str) -> None:
+        super().__init__(
+            f"A '{requested}' bump is too small: the signature changes need at least "
+            f"a '{computed}' bump",
+            field="bump",
+        )
+        self.error_code = "PROMPTS-035"
+        self.status_code = 422
+
+
+class LabelInUseError(ConflictError):
+    """PROMPTS-036 — pipeline bindings use the label; it cannot be deleted."""
+
+    def __init__(self, label: str, bindings: list[str]) -> None:
+        joined = ", ".join(bindings) or "one or more pipelines"
+        super().__init__(f"Label '{label}' is used by pipeline bindings ({joined})")
+        self.error_code = "PROMPTS-036"
+        self.bindings = bindings
+
+
+class LabelMoveNeedsConfirmationError(ConflictError):
+    """PROMPTS-037 — moving a label that bindings use needs ``confirm``."""
+
+    def __init__(self, label: str, bindings: list[str]) -> None:
+        super().__init__(
+            f"Label '{label}' is used by {len(bindings)} pipeline binding(s); "
+            "confirm the move to continue"
+        )
+        self.error_code = "PROMPTS-037"
+        self.bindings = bindings
+
+
+class NoMatchingVersionError(ConflictError):
+    """PROMPTS-038 — no published version satisfies the reference."""
+
+    def __init__(self, prompt_id: str, reference: str) -> None:
+        super().__init__(f"No published version of prompt '{prompt_id}' matches '{reference}'")
+        self.error_code = "PROMPTS-038"
+        self.status_code = 404
+
+
+class ImportOnlyFieldError(ForbiddenError):
+    """PROMPTS-039 — ``version`` on publish is accepted only from the Templates destination."""
+
+    def __init__(self) -> None:
+        super().__init__("An explicit publish version is accepted only from a template import")
+        self.error_code = "PROMPTS-039"
+
+
+class MajorPublishNeedsPersonError(ForbiddenError):
+    """PROMPTS-040 — a major bump cannot be published by a service principal alone."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A major version must be published by a person from the prompt page; "
+            "the draft has been saved"
+        )
+        self.error_code = "PROMPTS-040"

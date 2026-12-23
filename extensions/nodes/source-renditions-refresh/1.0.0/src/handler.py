@@ -7,7 +7,7 @@ The TAMS Webhook Pipeline's default branch, on the store's catalogue events and 
 1. reads the watched Source with the connector's read integration (members, flows,
    timeranges; about 12 store requests) and maps it with the shared mapping, ranking the
    roots with the rule to choose the playing rendition;
-2. sends the snapshot only when every read returned and no limit was hit (F-48 / F-53):
+2. sends the snapshot only when every read returned and no limit was hit:
    otherwise it sends nothing, removes nothing, counts ``SourceRenditionsSkipped{Reason}``
    and fails the run with the reason;
 3. writes it with ``PUT /assets/{id}/source-renditions``, with the connector's effective

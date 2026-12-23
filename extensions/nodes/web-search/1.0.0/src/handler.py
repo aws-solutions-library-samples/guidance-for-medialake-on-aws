@@ -81,6 +81,23 @@ _EFFORTS = ("none", "low", "medium", "high")
 _client_factory: Any = None
 
 
+def _prompt_ref(prompt: dict[str, Any]) -> dict[str, str]:
+    """The ``promptRef`` the Models service compiles: id plus ONE of version, label, range (default ``^1``)."""
+    ref = {"promptId": prompt["promptId"]}
+    for key in ("version", "label", "range"):
+        value = prompt.get(key)
+        if isinstance(value, str) and value.strip():
+            ref[key] = value.strip()
+            return ref
+    ref["range"] = "^1"
+    return ref
+
+
+def _prompt_label(ref: dict[str, str]) -> str:
+    """How the binding is described in attribution (``^1``, ``production``, ``1.2.0``)."""
+    return str(ref.get("version") or ref.get("label") or ref.get("range") or "")
+
+
 def _walk(data: Any, path: str) -> Any:
     current = data
     for part in path.split("."):
@@ -220,11 +237,8 @@ def _answer(ctx: NodeContext, s: dict[str, Any], query: str, outcome: Any) -> di
             mode="chat",
             prompt={
                 "type": "prompt_service",
-                "promptRef": {
-                    "promptId": s["prompt"]["promptId"],
-                    "alias": s["prompt"].get("alias") or "latest",
-                },
-                "slots": {
+                "promptRef": _prompt_ref(s["prompt"]),
+                "variables": {
                     "query": query,
                     "results": json.dumps(sources, ensure_ascii=False),
                 },
@@ -241,7 +255,11 @@ def _answer(ctx: NodeContext, s: dict[str, Any], query: str, outcome: Any) -> di
         return {"error": "answer_error"}
     record = getattr(ctx, "record_model_invocation_from_result", None)
     if callable(record):
-        record(result, prompt_id=s["prompt"]["promptId"], prompt_alias=s["prompt"].get("alias"))
+        record(
+            result,
+            prompt_id=s["prompt"]["promptId"],
+            prompt_alias=_prompt_label(_prompt_ref(s["prompt"])),
+        )
     output = result.get("output") or {}
     if isinstance(output.get("object"), dict | list):
         return {"answer": output["object"]}

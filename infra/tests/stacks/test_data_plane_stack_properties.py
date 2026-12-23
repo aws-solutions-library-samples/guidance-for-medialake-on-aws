@@ -1,11 +1,14 @@
-"""Property-based tests for DataPlaneStack FGAC configuration.
+"""Tests for DataPlaneStack FGAC configuration.
 
-**FGAC patterns include dynamic index wildcards**
-For any environment in {dev, staging, prod}, the OpenSearch FGAC ``search``
-category SHALL include index patterns ``*-keyword-*`` and ``*-vector-*`` with
-``create_index``, ``write``, and ``read`` actions, in addition to the existing
-static patterns.
+For each environment in {dev, staging, prod}, the OpenSearch FGAC ``search``
+category SHALL include the index pattern ``*-keyword-*`` with ``create_index``,
+``write`` and ``read`` actions, keep its static ``search-*`` pattern, and read the
+vector indexes only through the read-only ``vec-osm-*-read`` aliases.
 
+Vectors are no longer matched by a ``*-vector-*`` write pattern on this category;
+they are written by the dedicated vectors category and read here via aliases.
+The environments are a fixed set of three, so these are parametrized (one
+cached synth per environment) rather than hypothesis-sampled.
 """
 
 from functools import lru_cache
@@ -13,8 +16,6 @@ from functools import lru_cache
 import pytest
 from aws_cdk import App, Environment
 from aws_cdk.assertions import Template
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from stacks.core_stack import CoreStack, CoreStackProps
 from stacks.data_plane_stack import DataPlaneStack, DataPlaneStackProps
@@ -66,72 +67,30 @@ def _find_search_category(template: Template) -> dict | None:
     return None
 
 
-class TestFGACDynamicIndexPatterns:
-    """FGAC patterns include dynamic index wildcards."""
+def _search_category(environment: str) -> dict:
+    cat = _find_search_category(_create_data_plane_template(environment))
+    assert cat is not None, f"No 'search' FGAC category in provisioner CR for env={environment}"
+    return cat
 
-    @settings(max_examples=3, deadline=60000)
-    @given(environment=st.sampled_from(["dev", "staging", "prod"]))
+
+@pytest.mark.parametrize("environment", ["dev", "staging", "prod"])
+class TestSearchFgacCategory:
+    """The search FGAC category keeps its patterns and actions in every environment."""
+
     def test_search_category_includes_keyword_wildcard(self, environment: str):
-        """For any environment, the search FGAC category includes *-keyword-* pattern."""
-        template = _create_data_plane_template(environment)
+        assert "*-keyword-*" in _search_category(environment)["index_patterns"]
 
-        search_cat = _find_search_category(template)
-        assert search_cat is not None, (
-            f"No 'search' FGAC category found in provisioner CR for env={environment}"
-        )
-        assert "*-keyword-*" in search_cat["index_patterns"], (
-            f"'*-keyword-*' not in search category index_patterns for env={environment}: "
-            f"{search_cat['index_patterns']}"
-        )
-
-    @settings(max_examples=3, deadline=60000)
-    @given(environment=st.sampled_from(["dev", "staging", "prod"]))
-    def test_search_category_includes_vector_wildcard(self, environment: str):
-        """For any environment, the search FGAC category includes *-vector-* pattern."""
-        template = _create_data_plane_template(environment)
-
-        search_cat = _find_search_category(template)
-        assert search_cat is not None, (
-            f"No 'search' FGAC category found in provisioner CR for env={environment}"
-        )
-        assert "*-vector-*" in search_cat["index_patterns"], (
-            f"'*-vector-*' not in search category index_patterns for env={environment}: "
-            f"{search_cat['index_patterns']}"
-        )
-
-    @settings(max_examples=3, deadline=60000)
-    @given(environment=st.sampled_from(["dev", "staging", "prod"]))
     def test_search_category_has_write_actions(self, environment: str):
-        """For any environment, the search FGAC category includes create_index, write, and read actions."""
-        template = _create_data_plane_template(environment)
-
-        search_cat = _find_search_category(template)
-        assert search_cat is not None, (
-            f"No 'search' FGAC category found in provisioner CR for env={environment}"
-        )
         required_actions = {"create_index", "write", "read"}
-        actual_actions = set(search_cat["allowed_actions"])
-        assert required_actions.issubset(actual_actions), (
-            f"Search category missing required actions for env={environment}. "
-            f"Required: {required_actions}, Got: {actual_actions}"
-        )
+        assert required_actions.issubset(set(_search_category(environment)["allowed_actions"]))
 
-    @settings(max_examples=3, deadline=60000)
-    @given(environment=st.sampled_from(["dev", "staging", "prod"]))
-    def test_search_category_retains_static_patterns(self, environment: str):
-        """For any environment, the search FGAC category retains existing static patterns."""
-        template = _create_data_plane_template(environment)
+    def test_search_category_retains_static_pattern(self, environment: str):
+        assert "search-*" in _search_category(environment)["index_patterns"]
 
-        search_cat = _find_search_category(template)
-        assert search_cat is not None, (
-            f"No 'search' FGAC category found in provisioner CR for env={environment}"
-        )
-        static_patterns = {"assets-*", "entities-*", "search-*"}
-        actual_patterns = set(search_cat["index_patterns"])
-        assert static_patterns.issubset(actual_patterns), (
-            f"Search category missing static patterns for env={environment}. "
-            f"Required: {static_patterns}, Got: {actual_patterns}"
-        )
+    def test_search_category_reads_vectors_only_through_read_aliases(self, environment: str):
+        cat = _search_category(environment)
+        assert "vec-osm-*-read" in cat["read_only_index_patterns"]
+        assert "*-vector-*" not in cat["index_patterns"]
 
 
 class TestCostWarmWindowIsValidatedAtSynth:

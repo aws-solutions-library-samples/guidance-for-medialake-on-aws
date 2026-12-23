@@ -56,6 +56,42 @@ class TestValidateOriginVerify:
         assert validate_origin_verify(event) is False
 
 
+class TestPrivateApiFrontDoor:
+    """``network.private_deployment``: the execute-api VPC endpoint is the front door."""
+
+    @staticmethod
+    def _through(vpce_id):
+        return {"headers": {}, "requestContext": {"identity": {"vpceId": vpce_id}}}
+
+    def test_the_expected_endpoint_passes_without_the_header(self, monkeypatch):
+        monkeypatch.setenv("ORIGIN_VPC_ENDPOINT_ID", "vpce-0abc")
+        assert validate_origin_verify(self._through("vpce-0abc")) is True
+
+    def test_another_endpoint_is_refused(self, monkeypatch):
+        monkeypatch.setenv("ORIGIN_VPC_ENDPOINT_ID", "vpce-0abc")
+        assert validate_origin_verify(self._through("vpce-0other")) is False
+
+    def test_no_endpoint_in_the_request_is_refused(self, monkeypatch):
+        monkeypatch.setenv("ORIGIN_VPC_ENDPOINT_ID", "vpce-0abc")
+        assert validate_origin_verify({"headers": {}, "requestContext": {}}) is False
+
+    def test_unset_variable_keeps_the_path_closed(self, monkeypatch):
+        """Public mode: a request claiming any endpoint still needs the header."""
+        monkeypatch.delenv("ORIGIN_VPC_ENDPOINT_ID", raising=False)
+        assert validate_origin_verify(self._through("vpce-0abc")) is False
+        assert validate_origin_verify(self._through("")) is False
+
+    def test_empty_variable_is_unset(self, monkeypatch):
+        monkeypatch.setenv("ORIGIN_VPC_ENDPOINT_ID", "  ")
+        assert validate_origin_verify(self._through("")) is False
+
+    @patch("shared_utilities.origin_verify._get_origin_verify_secret")
+    def test_the_header_still_works_in_private_mode(self, mock_secret, monkeypatch):
+        monkeypatch.setenv("ORIGIN_VPC_ENDPOINT_ID", "vpce-0abc")
+        mock_secret.return_value = "s"
+        assert validate_origin_verify({"headers": {"X-Origin-Verify": "s"}}) is True
+
+
 class TestRequireOriginVerify:
     """Test require_origin_verify decorator."""
 

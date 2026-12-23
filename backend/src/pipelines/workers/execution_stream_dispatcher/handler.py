@@ -42,6 +42,7 @@ from domain.playback_state import (
 from infra.playback_mappings import STATE_WRITE_ALIAS
 
 from shared_utilities import background_middleware
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message_batch
 from shared_utilities.time_utils import utc_iso
 
 logger = Logger()
@@ -187,14 +188,18 @@ def _send_events(events: list[dict[str, Any]]) -> None:
             )
         return
     sqs = _get_sqs()
-    for start in range(0, len(events), 10):
-        chunk = events[start : start + 10]
-        entries = [
-            {"Id": str(i), "MessageBody": json.dumps(event, default=str)}
-            for i, event in enumerate(chunk)
-        ]
-        resp = sqs.send_message_batch(QueueUrl=_EVENTS_QUEUE_URL, Entries=entries)
-        failed = resp.get("Failed", [])
+    # Each message is stamped with its own event's tenant, so the batches are per tenant.
+    by_tenant: dict[str, list[dict[str, Any]]] = {}
+    for event in events:
+        by_tenant.setdefault(event.get("tenant_id") or PLATFORM_TENANT, []).append(event)
+    for tenant_id, tenant_events in by_tenant.items():
+        responses = send_message_batch(
+            _EVENTS_QUEUE_URL,
+            [{"body": json.dumps(event, default=str)} for event in tenant_events],
+            tenant_id=tenant_id,
+            client=sqs,
+        )
+        failed = [entry for resp in responses for entry in resp.get("Failed") or []]
         if failed:
             # Raise so the whole stream batch retries — deterministic event
             # ids make the re-derived duplicates converge downstream.

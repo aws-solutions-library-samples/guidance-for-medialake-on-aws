@@ -152,6 +152,9 @@ vi.mock('@/features/connectors/components/sources', () => ({
 vi.mock('@/features/connectors/components/box/BoxOverview', () => ({
   BoxOverview: () => <div data-testid="box-overview" />,
 }));
+vi.mock('@/features/connectors/components/CopiesOverview', () => ({
+  CopiesOverview: () => <div data-testid="copies-overview" />,
+}));
 
 import { Route } from '../connectors.$connectorId';
 
@@ -497,18 +500,52 @@ describe('connector detail — a Box connector has its own page', () => {
     s3Connector({
       connectorId: 'conn-box',
       connectorType: 'box',
-      config: { integrationId: 'int-box', destinationConnectorId: 'conn-s3' },
+      config: { integrationId: 'int-box' },
       capabilities: ['poll', 'browse', 'sources', 'sync', 'cleanup', 'stats'],
       hasQueue: false,
-      deployedVersion: 'box#1.0.0',
+      deployedVersion: 'box#2.0.0',
+      landingBucket: { name: 'ml-landing-box', region: 'us-east-1' },
+      sourceStorage: { provider: 'box' },
+      declaration: {
+        ...s3Connector().declaration,
+        landingBucket: { ingest: { connector: 'box', version: '2.0.0' } },
+        sourceStorage: { provider: 'box' },
+      },
     });
 
-  it('shows the Box overview instead of the generic cards', () => {
+  it("shows the shared copies overview and Box's own sections instead of the generic cards", () => {
     renderPage(boxConnector());
 
+    expect(screen.getByTestId('copies-overview')).toBeInTheDocument();
     expect(screen.getByTestId('box-overview')).toBeInTheDocument();
     expect(screen.queryByTestId('connector-sources-watched')).toBeNull();
     expect(screen.queryByTestId('connector-last-24h-failed')).toBeNull();
+  });
+
+  it('shows the shared copies overview for a landing type that has no page of its own, beside the generic cards', () => {
+    renderPage(
+      s3Connector({
+        connectorType: 'made-up-landing',
+        landingBucket: { name: 'ml-landing-1' },
+        declaration: {
+          ...s3Connector().declaration,
+          landingBucket: { ingest: { connector: 'made-up-landing', version: '1.0.0' } },
+        },
+      })
+    );
+
+    expect(screen.getByTestId('copies-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('box-overview')).toBeNull();
+    expect(screen.getByTestId('connector-last-24h-failed')).toBeInTheDocument();
+  });
+
+  it('shows no copies overview for a connector whose declaration has no landing bucket', () => {
+    renderPage(s3Connector());
+    expect(screen.queryByTestId('copies-overview')).toBeNull();
+    cleanup();
+
+    renderPage(tamsConnector());
+    expect(screen.queryByTestId('copies-overview')).toBeNull();
   });
 
   it('words its Sources tab as watched folders', () => {

@@ -6,8 +6,12 @@ namespace is indexed, which fields are text, and why not when it is not. The seg
 refuses a lane with no row (``NamespaceEligibilityUnknown``), so a block publish that never
 reached this worker leaves the lane empty with the failure three hops from its cause.
 
-Only the segment plane is written. An asset-plane block's fields land on the asset document,
-which the asset indexer writes unconditionally; a row for one would be a record nothing reads.
+Every asset-scope block is written, segment plane or asset plane. A segment lane's row is the
+indexer's gate; an asset-plane row only carries the block's named fields, whether it is open and
+its loose-blob switch, which the asset indexer reads to split a stored value into named and loose
+keys. A per-file block (scope ``representation``, such as ``technical.video``) is written the same
+way: the asset document carries its source file's values, shaped like any other namespace. A block
+of another scope has no row. A ``BlockSettingsUpdated`` moves the switch in place.
 
 Out-of-order / duplicate SQS redeliveries are harmless: the row's conditional write orders on
 the publish's major and a stale or equal one is swallowed as a no-op.
@@ -41,6 +45,11 @@ processor = BatchProcessor(event_type=EventType.SQS)
 _repository = AssetRepository(os.environ.get("ASSETS_TABLE_NAME", ""))
 
 _BLOCK_PUBLISHED = EventTypes.BLOCK_VERSION_PUBLISHED
+_BLOCK_SETTINGS = EventTypes.BLOCK_SETTINGS_UPDATED
+
+#: The block scopes whose values reach the asset document: the asset's own namespaces and the
+#: per-file ones (``technical.*``, ``embedded.*``) read out of its source file.
+_ROW_SCOPES = frozenset({"asset", "representation"})
 
 
 def record_handler(record: SQSRecord) -> None:
@@ -54,31 +63,47 @@ def record_handler(record: SQSRecord) -> None:
     detail_type = envelope.get("detail-type")
     detail = envelope.get("detail") or {}
 
+    if detail_type == _BLOCK_SETTINGS:
+        _project_block_settings(detail, event_id)
+        return
     if detail_type != _BLOCK_PUBLISHED:
-        # Defensive: the rule only routes block publishes here.
+        # Defensive: the rule only routes block publishes and settings changes here.
         return
     _project_block_eligibility(detail, event_id)
 
 
-#: Packing radix of the eligibility ordering key, kept from when the key packed three
-#: version components. A block publish orders by major alone, as ``major * radix**2``, so the
-#: key's scale is unchanged for rows already written.
-_REVISION_RADIX = 1000
+def _project_block_settings(detail: dict, event_id: str) -> None:
+    """Carry an in-place loose-blob switch change onto the namespace's stored row.
+
+    Only an asset-scope or representation-scope block has a row. The row is written by the publish, so a settings event
+    that outruns it raises and is redelivered; a stale one is a no-op.
+    """
+    if str(detail.get("scope") or "") not in _ROW_SCOPES or "loose_blob_index" not in detail:
+        return
+    tenant_id = detail.get("tenant_id")
+    namespace = str(detail.get("namespace") or "")
+    if not tenant_id or not namespace:
+        raise ValueError(f"BlockSettingsUpdated {event_id} missing tenant_id/namespace")
+    wrote = _repository.set_namespace_loose_blob_index(
+        tenant_id,
+        namespace,
+        enabled=bool(detail.get("loose_blob_index")),
+        revision=int(detail.get("publish_seq") or 0),
+    )
+    logger.info(
+        "Projected the loose-blob switch" if wrote else "Skipped stale block settings event",
+        extra={"event_id": event_id, "namespace": namespace, "wrote": wrote},
+    )
 
 
 def _project_block_eligibility(detail: dict, event_id: str) -> None:
-    """Project a segment-plane block publish into the lane's search eligibility.
+    """Project an asset-scope or representation-scope block publish into the namespace's row.
 
-    **Only the segment plane is written.** An asset-plane block's fields land on the asset
-    document, which the asset indexer writes unconditionally — it has no per-namespace
-    eligibility gate to consult, because an asset is one document whose namespaces are all
-    the same row. Writing an asset-plane row would put a record in the table that nothing
-    reads, and a reader would reasonably infer the gate applies to assets too.
-
-    Before this existed a block published a segment namespace, the mapping was applied, a
-    profile bound and enabled its fields — and the segment indexer then refused every row for
-    that namespace with ``NamespaceEligibilityUnknown``. Every piece was in place and the
-    lane was still empty, with the failure surfacing three hops from its cause.
+    A segment-plane row is the lane's search eligibility, the gate the segment indexer reads: a
+    lane with no row is refused as unknown, and the failure used to surface three hops from its
+    cause. An asset-plane row carries no gate (an asset is one document and its namespaces are
+    all the same row); it holds the named fields, whether the version is open and the loose-blob
+    switch, which the asset indexer reads to split a stored value into named and loose keys.
     """
     tenant_id = detail.get("tenant_id")
     namespace = str(detail.get("namespace") or "")
@@ -90,20 +115,20 @@ def _project_block_eligibility(detail: dict, event_id: str) -> None:
             "be identified"
         )
 
-    if plane != "segment":
-        logger.debug(
-            "Block publish is not segment-plane; no eligibility row written",
-            extra={"event_id": event_id, "namespace": namespace, "plane": plane},
-        )
+    if str(detail.get("scope") or "asset") not in _ROW_SCOPES:
         return
 
     entry = eligibility_from_block_publish(
         namespace=namespace,
         plane=plane,
-        # Packed as `major.0.0` so the key keeps the scale of rows written before.
-        revision=int(detail.get("major") or 0) * _REVISION_RADIX**2,
+        # The block's publish counter: it rises on every publish, a minor included, so a
+        # newer version always wins the conditional upsert and a redelivered older one loses.
+        revision=int(detail.get("publish_seq") or 0),
         mapping=detail.get("mapping"),
         queryable_fields=detail.get("queryable_fields"),
+        field_types=detail.get("field_types"),
+        open=bool(detail.get("open")),
+        loose_blob_index=bool(detail.get("loose_blob_index")),
     )
     wrote = _repository.put_namespace_eligibility(tenant_id, eligibility_row(entry))
     logger.info(
@@ -114,7 +139,8 @@ def _project_block_eligibility(detail: dict, event_id: str) -> None:
             "event_id": event_id,
             "tenant_id": tenant_id,
             "namespace": namespace,
-            "major": detail.get("major"),
+            "version": detail.get("version"),
+            "publish_seq": detail.get("publish_seq"),
             "indexed": entry.is_indexed,
             "eligible": entry.is_eligible,
             "text_fields": list(entry.text_fields),

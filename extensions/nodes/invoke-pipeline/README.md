@@ -21,4 +21,3 @@ Invoke another managed pipeline as a child execution with full lineage propagati
 - `map_compatible: true`, `write_scope: item_isolated`: Invoke Pipeline can be the step
   of a Map Items node, where each item gets its own `single` child and its own wait.
   The collection modes are refused inside a Map.
-

@@ -1,0 +1,12 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: fix
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Writes the participant's `role` onto its `has-participant` links (the interview's and the
+  hour's, and the on-screen speaker's). The extraction already reads a role for each
+  participant ("Managing director") and the node put it only on the organization link, so
+  the participant's own links carried an empty role. A participant with no role writes
+  nothing, and every other value of the link is unchanged.

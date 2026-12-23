@@ -15,7 +15,7 @@
  *   levels whenever the list views are invalidated (a tenant refresh hint, a mutation).
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NavigationTree } from '@/features/navigation-tree/NavigationTree';
 import { useTreeStore } from '@/features/navigation-tree/tree-store';
@@ -24,7 +24,6 @@ import { useRefreshTree } from '@/features/navigation-tree/tree-selectors';
 import { useTreeCommands } from '@/features/navigation-tree/tree-commands';
 import { validateMove } from '@/features/navigation-tree/tree-dnd-policy';
 import { toast } from '@/shared/toast';
-import { useI18n } from '@/i18n';
 import { collectionKeys } from '../api';
 import { DeleteCollectionDialog } from '../components/DeleteCollectionDialog';
 import { MoveCollectionDialog } from '../components/MoveCollectionDialog';
@@ -74,17 +73,26 @@ export function CollectionTree({
   height,
   className,
 }: CollectionTreeProps) {
-  const { t } = useI18n(['collections', 'common']);
   const { executeMove, recover } = useTreeCommands();
   const rootsLoaded = useTreeStore((s) => s.rootsLoaded);
   const showDeleted = useTreeStore((s) => s.showDeleted);
-  const setShowDeleted = useTreeStore((s) => s.setShowDeleted);
+  const refreshTree = useRefreshTree();
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [moveMenuId, setMoveMenuId] = useState<string | null>(null);
 
   useTreeLive(rootsLoaded);
+
+  // Deleted collections are only in a level that was fetched asking for them, so a change
+  // of "Show deleted" re-reads what is open. The first load already ran under the setting
+  // it found, which is why this starts from the current value and waits for a change.
+  const shownDeleted = useRef(showDeleted);
+  useEffect(() => {
+    if (!rootsLoaded || shownDeleted.current === showDeleted) return;
+    shownDeleted.current = showDeleted;
+    void refreshTree();
+  }, [showDeleted, rootsLoaded, refreshTree]);
 
   const requestMove = useCallback(
     (plan: MovePlan) => {
@@ -131,15 +139,7 @@ export function CollectionTree({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <label className="flex shrink-0 items-center gap-2 px-2 pb-1 text-xs text-[var(--color-text-secondary)]">
-        <input
-          type="checkbox"
-          checked={showDeleted}
-          onChange={(e) => setShowDeleted(e.target.checked)}
-          data-testid="tree-show-deleted"
-        />
-        {t('TREE_TOOLS.SHOW_DELETED')}
-      </label>
+      {/* "Show deleted" lives in the page's Filters panel; the tree only reads the flag. */}
       <div className="min-h-0 flex-1">
         <NavigationTree
           selectedId={selectedId}

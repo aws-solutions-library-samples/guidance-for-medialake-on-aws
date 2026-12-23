@@ -35,6 +35,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -200,11 +202,28 @@ def requeue_message(
     """
     if not queue_url:
         raise RuntimeError("no queue url to continue the erasure on")
-    sqs = client or _sqs_client()
-    if delay_seconds:
-        sqs.send_message(QueueUrl=queue_url, MessageBody=body, DelaySeconds=delay_seconds)
-    else:
-        sqs.send_message(QueueUrl=queue_url, MessageBody=body)
+    send_message(
+        queue_url,
+        body,
+        tenant_id=_body_tenant(body),
+        delay_seconds=delay_seconds,
+        client=client or _sqs_client(),
+    )
+
+
+def _body_tenant(body: str) -> str:
+    """The tenant a ``TenantDeletionRequested`` envelope names, for the message's stamp.
+
+    The queue message is stamped with the tenant being erased so a dead-lettered
+    continuation is filed under it. A body that names none is platform-scoped.
+    """
+    try:
+        envelope = json.loads(body)
+    except ValueError:
+        return PLATFORM_TENANT
+    detail = envelope.get("detail") if isinstance(envelope, dict) else None
+    tenant_id = detail.get("tenant_id") if isinstance(detail, dict) else None
+    return str(tenant_id) if tenant_id else PLATFORM_TENANT
 
 
 def _sqs_client() -> Any:
@@ -242,6 +261,25 @@ def deletion_request(envelope: dict[str, Any]) -> DeletionRequest | None:
         tenant_id=tenant_id,
         contract_version=str(detail.get("erasure_contract_version") or "1"),
     )
+
+
+#: The activity every ``TenantDataErased`` acknowledgement declares: one row per domain,
+#: critical, about the erased tenant. Dataclass acks copy this literal (``domain/events.py``
+#: stays import-free; ``backend/tests/guardrails/test_erasure_acks_declare_activity.py`` keeps
+#: the copies equal); dict-shaped publishers call :func:`erasure_ack_activity`.
+ERASURE_ACK_ACTIVITY: dict[str, str] = {
+    "action": "erased",
+    "resource_type": "tenant",
+    "resource_id": "tenant_id",
+    "severity": "critical",
+}
+
+
+def erasure_ack_activity(detail: dict[str, Any]) -> dict[str, Any] | None:
+    """The activity block of a dict-shaped ``TenantDataErased`` ack."""
+    from shared_utilities.activity import build_activity
+
+    return build_activity(ERASURE_ACK_ACTIVITY, detail, prefer_field_actor=True)
 
 
 class AckNotPublishedError(RuntimeError):

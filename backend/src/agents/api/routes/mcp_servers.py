@@ -479,7 +479,8 @@ def authorize_mcp_server(server_id: str):
         "authorizationUrl": started.get("authorizationUrl"),
         "expiresAt": started.get("expiresAt"),
     }
-    return json_response({k: v for k, v in view.items() if v is not None}, convert_case=False)
+    payload = {k: v for k, v in view.items() if v is not None}
+    return json_response(payload, convert_case=False)
 
 
 def complete_target_sign_in(ctx: Any, session_reference: str) -> dict[str, Any] | None:

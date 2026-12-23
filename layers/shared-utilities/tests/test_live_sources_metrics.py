@@ -151,16 +151,16 @@ def test_a_write_failure_never_reaches_the_worker():
 def test_head_lag_reads_the_declared_clock():
     now = datetime(2026, 11, 4, 20, 36, 34, tzinfo=UTC)
     head_utc = int((now.timestamp() - 4.7) * 1e9)
-    assert m.head_lag_seconds(str(head_utc), clock_kind="epoch_utc", now=now) == pytest.approx(
+    assert m.head_lag_seconds(str(head_utc), clock={"kind": "epoch_utc"}, now=now) == pytest.approx(
         4.7, abs=0.01
     )
     # The same number read as TAI is 37 s further behind.
-    assert m.head_lag_seconds(head_utc, clock_kind="epoch_tai", now=now) == pytest.approx(
+    assert m.head_lag_seconds(head_utc, clock={"kind": "epoch_tai"}, now=now) == pytest.approx(
         41.7, abs=0.01
     )
-    assert m.head_lag_seconds(head_utc, clock_kind="unknown", now=now) is None
-    assert m.head_lag_seconds(head_utc, clock_kind=None, now=now) is None
-    assert m.head_lag_seconds("not-a-number", clock_kind="epoch_utc", now=now) is None
+    assert m.head_lag_seconds(head_utc, clock={"kind": "unknown"}, now=now) is None
+    assert m.head_lag_seconds(head_utc, clock=None, now=now) is None
+    assert m.head_lag_seconds("not-a-number", clock={"kind": "epoch_utc"}, now=now) is None
 
 
 def test_store_age_is_measured_from_the_stores_segments_updated():

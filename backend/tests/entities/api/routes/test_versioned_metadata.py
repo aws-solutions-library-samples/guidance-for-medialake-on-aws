@@ -537,3 +537,56 @@ def test_manual_write_cannot_claim_a_prompt(
     [record] = repo.versions.values()
     assert "generated_by" not in record
     assert "model_id" not in record
+
+
+# ---------------------------------------------------------------------------
+# The namespace rule: 422 no block / no usable major, 503 unavailable, nothing stored
+# ---------------------------------------------------------------------------
+
+
+def _refusals():
+    from tests.entities.domain.metadata_fakes import no_block, no_usable_major, unavailable
+
+    return [
+        pytest.param(no_block, 422, "METADATA_NAMESPACE_NOT_GOVERNED", id="no-block"),
+        pytest.param(no_usable_major, 422, "METADATA_NAMESPACE_NO_USABLE_MAJOR", id="no-major"),
+        pytest.param(unavailable, 503, "SCHEMA_UNAVAILABLE", id="unavailable"),
+    ]
+
+
+@pytest.mark.parametrize(("make", "status", "code"), _refusals())
+@pytest.mark.parametrize("form", ["envelope", "user-patch"])
+@patch("routes.versioned_metadata.publish_event", create=True)
+@patch("routes.versioned_metadata._execution_verifier")
+@patch("routes.versioned_metadata._repository", new_callable=_InMemoryRepo)
+@patch("routes.versioned_metadata.get_current_context")
+def test_a_namespace_refusal_stores_nothing(
+    mock_ctx,
+    repo,
+    mock_verifier,
+    mock_publish,
+    lambda_context,
+    monkeypatch,
+    form,
+    make,
+    status,
+    code,
+):
+    from api.handler import handler
+
+    mock_ctx.return_value = _ctx()
+    mock_verifier.verify.return_value = _verification()
+    monkeypatch.setattr("routes.versioned_metadata._write_mode_resolver", make())
+    body = None if form == "envelope" else {"person-core": {"birthplace": "Oslo"}}
+
+    resp = handler(_write_event(body), lambda_context)
+
+    assert resp["statusCode"] == status
+    error = json.loads(resp["body"])["error"]
+    assert error["code"] == code
+    if status == 422:
+        assert error["field"] == "person-core"
+    assert repo.versions == {}
+    assert repo.aliases == {}
+    assert repo.updated is None
+    mock_publish.assert_not_called()

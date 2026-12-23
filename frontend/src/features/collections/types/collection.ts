@@ -92,7 +92,6 @@ export interface Collection {
   path: string[];
   pathVersion: number;
   typeId: string;
-  blockMajor: number | null;
   /** Opaque to the platform; its shape is the type's block. Keys are never case-converted. */
   metadata: Record<string, unknown>;
   cover: CollectionCover;

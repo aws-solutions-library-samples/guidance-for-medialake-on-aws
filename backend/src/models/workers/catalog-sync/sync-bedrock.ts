@@ -14,6 +14,7 @@ import {
 import { Logger } from '@aws-lambda-powertools/logger';
 import { classifyProfileForRegion, geoProfilePreference } from '../../domain/inference-profile.js';
 import type { ProviderModel } from '../../domain/models.js';
+import { bedrockCapabilities } from '../../domain/bedrock-capabilities.js';
 
 const logger = new Logger({ serviceName: 'catalog-sync-bedrock' });
 
@@ -136,6 +137,7 @@ function mapBedrockModel(
     const lifecycle = summary.modelLifecycle?.status;
     const modelId = summary.modelId ?? '';
     const found = profiles?.get(modelId);
+    const declared = bedrockCapabilities(modelId);
     return {
         providerId: 'bedrock',
         tenantId,
@@ -158,6 +160,9 @@ function mapBedrockModel(
             : {}),
         status: lifecycle === 'LEGACY' ? 'deprecated' : 'active',
         lastSyncedAt: new Date().toISOString(),
+        // What the prompt fit check reads: the family's declared behaviour,
+        // which the listing does not carry. Absent for a family the table does not know.
+        ...(declared ? { metadata: { family: declared.family, capabilities: declared.capabilities } } : {}),
     };
 }
 

@@ -86,7 +86,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | Name | Label | Type | Mode | Default | Help | Description |
 |---|---|---|---|---|---|---|
 | `reference` | Reference | `select` | config | `partition` |  | partition: partition the whole hour once more with the whole-hour prompt. lane: compare with another producer's interview lane on the hour (the hour pipeline's, in the shadow phase), once it holds a committed version. |
-| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "alias": "production"}` |  | The whole-hour prompt (dialogue-interview-extraction-prompt), the one the 1.1.0 hour pipeline partitions with. |
+| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "range": "^1"}` |  | The whole-hour prompt (dialogue-interview-extraction-prompt), the one the 1.1.0 hour pipeline partitions with. |
 | `model` | Model | `model_reference` | config | `{"kind": "providerModel", "providerId": "bedrock", "provider…` |  | The model of the whole-hour reference partition (reference: partition). Use the hour's partition model so the reference is the whole-hour run's. |
 | `maxTokens` | Max Output Tokens | `number (integer)` | config | `40000` |  | Sent as input.maxTokens on each reference call; 0 lets the provider decide. |
 | `reasoningEffort` | Reasoning Effort | `select` | config | `low` |  | The first reference call's reasoning effort. |

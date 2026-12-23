@@ -241,6 +241,41 @@
           "kms:ViaService": "secretsmanager.*.amazonaws.com"
         }
       }
+    },
+    {
+      "Sid": "ConnectorWebIdentityToken",
+      "Effect": "Allow",
+      "Action": [
+        "sts:GetWebIdentityToken"
+      ],
+      "Resource": [
+        "*"
+      ],
+      "Condition": {
+        "ForAllValues:StringEquals": {
+          "sts:IdentityTokenAudience": [
+            "api://AzureADTokenExchange"
+          ]
+        },
+        "Null": {
+          "sts:IdentityTokenAudience": "false"
+        }
+      }
+    },
+    {
+      "Sid": "RuntimeVpcNetworkInterfaces",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateNetworkInterface",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DescribeSubnets",
+        "ec2:DeleteNetworkInterface",
+        "ec2:AssignPrivateIpAddresses",
+        "ec2:UnassignPrivateIpAddresses"
+      ],
+      "Resource": [
+        "*"
+      ]
     }
   ]
 }

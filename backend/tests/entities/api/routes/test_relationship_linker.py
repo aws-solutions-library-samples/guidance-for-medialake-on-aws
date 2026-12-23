@@ -243,7 +243,7 @@ class TestPersistAndLink:
             _USER,
             source_id="e-src",
             source_type="person",
-            link=_link(metadata={"startDate": "2024-03-04", "end_date": " 2024-07-19 "}),
+            link=_link(metadata={"startDate": "2024-03-04", "endDate": " 2024-07-19 "}),
             rel_type=RelationshipType(id="shotAt", display_name="Shot At"),
             target_type="location",
         )

@@ -198,7 +198,7 @@ class TestExclusiveOutputs:
         assert asl["States"]["tmdb__done"]["Type"] == "Succeed"
         assert [c["StringEquals"] for c in choice["Choices"]] == ["match"]
 
-    def test_routed_task_keeps_its_ordinary_retry_and_catch(self) -> None:
+    def test_routed_task_keeps_its_ordinary_retry_and_no_catch(self) -> None:
         plain = _compile(
             [_node("src"), _node("tmdb", "tmdb-lookup"), _node("w")],
             [_edge("src", "tmdb"), _edge("tmdb", "w")],
@@ -208,7 +208,7 @@ class TestExclusiveOutputs:
             [_edge("src", "tmdb"), _edge("tmdb", "w", "match")],
         )["States"]["tmdb"]
         assert routed["Retry"] == plain["Retry"]
-        assert routed["Catch"] == plain["Catch"]
+        assert "Catch" not in routed and "Catch" not in plain
         assert routed["Parameters"] == plain["Parameters"]
         assert routed["Next"] == "tmdb__choice"
 

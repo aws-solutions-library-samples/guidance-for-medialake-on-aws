@@ -31,20 +31,18 @@ vi.mock('@/i18n', () => ({
   }),
 }));
 
-function declarationFor(slotNames: string[]) {
+function declarationFor(variableNames: string[]) {
   return {
     promptId: '01ABC',
-    slug: 'summarize-transcript',
-    version: 1,
-    alias: 'latest',
+    version: '1.0.0',
     resolvedAgainst: 'version',
-    valid: slotNames.includes('text') && slotNames.includes('asset_id'),
-    slots: [
-      { name: 'text', type: 'string', required: true },
-      { name: 'asset_id', type: 'string', required: true },
+    valid: variableNames.includes('text') && variableNames.includes('asset_id'),
+    variables: [
+      { name: 'text', type: 'text', required: true },
+      { name: 'asset_id', type: 'text', required: true },
     ],
-    unknownSlots: [],
-    missingRequiredSlots: ['text', 'asset_id'].filter((n) => !slotNames.includes(n)),
+    unknownVariables: [],
+    missingRequiredVariables: ['text', 'asset_id'].filter((n) => !variableNames.includes(n)),
   };
 }
 
@@ -55,7 +53,7 @@ function Harness() {
       label="Prompt Slots"
       value={slots}
       onChange={setSlots}
-      allValues={{ prompt: { promptId: 'summarize-transcript', alias: 'latest' }, slots }}
+      allValues={{ prompt: { promptId: 'summarize-transcript', range: '^1' }, variables: slots }}
     />
   );
 }
@@ -81,9 +79,9 @@ describe('PromptSlotsField first edit', () => {
     post.mockReset();
     // Each validation answers only when the test releases it, like a real round trip.
     post.mockImplementation(
-      (_url: string, body: { slotNames: string[] }) =>
+      (_url: string, body: { variableNames: string[] }) =>
         new Promise((resolve) => {
-          pending.push(() => resolve({ data: declarationFor(body.slotNames) }));
+          pending.push(() => resolve({ data: declarationFor(body.variableNames) }));
         })
     );
   });
@@ -107,7 +105,7 @@ describe('PromptSlotsField first edit', () => {
     await waitFor(() =>
       expect(post).toHaveBeenLastCalledWith(
         'prompts/summarize-transcript/bindings/validate',
-        expect.objectContaining({ slotNames: ['text'] })
+        expect.objectContaining({ variableNames: ['text'] })
       )
     );
   });

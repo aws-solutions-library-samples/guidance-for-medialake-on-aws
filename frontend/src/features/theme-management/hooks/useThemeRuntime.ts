@@ -56,7 +56,10 @@ export function useThemeRuntime(): void {
 
       // 2. Org policy + published admin themes, in one self-scoped read.
       const runtime = await api
-        .get<ApiResponse<ThemeRuntimeResponse>>('config/theme-runtime')
+        // A user without the grant gets 403 and keeps the built-in themes: expected, not logged.
+        .get<ApiResponse<ThemeRuntimeResponse>>('config/theme-runtime', {
+          expectedStatuses: [403],
+        })
         .then((r) => r.data)
         .catch((error: unknown) => {
           logger.debug('[ThemeRuntime] Theme runtime unavailable', {

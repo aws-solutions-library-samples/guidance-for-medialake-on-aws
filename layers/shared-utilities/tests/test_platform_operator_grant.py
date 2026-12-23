@@ -69,9 +69,13 @@ def test_the_grant_writes_an_assignment_and_a_first_token_row(table):
     assert assignment["GSI2SK"] == "USER#u-1"
 
     resolved = _get(table, user_pk("default", "u-1"), "RESOLVED_PERMISSIONS")
-    assert resolved["permissions"] == ["platform.*:*"]
+    # The platform plane, and Console's entry permission by name: the platform wildcard matches
+    # no ``spaces.<id>:open``.
+    assert resolved["permissions"] == ["platform.*:*", "spaces.console:open"]
     assert "ttl" not in resolved
     assert permission_granted(resolved["permissions"], "platform.tenants:create") is True
+    assert permission_granted(resolved["permissions"], "spaces.console:open") is True
+    assert permission_granted(resolved["permissions"], "spaces.agents:open") is False
 
 
 def test_the_grant_is_idempotent_and_keeps_an_existing_resolved_row(table):

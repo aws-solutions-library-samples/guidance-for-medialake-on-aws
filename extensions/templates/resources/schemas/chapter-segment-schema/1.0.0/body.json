@@ -1,7 +1,17 @@
 {
   "namespace": "structure.chapters",
+  "presentation": {
+    "fieldDisplay": [
+      { "name": "label", "show": "card", "job": "title" },
+      { "name": "confidence", "show": "card", "job": "confidence" },
+      { "name": "chapterNumber", "show": "card" },
+      { "name": "title", "show": "card" },
+      { "name": "notes", "show": "card" }
+    ]
+  },
   "scope": "asset",
   "plane": "segment",
+  "appliesTo": ["video"],
   "displayName": "Chapter",
   "description": "Named, ordered chapters over the whole timeline — the navigation structure a player exposes.",
   "fields": [

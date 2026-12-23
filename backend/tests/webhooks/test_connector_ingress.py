@@ -122,6 +122,7 @@ def test_every_subscribed_store_event_is_accepted(event_type):
     (sent,) = h.queue.sent
     assert sent["queue_url"] == QUEUE
     assert sent["group_id"] == CONNECTOR
+    assert sent["tenant_id"] == h.endpoint.tenant_id
     assert len(sent["deduplication_id"]) == 64
     message = h.message()
     assert message["kind"] == "tams.notification"

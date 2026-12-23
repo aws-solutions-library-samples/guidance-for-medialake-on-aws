@@ -1,0 +1,250 @@
+{
+  "node_id": "get-entity",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "entities",
+  "title": "Get Entity",
+  "summary": "Reads entities by id, with metadata, links and key art when asked.",
+  "description": "Reads up to 100 entities by id, or the run's entity subject, and returns what the entity service holds. Ids it cannot read are listed as missing.",
+  "icon": "user-circle",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 120
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "read_only",
+  "connections": {
+    "inputs": [
+      {
+        "name": "input",
+        "kinds": [
+          "any"
+        ],
+        "label": "Input",
+        "description": "Upstream data. Entity ids arrive through the Entity IDs setting.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "entity",
+        "kinds": [
+          "data"
+        ],
+        "label": "Entity",
+        "description": "At least one entity was read. Ids that were not are listed in missing.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "entities",
+            "type": "array",
+            "description": "The entities read, in request order."
+          },
+          {
+            "path": "entities[].entity_id",
+            "type": "string",
+            "description": "The entity id."
+          },
+          {
+            "path": "entities[].entity_type_id",
+            "type": "string",
+            "description": "The entity type, for example person or location."
+          },
+          {
+            "path": "entities[].name",
+            "type": "string",
+            "description": "The entity's display name."
+          },
+          {
+            "path": "entities[].status",
+            "type": "string",
+            "description": "The entity status; deleted means it is in the trash."
+          },
+          {
+            "path": "entities[].lifecycle_state",
+            "type": "string",
+            "description": "The identity lifecycle state, for example MERGED."
+          },
+          {
+            "path": "entities[].merged_into",
+            "type": "string",
+            "description": "For a merged entity, the id it was merged into. Not followed."
+          },
+          {
+            "path": "entities[].trashed",
+            "type": "boolean",
+            "description": "True when the entity is in the trash."
+          },
+          {
+            "path": "entities[].thumbnail",
+            "type": "string",
+            "description": "The resolved display image, when there is one."
+          },
+          {
+            "path": "entities[].thumbnail_asset_type",
+            "type": "string",
+            "description": "The asset type of the display image."
+          },
+          {
+            "path": "entities[].metadata",
+            "type": "object",
+            "description": "With include metadata: the entity's metadata object."
+          },
+          {
+            "path": "entities[].relationships",
+            "type": "array",
+            "description": "With include relationships: the entity's links, as the service lists them."
+          },
+          {
+            "path": "entities[].relationships_complete",
+            "type": "boolean",
+            "description": "False when the entity has more links than one step reads (2000)."
+          },
+          {
+            "path": "entities[].key_art",
+            "type": "object",
+            "description": "With include key_art: the art per slot, with its credit."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "How many entities were read."
+          },
+          {
+            "path": "missing",
+            "type": "array",
+            "description": "Ids not read, each with result not_found or no_access."
+          },
+          {
+            "path": "missing[].entity_id",
+            "type": "string",
+            "description": "The id that was not read."
+          },
+          {
+            "path": "missing[].result",
+            "type": "string",
+            "description": "not_found, or no_access (for example a trashed entity).",
+            "example": "not_found"
+          },
+          {
+            "path": "missing_count",
+            "type": "number",
+            "description": "How many ids were not read."
+          }
+        ]
+      },
+      {
+        "name": "not_found",
+        "kinds": [
+          "data"
+        ],
+        "label": "Not Found",
+        "description": "No requested entity was read and Fail When Missing is off.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "entities",
+            "type": "array",
+            "description": "Always empty on this port."
+          },
+          {
+            "path": "count",
+            "type": "number",
+            "description": "Always 0 on this port."
+          },
+          {
+            "path": "missing",
+            "type": "array",
+            "description": "Every requested id, each with result not_found or no_access."
+          },
+          {
+            "path": "missing[].entity_id",
+            "type": "string",
+            "description": "The id that was not read."
+          },
+          {
+            "path": "missing[].result",
+            "type": "string",
+            "description": "not_found or no_access.",
+            "example": "not_found"
+          },
+          {
+            "path": "missing_count",
+            "type": "number",
+            "description": "How many ids were not read."
+          }
+        ],
+        "fires_when": {
+          "field": "fail_when_missing",
+          "equals": false
+        }
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "entity_ids",
+      "type": "array",
+      "label": "Entity IDs",
+      "description": "The entities to read, 1 to 100 ids. Leave empty to read the run's entity subject.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "max_items": 100,
+      "value_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "help": "Up to 100 entity ids. Empty reads the run's entity subject."
+    },
+    {
+      "name": "include",
+      "type": "multiselect",
+      "label": "Include",
+      "description": "Extra reads per found entity: its metadata, its relationships, its key art.",
+      "required": false,
+      "default": [],
+      "face": true,
+      "options": [
+        {
+          "value": "metadata",
+          "label": "Metadata"
+        },
+        {
+          "value": "relationships",
+          "label": "Relationships"
+        },
+        {
+          "value": "key_art",
+          "label": "Key Art"
+        }
+      ],
+      "help": "Each choice adds one read per entity found."
+    },
+    {
+      "name": "fail_when_missing",
+      "type": "boolean",
+      "label": "Fail When Missing",
+      "description": "Fail the step when any requested id is not found or not readable.",
+      "default": false,
+      "face": false,
+      "help": "Off: missing ids are listed and the step goes on."
+    }
+  ],
+  "tags": [
+    "entities",
+    "read",
+    "metadata",
+    "relationships",
+    "key art"
+  ]
+}

@@ -18,6 +18,7 @@ Covers:
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 
@@ -330,3 +331,52 @@ class TestExecutionRecorded:
             assert execution.ttl <= call_time + 86400 + 30
             assert execution.trigger_source == "test"
             assert execution.execution_id.startswith("test_")
+
+
+class TestStartInputCarriesRunIdentity:
+    """The test run's start input carries ``pipeline_name`` and ``triggered_by``.
+
+    Every node's Parameters read both, and a JSONPath to a missing key fails the
+    state with ``States.Runtime``. A test run is always started by the calling user.
+    """
+
+    def test_test_run_names_the_pipeline_and_the_calling_user(self) -> None:
+        with mock_aws():
+            from pipelines.workers.deploy_pipeline.handler import test_pipeline
+
+            env = build_deploy_env(["send-email"])
+            pipeline = make_pipeline(
+                PIPELINE,
+                TENANT,
+                status="draft",
+                version_token=uuid.uuid4().hex,
+                nodes=[
+                    make_trigger_node("n_trigger1"),
+                    make_action_node("n_send1", alias="send_email", node_type="send-email"),
+                ],
+                edges=[make_edge("e1", "n_trigger1", "n_send1")],
+            )
+            env.repo.create(TENANT, pipeline)
+
+            result = test_pipeline(
+                {
+                    "action": "test",
+                    "pipeline_id": PIPELINE,
+                    "tenant_id": TENANT,
+                    "test_payload": {},
+                    "timeout_seconds": 300,
+                    "user_id": "user-fay",
+                },
+                repo=env.repo,
+                execution_repo=env.execution_repo,
+                provisioner=env.provisioner,
+                sfn_gen=env.sfn_gen,
+                node_definitions=env.node_definitions,
+            )
+
+            sfn_client = boto3.client("stepfunctions", region_name="us-east-1")
+            execution = env.execution_repo.get_execution(TENANT, result["test_execution_id"])
+            described = sfn_client.describe_execution(executionArn=execution.execution_arn)
+            context = json.loads(described["input"])["context"]
+            assert context["pipeline_name"] == f"test-pipeline-{PIPELINE}"
+            assert context["triggered_by"] == "user-fay"

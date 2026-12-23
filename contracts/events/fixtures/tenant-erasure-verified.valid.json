@@ -1,0 +1,20 @@
+{
+  "detail-type": "TenantErasureVerified",
+  "source": "media-lake.audit",
+  "detail": {
+    "tenant_id": "t-acme",
+    "event_id": "evt-01J8Z4K3A1",
+    "timestamp": "2026-12-19T10:20:00Z",
+    "correlation_id": "corr-7f3a",
+    "verified": false,
+    "acked_domains": ["templates", "collections", "audit"],
+    "missing_domains": ["search-saved-matches"],
+    "erasure_contract_version": "1",
+    "x_extension_field": "unknown fields must be ignored, never rejected",
+    "activity": {
+      "action": "verified",
+      "resource": { "type": "tenant", "id": "t-acme" },
+      "severity": "info"
+    }
+  }
+}

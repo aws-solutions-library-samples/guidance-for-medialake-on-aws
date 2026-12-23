@@ -395,6 +395,7 @@ class TestRequeueSelfProducer:
             tenant_id="t-1",
             pipeline_id="p-1",
             execution_id="exec-1",
+            root_execution_id=None,
             instance_id="n_requeue",
             node_run_id="nr-1",
             correlation_id="c-1",

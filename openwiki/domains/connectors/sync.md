@@ -105,19 +105,27 @@ function and the work queue to the consumer, and from there to the connector's o
 only the worker engine takes it, and the source must be watched (`404` otherwise).
 
 1. The connector must exist, its type must declare `sync`, and it must not be `inactive`;
-   otherwise the route answers `400`. The declaration picks the engine: `worker` when the type
+   otherwise the route answers `400`. A connector in `awaiting_setup` answers
+   `409 CONNECTOR_AWAITING_SETUP`. The declaration picks the engine: `worker` when the type
    also declares `poll`, `batch` otherwise. A source sync on the batch engine answers `400`.
-2. The route writes a `SYNC#` history row of type `manual` (or `source`) with status `running`.
+   The body may carry `mode`: `copy` (the default) or `count`. A `count` only lists the
+   source and reports its totals, so it needs the worker engine (`400` on the batch engine).
+   An unknown mode answers `400`. The route stores the mode on the history and job rows.
+2. The route writes a `SYNC#` history row of type `manual` (or `source`) with status `running`
+   and the mode.
 3. It takes the connector's lock with a conditional write on `active_sync_job_id`, which also
    sets the status to `syncing`. A connector that already syncs answers `409`, and the
    history row of that attempt stays in status `running`.
 4. Batch engine: it invokes the sync engine asynchronously with `jobId`, `connectorId`,
    `tenantId` and `bucketName`. Worker engine: it writes the `JOB#` row (below), then invokes
-   the connector's worker asynchronously with `{"action": "sync", "syncId"}` and, for a source
-   sync, `sourceRef`. The job id is the sync id. When the engine cannot be started, the route
-   releases the lock, marks the history row `failed` and answers `500`.
-5. It publishes `ConnectorSyncStarted` and answers with `syncId`, status `syncing`, the type,
-   `startedAt` and, for a source sync, `sourceRef`.
+   the connector's worker asynchronously with `{"action": "sync", "syncId", "mode"}` and, for a
+   source sync, `sourceRef`. The job id is the sync id. When the engine cannot be started, the
+   route releases the lock, marks the history row `failed` and answers `500`.
+5. A `copy` sync that starts sets the connector's `first_copy_started_at` once (served as
+   `firstCopyStartedAt`; the web app shows Start copy while it is unset). A `count` never sets
+   it. A count reports like any worker sync and ends `completed` with its totals.
+6. It publishes `ConnectorSyncStarted` and answers with `syncId`, status `syncing`, the type,
+   `mode`, `startedAt` and, for a source sync, `sourceRef`.
 
 A connector's `fullSyncSchedule` setting holds six cron fields in UTC. When it is set, an
 EventBridge Scheduler schedule starts the sync engine for the connector. The schedule is created
@@ -134,7 +142,7 @@ holds `scope` for a source sync. The worker reports through
 | Field | Meaning |
 |---|---|
 | `status` | `running`, or `completed` / `failed` to end the sync |
-| `stats` | Any of `total_objects_scanned`, `total_objects_to_process`, `total_objects_processed`, `objects_created`, `objects_updated`, `objects_skipped`, `errors`, `bytes_copied`; non-negative integers that replace the stored values |
+| `stats` | Any of `total_objects_scanned`, `total_bytes_scanned`, `total_objects_to_process`, `total_objects_processed`, `objects_created`, `objects_updated`, `objects_skipped`, `errors`, `bytes_copied`; non-negative integers that replace the stored values. A `count` reports `total_objects_scanned` and `total_bytes_scanned`. |
 | `failures` | `[{key, reason}]` for objects that failed; a key already failed is counted as a failed retry |
 | `succeeded` | Keys a retry copied; their failure rows are deleted |
 | `message` | Optional status text, cut to 500 characters |
@@ -158,6 +166,12 @@ holds `scope` for a source sync. The worker reports through
   holds `dynamodb:ConditionCheckItem` on the sync-job table for this.
 - A final report sets the job `completed` or `failed`, releases the lock back to `active`, and
   closes the history row with the job's counts.
+- A history entry's `stats` on `GET /connectors/{id}/sync` carry `totalObjectsScanned` and
+  `totalBytesScanned` (camelCase, as every key on the wire is; the worker reports them as
+  `total_objects_scanned` and `total_bytes_scanned`), each absent when the worker reported
+  none, and the entry keeps its `mode`. A
+  `count` therefore shows the objects and the bytes it found while `objectsProcessed` stays 0.
+  The route reads the live job row when it exists.
 - The poll role may call the report route for its own connector only, when the type declares
   `sync`.
 - Retrying failures of a worker sync moves up to 1,000 rows to `retrying` and invokes the worker
@@ -379,6 +393,8 @@ after it, so the consumer never runs above it.
 |---|---|
 | Connector not found, or job not found for the tenant | 404 |
 | Starting a sync on an inactive connector, or on a type that does not sync | 400 |
+| Starting a sync on a connector in `awaiting_setup` (`CONNECTOR_AWAITING_SETUP`) | 409 |
+| A sync `mode` that is not `count` or `copy`, or `count` on the batch engine | 400 |
 | A source sync on a type that syncs as a whole, or a source that is not watched | 400 / 404 |
 | A sync report from anyone but the connector's own worker | 403 |
 | A sync report for a batch-engine job | 409 |

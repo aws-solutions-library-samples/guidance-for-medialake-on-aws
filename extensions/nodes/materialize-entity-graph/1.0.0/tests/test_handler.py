@@ -354,6 +354,26 @@ def test_one_segment_becomes_an_interview_with_every_declared_edge() -> None:
     assert out.data["edges_existing"] == 0
 
 
+def test_a_participants_role_lands_on_the_has_participant_edge() -> None:
+    """The shipped preset maps the extracted participant's free-text ``role`` onto the
+    ``has-participant`` edge, next to ``speakerId`` and ``nameSource``. A participant the
+    extraction gave no role (the first) writes no ``role`` key, not an empty one."""
+    http = FakeHttp()
+    handler.__wrapped__(
+        _ctx(http, _config(lookupPath="lookup")),
+        NodeInput(data=_chunk(_segment())),
+    )
+    metadata = {
+        e["body"]["targetEntityId"]: e["body"]["metadata"]
+        for e in http.edges
+        if e["body"]["relationshipType"] == "has-participant"
+    }
+    assert metadata["p-2"]["role"] == "Europe executive editor"
+    assert metadata["p-2"]["speakerId"] == "SPEAKER_00"
+    assert "role" not in metadata["p-1"]
+    assert metadata["p-1"]["speakerId"] == "SPEAKER_07"
+
+
 def test_the_asset_edge_is_posted_to_the_asset_endpoint() -> None:
     """An asset is not an entity, so its links go through their own route."""
     http = FakeHttp()

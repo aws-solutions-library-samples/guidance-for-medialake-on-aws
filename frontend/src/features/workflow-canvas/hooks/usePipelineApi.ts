@@ -23,6 +23,7 @@ import {
   useUpdatePipeline,
 } from '@/features/pipelines/api';
 import { useRestorePipelineVersion } from '@/features/pipelines/api/versions';
+import type { PipelineRunAs } from '@/features/pipelines/types';
 import { useWorkflowStore, normalizeDeploymentStatus } from '../store';
 import { buildNodeConfig } from '../store/workflowStore';
 import { carryHandles } from '../utils/nodeSpec';
@@ -74,7 +75,12 @@ export function usePipelineApi(options: UsePipelineApiOptions = {}) {
    */
   const savePipeline = useCallback(
     async (
-      metadata: { name: string; description?: string; teamId?: string | null },
+      metadata: {
+        name: string;
+        description?: string;
+        teamId?: string | null;
+        runAs?: PipelineRunAs | null;
+      },
       settings?: PipelineSettings
     ) => {
       const state = useWorkflowStore.getState();
@@ -101,6 +107,10 @@ export function usePipelineApi(options: UsePipelineApiOptions = {}) {
             // the same value and the backend treats it as a no-op). `null`
             // explicitly clears back to tenant scope.
             ...(metadata.teamId !== undefined ? { teamId: metadata.teamId } : {}),
+            // Run-as — presence-based like team scope: sent only once the canvas
+            // has it from the record, so a save never clears it by omission. The
+            // stored value sent back is a no-op; `null` clears it.
+            ...(metadata.runAs !== undefined ? { runAs: metadata.runAs } : {}),
           },
         });
       }
@@ -193,6 +203,9 @@ export function usePipelineApi(options: UsePipelineApiOptions = {}) {
       // so the scope control reflects — and an unchanged save round-trips — the
       // persisted scope.
       actions.setWorkflowTeamId(record.teamId ?? null);
+      // Run-as: seeded the same way, so the control shows it and an unchanged
+      // save sends back exactly what is stored.
+      actions.setWorkflowRunAs(record.runAs ?? null);
       // Loading is not an edit — capture the loaded graph as the saved baseline so
       // the canvas isn't immediately "dirty" (which would trip the unsaved-changes
       // guard on navigate-away even though the user hasn't touched anything).
@@ -259,7 +272,12 @@ export function usePipelineApi(options: UsePipelineApiOptions = {}) {
    */
   const deployPipeline = useCallback(
     async (
-      metadata: { name: string; description?: string; teamId?: string | null },
+      metadata: {
+        name: string;
+        description?: string;
+        teamId?: string | null;
+        runAs?: PipelineRunAs | null;
+      },
       settings?: PipelineSettings
     ) => {
       const state = useWorkflowStore.getState();
@@ -279,8 +297,9 @@ export function usePipelineApi(options: UsePipelineApiOptions = {}) {
             name: payload.name,
             description: payload.description,
             configuration: payload.configuration,
-            // Team scope — see savePipeline.
+            // Team scope and run-as — see savePipeline.
             ...(metadata.teamId !== undefined ? { teamId: metadata.teamId } : {}),
+            ...(metadata.runAs !== undefined ? { runAs: metadata.runAs } : {}),
           },
         });
         return deployMutation.mutateAsync(pipelineId);

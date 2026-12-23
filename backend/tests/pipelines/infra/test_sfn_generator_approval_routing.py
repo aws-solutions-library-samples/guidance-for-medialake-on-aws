@@ -291,7 +291,7 @@ class TestWaitForCompletionFalse:
 
 
 class TestApprovalErrorHandler:
-    def test_catch_routes_to_error_handler(self):
+    def test_a_failed_approval_fails_at_the_approval_state(self):
         nodes = [
             _approval_node(),
             _node("n_pub", "publish"),
@@ -302,11 +302,8 @@ class TestApprovalErrorHandler:
             _edge("n_review", "n_quar", "reject"),
         ]
         asl = _generate(nodes, edges)
-        catch = asl["States"]["review"]["Catch"]
-        assert "NodeTimeoutError" in catch[0]["ErrorEquals"]
-        assert "NodeExecutionError" in catch[0]["ErrorEquals"]
-        assert catch[0]["Next"] == "Handle_n_review_Error"
-        assert "Handle_n_review_Error" in asl["States"]
+        assert "Catch" not in asl["States"]["review"]
+        assert "Handle_n_review_Error" not in asl["States"]
 
 
 # ---------------------------------------------------------------------------

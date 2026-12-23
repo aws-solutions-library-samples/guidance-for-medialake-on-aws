@@ -8,6 +8,7 @@ from domain.base_metadata import BASE_NAMESPACE, base_view
 from domain.lifecycle import lifecycle_view
 from domain.media_timeline import live_source_fields
 from domain.metadata_service import resolve_metadata_read
+from domain.original_location import without_external
 from domain.original_source import derive_original_source
 from domain.source_facts import wire as source_facts_wire
 from domain.source_location import in_trash
@@ -26,7 +27,13 @@ _repository = AssetRepository(os.environ.get("ASSETS_TABLE_NAME", ""))
 
 # One-call detail payload. representations/relationships are
 # accepted no-ops: the tree already embeds both, and the base shape never changes.
-_ALLOWED_INCLUDES = frozenset({"representations", "versions", "relationships", "metadata-summary"})
+_ALLOWED_INCLUDES = frozenset(
+    {"representations", "versions", "relationships", "metadata-summary", "externalLocations"}
+)
+#: ``include=externalLocations`` shows each copied asset's Original (``origin: external``)
+#: in its component's locations. Without it the read is the one it was before the Original
+#: existed: nodes and pipelines that read this response never see it.
+_EXTERNAL_LOCATIONS = "externalLocations"
 
 # User metadata keys/values must round-trip verbatim through the camelCase
 # boundary (same preservation set as the dedicated metadata read).
@@ -199,7 +206,9 @@ def get_asset(asset_id: str):
     ``?include=representations,versions,relationships,metadata-summary``
     embeds first-paint blocks additively: ``versions`` adds ``versionCount`` per
     representation, ``metadata-summary`` adds a top-level ``metadataSummary``.
-    Omitted includes are absent; the plain read's shape is unchanged.
+    ``externalLocations`` adds the Original (``origin: external``) to the locations of
+    the component it belongs to. Omitted includes are absent; the plain read's shape is
+    unchanged.
     """
     ctx = get_current_context()
     params = app.current_event.query_string_parameters or {}
@@ -207,11 +216,17 @@ def get_asset(asset_id: str):
         return _core_only(ctx.tenant_id, asset_id)
     includes = _parse_includes(params)
 
-    rows = _repository.get_asset_tree(ctx.tenant_id, asset_id)
-    if not rows:
+    # Only ``?include=externalLocations`` shows each copied asset's Original
+    # (``origin: external``) after the copy in its component's locations. Nothing derived
+    # from the rows below picks it: the thumbnail and proxy paths read the rows without it.
+    tree_rows = _repository.get_asset_tree(
+        ctx.tenant_id, asset_id, include_external=_EXTERNAL_LOCATIONS in includes
+    )
+    if not tree_rows:
         raise NotFoundError(f"Asset {asset_id} not found")
+    rows = without_external(tree_rows)
 
-    tree = assemble_tree(rows)
+    tree = assemble_tree(tree_rows)
 
     # ⭑ original marker: derived at read time from rep creation provenance.
     for rep in tree.get("representations", []):
@@ -293,7 +308,7 @@ def get_asset(asset_id: str):
         data=payload,
         meta=meta,
         preserve_keys=(_METADATA_PRESERVE_KEYS | _FACTS_PRESERVE_KEYS)
-        if includes
+        if includes - {_EXTERNAL_LOCATIONS}
         else _FACTS_PRESERVE_KEYS,
     )
     # `rev` is the token the next command must name, so the read must never be cached.

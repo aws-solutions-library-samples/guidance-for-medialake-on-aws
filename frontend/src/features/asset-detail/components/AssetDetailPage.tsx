@@ -68,6 +68,7 @@ import {
   useSegmentEditorGuard,
 } from '../context/SegmentEditorGuardContext';
 import type { LeftPanelTabId, RightPanelTabId } from '../constants';
+import { AssetWallClockProvider } from '../hooks/useAssetTimeFormat';
 
 export interface AssetDetailPageProps {
   /** Asset ID from route params */
@@ -233,7 +234,10 @@ export function AssetDetailPage(props: AssetDetailPageProps) {
   return (
     <SegmentEditorGuardProvider>
       <AssetDetailInitialLoad assetId={props.assetId} />
-      <AssetDetailPageContent {...props} />
+      {/* A live source on a real clock shows its times as time of day. */}
+      <AssetWallClockProvider assetId={props.assetId}>
+        <AssetDetailPageContent {...props} />
+      </AssetWallClockProvider>
     </SegmentEditorGuardProvider>
   );
 }

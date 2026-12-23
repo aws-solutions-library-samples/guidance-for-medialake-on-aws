@@ -13,7 +13,7 @@ import {
   useCreateTenant,
   useUpdateTenant,
   useUpdateTenantLimits,
-  useUpdateTenantFeatures,
+  useUpdateTenantSettings,
   useUpdateTenantBranding,
   useDeactivateTenant,
   useSuspendTenant,
@@ -229,7 +229,7 @@ function TenantsPage() {
   );
 }
 
-// Edit wrapper — fetches full tenant detail (limits/features) for the modal.
+// Edit wrapper — fetches full tenant detail (limits/settings) for the modal.
 
 interface EditTenantWrapperProps {
   tenant: Tenant;
@@ -237,7 +237,7 @@ interface EditTenantWrapperProps {
 }
 
 function EditTenantWrapper({ tenant, onClose }: EditTenantWrapperProps) {
-  // The tenant LIST endpoint returns a compact summary WITHOUT limits/features
+  // The tenant LIST endpoint returns a compact summary WITHOUT limits/settings
   // (TenantSummary), so fetch the FULL tenant detail (GET /tenants/{id}) for the
   // modal, falling back to the summary row while it loads.
   const { data: fullTenant } = useTenant(tenant.tenantId);
@@ -245,13 +245,13 @@ function EditTenantWrapper({ tenant, onClose }: EditTenantWrapperProps) {
 
   const updateName = useUpdateTenant(tenant.tenantId);
   const updateLimits = useUpdateTenantLimits(tenant.tenantId);
-  const updateFeatures = useUpdateTenantFeatures(tenant.tenantId);
+  const updateSettings = useUpdateTenantSettings(tenant.tenantId);
   const updateBranding = useUpdateTenantBranding(tenant.tenantId);
 
   const isPending =
     updateName.isPending ||
     updateLimits.isPending ||
-    updateFeatures.isPending ||
+    updateSettings.isPending ||
     updateBranding.isPending;
 
   return (
@@ -261,7 +261,7 @@ function EditTenantWrapper({ tenant, onClose }: EditTenantWrapperProps) {
       tenant={editTenant}
       onUpdateName={(name) => updateName.mutate({ name })}
       onUpdateLimits={(limits) => updateLimits.mutate(limits)}
-      onUpdateFeatures={(features) => updateFeatures.mutate(features)}
+      onUpdateSettings={(settings) => updateSettings.mutate(settings)}
       onUpdateBranding={(branding) => updateBranding.mutate(branding)}
       isPending={isPending}
     />

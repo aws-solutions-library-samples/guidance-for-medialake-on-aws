@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { RequirePermission } from '@/authorization';
-import { AuditLogViewer } from '@/features/settings/audit/components/AuditLogViewer';
+import { ActivityView } from '@/features/activity/components/ActivityView';
 
 export const Route = createFileRoute('/_layout/settings/activity')({
   component: RouteComponent,
@@ -8,8 +8,8 @@ export const Route = createFileRoute('/_layout/settings/activity')({
 
 function RouteComponent() {
   return (
-    <RequirePermission action="view_audit" subject="AuditLog">
-      <AuditLogViewer />
+    <RequirePermission action="list" subject="Activity">
+      <ActivityView />
     </RequirePermission>
   );
 }

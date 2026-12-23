@@ -145,7 +145,12 @@ def test_the_websocket_transport_queue_lands_on_the_websocket_transport_domain(q
     """Regression for the hyphen/underscore split above, pinned to the one queue
     that had it."""
     by_logical_id = {lid: _domain(props) for _, lid, props in queues}
-    fanout = next(lid for lid in by_logical_id if "RealtimeFanout" in lid and "Dlq" not in lid)
+    fanout = next(
+        (lid for lid in by_logical_id if "RealtimeFanout" in lid and "Dlq" not in lid), None
+    )
+    if fanout is None:
+        # network.private_deployment deploys no WebSocket transport, so the queue is not there.
+        pytest.skip("the synthesized app has no WebSocket transport (network.private_deployment)")
     assert by_logical_id[fanout] == "websocket_transport"
 
 
@@ -198,6 +203,8 @@ def test_service_workers_are_not_swept_into_build(resources):
         "applyembeddedmetadatafn": "assets",
         "custom-authorizer": "auth",
         "deprovision-sweeper": "deprovision",
-        "realtime-fanout": "websocket_transport",
     }.items():
         assert by_name[f"{prefix}{name}"] == domain, name
+    # Present unless network.private_deployment left the WebSocket transport out.
+    fanout = by_name.get(f"{prefix}realtime-fanout")
+    assert fanout in (None, "websocket_transport")

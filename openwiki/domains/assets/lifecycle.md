@@ -122,6 +122,41 @@ vanished, and erasure obligations do not wait for a restore. Storage placement a
 allowed on archived, trashed and held assets because holds and trash govern deletion, not where
 the bytes sit; see [storage tiering](storage.md).
 
+### Removing a representation
+
+`POST /assets/{assetId}/representations/{repId}/remove` takes `{expectedRev, reason?}` and needs
+`assets.representations:remove`. The `pipeline-node` service ceiling holds it; there is no button in
+the interface. Removal is final: it deletes the representation's catalog rows, moves the asset `rev`
+and publishes `RepresentationRemoved`. The files are deleted shortly after, not in the same call.
+The transaction that commits the remove also writes a removal record,
+`REPREMOVED#<representation>#<rev>`, with the final file list: one record per committed remove,
+keyed by the `rev` it committed, and never written over another. A rule puts the event on a queue
+that the `trash_purge` worker reads. The worker takes the event's `rev` to find that record
+(consistent read), deletes only the files it lists that the asset's remaining rows do not name, only
+under `tenant/{t}/assets/{a}/`, then deletes the record. Nothing in the message chooses a file. A
+message whose `rev` is missing or not a positive whole number goes to the dead-letter queue and
+alarms; a well-formed `rev` with no record (a remove that never committed, or one already done)
+means nothing to delete and no alarm. A message for a representation that exists again, or a record
+prefix at or above the asset's `representations/` folder, goes to the dead-letter queue, which
+alarms; its record stays. A refused delete is retried and keeps the record, so the redelivery
+finishes it. A record whose message never runs stays, and its files are deleted when the asset is
+purged. The record names every file even when the remove committed only on a retry after a revision
+conflict: the first try keeps the list on the representation's row (`removal_managed_files`), which
+the committing try deletes. The assets API itself cannot delete derived files: the derived bucket
+exempts only the purge and erasure roles. Nothing restores it. The answer is `{assetId,
+representationId, rev}`.
+
+The route refuses, and changes nothing, when:
+
+| Condition | Answer |
+|---|---|
+| The representation is `source/original` | `409 REPRESENTATION_NOT_REMOVABLE`, `details.reason: source_original` |
+| A file of it sits in a connector's own storage | `409 REPRESENTATION_NOT_REMOVABLE`, `details.reason: connector_storage` |
+| The asset is trashed, purging or archived | `409 REPRESENTATION_NOT_REMOVABLE`, `details.reason: asset_state` |
+| The asset is under a hold | `409 INVALID_STATE`, `details.state: held` |
+| `expectedRev` is stale | `409 REVISION_CONFLICT` (a missing one is `400`) |
+| The asset or representation is unknown, belongs to another asset or is already removed | `404` |
+
 ### Bulk trash
 
 `POST /assets/bulk/trash` takes `items: [{assetId, expectedRev}]`, at most 500. Items run eight
@@ -140,6 +175,7 @@ version. See [events](events.md).
 | Code | Condition |
 |---|---|
 | `REVISION_CONFLICT` (409) | `expectedRev` is not the asset's current revision. |
+| `REPRESENTATION_NOT_REMOVABLE` (409) | A remove-representation request for `source/original`, a connector-storage file or an asset that is not active. `details.reason` names which. |
 | `INVALID_STATE` (409) | The command or write is not allowed in the asset's state. `details.state` names the state. |
 | `FORBIDDEN` (403) | The caller lacks the permission in the table above. |
 

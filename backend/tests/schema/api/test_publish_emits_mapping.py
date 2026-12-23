@@ -58,7 +58,7 @@ def _published_mapping(
         rung=rung_for_field_type(field_type),
         item_type=(constraints or {}).get("items"),
     )
-    return generate_namespace_mapping([declaration], extension_slot="ext")
+    return generate_namespace_mapping([declaration])
 
 
 def test_a_filterable_string_becomes_exactly_matchable() -> None:
@@ -99,9 +99,9 @@ def test_an_open_map_lands_on_the_flat_rung() -> None:
     assert mapping["properties"]["campaignCode"]["type"] == "flat_object"
 
 
-def test_the_extension_slot_costs_one_entry_not_one_per_key() -> None:
+def test_there_is_no_extension_slot_entry() -> None:
     mapping = _published_mapping(None, field_type="string", capability=_capability())
-    assert mapping["properties"]["ext"] == {"type": "flat_object"}
+    assert set(mapping["properties"]) == {"campaignCode"}
 
 
 def test_the_namespace_block_stays_dynamic_false() -> None:
@@ -145,7 +145,6 @@ def test_an_unmappable_field_refuses_the_publish_before_anything_is_written() ->
     block.block_id = "blk-1"
     block.namespace = "ns"
     block.plane = "asset"
-    block.extension_slot = "ext"
 
     reference = MagicMock()
     reference.field_id = "fld-1"
@@ -180,7 +179,6 @@ def test_the_wire_name_comes_from_the_reference_not_the_field() -> None:
     block.block_id = "blk-1"
     block.namespace = "ns"
     block.plane = "asset"
-    block.extension_slot = "ext"
 
     reference = MagicMock()
     reference.field_id = "fld-1"
@@ -204,15 +202,14 @@ def test_the_wire_name_comes_from_the_reference_not_the_field() -> None:
     assert field_ids == {"localName": "fld-1"}
 
 
-def test_a_field_with_no_capabilities_is_mapped_but_not_reported_queryable() -> None:
-    """It still needs a physical shape — it is declared — but nothing became searchable."""
+def test_a_field_with_no_flag_gets_no_path_until_the_block_setting_turns_one_on() -> None:
+    """Named but not flagged is stored only: no typed path, and nothing queryable."""
     from api.routes import block_versions
 
     block = MagicMock()
     block.block_id = "blk-1"
     block.namespace = "ns"
     block.plane = "asset"
-    block.extension_slot = "ext"
 
     reference = MagicMock()
     reference.field_id = "fld-1"
@@ -230,8 +227,17 @@ def test_a_field_with_no_capabilities_is_mapped_but_not_reported_queryable() -> 
     mapping, queryable, field_ids = block_versions._mapping_for_publish(
         block, [reference], [field_record]
     )
-    assert "note" in mapping["properties"]
+    assert "note" not in mapping["properties"]
     assert queryable == []
+
+    from domain.records import BlockConfig, IndexFlags
+
+    config = BlockConfig(indexing={"note": IndexFlags(filterable=True)})
+    mapping, queryable, _ = block_versions._mapping_for_publish(
+        block, [reference], [field_record], config
+    )
+    assert mapping["properties"]["note"]["type"] == "keyword"
+    assert queryable == ["note"]
 
 
 def test_the_emitted_event_carries_namespace_plane_and_mapping() -> None:
@@ -242,7 +248,6 @@ def test_the_emitted_event_carries_namespace_plane_and_mapping() -> None:
     block.block_id = "blk-9"
     block.namespace = "marketing.campaign"
     block.plane = "asset"
-    block.extension_slot = "ext"
 
     reference = MagicMock()
     reference.field_id = "fld-1"
@@ -259,15 +264,19 @@ def test_the_emitted_event_carries_namespace_plane_and_mapping() -> None:
 
     version = MagicMock()
     version.major = 3
+    version.minor = 1
+    version.patch = 0
     version.fields = [reference]
     version.field_snapshot = [field_record]
 
     mapping = block_versions._mapping_or_refuse(block, version.fields, version.field_snapshot)
-    event = block_versions._published_event("t-acme", block, version, mapping)
+    event = block_versions._published_event("t-acme", block, version, mapping, 7)
 
     assert event.namespace == "marketing.campaign"
     assert event.plane == "asset"
     assert event.major == 3
+    assert event.version == "3.1.0"
+    assert event.publish_seq == 7
     assert event.block_id == "blk-9"
     assert event.queryable_fields == ["campaignCode"]
     assert "campaignCode" in event.mapping["properties"]

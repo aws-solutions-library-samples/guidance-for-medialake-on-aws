@@ -17,10 +17,16 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const m = vi.hoisted(() => ({ types: [] as { typeId: string; name: string }[] }));
+const m = vi.hoisted(() => ({
+  types: [] as { typeId: string; name: string }[],
+  typesRead: vi.fn(),
+}));
 
 vi.mock('../../api', () => ({
-  useCollectionTypes: () => ({ data: m.types }),
+  useCollectionTypes: (...args: unknown[]) => {
+    m.typesRead(...args);
+    return { data: m.types };
+  },
 }));
 
 vi.mock('@/shared/components/cards', () => ({
@@ -49,6 +55,11 @@ beforeEach(() => {
 });
 
 describe('CollectionToolbar', () => {
+  it('names a 403 as expected on its type list read: the filter then offers only "Any"', () => {
+    render(<CollectionToolbar {...baseProps} />);
+    expect(m.typesRead).toHaveBeenCalledWith(undefined, { expectedStatuses: [403] });
+  });
+
   it('offers only sort fields the list route accepts', () => {
     // The route accepts name, createdAt and updatedAt (each optionally descending).
     // Anything else is a 400 rather than a silent default.
@@ -86,6 +97,47 @@ describe('CollectionToolbar', () => {
   it('reports how many filters are active so one is never invisible', () => {
     render(<CollectionToolbar {...baseProps} filters={{ typeId: 'default', rootOnly: true }} />);
     expect(screen.getByTestId('collections-filters-trigger')).toHaveTextContent('2');
+  });
+
+  it('offers "show deleted" among the filters and reports the change', async () => {
+    const user = userEvent.setup();
+    const onShowDeletedChange = vi.fn();
+    render(<CollectionToolbar {...baseProps} onShowDeletedChange={onShowDeletedChange} />);
+
+    await user.click(screen.getByTestId('collections-filters-trigger'));
+    await user.click(screen.getByTestId('collections-filter-show-deleted'));
+
+    expect(onShowDeletedChange).toHaveBeenCalledWith(true);
+  });
+
+  it('counts "show deleted" as an active filter and clears it on reset', async () => {
+    const user = userEvent.setup();
+    const onFiltersChange = vi.fn();
+    const onShowDeletedChange = vi.fn();
+    render(
+      <CollectionToolbar
+        {...baseProps}
+        onFiltersChange={onFiltersChange}
+        showDeleted
+        onShowDeletedChange={onShowDeletedChange}
+      />
+    );
+    expect(screen.getByTestId('collections-filters-trigger')).toHaveTextContent('1');
+
+    await user.click(screen.getByTestId('collections-filters-trigger'));
+    await user.click(screen.getByTestId('collections-filters-reset'));
+
+    expect(onFiltersChange).toHaveBeenCalledWith({});
+    expect(onShowDeletedChange).toHaveBeenCalledWith(false);
+  });
+
+  it('leaves "show deleted" out where the caller has no tree to apply it to', async () => {
+    const user = userEvent.setup();
+    render(<CollectionToolbar {...baseProps} />);
+
+    await user.click(screen.getByTestId('collections-filters-trigger'));
+
+    expect(screen.queryByTestId('collections-filter-show-deleted')).not.toBeInTheDocument();
   });
 
   it('shows no filter count when nothing is filtered', () => {

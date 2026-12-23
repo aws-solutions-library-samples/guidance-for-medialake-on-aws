@@ -79,14 +79,15 @@ class TestLambdaFunction:
         assert len(app_lambdas) == 2
 
     def test_lambda_handler_is_correct(self, app, env):
-        """Lambda handler is set to api.handler.handler."""
+        """Teams API Lambda's handler is handler.handler (entry is the api package)."""
         stack = _create_stack(app, env)
         template = consumer_template(Template.from_stack(stack))
 
         template.has_resource_properties(
             "AWS::Lambda::Function",
             {
-                "Handler": "api.handler.handler",
+                "FunctionName": "mlake-dev-teams-api",
+                "Handler": "handler.handler",
             },
         )
 
@@ -342,9 +343,10 @@ class TestApiTree:
         (variables,) = [
             r["Properties"]["Environment"]["Variables"]
             for r in template.find_resources("AWS::Lambda::Function").values()
-            if "AGENTS_INTERCEPTOR_ROLE_NAME"
+            if "PERMISSIONS_TABLE_NAME"
             in r["Properties"].get("Environment", {}).get("Variables", {})
         ]
         assert "AGENTS_API_ROLE_NAME" not in variables
-        assert variables["AGENTS_INTERCEPTOR_ROLE_NAME"] == "mlake-dev-agents-gateway-interceptor"
+        # The agents-interceptor principal was removed; nothing switches it on.
+        assert "AGENTS_INTERCEPTOR_ROLE_NAME" not in variables
         assert "/opensearch/roles/agents-role-arn" not in json.dumps(template.find_parameters("*"))

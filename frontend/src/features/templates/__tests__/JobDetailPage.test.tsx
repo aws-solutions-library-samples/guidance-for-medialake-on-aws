@@ -379,6 +379,11 @@ describe('offering an update', () => {
     expect(screen.queryByText('templates:UPDATE.HEADING')).not.toBeInTheDocument();
   });
 
+  it('withholds it on a rolled-back import, which left nothing to update', () => {
+    mount(job({ state: 'rolled_back', counts: counts({ created: 0, deleted: 1 }) }));
+    expect(screen.queryByText('templates:UPDATE.HEADING')).not.toBeInTheDocument();
+  });
+
   it('withholds it on a job that produced nothing', () => {
     mount(job({ counts: counts({ total: 0, created: 0 }) }));
     expect(screen.queryByText('templates:UPDATE.HEADING')).not.toBeInTheDocument();

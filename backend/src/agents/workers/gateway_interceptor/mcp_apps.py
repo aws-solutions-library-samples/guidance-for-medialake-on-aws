@@ -4,7 +4,9 @@ User-held MCP clients (Claude Desktop and claude.ai, Claude Code, Amazon Quick)
 get, through the external gateway:
 
 * the inline viewer ``ui://media-lake/player.html`` (``resources/list`` and
-  ``resources/read``), bound to get_playback and show_assets through ``_meta.ui``;
+  ``resources/read``), bound to get_playback and show_assets through ``_meta.ui``, with
+  the stream library it plays a live-source asset's segment window with inlined, and a
+  content policy that admits the media domain and source stores' segment hosts;
 * MCP tool annotations and titles from the spec's ``x-medialake-tool``;
 * tool errors rewritten into short messages a model can act on;
 * results scrubbed of storage and signed URLs, with the playback embed moved to
@@ -17,6 +19,7 @@ Pure apart from the media-domain SSM read; identity is not this module's busines
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -107,6 +110,86 @@ EMBED_META_KEY = "media-lake/embed"
 
 _PLAYER_HTML: str | None = None
 
+#: The stream library: hls.js (MPEG-TS over Media Source Extensions), vendored
+#: unmodified beside this module. The player plays a live-source asset's segment window
+#: with it (``embed.tams``); a file asset never touches it. It is the full build, not the
+#: light one, because a source whose video and audio are separate flows plays as a video
+#: playlist with an alternate audio rendition, which the light build leaves out.
+#:
+#: It is its own UI resource (``HLS_URI``), not part of the player page. Inlined, it made
+#: the page 596 KB, and Claude's first fetch of the page (cold) ran past what Claude
+#: waits for: "There was a problem displaying content" until Retry. The player reads it
+#: through the host (``resources/read``) only when it has a live window to play, checks
+#: its SHA-256 against the digest written into the page, and only then runs it. No
+#: script origin is needed.
+HLS_URI = "ui://media-lake/hls.min.js"
+HLS_MIME = "text/javascript"
+#: Where the page takes the library's resource address and the digest of its text.
+HLS_URI_PLACEHOLDER = "__HLS_URI__"
+HLS_DIGEST_PLACEHOLDER = "__HLS_SHA256__"
+HLS_FILE = "hls.min.js"
+#: The vendored file's SHA-256 (``hls.js@1.6.15`` ``dist/hls.min.js``, the version the
+#: frontend's lockfile pins for the Omakase player). A file that is not this one is
+#: not served: the player then says it could not load and shows the link.
+HLS_SHA256 = "413a83e2bb0c77ed0bf0be105d539d17ef45dfd984a0b13ecd3b14a901383938"
+
+#: A non-ASCII character behind an odd number of backslashes: escaping the character
+#: would turn ``\<char>`` into an escaped backslash and the letters ``uXXXX``.
+_ESCAPED_NON_ASCII = re.compile(r"(?<!\\)(?:\\\\)*\\[^\x00-\x7f]")
+
+
+def _ascii_js(text: str) -> str | None:
+    """``text`` with every non-ASCII character written as a ``\\uXXXX`` escape, or
+    ``None`` when that could change what the script means.
+
+    The page is ASCII only (a host may load it without a charset), and the library
+    holds a few non-ASCII characters (a byte-order mark inside a regular expression).
+    An escape reads the same as the character in a string, a template, a regular
+    expression and an identifier, which is everywhere minified code can hold one.
+    """
+    if text.isascii():
+        return text
+    if _ESCAPED_NON_ASCII.search(text):
+        return None
+
+    def escape(match: re.Match[str]) -> str:
+        units = match.group(0).encode("utf-16-be")
+        return "".join(
+            f"\\u{int.from_bytes(units[i : i + 2], 'big'):04x}" for i in range(0, len(units), 2)
+        )
+
+    return re.sub(r"[^\x00-\x7f]", escape, text)
+
+
+_HLS_JS: str | None = None
+
+
+def _hls_js() -> str:
+    """The stream library as inline-safe script text, or ``""`` when it is not usable."""
+    global _HLS_JS
+    if _HLS_JS is None:
+        _HLS_JS = _read_hls_js()
+    return _HLS_JS
+
+
+def _read_hls_js() -> str:
+    try:
+        raw = Path(__file__).with_name(HLS_FILE).read_bytes()
+    except OSError:
+        logger.warning("player stream library missing")
+        return ""
+    if hashlib.sha256(raw).hexdigest() != HLS_SHA256:
+        logger.warning("player stream library does not match its pinned hash")
+        return ""
+    # The source-map comment would make a host's devtools ask for a file that is not
+    # there. ASCII only, like the page, and no closing script tag inside the script.
+    text = re.sub(r"\n?//# sourceMappingURL=\S+\s*\Z", "\n", raw.decode("utf-8"))
+    safe = _ascii_js(text)
+    if safe is None or "</script" in safe.lower():
+        logger.warning("player stream library is not inline-safe")
+        return ""
+    return safe
+
 
 def _player_html() -> str:
     global _PLAYER_HTML
@@ -115,8 +198,42 @@ def _player_html() -> str:
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "player.html"),
             encoding="utf-8",
         ) as f:
-            _PLAYER_HTML = f.read()
+            # The page names the library's resource and the digest of the text it serves.
+            lib = _hls_js()
+            digest = hashlib.sha256(lib.encode("utf-8")).hexdigest() if lib else ""
+            _PLAYER_HTML = (
+                f.read()
+                .replace(HLS_URI_PLACEHOLDER, _hls_uri() if lib else "", 1)
+                .replace(HLS_DIGEST_PLACEHOLDER, digest, 1)
+            )
     return _PLAYER_HTML
+
+
+def _hls_uri() -> str:
+    """``HLS_URI?v=<digest>``: a host keeps resources by URI, like the player's."""
+    lib = _hls_js()
+    return f"{HLS_URI}?v={hashlib.sha256(lib.encode('utf-8')).hexdigest()[:12]}"
+
+
+def _is_hls_uri(uri: object) -> bool:
+    return isinstance(uri, str) and (uri == HLS_URI or uri.startswith(HLS_URI + "?v="))
+
+
+def _hls_resource(uri: str | None = None) -> dict:
+    return {
+        "uri": uri if _is_hls_uri(uri) else _hls_uri(),
+        "mimeType": HLS_MIME,
+        "text": _hls_js(),
+    }
+
+
+def ui_resource(uri: object) -> dict | None:
+    """The UI resource this module serves at ``uri`` (the player or its library)."""
+    if _is_player_uri(uri):
+        return _player_resource(uri)  # type: ignore[arg-type]
+    if _is_hls_uri(uri):
+        return _hls_resource(uri)  # type: ignore[arg-type]
+    return None
 
 
 _MEDIA_ORIGIN: tuple[str, float] | None = None
@@ -149,10 +266,34 @@ def _media_origin() -> str:
     return origin
 
 
+#: The hosts the player may FETCH from: where a source store's presigned segment URLs
+#: point. A live-source asset's window is played from them with Media Source Extensions,
+#: which reads each segment with a request (``connect-src``); a file asset is a plain
+#: ``<video>`` and needs none. The default is the one Media Lake's own UI admits for the
+#: same segments (``infra/constructs/edge/frontend_site.py``). A deployment whose stores
+#: sit on known hosts can narrow it with ``MCP_PLAYER_SEGMENT_ORIGINS`` (space or comma
+#: separated ``https`` origins, a leading ``*.`` allowed); an empty value admits none.
+DEFAULT_SEGMENT_ORIGINS = ("https://*.amazonaws.com",)
+_SEGMENT_ORIGIN = re.compile(r"https://(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d{1,5})?")
+
+
+def _segment_origins() -> list[str]:
+    raw = os.environ.get("MCP_PLAYER_SEGMENT_ORIGINS")
+    if raw is None:
+        return list(DEFAULT_SEGMENT_ORIGINS)
+    origins = [o for o in re.split(r"[\s,]+", raw.strip()) if o]
+    # Anything that is not a plain https origin is dropped, never passed to a host that
+    # would write it into a policy header.
+    return [o for o in origins if _SEGMENT_ORIGIN.fullmatch(o)]
+
+
 def _player_uri() -> str:
     import hashlib
 
-    return f"{PLAYER_URI}?v={hashlib.sha256(_player_html().encode()).hexdigest()[:12]}"
+    # The page and what it may fetch from: a host keeps a UI resource, with the policy
+    # it was read with, by URI, so a change to either must be a new URI.
+    material = _player_html() + "\n" + " ".join(_segment_origins())
+    return f"{PLAYER_URI}?v={hashlib.sha256(material.encode()).hexdigest()[:12]}"
 
 
 def _is_player_uri(uri: object) -> bool:
@@ -163,8 +304,9 @@ def _player_resource(uri: str | None = None) -> dict:
     origin = _media_origin()
     ui: dict = {"prefersBorder": True}
     if origin:
-        # Images (poster) and media (video) from the media domain; nothing to fetch.
-        ui["csp"] = {"resourceDomains": [origin], "connectDomains": []}
+        # Images (poster) and media (video) from the media domain; requests only to the
+        # segment hosts of source stores (a live-source asset's window).
+        ui["csp"] = {"resourceDomains": [origin], "connectDomains": _segment_origins()}
     return {
         "uri": uri if _is_player_uri(uri) else _player_uri(),
         "mimeType": PLAYER_MIME,
@@ -319,6 +461,12 @@ def transform_response(request: dict, body: dict, *, mcp_client: bool) -> dict:
     result = body.get("result") if isinstance(body, dict) else None
     method = (request or {}).get("method")
     requested = ((request or {}).get("params") or {}).get("uri")
+    if method == "resources/read" and _is_hls_uri(requested):
+        return {
+            "jsonrpc": "2.0",
+            "id": body.get("id"),
+            "result": {"contents": [_hls_resource(requested)]},
+        }
     if method == "resources/read" and _is_player_uri(requested):
         # The Gateway has no resource of its own to serve (an OpenAPI target exposes
         # none) and answers "Unknown tool"; this is the player, served from here.
@@ -336,7 +484,11 @@ def transform_response(request: dict, body: dict, *, mcp_client: bool) -> dict:
             "result": {"contents": [_player_resource(requested)]},
         }
     if method == "resources/list" and isinstance(result, dict) and mcp_client:
-        listed = [r for r in result.get("resources") or [] if not _is_player_uri(r.get("uri"))]
+        listed = [
+            r
+            for r in result.get("resources") or []
+            if not _is_player_uri(r.get("uri")) and not _is_hls_uri(r.get("uri"))
+        ]
         listed.append(
             {
                 "uri": _player_uri(),
@@ -345,6 +497,15 @@ def transform_response(request: dict, body: dict, *, mcp_client: bool) -> dict:
                 "description": "Inline player for get_playback results",
             }
         )
+        if _hls_js():
+            listed.append(
+                {
+                    "uri": _hls_uri(),
+                    "name": "media-lake-player-stream-library",
+                    "mimeType": HLS_MIME,
+                    "description": "hls.js, read by the inline player to play a live source",
+                }
+            )
         return {**body, "result": {**result, "resources": listed}}
     if isinstance(result, dict) and isinstance(result.get("tools"), list):
         tools = _annotate_tools(result["tools"])

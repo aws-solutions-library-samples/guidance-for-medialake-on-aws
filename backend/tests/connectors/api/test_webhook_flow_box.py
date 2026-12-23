@@ -39,7 +39,7 @@ INTEGRATION_ARN = (
 
 @pytest.fixture
 def box(env, monkeypatch):  # noqa: F811
-    declaration = declaration_of(template("box", "1.0.0"), strict=True)
+    declaration = declaration_of(template("box", "2.0.0"), strict=True)
     monkeypatch.setattr(sys.modules["handler"], "declaration_for", lambda _item: declaration)
     seen: list[tuple[str, str]] = []
 

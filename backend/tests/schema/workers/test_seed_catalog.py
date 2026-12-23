@@ -1,9 +1,8 @@
 """The V2 catalog seeder — the thing that turns `catalog.py` into a deployed schema.
 
 Before this worker existed the platform's catalog was code-only. On a live environment
-`GET /schemas/fields|blocks|profiles` answered `items: 0` and `POST /compositions/resolve`
-refused with `SCHEMA-001`, because no profile resolved. A tenant could author its own fields —
-that path was verified end to end — and everything the platform ships was absent.
+`GET /schemas/fields|blocks` answered `items: 0`. A tenant could author its own fields — that
+path was verified end to end — and everything the platform ships was absent.
 
 Two properties carry the weight, and both are about what re-running must NOT do:
 
@@ -12,14 +11,8 @@ place, because a published major snapshots its fields: mutating one changes what
 already-published major means, and a type change is a breaking mapping change that would need a
 reindex. So the second run must be a pure no-op on everything the first wrote.
 
-**Deterministic mount ids.** A random id per run would add the same mount again under a new key,
-and a profile with two mounts of one block at one path compiles that block twice. So the id is
-derived from `(profile, block, path)` — the tuple that makes a mount unique.
-
-Also pinned: the axis id is OPAQUE. `catalog.CatalogProfile.axis` is the readable string
-`"mediaType"`, which the axis route refuses (`SCHEMA-040`), so the catalog as declared could not
-be created through the API it seeds. The seeder resolves that to a fixed opaque id rather than
-leaving the mismatch in place.
+**Settings are written once.** A block's `applies_to` is written with the block and never rewritten,
+because it is changed in place afterwards and a re-run must not undo that.
 """
 
 from __future__ import annotations
@@ -28,12 +21,11 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from domain.catalog import CANONICAL_FIELDS, PROFILES, RETIRED_PROFILES, SYSTEM_BLOCKS
+from domain.catalog import CANONICAL_FIELDS, SYSTEM_BLOCKS
 from domain.errors import BlockNamespaceCollisionError
-from domain.identifiers import mint_id
 from domain.vocabulary import Origin, VersionStatus
 from infra.constants import SYSTEM_TENANT_ID
-from workers.seed_catalog.handler import MEDIA_TYPE_AXIS_ID, seed
+from workers.seed_catalog.handler import seed
 
 
 class _FakeTable:
@@ -96,6 +88,26 @@ class _FakeTable:
                 return existing.get(attribute) == values[placeholder]
         return False
 
+    def update_item(self, Key: dict[str, str], **kwargs: Any) -> dict[str, Any]:  # noqa: N803
+        """Only ``advance_seeded_major``'s update is modelled; any other fails closed."""
+        from botocore.exceptions import ClientError
+
+        item = self.items.get((Key["PK"], Key["SK"]))
+        values = kwargs.get("ExpressionAttributeValues", {})
+        expression = kwargs.get("UpdateExpression", "")
+        condition = kwargs.get("ConditionExpression", "")
+        if "latest_major = :m" not in expression or "ADD publish_seq :one" not in expression:
+            raise NotImplementedError(expression)
+        if item is None or (
+            "latest_major < :m" in condition and item.get("latest_major", -1) >= values[":m"]
+        ):
+            raise ClientError({"Error": {"Code": "ConditionalCheckFailedException"}}, "UpdateItem")
+        item["latest_major"] = values[":m"]
+        item["updated_at"] = values[":now"]
+        item["publish_seq"] = int(item.get("publish_seq", 0)) + values[":one"]
+        item["revision"] = int(item.get("revision", 0)) + values[":one"]
+        return {}
+
     def get_item(self, Key: dict[str, str], **_: Any) -> dict[str, Any]:  # noqa: N803
         item = self.items.get((Key["PK"], Key["SK"]))
         return {"Item": item} if item else {}
@@ -138,14 +150,55 @@ def repository():
     return RecordRepository(table_name="fake", dynamodb_resource=_FakeDynamo(table))
 
 
-def test_it_seeds_every_field_block_profile_and_the_axis(repository) -> None:
+def test_it_seeds_every_field_and_block_and_no_axis_profile_or_mount(repository) -> None:
     result = seed(repository)
     assert result["fields"]["added"] == len(CANONICAL_FIELDS)
     assert result["blocks"]["blocks_added"] == len(SYSTEM_BLOCKS)
     assert result["blocks"]["versions_added"] == len(SYSTEM_BLOCKS)
-    assert result["profiles"]["profiles_added"] == len(PROFILES)
-    assert result["axis"] == "created"
-    assert result["profiles"]["mounts_added"] > 0
+    assert set(result) == {"fields", "blocks"}
+    prefixes = {sk.split("#", 1)[0] for _, sk in repository.table.items}
+    assert prefixes.isdisjoint({"PROFILE", "AXIS", "PATHREMOVAL", "DEPENDENT"})
+
+
+def test_it_writes_each_blocks_settings(repository) -> None:
+    result = seed(repository)
+    with_settings = [b for b in SYSTEM_BLOCKS if b.applies_to or b.loose_blob_index]
+    assert result["blocks"]["settings_written"] == len(with_settings)
+    for block in with_settings:
+        config = repository.get_block_config(SYSTEM_TENANT_ID, block.block_id)
+        assert config is not None
+        assert config.applies_to == list(block.applies_to), block.namespace
+
+
+def test_the_loose_blob_switch_is_on_for_open_technical_and_embedded_blocks_only(
+    repository,
+) -> None:
+    seed(repository)
+    for block in SYSTEM_BLOCKS:
+        config = repository.get_block_config(SYSTEM_TENANT_ID, block.block_id)
+        wanted = block.open and block.namespace.startswith(("technical.", "embedded."))
+        assert block.loose_blob_index is wanted, block.namespace
+        assert (config.loose_blob_index if config else False) is wanted, block.namespace
+    namespaces = {b.namespace for b in SYSTEM_BLOCKS if b.loose_blob_index}
+    assert {"technical.video", "embedded.exif"} <= namespaces
+
+
+def test_it_stores_the_open_switch_on_the_version(repository) -> None:
+    seed(repository)
+    for block in SYSTEM_BLOCKS:
+        version = repository.get_block_version(SYSTEM_TENANT_ID, block.block_id, block.major)
+        assert version.open is block.open, block.namespace
+
+
+def test_a_rerun_does_not_undo_a_settings_change(repository) -> None:
+    from domain.records import BlockConfig
+
+    seed(repository)
+    block = next(b for b in SYSTEM_BLOCKS if b.namespace == "technical.audio")
+    repository.put_block_config(SYSTEM_TENANT_ID, block.block_id, BlockConfig(applies_to=["audio"]))
+    seed(repository)
+    config = repository.get_block_config(SYSTEM_TENANT_ID, block.block_id)
+    assert config.applies_to == ["audio"]
 
 
 def test_everything_lands_in_the_system_partition_once(repository) -> None:
@@ -168,34 +221,8 @@ def test_re_running_writes_nothing_new(repository) -> None:
     assert second["fields"]["skipped"] == len(CANONICAL_FIELDS)
     assert second["blocks"]["blocks_added"] == 0
     assert second["blocks"]["versions_added"] == 0
-    assert second["profiles"]["profiles_added"] == 0
-    assert second["profiles"]["mounts_added"] == 0
-    assert second["axis"] == "skipped"
+    assert second["blocks"]["settings_written"] == 0
     assert repository.table.put_calls == writes_after_first, "a re-run re-wrote a record"
-
-
-def test_a_second_run_does_not_duplicate_mounts(repository) -> None:
-    """Deterministic mount ids: a duplicate mount compiles its block twice."""
-    seed(repository)
-    mounts = {sk for _, sk in repository.table.items if "#MOUNT#" in sk or "MOUNT#" in sk}
-    seed(repository)
-    assert {sk for _, sk in repository.table.items if "#MOUNT#" in sk or "MOUNT#" in sk} == mounts
-
-
-def test_every_seeded_mount_id_is_a_unique_opaque_manifest_literal() -> None:
-    """A re-run must find the mount it wrote, so each id is a literal in the manifest.
-
-    ``technical.audio`` is mounted by both ``audio`` and ``video`` at the same path, so a
-    mount id cannot be the block and path alone or the two would collide into one mount.
-    """
-    from domain.catalog import PROFILES, SEGMENT_LANE_MOUNTS, lane_mount_id
-    from domain.identifiers import validate_supplied_id
-
-    ids = [m.mount_id for p in PROFILES for m in p.mounts]
-    ids += [lane_mount_id(name, ns) for ns, names in SEGMENT_LANE_MOUNTS.items() for name in names]
-    assert len(ids) == len(set(ids))
-    for mount_id in ids:
-        validate_supplied_id(mount_id, expected_prefix="mnt-")
 
 
 def test_seeded_fields_are_system_origin_and_immutable(repository) -> None:
@@ -212,7 +239,7 @@ def test_seeded_fields_are_system_origin_and_immutable(repository) -> None:
 
 
 def test_seeded_majors_are_active_not_draft(repository) -> None:
-    """A draft is not pinnable or resolvable, so a mount against one resolves nothing."""
+    """A draft is not resolvable, so it resolves nothing."""
     seed(repository)
     block = SYSTEM_BLOCKS[0]
     version = repository.get_block_version(SYSTEM_TENANT_ID, block.block_id, block.major)
@@ -231,53 +258,19 @@ def test_latest_major_starts_at_the_catalogs_major(repository) -> None:
         assert stored.latest_major == catalog_block.major, catalog_block.namespace
 
 
-def test_the_axis_id_is_opaque(repository) -> None:
-    """`SCHEMA-040` refuses a readable id, so `axis="mediaType"` could not be seeded as-is."""
-    assert MEDIA_TYPE_AXIS_ID.startswith("axs-")
-    assert "mediaType" not in MEDIA_TYPE_AXIS_ID
-    seed(repository)
-    axis = repository.get_axis(SYSTEM_TENANT_ID, MEDIA_TYPE_AXIS_ID)
-    assert axis is not None
-    assert axis.exclusive is True
-    assert set(axis.values) == {p.axis_value for p in PROFILES}
-    assert axis.fallback_value == "other"
-
-
-def test_every_profile_binds_that_axis(repository) -> None:
-    seed(repository)
-    for catalog_profile in PROFILES:
-        stored = repository.get_profile(SYSTEM_TENANT_ID, catalog_profile.profile_id)
-        assert stored is not None
-        assert stored.axis_id == MEDIA_TYPE_AXIS_ID
-        assert stored.axis_value == catalog_profile.axis_value
-        assert stored.mounts, f"{catalog_profile.name} seeded with no mounts"
-
-
-def test_segment_lane_mounts_carry_no_purposes(repository) -> None:
-    """Spans sit on the asset timeline, shared across representations."""
-    from domain.catalog import SEGMENT_BLOCK_IDS
-
-    seed(repository)
-    for catalog_profile in PROFILES:
-        stored = repository.get_profile(SYSTEM_TENANT_ID, catalog_profile.profile_id)
-        for mount in stored.mounts:
-            if mount.block_id in SEGMENT_BLOCK_IDS:
-                assert not mount.purposes, f"{mount.path} carries purposes"
-
-
-def test_embedded_facets_are_seeded_as_representation_scope_blocks(repository) -> None:
+def test_per_file_blocks_are_seeded_as_representation_scope_blocks(repository) -> None:
     """The block's scope is what the editor keys on to force an embedded facet read-only."""
-    from domain.catalog import EMBEDDED_BLOCK_IDS
+    from domain.catalog import REPRESENTATION_BLOCK_IDS
     from domain.vocabulary import Scope
 
     seed(repository)
-    for block_id in EMBEDDED_BLOCK_IDS:
+    for block_id in REPRESENTATION_BLOCK_IDS:
         block = repository.get_block(SYSTEM_TENANT_ID, block_id)
         assert block.scope is Scope.REPRESENTATION, block.namespace
 
 
 def test_delete_is_a_no_op() -> None:
-    """Tearing the catalog out from under published majors would dangle every mount."""
+    """Tearing the catalog out from under published majors would leave stored metadata without its block."""
     from unittest.mock import MagicMock
 
     from workers.seed_catalog.handler import handler
@@ -400,18 +393,14 @@ class TestTheSeederAnnouncesEveryMajor:
         for namespace in segment_lanes:
             assert planes[namespace] == "segment"
 
-    def test_the_announcement_carries_a_mapping_and_the_field_ids(self, repository):
-        """Both travel in the event so no consumer has to read a Schema record back — and so what
-        gets applied is exactly what the publish decided on."""
+    def test_the_announcement_carries_a_mapping(self, repository):
+        """The mapping travels in the event so no consumer has to read a Schema record back, and
+        what gets applied is exactly what the publish decided on."""
         with patch("workers.seed_catalog.handler.record_event") as emit:
             seed(repository)
         mapped = [c.args[0] for c in emit.call_args_list if c.args[0].mapping.get("properties")]
         assert mapped, "no seeded block produced a mapping"
-        event = mapped[0]
-        assert event.field_ids, (
-            "a binding is keyed by minted field id; without these it cannot bind"
-        )
-        assert all(fid.startswith("fld-") for fid in event.field_ids.values())
+        assert all(event.queryable_fields is not None for event in mapped)
 
     def test_it_announces_under_the_system_sentinel(self, repository):
         """Not whichever tenant happened to deploy. The consumers fan out per tenant from here, so
@@ -518,152 +507,6 @@ class TestAnUnmappableArrayFieldIsCompletedInPlace:
         assert after.type == before.type
 
 
-# ---------------------------------------------------------------------------------------------
-# Retirement (catalog.RETIRED_PROFILES) and axis reconciliation
-# ---------------------------------------------------------------------------------------------
-
-
-def _plant_retired_profile(repository, entry) -> int:
-    """Seed a retired profile the way an OLD catalog would have: row + core mounts.
-    Returns how many mounts were planted."""
-    from domain.catalog import CORE_BLOCK_IDS
-    from domain.records import Mount, SchemaProfile
-
-    repository.put_profile(
-        SYSTEM_TENANT_ID,
-        SchemaProfile(
-            profile_id=entry.profile_id,
-            display_name=entry.name,
-            axis_id=MEDIA_TYPE_AXIS_ID,
-            axis_value=entry.name,
-            assignment="derived",
-            origin=Origin.SYSTEM,
-            created_at="2026-08-27T00:00:00Z",
-            updated_at="2026-08-27T00:00:00Z",
-            created_by="seed",
-        ),
-    )
-    for block_id in CORE_BLOCK_IDS:
-        repository.put_mount(
-            SYSTEM_TENANT_ID,
-            entry.profile_id,
-            Mount(
-                mount_id=mint_id("mnt-"),
-                kind="path",
-                block_id=block_id,
-                major=1,
-                path=block_id,
-                cardinality="one",
-            ),
-        )
-    return len(CORE_BLOCK_IDS)
-
-
-class TestRetiredProfilesAreRemoved:
-    """An environment seeded by an older catalog converges on what a fresh one gets."""
-
-    def test_a_retired_profile_and_all_its_mounts_are_deleted(self, repository):
-        planted = sum(_plant_retired_profile(repository, e) for e in RETIRED_PROFILES)
-        result = seed(repository)
-        assert result["retired"] == {
-            "profiles_retired": len(RETIRED_PROFILES),
-            "mounts_removed": planted,
-            "already_absent": 0,
-        }
-        for entry in RETIRED_PROFILES:
-            assert repository.get_profile(SYSTEM_TENANT_ID, entry.profile_id) is None
-            # No orphan mounts left under the id either — the half that is invisible.
-            assert repository.list_mounts(SYSTEM_TENANT_ID, entry.profile_id) == []
-
-    def test_a_fresh_environment_retires_nothing(self, repository):
-        result = seed(repository)
-        assert result["retired"]["profiles_retired"] == 0
-        assert result["retired"]["already_absent"] == len(RETIRED_PROFILES)
-
-    def test_retiring_is_idempotent(self, repository):
-        for entry in RETIRED_PROFILES:
-            _plant_retired_profile(repository, entry)
-        seed(repository)
-        second = seed(repository)
-        assert second["retired"]["profiles_retired"] == 0
-        assert second["retired"]["mounts_removed"] == 0
-
-    def test_active_profiles_are_untouched(self, repository):
-        seed(repository)
-        before = {p.profile_id: len(p.mounts) for p in repository.list_profiles(SYSTEM_TENANT_ID)}
-        for entry in RETIRED_PROFILES:
-            _plant_retired_profile(repository, entry)
-        seed(repository)
-        after = {p.profile_id: len(p.mounts) for p in repository.list_profiles(SYSTEM_TENANT_ID)}
-        assert after == before
-
-    def test_nothing_outside_the_system_partition_is_deleted(self, repository):
-        """The seeder's IAM fence is the real guarantee; this pins the code's intent too."""
-        table = repository.table
-        tenant_key = ("TENANT#acme", "PROFILE#" + RETIRED_PROFILES[0].profile_id)
-        table.items[tenant_key] = {"PK": tenant_key[0], "SK": tenant_key[1], "Type": "PROFILE"}
-        _plant_retired_profile(repository, RETIRED_PROFILES[0])
-        seed(repository)
-        assert tenant_key in table.items
-
-
-class TestTheAxisValueSetFollowsTheCatalog:
-    """The axis used to be written once and never again. Both directions were wrong on an
-    upgraded environment: a profile added later was never offered, and a retired one was
-    offered forever."""
-
-    def _axis(self, repository):
-        return repository.get_axis(SYSTEM_TENANT_ID, MEDIA_TYPE_AXIS_ID)
-
-    def test_a_fresh_axis_carries_every_profile_value(self, repository):
-        seed(repository)
-        assert self._axis(repository).values == [p.axis_value for p in PROFILES]
-
-    def test_a_stale_axis_is_reconciled(self, repository):
-        seed(repository)
-        stale = self._axis(repository).model_copy(
-            update={
-                # The value set an environment seeded by the pre-migration catalog holds:
-                # design and code present, timed_text/model/project absent.
-                "values": [
-                    "audio",
-                    "video",
-                    "image",
-                    "document",
-                    "archive",
-                    "design",
-                    "code",
-                    "data",
-                    "other",
-                ]
-            }
-        )
-        repository.put_axis(SYSTEM_TENANT_ID, stale)
-        result = seed(repository)
-        assert result["axis"] == "updated"
-        values = self._axis(repository).values
-        assert values == [p.axis_value for p in PROFILES]
-        assert "design" not in values and "code" not in values
-
-    def test_reconciling_keeps_the_rest_of_the_record(self, repository):
-        seed(repository)
-        first = self._axis(repository)
-        repository.put_axis(
-            SYSTEM_TENANT_ID, first.model_copy(update={"values": ["video", "other"]})
-        )
-        seed(repository)
-        second = self._axis(repository)
-        assert (second.created_at, second.fallback_value, second.exclusive) == (
-            first.created_at,
-            first.fallback_value,
-            first.exclusive,
-        )
-
-    def test_an_up_to_date_axis_is_left_alone(self, repository):
-        seed(repository)
-        assert seed(repository)["axis"] == "skipped"
-
-
 def test_a_closed_enum_is_stored_with_its_values_under_the_record_models_key(repository):
     """The seeded record must carry the values the block compiler reads (``constraints.enum``)."""
     seed(repository)
@@ -674,7 +517,7 @@ def test_a_closed_enum_is_stored_with_its_values_under_the_record_models_key(rep
 
 class TestANewCatalogMajorIsFollowed:
     """Bumping a system block's major in catalog.py must reach an already-seeded environment:
-    new major published, latest_major moved, the SYSTEM profiles' mounts moved to it."""
+    new major published and latest_major moved."""
 
     def _bump(self, namespace: str):
         """Seed at the catalog's major, then pretend the catalog moved one major up."""
@@ -692,7 +535,7 @@ class TestANewCatalogMajorIsFollowed:
             patch.object(catalog, "SYSTEM_BLOCKS", blocks),
         )
 
-    def test_block_version_latest_major_and_mounts_advance(self, repository):
+    def test_block_version_and_latest_major_advance(self, repository):
         seed(repository)
         block, bumped, p1, p2 = self._bump("subtitle.summary")
         with p1, p2:
@@ -701,11 +544,6 @@ class TestANewCatalogMajorIsFollowed:
         assert repository.get_block_version(SYSTEM_TENANT_ID, block.block_id, bumped.major)
         assert repository.get_block_version(SYSTEM_TENANT_ID, block.block_id, block.major)
         assert repository.get_block(SYSTEM_TENANT_ID, block.block_id).latest_major == bumped.major
-        timed_text = next(p for p in PROFILES if p.name == "timed_text")
-        mounts = repository.list_mounts(SYSTEM_TENANT_ID, timed_text.profile_id)
-        pinned = [m for m in mounts if m.block_id == block.block_id]
-        assert [m.major for m in pinned] == [bumped.major]
-        assert result["profiles"]["mounts_advanced"] >= 1
 
     def test_a_second_run_advances_nothing(self, repository):
         seed(repository)
@@ -714,9 +552,8 @@ class TestANewCatalogMajorIsFollowed:
             seed(repository)
             again = seed(repository)
         assert again["blocks"]["majors_advanced"] == 0
-        assert again["profiles"]["mounts_advanced"] == 0
 
-    def test_a_mount_is_never_moved_down(self, repository):
+    def test_a_major_is_never_moved_down(self, repository):
         """A catalog major LOWER than the stored one (a revert) moves nothing."""
         seed(repository)
         import dataclasses
@@ -731,5 +568,82 @@ class TestANewCatalogMajorIsFollowed:
             patch.object(catalog, "SYSTEM_BLOCKS", blocks),
         ):
             result = seed(repository)
-        assert result["profiles"]["mounts_advanced"] == 0
+        assert result["blocks"]["majors_advanced"] == 0
         assert repository.get_block(SYSTEM_TENANT_ID, block.block_id).latest_major == block.major
+
+
+class TestSeederWritesCannotLowerCounters:
+    """A seeder run from a stale read must not undo a tenant publish's counters."""
+
+    def test_an_advance_after_a_tenant_publish_keeps_the_higher_counters(self, repository):
+        seed(repository)
+        block = SYSTEM_BLOCKS[0]
+        stale = repository.get_block(SYSTEM_TENANT_ID, block.block_id)
+        # A platform admin publishes two more majors after the seeder read the block.
+        key = (f"TENANT#{SYSTEM_TENANT_ID}", f"BLOCK#{block.block_id}")
+        stored = repository.table.items[key]
+        stored["latest_major"] = block.major + 2
+        stored["publish_seq"] = 9
+
+        advanced = repository.advance_seeded_major(
+            SYSTEM_TENANT_ID, block.block_id, block.major + 1, updated_at="2026-12-17T00:00:00Z"
+        )
+
+        assert advanced is False
+        after = repository.get_block(SYSTEM_TENANT_ID, block.block_id)
+        assert (after.latest_major, after.publish_seq) == (block.major + 2, 9)
+        assert stale.publish_seq < after.publish_seq
+
+    def test_an_advance_raises_both_counters_and_never_sets_them_from_a_read(self, repository):
+        seed(repository)
+        block = SYSTEM_BLOCKS[0]
+        key = (f"TENANT#{SYSTEM_TENANT_ID}", f"BLOCK#{block.block_id}")
+        repository.table.items[key]["publish_seq"] = 6
+
+        assert repository.advance_seeded_major(
+            SYSTEM_TENANT_ID, block.block_id, block.major + 1, updated_at="2026-12-17T00:00:00Z"
+        )
+
+        after = repository.get_block(SYSTEM_TENANT_ID, block.block_id)
+        assert (after.latest_major, after.publish_seq) == (block.major + 1, 7)
+
+    def test_a_block_that_exists_by_the_time_of_the_write_is_not_replaced(self, repository):
+        from domain.errors import StalePreconditionError
+
+        seed(repository)
+        block = SYSTEM_BLOCKS[0]
+        key = (f"TENANT#{SYSTEM_TENANT_ID}", f"BLOCK#{block.block_id}")
+        repository.table.items[key]["publish_seq"] = 9
+        existing = repository.get_block(SYSTEM_TENANT_ID, block.block_id)
+
+        with pytest.raises(StalePreconditionError):
+            repository.put_block(
+                SYSTEM_TENANT_ID, existing.model_copy(update={"publish_seq": 1}), expect_new=True
+            )
+        assert repository.get_block(SYSTEM_TENANT_ID, block.block_id).publish_seq == 9
+
+    def test_the_seeder_run_racing_a_publish_keeps_the_publish(self, repository):
+        """The seeder's own read is stale: patch it to return the block as it was BEFORE a
+        tenant publish, then run a seed whose catalog major is ahead."""
+        seed(repository)
+        block = SYSTEM_BLOCKS[0]
+        key = (f"TENANT#{SYSTEM_TENANT_ID}", f"BLOCK#{block.block_id}")
+        stale = repository.get_block(SYSTEM_TENANT_ID, block.block_id).model_copy(
+            update={"latest_major": block.major - 1, "publish_seq": 1}
+        )
+        repository.table.items[key]["latest_major"] = block.major + 3
+        repository.table.items[key]["publish_seq"] = 12
+        real = repository.get_block
+        calls = {"n": 0}
+
+        def stale_first(tenant_id, block_id):
+            calls["n"] += 1
+            if block_id == block.block_id and calls["n"] <= 1:
+                return stale
+            return real(tenant_id, block_id)
+
+        with patch.object(repository, "get_block", side_effect=stale_first):
+            seed(repository)
+
+        after = real(SYSTEM_TENANT_ID, block.block_id)
+        assert (after.latest_major, after.publish_seq) == (block.major + 3, 12)

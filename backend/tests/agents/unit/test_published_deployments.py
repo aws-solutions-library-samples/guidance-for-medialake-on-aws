@@ -112,3 +112,36 @@ def test_the_catalog_tolerates_a_deployment_without_a_profile(agents_backend):
 
     assembler = RunCatalogAssembler(tenant_id=TENANT, table_name=agents_backend.name)
     assert assembler._deployment_stream(_Dep()) is None
+
+
+class _JwtDep:
+    runtime_profile_id = "rp-unknown"
+    endpoint_ref = "arn:aws:bedrock-agentcore:ca-central-1:1:runtime/chat"
+    qualifier = "live"
+    inbound = "jwt"
+    region = "ca-central-1"
+
+
+def test_a_jwt_stream_opens_on_the_regional_data_plane_by_default(agents_backend, monkeypatch):
+    from infra.run_catalog import RunCatalogAssembler
+
+    monkeypatch.delenv("AGENTS_RUNTIME_STREAM_ORIGIN", raising=False)
+    assembler = RunCatalogAssembler(tenant_id=TENANT, table_name=agents_backend.name)
+    stream = assembler._deployment_stream(_JwtDep())
+    assert stream["runtimeUrl"] == (
+        "https://bedrock-agentcore.ca-central-1.amazonaws.com/runtimes/"
+        "arn%3Aaws%3Abedrock-agentcore%3Aca-central-1%3A1%3Aruntime%2Fchat/invocations"
+    )
+
+
+def test_a_private_site_streams_through_its_own_origin(agents_backend, monkeypatch):
+    """network.private_deployment: the browser cannot reach the public data plane, so the
+    stream goes to the site, whose load balancer forwards /runtimes/* in the VPC.
+    The URL stays absolute: the frontend parses it with ``new URL``."""
+    from infra.run_catalog import RunCatalogAssembler
+
+    monkeypatch.setenv("AGENTS_RUNTIME_STREAM_ORIGIN", "https://medialake.example.com/")
+    assembler = RunCatalogAssembler(tenant_id=TENANT, table_name=agents_backend.name)
+    url = assembler._deployment_stream(_JwtDep())["runtimeUrl"]
+    assert url.startswith("https://medialake.example.com/runtimes/arn%3Aaws%3A")
+    assert url.endswith("/invocations")

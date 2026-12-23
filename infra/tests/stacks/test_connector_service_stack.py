@@ -3,6 +3,7 @@ managed intake connector seed (assets redesign Unit B)."""
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from aws_cdk import App, Environment, assertions
@@ -432,6 +433,167 @@ class TestConfigurableConsumer:
         assert props["Environment"]["Variables"]["SYNC_CHUNK_CONCURRENCY"] == "16"
         _role, engine = _role_of(t, "connector-sync-engine")
         assert engine["Environment"]["Variables"]["SYNC_INTAKE_RESERVED_CONCURRENCY"] == "200"
+
+
+class TestLandingBucketProvisioning:
+    """The provisioner makes a landing bucket under its own name pattern, and the API
+    gets the template location and the encryption key it needs for the setup view."""
+
+    ACTIONS = {
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketTagging",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketNotification",
+    }
+
+    def _functions(self, template):
+        return [
+            f["Properties"]
+            for f in template.find_resources("AWS::Lambda::Function").values()
+            if "CONNECTORS_TABLE" in f["Properties"].get("Environment", {}).get("Variables", {})
+        ]
+
+    def _api_role(self, template):
+        (props,) = [
+            p
+            for p in self._functions(template)
+            if "Connector Service API" in str(p.get("Description", ""))
+        ]
+        return props["Role"]["Fn::GetAtt"][0], props
+
+    def _api_statements(self, template):
+        """The API role's statements: its policies, and the overflow managed policy CDK
+        splits a long role policy into."""
+        role, _ = self._api_role(template)
+        yield from _statements_for(template, role)
+        for policy in template.find_resources("AWS::IAM::ManagedPolicy").values():
+            if {"Ref": role} in policy["Properties"].get("Roles", []):
+                yield from _list(policy["Properties"]["PolicyDocument"]["Statement"])
+
+    def test_the_bucket_actions_are_granted_on_the_connector_bucket_pattern_only(self, template):
+        (statement,) = [
+            st for st in self._api_statements(template) if "s3:CreateBucket" in _actions(st)
+        ]
+        assert set(_actions(statement)) == self.ACTIONS
+        assert _list(statement["Resource"]) == ["arn:aws:s3:::ml2-dev-connector-*"]
+        assert statement["Effect"] == "Allow"
+
+    def test_no_other_statement_gains_a_bucket_creating_or_policy_writing_action(self, template):
+        others = [
+            st for st in self._api_statements(template) if "s3:CreateBucket" not in _actions(st)
+        ]
+        assert others
+        for st in others:
+            assert not {"s3:CreateBucket", "s3:PutBucketPolicy", "s3:DeleteBucket"} & set(
+                _actions(st)
+            ), st
+
+    #: What the landing connectors need from the deployment and must NOT get through a
+    #: function's environment (see ``ConnectorService.LANDING_BUCKET_KMS_KEY_ENV``).
+    KEPT_OUT = (
+        "LANDING_BUCKET_KMS_KEY_ARN",
+        "OUTBOUND_OIDC_ISSUER_URL",
+        "CONNECTOR_TEMPLATE_REPO",
+        "CONNECTOR_TEMPLATE_REF",
+    )
+
+    def test_no_function_environment_carries_the_facts_the_service_reads_elsewhere(self, template):
+        from constants import ConnectorService
+
+        assert (
+            ConnectorService.LANDING_BUCKET_KMS_KEY_ENV,
+            ConnectorService.OUTBOUND_OIDC_ISSUER_ENV,
+            ConnectorService.TEMPLATE_REPO_ENV,
+            ConnectorService.TEMPLATE_REF_ENV,
+        ) == self.KEPT_OUT
+        for fn in template.find_resources("AWS::Lambda::Function").values():
+            env = fn["Properties"].get("Environment", {}).get("Variables", {})
+            assert not set(self.KEPT_OUT) & set(env), fn["Properties"].get("Description")
+
+    def test_the_api_code_defaults_to_the_template_location_the_constants_name(self):
+        """The repository and ref are not passed to the function: its own defaults must be
+        the values the infra constants (and the customer's Git source) name."""
+        from constants import ConnectorService
+
+        source = (
+            Path(__file__).resolve().parents[3]
+            / "backend/src/connectors/api/routes/manage_setup.py"
+        ).read_text(encoding="utf-8")
+        assert f'DEFAULT_TEMPLATE_REPO = "{ConnectorService.DEFAULT_TEMPLATE_REPO}"' in source
+        assert f'DEFAULT_TEMPLATE_REF = "{ConnectorService.DEFAULT_TEMPLATE_REF}"' in source
+
+    def test_the_service_derives_the_same_parameter_paths_the_stacks_write(self):
+        """Two paths are written here and derived again in the service's own code."""
+        from constants import ConnectorService, SSMPaths
+
+        source = (
+            Path(__file__).resolve().parents[3] / "backend/src/connectors/infra/deployment_facts.py"
+        ).read_text(encoding="utf-8")
+        for path in (
+            SSMPaths.core_kms_key_arn("{resource_prefix}", "{environment}"),
+            ConnectorService.SSMPaths.outbound_oidc_issuer("{resource_prefix}", "{environment}"),
+        ):
+            assert f'return f"{path}"' in source, path
+
+    def test_the_api_role_may_read_the_two_deployment_facts_and_nothing_wider(self, template):
+        (statement,) = [
+            st
+            for st in self._api_statements(template)
+            if st.get("Sid") == "ConnectorDeploymentFacts"
+        ]
+        assert _actions(statement) == ["ssm:GetParameter"]
+        resources = [json.dumps(r) for r in _list(statement["Resource"])]
+        assert len(resources) == 2
+        assert any(":parameter/ml2/dev/core/kms-key-arn" in r for r in resources)
+        assert any(":parameter/ml2/dev/connectors/outbound-oidc-issuer" in r for r in resources)
+        assert not any("*" in r for r in resources)
+
+    def test_the_provisioning_worker_runs_as_the_api_role_so_it_reads_the_key_too(self, template):
+        role, _ = self._api_role(template)
+        (worker,) = [
+            p
+            for p in self._functions(template)
+            if "Provisions connector infrastructure" in str(p.get("Description", ""))
+        ]
+        assert worker["Role"]["Fn::GetAtt"][0] == role
+
+    def test_the_api_function_environment_leaves_room_under_the_4kb_limit(self, template):
+        """Lambda refuses an environment over 4,096 bytes, and only when it creates the
+        function. Measured on the first live deploy (2026-12-19): this count was 4,190 for a
+        real size of 4,128, which Lambda refused. The room kept here is for what a
+        deployment may turn on later (a private API adds two variables of subnet and
+        security group ids)."""
+        _, props = self._api_role(template)
+        env = props["Environment"]["Variables"]
+        size = sum(len(k) + len(v if isinstance(v, str) else json.dumps(v)) for k, v in env.items())
+        assert size <= 4096 - 128, size
+
+    def test_the_boundary_grants_the_web_identity_token_for_the_azure_audience_only(self, template):
+        _, boundary = _connector_boundary(template)
+        sts = [
+            s
+            for s in boundary["Statement"]
+            if any(
+                a.startswith("sts:")
+                for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"])
+            )
+        ]
+        assert len(sts) == 1
+        assert sts[0]["Action"] in ("sts:GetWebIdentityToken", ["sts:GetWebIdentityToken"])
+        assert sts[0]["Effect"] == "Allow"
+        # A multivalued key: every requested audience is held to the one allowed, and an
+        # audience must be named.
+        assert sts[0]["Condition"] == {
+            "ForAllValues:StringEquals": {
+                "sts:IdentityTokenAudience": ["api://AzureADTokenExchange"]
+            },
+            "Null": {"sts:IdentityTokenAudience": "false"},
+        }
 
 
 class TestSyncLiveView:
@@ -927,3 +1089,53 @@ class TestPlatformBucketsAreOutOfReach:
                 key = json.dumps(ref, sort_keys=True)
                 per_role[key] = per_role.get(key, 0) + size(pol["Properties"]["PolicyDocument"])
         assert max(per_role.values()) < 10240, sorted(per_role.items(), key=lambda kv: -kv[1])[:3]
+
+
+class TestSetupKeyIsShownOnce:
+    """``POST /connectors/{id}/setup/secret`` answers a new key once (design A.10).
+
+    Two things in the stack keep that key out of logs and traces: the route is served by
+    the ``/connectors/{proxy+}`` resource (whose ``POST`` the API stage logs no body for,
+    see ``test_api_stage_credential_logging``), and the function keeps X-Ray response
+    capture off.
+    """
+
+    def _api_function_env(self, template) -> dict:
+        (env,) = [
+            fn["Properties"].get("Environment", {}).get("Variables", {})
+            for fn in template.find_resources("AWS::Lambda::Function").values()
+            if fn["Properties"].get("Handler") == "handler.handler"
+            and "Connector Service API" in str(fn["Properties"].get("Description", ""))
+        ]
+        return env
+
+    def test_the_api_function_keeps_xray_response_and_error_capture_off(self, template):
+        env = self._api_function_env(template)
+
+        assert env["POWERTOOLS_TRACER_CAPTURE_RESPONSE"] == "false"
+        assert env["POWERTOOLS_TRACER_CAPTURE_ERROR"] == "false"
+
+    def test_the_api_function_does_not_log_the_raw_event(self, template):
+        env = self._api_function_env(template)
+
+        assert env.get("POWERTOOLS_LOGGER_LOG_EVENT", "false").lower() != "true"
+
+    def test_the_route_is_served_by_the_connectors_proxy_and_no_explicit_resource(self, template):
+        resources = template.find_resources("AWS::ApiGateway::Resource")
+        parts = {logical: r["Properties"]["PathPart"] for logical, r in resources.items()}
+        connectors = [k for k, part in parts.items() if part == "connectors"]
+        proxies = [
+            r["Properties"]
+            for k, r in resources.items()
+            if r["Properties"]["PathPart"] == "{proxy+}"
+        ]
+        assert len(connectors) == 1
+        assert any(p["ParentId"] == {"Ref": connectors[0]} for p in proxies), (
+            "the connectors API is not mounted as /connectors/{proxy+}"
+        )
+        below = [
+            parts[k]
+            for k, r in resources.items()
+            if r["Properties"].get("ParentId") == {"Ref": connectors[0]}
+        ]
+        assert sorted(below) == ["{proxy+}"], "an explicit resource sits below /connectors"

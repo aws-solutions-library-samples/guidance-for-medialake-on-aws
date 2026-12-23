@@ -9,3 +9,7 @@ Imports the declarative news persona pipeline that diarizes a video entirely ins
 - The default video pipeline, which registers the audio proxy the WAV is made from and the viewing proxy the pipeline waits for.
 
 Install one news persona or interview package per tenant: this pipeline diarizes the asset itself and writes the same interview graph as the others, so two would write two interviews per video. Resources another installed package already holds are shared, not copied.
+
+Each participant's stated `role` is written on its `has-participant` links (pipeline 1.1.0, Participants 2.0.0), so a person's page shows who they were in each interview.
+
+Organizations and topics open on the Organization and Topic Entity Views. The package installs the relationship types those pages bind (including Key Entities, which only the live source package writes); a section with no links hides itself.

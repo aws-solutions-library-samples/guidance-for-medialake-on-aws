@@ -36,12 +36,14 @@
  * `dangerouslySetInnerHTML` anywhere near this file.
  */
 
+import { useRef } from 'react';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';
 import { Toolbar } from '@/shared/components/ui/primitives';
 import { JUMP_BAR_HEIGHT_PX, stickyTopStyle } from './anchors';
 import type { PrimaryCount } from './groupCounts';
 import type { SectionBand } from './layout';
+import { edgeFadeStyle, useScrollEdges } from './scrollEdges';
 import { trackJumpChip } from './telemetry';
 
 interface JumpBarProps {
@@ -58,9 +60,15 @@ interface JumpBarProps {
 export function JumpBar({ bands, counts, activeGroupId, onActivate }: JumpBarProps) {
   const { t } = useI18n('entities');
   const barLabel = t('VIEW_RENDERER.JUMP_BAR_LABEL');
+  // On a narrow screen the chips overflow and the last one is cut off. A fade on the side
+  // with more content says the row scrolls (`scrollEdges.ts`); paint only, so focus order
+  // and accessible names are unchanged.
+  const navRef = useRef<HTMLElement>(null);
+  const edges = useScrollEdges(navRef, '[role="toolbar"]');
 
   return (
     <nav
+      ref={navRef}
       aria-label={barLabel}
       data-testid="entity-view-jump-bar"
       // Sticky INSIDE `<main>`'s scroller, offset by the fixed top chrome.
@@ -75,6 +83,9 @@ export function JumpBar({ bands, counts, activeGroupId, onActivate }: JumpBarPro
     >
       <Toolbar
         aria-label={barLabel}
+        style={edgeFadeStyle(edges, typeof document !== 'undefined' && document.dir === 'rtl')}
+        data-edge-start={edges.start ? 'true' : 'false'}
+        data-edge-end={edges.end ? 'true' : 'false'}
         // `overflow-x-auto` unconditionally rather than gated at `md`: it only
         // engages on overflow, so it is behaviourally identical to the design system's
         // md-gated horizontal scroll, with one fewer breakpoint to keep in step.

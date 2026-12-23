@@ -57,7 +57,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `transcript` | Transcript | `text` | config | `` |  | The whole asset's cues as JSON ({start_time, end_time, speaker_id, text}, hh:mm:ss.sss from the asset's start), normally Load Output's transcript. An interview with no cue in it is skipped with reason transcript_unavailable. |
 | `listPath` | Items Key | `text` | config | `items` |  | The top-level key of the input that holds the items. |
 | `onlyWhen` | Only When | `json` | config | `{"path": "kind", "equals": ["interview"]}` |  | Which items are interviews: {path, equals}. Blank summarizes every item. |
-| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "alias": "latest"}` |  | The summary prompt, normally Interview Summary (Live) (interview-summary-live-prompt): one interview's cues in, a description and one sentence per named participant out. |
+| `prompt` | Prompt | `prompt_reference` | config | `{"promptId": "", "range": "^1"}` |  | The summary prompt, normally Interview Summary (Live) (interview-summary-live-prompt): one interview's cues in, a description and one sentence per named participant out. |
 | `model` | Model | `model_reference` | config | `{"kind": "providerModel", "providerId": "bedrock", "provider…` |  | The model the summary calls. |
 | `maxTokens` | Max Output Tokens | `number (integer)` | config | `16000` |  | Passed as input.maxTokens. It bounds reasoning and the answer together; 0 lets the provider decide. |
 | `reasoningEffort` | Reasoning Effort | `select` | config | `medium` |  | The first attempt's reasoning effort, sent as input.reasoning.effort; None sends no reasoning setting. |

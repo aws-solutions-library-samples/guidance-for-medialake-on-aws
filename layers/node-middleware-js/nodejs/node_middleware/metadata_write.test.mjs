@@ -26,7 +26,7 @@ const { MetadataValidationError } = await import("./assets.ts");
 /** What the Models service returns on an invoke (its `generation` snapshot). */
 const RESULT = {
     provider: { id: "twelvelabs", modelId: "pegasus1.5", region: "us-east-1" },
-    diagnostics: { invocationId: "inv-1", promptVersion: 4, enforcementMode: "tool" },
+    diagnostics: { invocationId: "inv-1", promptVersion: "4.0.0", enforcementMode: "tool" },
     generation: {
         invocationId: "inv-1",
         invokedAt: "2026-10-02T21:20:10.000Z",
@@ -35,7 +35,7 @@ const RESULT = {
         prompt: {
             kind: "prompt",
             id: "01M3DPF5QVE85DQ512P6KMSZPW",
-            version: 4,
+            version: "4.0.0",
             coordinate: "news-segment-metadata",
             nameAtWrite: "News Segment Metadata",
         },
@@ -49,7 +49,7 @@ const CONTRIBUTION = {
     prompt: {
         kind: "prompt",
         id: "01M3DPF5QVE85DQ512P6KMSZPW",
-        version: 4,
+        version: "4.0.0",
         coordinate: "news-segment-metadata",
         nameAtWrite: "News Segment Metadata",
     },
@@ -57,7 +57,7 @@ const CONTRIBUTION = {
 };
 const BLOCK = {
     promptId: "01M3DPF5QVE85DQ512P6KMSZPW",
-    promptVersion: 4,
+    promptVersion: "4.0.0",
     providerId: "twelvelabs",
     modelId: "pegasus1.5",
     invocationId: "inv-1",
@@ -96,7 +96,7 @@ describe("contributionFromResult", () => {
         const { generation, ...legacy } = RESULT;
         const out = contributionFromResult(legacy, { role: "r", promptId: "p" });
         assert.deepEqual(out.model, { kind: "model", id: "pegasus1.5", coordinate: "twelvelabs/pegasus1.5", nameAtWrite: "" });
-        assert.deepEqual(out.prompt, { kind: "prompt", id: "p", version: 4, nameAtWrite: "" });
+        assert.deepEqual(out.prompt, { kind: "prompt", id: "p", version: "4.0.0", nameAtWrite: "" });
     });
     it("is undefined when nothing identifies a call", () => {
         assert.equal(contributionFromResult({ provider: {} }, { role: "r" }), undefined);
@@ -108,7 +108,7 @@ describe("legacy single-block adapter (parity with Python)", () => {
         assert.deepEqual(contributionToGeneratedBy(CONTRIBUTION), BLOCK);
     });
     it("normalises either legacy spelling", () => {
-        assert.deepEqual(toWireGeneratedBy({ prompt_id: "p", promptVersion: "3", hops: 2 }), { promptId: "p", promptVersion: 3, hops: 2 });
+        assert.deepEqual(toWireGeneratedBy({ prompt_id: "p", promptVersion: "3.1.0", hops: 2 }), { promptId: "p", promptVersion: "3.1.0", hops: 2 });
         assert.equal(toWireGeneratedBy({ hops: 2 }), undefined);
     });
     it("reads a forwarded Models response one hop away", () => {

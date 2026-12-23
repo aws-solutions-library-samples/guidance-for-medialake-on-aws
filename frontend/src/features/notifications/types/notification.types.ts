@@ -27,7 +27,9 @@ export type NotificationType =
   /** The user (or their team) was granted access to a collection. */
   | 'collection_granted'
   /** An integration's sign-in was lost; its connectors need an administrator to reconnect. */
-  | 'integration_authorization_lost';
+  | 'integration_authorization_lost'
+  /** A message a pipeline step sent to the user or their team. */
+  | 'pipeline_message';
 
 /**
  * Notification priority levels.

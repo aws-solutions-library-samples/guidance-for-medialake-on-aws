@@ -277,6 +277,9 @@ def _trigger_event(
             # Nobody waits for a start_each child: its completion is not bridged.
             **({} if awaits else {"parent_awaits": False}),
             "initiated_by": "parent",
+            # The person who started the parent run ("" for an event run). The child's
+            # context.triggered_by is this, so a grandchild keeps it too.
+            "parent_run_starter": str(getattr(ctx, "triggered_by", "") or ""),
             "input": child_input,
             "envelope": build_envelope(
                 origin=OriginKind.SPAWNED,

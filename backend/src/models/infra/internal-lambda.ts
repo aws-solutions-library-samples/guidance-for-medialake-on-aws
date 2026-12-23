@@ -509,4 +509,3 @@ export function assertEmbedResponse(
         modelVersion: typeof record.modelVersion === 'string' ? record.modelVersion : undefined,
     };
 }
-

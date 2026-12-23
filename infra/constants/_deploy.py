@@ -192,6 +192,10 @@ class PreDeploymentValidation:
     # Timeout for cleanup operation (minutes)
     CLEANUP_TIMEOUT_MINUTES = 5
 
+    # Timeout for the residue sweep (minutes). Runs after the log group cleanup in the
+    # same state machine, and once on its own for the Delete-time sweep.
+    RESIDUE_TIMEOUT_MINUTES = 10
+
     # Log group patterns to clean up
     # These patterns match CloudWatch Log Groups that may conflict with deployment.
     # Only well-known AWS service prefixes are included — bare prefix ("") is
@@ -267,6 +271,15 @@ class Deprovision:
     # many resources across many services.
     SWEEP_TIMEOUT_MINUTES = 14
 
+    # Residue sweep at teardown start (async custom resource, polled until complete).
+    # Seconds between completion polls.
+    RESIDUE_QUERY_INTERVAL_SECONDS = 60
+    # Total time (minutes) before the framework fails the Delete. Kept below
+    # CloudFormation's one hour custom resource limit so the framework always answers.
+    RESIDUE_TOTAL_TIMEOUT_MINUTES = 50
+    # Time budget (seconds) one residue poll may spend before it reports what is left.
+    RESIDUE_BUDGET_SECONDS = 720
+
     # Sweeper Lambda memory (MB) — enough headroom for large table scans.
     SWEEP_MEMORY_MB = 1024
 
@@ -312,6 +325,12 @@ class Deprovision:
         # instance-hour, so an unswept one is the most expensive orphan the platform
         # can leave behind. ModelRuntime.TABLE_NAME.
         "models-runtime",
+        # Reference-library provider resources (a Higgsfield custom reference, an
+        # ElevenLabs voice) registered by the Models service per prepared collection.
+        # They live on the provider's platform under the
+        # tenant's key and bill or take quota there; the sweeper deletes them with that
+        # key, which is why they are ordered before the Integration secrets.
+        DynamoDB.MODELS_CATALOG_TABLE,  # "models-catalog"
         # One-shot purge schedules for deleted collection roots, created by the API at
         # runtime in the collections purge Scheduler group and registered here. An
         # unswept schedule fires into a queue that no longer exists.

@@ -12,7 +12,7 @@
  * nowhere is worse than no link.
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ExternalLink } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useI18n } from '@/i18n';

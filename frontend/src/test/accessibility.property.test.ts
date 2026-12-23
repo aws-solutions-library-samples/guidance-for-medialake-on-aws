@@ -70,6 +70,13 @@ const componentsWithIconOnlyButtons: ComponentAccessibilityMetadata[] = [
     expectedAriaLabels: ['UPLOAD_FILES', 'AI_ASSISTANT', 'BIN.TITLE'],
   },
   {
+    // Main's top bar, drawn while the `spaces` release flag is off.
+    name: 'ConsoleTopBar',
+    filePath: 'src/shared/components/layout/console/ConsoleTopBar.tsx',
+    hasIconOnlyButtons: true,
+    expectedAriaLabels: ['UPLOAD_FILES', 'AI_ASSISTANT', 'BIN.TITLE'],
+  },
+  {
     name: 'ExpandedWidgetModal',
     filePath: 'src/features/dashboard/components/ExpandedWidgetModal.tsx',
     hasIconOnlyButtons: true,
@@ -105,6 +112,12 @@ const componentsWithFocusStyling: FocusPatternMetadata[] = [
   {
     name: 'LeftMenuSidebar',
     filePath: 'src/shared/components/layout/LeftMenuSidebar.tsx',
+    shouldUseFocusVisible: true,
+  },
+  {
+    // Main's menu, drawn while the `spaces` release flag is off.
+    name: 'ConsoleLeftMenuSidebar',
+    filePath: 'src/shared/components/layout/console/ConsoleLeftMenuSidebar.tsx',
     shouldUseFocusVisible: true,
   },
   {

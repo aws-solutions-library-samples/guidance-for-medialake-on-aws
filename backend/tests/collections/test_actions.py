@@ -328,6 +328,13 @@ class TestPipelineErrors:
 
 
 class TestSignedCall:
+    @pytest.fixture(autouse=True)
+    def _base_url(self, monkeypatch):
+        # Every test here builds a URL. Three of them used to rely on an earlier test in
+        # this class having resolved (and cached) the base URL, so they failed when run
+        # alone or when a parallel run handed them to a worker that had not run it.
+        monkeypatch.setenv("PLATFORM_API_BASE_URL", "https://api.example.test/v1")
+
     def test_the_identity_headers_name_the_caller_and_only_pipelines_execute(self):
         headers = identity_headers(TENANT, "u-1")
         assert headers["X-Source-Service"] == "CollectionsService"

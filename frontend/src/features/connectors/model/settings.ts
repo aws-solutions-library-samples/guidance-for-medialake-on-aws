@@ -99,6 +99,68 @@ export function identityParameters(
   return (declaration?.parameters ?? []).filter((field) => fixed.has(field.name));
 }
 
+// ---------------------------------------------------------------------------
+// Settings typed back after the customer-side setup (`setup.outputs`)
+// ---------------------------------------------------------------------------
+
+/**
+ * The names of the settings the type's `setup` says the customer types back after they
+ * deploy their side (`setup.outputs`). Empty for a type without `setup`.
+ */
+export function setupOutputNames(
+  declaration: Pick<ConnectorDeclaration, 'setup'> | null | undefined
+): string[] {
+  return [...(declaration?.setup?.outputs ?? [])];
+}
+
+/** The parameters with each named one made optional (the form then asks nothing of it). */
+export function withOptionalParameters(
+  parameters: readonly NodeFieldDescriptor[],
+  names: readonly string[]
+): NodeFieldDescriptor[] {
+  if (names.length === 0) return [...parameters];
+  const optional = new Set(names);
+  return parameters.map((field) =>
+    optional.has(field.name) ? ({ ...field, required: false } as NodeFieldDescriptor) : field
+  );
+}
+
+/**
+ * The JSON Schema with each named top-level setting dropped from `required`. The server
+ * does the same (`with_optional_outputs`) for the settings a customer types back later.
+ */
+export function withOptionalSchema(
+  schema: Record<string, unknown> | null | undefined,
+  names: readonly string[]
+): Record<string, unknown> | null {
+  if (!schema) return null;
+  const required = schema.required;
+  if (names.length === 0 || !Array.isArray(required)) return schema;
+  const optional = new Set(names);
+  return { ...schema, required: required.filter((name) => !optional.has(String(name))) };
+}
+
+/**
+ * What the create wizard asks for: every declared parameter except the settings typed back
+ * after the setup. Those are not rendered, not sent and not validated at create.
+ */
+export function createParameters(
+  declaration: Pick<ConnectorDeclaration, 'parameters' | 'setup'> | null | undefined
+): NodeFieldDescriptor[] {
+  const later = new Set(setupOutputNames(declaration));
+  return (declaration?.parameters ?? []).filter((field) => !later.has(field.name));
+}
+
+/** The settings without the named top-level ones. */
+export function withoutSettings(
+  config: ConnectorSettings,
+  names: readonly string[]
+): ConnectorSettings {
+  if (names.length === 0) return config;
+  const drop = new Set(names);
+  return Object.fromEntries(Object.entries(config).filter(([name]) => !drop.has(name)));
+}
+
 /** A JSON merge patch (RFC 7386) applied: objects merge, `null` removes, the rest replaces. */
 export function applyMergePatch(target: unknown, patch: unknown): unknown {
   if (!isPlainObject(patch)) return patch;

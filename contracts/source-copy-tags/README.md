@@ -14,7 +14,7 @@ Drive connector reuses it unchanged.
 | `medialake-copy-connector-id` | the copying connector's id | yes |
 | `medialake-copy-file-id` | the source system's file id | yes |
 | `medialake-copy-version-id` | the source system's version id of the copied bytes | yes |
-| `medialake-copy-sha1` | lower-case hex SHA-1 the source reported | no |
+| `medialake-copy-checksum` | `{algorithm}:{value}` the source reported: `sha1:` + 40 lower-case hex, `md5:` + 32 lower-case hex, or `crc32c:` + the 8 lower-case hex characters of the big-endian value. A value that does not fit its algorithm is dropped by the reader | no |
 
 ## S3 limits and collisions
 

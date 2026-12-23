@@ -14,30 +14,24 @@ therefore carries a CONTEXT shot, and the model needs to see all of them in one 
 **How N images reach the model.** Through the compiled prompt, never through
 `input.messages` — the Models Service ignores those outright when a prompt is supplied, so
 a media block passed that way is dropped silently and the model answers about pictures it
-never saw. `shot-window-enrichment-prompt` declares 40 alternating label/image_ref segment
-pairs, each conditional on its own frame key; this node fills the `frames` and `labels`
-OBJECT slots and the prompt renders exactly as many pairs as were supplied. The renderer
-coalesces consecutive same-role segments, so the result is one user message whose parts
-alternate label, frame, label, frame.
+never saw. `shot-window-enrichment-prompt` (1.0.0) loops over a `shots`
+list: one entry per shot in window order, `{shotId, context, frames}`, with `frames` a
+list of image values. This node groups the planner's frames by `shot_id`,
+presigns each and supplies the list under `shots`; the prompt renders exactly as many
+shots and frames as were supplied. The variables this node computes are declared as its
+`supplied_variables`, so an author never maps them and the pipeline save check never asks.
 
-**The transcript is a slot, not a second assembly (1.3.0).** `shot-window-plan` 2.1.0
-slices the cues to the window's span and renders them in the same time format as the frame
-labels, and this node only places that string under the prompt's `transcript` slot. The
+**The transcript is a variable, not a second assembly.** `shot-window-plan` slices the
+cues to the window's span and renders them in the same time format as the frame labels,
+and this node only places that string under the prompt's `transcript` variable. The
 rendering is not repeated here on purpose: the model aligns a cue to a shot by comparing
 the two texts, so a second formatter would be a second place the times could be restated
 and drift. Empty is ordinary — a silent span, or no transcript wired — and the prompt's
-transcript segment is conditional, so an empty slot renders nothing and the judgement is
-the pictures-only one. A node version is needed because the node computes every slot and
-an author only names it; a prompt slot nothing computes is refused PIPE_020 at
-`create_pipeline`.
-
-The slots are objects rather than arrays because the template compiler's path walk handles
-dicts only: `{{frames.0}}` against a list renders as an empty string, which in a media
-segment means the frame vanishes and the boundary is judged on evidence nobody knows is
-missing.
+transcript block is conditional, so an empty value renders nothing and the judgement is
+the pictures-only one.
 
 **A short window is fine; a truncated one is not.** Fewer frames than the ceiling simply
-leaves segment pairs unrendered. MORE frames than the prompt declares is refused here,
+means a shorter list. MORE frames than the prompt's `frames` count allows is refused here,
 loudly, because the alternative is dropping the tail — and a dropped frame produces a
 plausible wrong answer rather than an error. `shot-window-plan` already refuses an
 `imageBudget` above the ceiling; this is the second half of the same guard, at the only
@@ -124,21 +118,18 @@ JOURNAL_WINDOW_READ = "SHOT_WINDOW_READ"
 #: compiled prompt has, so this is the one number that has to be stated in both places.
 PROMPT_FRAME_CEILING = 40
 
-#: Default alias when the config names none. `latest` follows the prompt's newest published
-#: version; `production` is the conventional pinned alias.
-_DEFAULT_ALIAS = "latest"
+#: The default binding: every version of the prompt's current major.
+_DEFAULT_RANGE = "^1"
 
-#: The identity mapping: every slot `shot-window-enrichment-prompt` declares, named after
-#: the value this node computes for it. Keys are PROMPT slot names — which is what
-#: `create_pipeline` validates a node supplies — and values are this node's own roles.
-DEFAULT_SLOT_MAP: dict[str, str] = {
-    "frames": "frames",
-    "labels": "labels",
-    "window_index": "window_index",
-    "required_shot_ids": "required_shot_ids",
-    "context_shot_id": "context_shot_id",
-    "transcript": "transcript",
-}
+#: The prompt variables this node computes and supplies itself (its manifest's
+#: ``supplied_variables``): the ``shots`` list plus the window's facts.
+SUPPLIED_VARIABLES: tuple[str, ...] = (
+    "shots",
+    "window_index",
+    "required_shot_ids",
+    "context_shot_id",
+    "transcript",
+)
 
 #: Presign lifetime. The Models Service fetches each frame right after compiling, so this
 #: only has to outlive one invocation — generous enough for a queued async job to be
@@ -629,55 +620,31 @@ def _resolve_wait_budget(config: dict[str, Any]) -> tuple[float, float]:
     )
 
 
-def _map_slots(config: dict[str, Any], computed: dict[str, Any]) -> dict[str, Any]:
-    """Place the computed values under the PROMPT's own slot names.
+def _map_variables(config: dict[str, Any], computed: dict[str, Any]) -> dict[str, Any]:
+    """Place the computed values under the PROMPT's own variable names.
 
-    ``slots`` maps *prompt slot name* -> *which value this node puts there*, and it exists
-    for two reasons that happen to coincide.
-
-    The first is the pipeline contract. ``create_pipeline`` validates that a node supplies
-    every slot its prompt declares ``required`` with no default, and it reads the KEYS of
-    this map (``pipelines.domain.prompt_bindings.collect_prompt_bindings``). A node that
-    filled its slots silently was refused with PIPE_020 naming each one — there is no
-    manifest vocabulary for "the node injects these"; the only one that exists,
-    ``imageSlot``, names a single slot and cannot describe five.
-
-    The second is that the prompt's slot NAMES stop being hardcoded here. A prompt variant
-    calling the frame map ``images`` becomes a config change (``{"images": "frames"}``)
-    rather than a node version.
-
-    1.0.0 had neither, and so could not be used by a shipped pipeline at all.
-
-    Raises:
-        AnalyzeShotWindowError: If ``slots`` is not a mapping, names a value this node does
-            not compute, or places neither frames nor labels.
+    The node supplies every variable it computes under its own name (the manifest's
+    ``supplied_variables``, which the pipeline save check counts as supplied). An
+    optional ``variables`` map renames them for a prompt variant that calls the shot
+    list ``windows`` (``{"windows": "shots"}``) without a node version; a key whose
+    value names nothing this node computes is refused.
     """
-    mapping = config.get("slots")
-    if not mapping:
-        # The identity mapping — what `shot-window-enrichment-prompt` declares. Keeps a
-        # hand-built pipeline working with no config while a shipped body stays explicit.
-        mapping = dict(DEFAULT_SLOT_MAP)
+    mapping = config.get("variables") or {}
     if not isinstance(mapping, dict):
         raise AnalyzeShotWindowError(
-            f"slots must be a map of prompt slot name -> value name, got {type(mapping).__name__}"
+            f"variables must be a map of prompt variable name -> value name, got {type(mapping).__name__}"
         )
-    values = {str(v) for v in mapping.values()}
-    unknown = sorted(values - set(computed))
+    unknown = sorted(str(v) for v in mapping.values() if v not in computed)
     if unknown:
         raise AnalyzeShotWindowError(
-            f"slots maps value name(s) {unknown}, which this node does not compute. "
-            f"Available: {sorted(computed)}."
+            f"variables maps value name(s) {unknown}, which this node does not compute. "
+            f"Known values: {sorted(computed)}"
         )
-    # The two the prompt cannot render without. Refused rather than left out: a prompt
-    # compiled with no `frames` renders every image segment empty and the model answers
-    # from the label text alone — which succeeds, bills, and judges boundaries on nothing.
-    missing = [role for role in ("frames", "labels") if role not in values]
-    if missing:
-        raise AnalyzeShotWindowError(
-            f"slots places no {missing} value. The prompt's image segments read those, so "
-            "without them the call still succeeds while the model sees no pictures."
-        )
-    return {str(key): computed[str(value)] for key, value in mapping.items()}
+    renamed = {str(name): computed[value] for name, value in mapping.items()}
+    for value_name, value in computed.items():
+        if value_name not in mapping.values():
+            renamed.setdefault(value_name, value)
+    return renamed
 
 
 @node_handler
@@ -706,9 +673,9 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
     if len(entries) > ceiling:
         raise AnalyzeShotWindowError(
             f"window {window.get('index')} carries {len(entries)} frames but the prompt "
-            f"declares {ceiling} slots. Refused rather than truncated: a dropped frame is "
-            "a boundary judged on evidence nobody knows is missing. Lower the planner's "
-            "imageBudget, or republish the prompt with more segment pairs."
+            f"declares at most {ceiling} frames per shot list. Refused rather than truncated: a "
+            "dropped frame is a boundary judged on evidence nobody knows is missing. Lower "
+            "the planner's imageBudget, or republish the prompt with a higher frame count."
         )
 
     prompt_config = config.get("prompt") or {}
@@ -718,43 +685,56 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "prompt.promptId is required — every message part, the instructions and the "
             "frames alike, comes from the compiled prompt"
         )
-    alias = str(prompt_config.get("alias") or _DEFAULT_ALIAS)
+    prompt_ref: dict[str, Any] = {"promptId": prompt_id}
+    for key in ("version", "label", "range"):
+        value = prompt_config.get(key)
+        if isinstance(value, str) and value.strip():
+            prompt_ref[key] = value.strip()
+            break
+    else:
+        prompt_ref["range"] = _DEFAULT_RANGE
+    binding = str(prompt_ref.get("version") or prompt_ref.get("label") or prompt_ref.get("range"))
 
-    frames: dict[str, str] = {}
-    labels: dict[str, str] = {}
+    # The v3 prompt loops over ``shots``: one entry per shot in window order, each with
+    # its frames as media values. The planner assigns ``slot`` keys f0..fN
+    # in window order and stamps every frame with its shot_id, so grouping preserves both.
+    context_id = window.get("context_shot_id")
+    shots: list[dict[str, Any]] = []
+    by_shot: dict[int, dict[str, Any]] = {}
     for entry in entries:
-        slot = str(entry.get("slot") or "")
-        if not slot:
+        raw_shot = entry.get("shot_id")
+        if raw_shot is None:
             raise AnalyzeShotWindowError(
-                "a frame carries no slot key; shot-window-plan assigns f0..fN in window "
-                "order and the labels depend on that order"
+                "a frame carries no shot_id; shot-window-plan stamps every frame with its "
+                "shot so the prompt can group the frames per shot"
             )
-        frames[slot] = _presign(entry.get("s3_uri"))
-        labels[slot] = str(entry.get("label") or "")
+        shot_id = int(raw_shot)
+        shot = by_shot.get(shot_id)
+        if shot is None:
+            shot = {
+                "shotId": str(shot_id),
+                "context": context_id is not None and shot_id == int(context_id),
+                "frames": [],
+            }
+            by_shot[shot_id] = shot
+            shots.append(shot)
+        shot["frames"].append(_presign(entry.get("s3_uri")))
 
     asked = [int(s) for s in window["shot_ids"]]
     computed: dict[str, Any] = {
-        "frames": frames,
-        "labels": labels,
+        "shots": shots,
         "window_index": str(window.get("index", "")),
         "required_shot_ids": str(window.get("required_shot_ids") or ",".join(map(str, asked))),
-        "context_shot_id": str(window.get("context_shot_id"))
-        if window.get("context_shot_id") is not None
-        else "none",
-        # PASSED THROUGH, never assembled here (1.3.0). `shot-window-plan` 2.1.0 slices the
-        # cues to this window's span and renders them in the same time format as the frame
-        # labels; re-rendering them here would be a second place the times could be
-        # restated and drift, and the model aligns a cue to a shot by comparing the two.
-        #
-        # Empty string when the planner found no speech over the span, or when no
-        # transcript was wired at all — both are ordinary. The prompt's transcript segment
-        # is conditional on the slot, so an empty value renders nothing and the judgement
-        # is the pictures-only one. Defaulted here as well as in the planner so a window
-        # from 2.0.0 still compiles: `{{transcript}}` with no value is an unresolved
-        # reference, which renders the literal placeholder into the prompt.
+        "context_shot_id": str(context_id) if context_id is not None else "",
+        # PASSED THROUGH, never assembled here. `shot-window-plan` slices the cues to this
+        # window's span and renders them in the same time format as the frame labels;
+        # re-rendering them here would be a second place the times could be restated and
+        # drift, and the model aligns a cue to a shot by comparing the two. Empty when the
+        # planner found no speech over the span, or when no transcript was wired at all —
+        # both are ordinary; the prompt's transcript block is conditional.
         "transcript": str(window.get("transcript") or ""),
     }
-    slots = _map_slots(config, computed)
+    variables = _map_variables(config, computed)
 
     max_tokens = _resolve_max_tokens(config)
     invoke_input: dict[str, Any] = {}
@@ -765,10 +745,10 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         "analyze-shot-window: invoking Models Service (vision, window)",
         extra={
             "window_index": window.get("index"),
-            "frame_count": len(frames),
+            "frame_count": len(entries),
             "shot_count": len(asked),
             "prompt_id": prompt_id,
-            "alias": alias,
+            "binding": binding,
             "max_tokens": max_tokens,
             # Whether this call actually carried any dialogue. A run where every window
             # reports zero is the signal that the transcript never reached the model —
@@ -792,9 +772,10 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         mode="chat",
         prompt={
             "type": "prompt_service",
-            "promptRef": {"promptId": prompt_id, "alias": alias},
-            "slots": slots,
+            "promptRef": prompt_ref,
+            "variables": variables,
         },
+        metadata={"safetyChecker": False} if config.get("safetyChecker") is False else None,
         async_=True,
     )
 
@@ -843,7 +824,7 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
         body = result
 
     # Attribution is recorded off whichever body actually carries the usage.
-    ctx.record_model_invocation_from_result(body, prompt_id=prompt_id, prompt_alias=alias)
+    ctx.record_model_invocation_from_result(body, prompt_id=prompt_id, prompt_alias=binding)
 
     answer = _answer_text(body)
 
@@ -925,7 +906,8 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "shots_asked": len(asked),
             "shots_reported": len(ordered),
             "shots_missing": len(missing),
-            "frame_count": len(frames),
+            "frame_count": len(entries),
+            "shot_count": len(shots),
             "tenant_id": ctx.tenant_id,
             "execution_id": ctx.execution_id,
         },
@@ -939,7 +921,8 @@ def handler(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "required_shot_ids": asked,
             "missing_shot_ids": missing,
             "unexpected_shot_ids": unexpected[:16],
-            "frame_count": len(frames),
+            "frame_count": len(entries),
+            "shot_count": len(shots),
             "provider": body.get("provider"),
             "usage": body.get("usage"),
             "prompt_id": prompt_id,

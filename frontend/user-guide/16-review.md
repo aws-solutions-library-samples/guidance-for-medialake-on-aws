@@ -89,8 +89,12 @@ to reviews** brings you back to the same queue or filter and search.
 **Manage filters** beside **Filters** opens your filters. Administrators also see
 **Manage queues** beside **Queues**.
 
-The **Duplicate Review** button beside Next Review is a different thing: it opens
-the queue of suspected duplicate assets, with a count of pending ones.
+**Duplicate assets**, listed under the queues for people who can edit assets, is a
+different thing: it opens the page of suspected duplicate assets, with a count of
+pending ones.
+
+When the **Identity** queue is selected, **Review identity questions** opens the
+identity screen (see [Identity questions](#identity-questions)).
 
 ## Reviewing in the workspace
 
@@ -192,6 +196,41 @@ person — merge**, **Different people — keep distinct**, or **Decide later**.
 shortcuts speed this up when focus is not in a text field: `a` accepts the top
 match into the form, `d` decides later, `n` skips to the next candidate, `s`
 submits.
+
+### Identity questions
+
+Other identity work arrives as questions about people: *is this the same voice?*,
+*is this face that person?*, *are these two names one person?* They have a screen
+of their own ([open it](app:/review/identity)). Select the **Identity** queue and
+click **Review identity questions**, or open any such question from a list.
+
+- **Identity reviews**, on the left, lists them. Each question is its own review,
+  one row each: the kind of question, its sides, its score, how long it has
+  waited, who holds it, and **Retry** when a decision on it could not be applied.
+  - The tabs pick whose reviews: **Mine**, **Unassigned**, **All open** (the
+    default) and **Done**, each with how many it holds.
+  - One filter picks a family (**Voice**, **Face**, **Name**, **Evidence**, with
+    their counts) or a single kind under it. The search button finds reviews by
+    the names of the people in them.
+  - **By person** files the reviews under the people they name, the busiest first,
+    with unnamed voices and faces last. A review about two people is filed under
+    the one with more reviews and also shows, greyed, under the other, saying
+    where it is filed. Click a person to close or open their group. The choice is
+    kept for your next visit.
+  - More reviews load as you scroll to the end of the list.
+- Each side of the question is a card. A person card shows the name, other names,
+  the facts on the person's card, totals, stored faces, up to two places their
+  voice is heard, the assets they appear in and the records they are linked to. A
+  voice or face nobody has named yet shows where it was found. If you do not have
+  permission to view entities, a person card shows the name only and says so.
+- **Evidence** names the asset and the time. The link opens the asset at that
+  moment; the play button plays it on the screen.
+- The bar at the bottom holds the decisions, each with a key (for example `M`
+  **Merge**, `D` **Keep distinct**, `X` **Dismiss**). A key or a click picks a
+  decision and **Enter** sends it, so one stray key cannot change a person record.
+  Once a decision is picked, the bar says what it will do and that it is not sent
+  yet. Some decisions ask one more thing first: which person to keep, or which
+  person to link to. `J` and `K` move to the next and previous question.
 
 ## Setting up types, queues and filters
 

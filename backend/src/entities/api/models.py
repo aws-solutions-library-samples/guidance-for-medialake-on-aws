@@ -212,6 +212,31 @@ class EntityDetailResponse(BaseResponse):
         )
 
 
+class EntityTypeFieldDisplayResponse(BaseResponse):
+    """One entry of a type's display list: a field name and its state."""
+
+    name: str
+    show: Literal["card", "more", "hidden"] = "card"
+
+
+def _value_names_wire(triples: Any) -> dict[str, dict[str, str]]:
+    """Flat ``(value, locale, text)`` triples back to ``{value: {locale: text}}``."""
+    names: dict[str, dict[str, str]] = {}
+    for value, locale, text in triples or ():
+        names.setdefault(value, {})[locale] = text
+    return names
+
+
+class EntityTypeFieldFormatResponse(BaseResponse):
+    """One field's declared type and unit: what a card formats a value by."""
+
+    type: str
+    unit: str | None = None
+    #: For an enum field: ``{value: {locale: text}}``, the display name of each value. Empty for
+    #: any other field.
+    value_names: dict[str, dict[str, str]] = Field(default_factory=dict)
+
+
 class EntityTypePresentationResponse(BaseResponse):
     """The projected Presentation Block on an entity-type catalog entry.
 
@@ -238,6 +263,16 @@ class EntityTypePresentationResponse(BaseResponse):
     list_columns: list[str] = Field(default_factory=list)
     #: The geo display role (the type's ``geoPoint``); a pointer, never a value.
     geo_field: str | None = None
+    #: The order a detail card draws the type's fields in, each with its state (``card``,
+    #: ``more`` or ``hidden``). Display only: it changes no read, search or write. Empty
+    #: means every field is a card row. The order is the author's, so a consumer must not
+    #: sort it.
+    field_display: list[EntityTypeFieldDisplayResponse] = Field(default_factory=list)
+    #: Field name to ``{type, unit}``, from the live version's field summary. A card formats a
+    #: value by this, never by the field's name. Empty when the row has no summary.
+    field_formats: dict[str, EntityTypeFieldFormatResponse] = Field(default_factory=dict)
+    #: What a card does with a value the type does not name: ``more`` or ``hidden``.
+    unnamed_keys: Literal["more", "hidden"] = "more"
 
 
 class EntityTypeResponse(BaseResponse):
@@ -288,6 +323,20 @@ class EntityTypeResponse(BaseResponse):
                     # which is the only property of this field that matters.
                     list_columns=list(getattr(presentation, "list_columns", ()) or ()),
                     geo_field=getattr(presentation, "geo_field", None),
+                    field_display=[
+                        EntityTypeFieldDisplayResponse(name=name, show=show)
+                        for name, show in getattr(presentation, "field_display", ()) or ()
+                    ],
+                    field_formats={
+                        name: EntityTypeFieldFormatResponse(
+                            type=field_type, unit=unit, value_names=_value_names_wire(triples)
+                        )
+                        for name, field_type, unit, triples in getattr(
+                            presentation, "field_formats", ()
+                        )
+                        or ()
+                    },
+                    unnamed_keys=getattr(presentation, "unnamed_keys", "more"),
                 )
                 if presentation is not None
                 else None

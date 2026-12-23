@@ -14,7 +14,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fc from 'fast-check';
 import type {
-    LogicalModel,
     ResolvedModel,
     EmbedItem,
     InvokeResponse,
@@ -49,8 +48,8 @@ const modelStatusArb = fc.constantFrom<ModelStatus>(
     'removed',
 );
 
-/** Generate a LogicalModel with a specific tenantId */
-function logicalModelArb(tenantId?: string): fc.Arbitrary<LogicalModel> {
+/** Generate a catalog model with a specific tenantId */
+function logicalModelArb(tenantId?: string): fc.Arbitrary<ResolvedModel> {
     return fc.record({
         modelId: modelIdArb,
         type: fc.constant('model' as const),
@@ -61,6 +60,8 @@ function logicalModelArb(tenantId?: string): fc.Arbitrary<LogicalModel> {
         displayName: fc.string({ minLength: 1, maxLength: 20 }),
         description: fc.string({ maxLength: 50 }),
         capabilities: fc.array(capabilityArb, { minLength: 1, maxLength: 3 }),
+        inputModalities: fc.constant(['TEXT']),
+        outputModalities: fc.constant(['TEXT']),
         supportsStreaming: fc.boolean(),
         supportsAsyncJobs: fc.boolean(),
         status: fc.constant('active' as const),
@@ -407,10 +408,13 @@ describe('Property 11: Invocation Response Completeness', () => {
             diagnostics: fc.record({
                 invocationId: fc.stringMatching(/^[a-z0-9-]{8,36}$/),
                 resolvedModelId: modelIdArb,
-                routerId: fc.option(modelIdArb, { nil: null }),
+                aliasId: fc.option(modelIdArb, { nil: null }),
+                routeIndex: fc.option(fc.nat({ max: 5 }), { nil: null }),
                 latencyMs: fc.nat({ max: 30000 }),
                 retryCount: fc.nat({ max: 5 }),
             }),
+            // Not under test here; the properties below read other fields.
+            generation: fc.constant({} as InvokeResponse['generation']),
         });
     }
 

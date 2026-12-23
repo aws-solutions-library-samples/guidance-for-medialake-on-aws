@@ -256,3 +256,6 @@ spec:
     - type: depends_on
       target: shot-window-enrichment-prompt
       ref: prompt.shot.window.enrichment
+    - type: depends_on
+      target: scene-segment-schema
+      version_range: ^1.0.0

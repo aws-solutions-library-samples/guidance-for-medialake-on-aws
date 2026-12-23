@@ -39,6 +39,11 @@ export interface ActorLabelProps {
    * directory read itself.
    */
   resolvedLabel?: string | null;
+  /**
+   * What to show for a person who cannot be named, in place of the raw id. The id moves
+   * to the tooltip. Omit it where an operator needs the id on screen.
+   */
+  unresolvedLabel?: string;
   className?: string;
 }
 
@@ -46,6 +51,7 @@ export function ActorLabel({
   actorId,
   isSystem = false,
   resolvedLabel,
+  unresolvedLabel,
   className,
 }: ActorLabelProps) {
   const { t } = useI18n('common');
@@ -71,6 +77,13 @@ export function ActorLabel({
     return (
       <span className={className} title={actorId}>
         {resolvedLabel}
+      </span>
+    );
+  }
+  if (unresolvedLabel) {
+    return (
+      <span className={className} title={actorId}>
+        {unresolvedLabel}
       </span>
     );
   }

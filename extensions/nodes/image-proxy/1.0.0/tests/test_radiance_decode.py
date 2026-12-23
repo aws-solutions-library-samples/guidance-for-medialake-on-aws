@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from radiance_decode import (
     RadianceDecodeError,
     decode_radiance,

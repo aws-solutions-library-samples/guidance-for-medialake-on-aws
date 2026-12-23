@@ -23,7 +23,7 @@ CONNECTOR = {
     "tenant_id": "t1",
     "connector_type": "box",
     "status": "active",
-    "deployed_version": "box#1.0.0",
+    "deployed_version": "box#2.0.0",
     "lambda_function_name": "ml-dev-connector-c1-poll",
 }
 
@@ -44,7 +44,7 @@ def api(monkeypatch):
         monkeypatch.setitem(sys.modules, name, module)
 
     declarations = {
-        "box": declaration.declaration_of(template("box", "1.0.0")),
+        "box": declaration.declaration_of(template("box", "2.0.0")),
         "s3": declaration.declaration_of(template("s3", "1.0.0")),
         "tams": declaration.declaration_of(template("tams", "1.0.0")),
     }

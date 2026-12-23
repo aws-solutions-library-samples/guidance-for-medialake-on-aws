@@ -1,4 +1,4 @@
-"""Per-class retry/catch taxonomy for ASL generation (Story: failure legibility).
+"""Per-class retry taxonomy for ASL generation (Story: failure legibility).
 
 The wire contract ``contracts/errors/error-classes.json`` defines six error
 classes, each with its OWN retryability and backoff (throttling gets more
@@ -37,7 +37,6 @@ __all__ = [
     "RETRYABLE_CLASSES",
     "RetryClass",
     "build_taxonomy_retriers",
-    "catch_error_equals",
 ]
 
 
@@ -86,7 +85,7 @@ RETRYABLE_CLASSES: tuple[RetryClass, ...] = (
         # raw SFN ``States.Timeout`` on a ``.waitForTaskToken`` state must NOT
         # be retried — a retry re-registers a wait against the SAME dead job id
         # (the async-job hang guarded by ``States.Timeout`` in
-        # ``NON_RETRYABLE_ERRORS`` and by the task_token Catch → reconciliation).
+        # ``NON_RETRYABLE_ERRORS``).
         aliases=(),
     ),
     RetryClass(
@@ -157,26 +156,3 @@ def build_taxonomy_retriers(
         retriers.append(entry)
 
     return retriers
-
-
-def catch_error_equals() -> list[str]:
-    """Error names the per-node Catch handler routes to its Fail state.
-
-    Routes the taxonomy classes that represent a *terminal* node failure the
-    UI should surface node-scoped: the non-retryable classes plus the
-    retryable ones (which reach the Catch only after their retries are
-    exhausted), plus the unclassified ``NodeExecutionError`` catch-all. This
-    replaces the previous ``["NodeTimeout", "NodeExecutionError"]`` list, whose
-    ``"NodeTimeout"`` never matched the emitted ``NodeTimeoutError``.
-    """
-    names: list[str] = ["NodeExecutionError"]
-    for rc in (*NON_RETRYABLE_CLASSES, *RETRYABLE_CLASSES):
-        names.extend(rc.error_names())
-    # Stable order, de-duplicated.
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for n in names:
-        if n not in seen:
-            seen.add(n)
-            ordered.append(n)
-    return ordered

@@ -7,7 +7,10 @@ started; the trigger fires then and not before, so a step after it sees the whol
 
 The run it starts acts on all the members (`subjects[]`) and carries the batch under
 `params.batch`: counts, per-member outcomes, and `produced[]` — every asset and
-representation the member runs registered, which is what `request-download` zips. The
+representation the member runs registered, which is what `request-download` zips. With no
+`purposes` set on `request-download` (the shipped template sets none), an entry that names a
+representation downloads that file at its produced version, and a bare entry takes the
+entry's own purposes. A `purposes` set on the node would beat the entries. The
 initiator (`origin.triggeredBy`) is the user who started the batch, so permission-gated
 steps run as them, within the scopes they held when the batch was created.
 

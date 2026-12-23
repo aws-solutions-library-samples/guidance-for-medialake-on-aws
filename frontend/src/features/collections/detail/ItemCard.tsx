@@ -14,7 +14,7 @@
  */
 
 import { type DragEvent, type KeyboardEvent } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import type { PressEvent } from 'react-aria';
 import { GripVertical, Layers, Trash2, User } from 'lucide-react';
 import { CardMedia, CardRoot, CardSelectionCheckbox } from '@/shared/components/cards';

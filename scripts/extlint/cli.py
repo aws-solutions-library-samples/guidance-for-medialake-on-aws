@@ -21,6 +21,7 @@ from collections.abc import Callable
 
 from . import common
 from .common import GateResult
+from .g_shared_node_source import gate_g28_shared_source
 from .gates_blocks import gate_g17_blocks
 from .gates_compute import gate_g27_compute
 from .gates_derivations import gate_g6_derivations
@@ -50,6 +51,7 @@ from .gates_release import (
     write_generated_docs,
 )
 from .gates_retired import gate_g19_retired
+from .gates_spaces import gate_g29_spaces
 
 Gate = Callable[[Context], GateResult]
 
@@ -82,6 +84,8 @@ GATES: dict[str, Gate] = {
     "G25": gate_g25_sections,
     "G26": gate_g26_ports,
     "G27": gate_g27_compute,
+    "G28": gate_g28_shared_source,
+    "G29": gate_g29_spaces,
 }
 
 #: G1 must run first: it parses the records the date gates read.
@@ -113,6 +117,8 @@ ORDER = [
     "G25",
     "G26",
     "G27",
+    "G28",
+    "G29",
 ]
 
 

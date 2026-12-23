@@ -130,7 +130,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -139,14 +139,14 @@
           "region": "us-east-1"
         },
         "maxTokens": 32000,
-        "slots": {
+        "async": true,
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",
@@ -516,7 +516,7 @@
       "configuration": {
         "prompt": {
           "promptId": "{{ref:prompt.dialogue.extraction}}",
-          "alias": "latest"
+          "range": "^1"
         },
         "model": {
           "kind": "providerModel",
@@ -525,14 +525,14 @@
           "region": "us-east-1"
         },
         "maxTokens": 32000,
-        "slots": {
+        "async": true,
+        "variables": {
           "transcript": "{{nodes.load_output.output.transcript}}",
           "chunk_start_time": "{{nodes.load_output.output.chunk_start_time}}",
           "chunk_end_time": "{{nodes.load_output.output.chunk_end_time}}",
           "total_duration": "{{nodes.load_output.output.total_duration}}",
           "transcript_duration": "{{nodes.load_output.output.transcript_duration}}"
-        },
-        "async": true
+        }
       },
       "retryPolicy": null,
       "version": "1.0.0",

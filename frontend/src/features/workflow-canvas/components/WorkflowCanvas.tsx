@@ -446,8 +446,10 @@ export const WorkflowCanvas = ({
       name: metadata.name || 'untitled-workflow',
       description: metadata.description,
       teamId: metadata.teamId ?? null,
+      // Run-as: undefined until the record is loaded, so nothing is sent then.
+      runAs: metadata.runAs,
     }),
-    [metadata.name, metadata.description, metadata.teamId]
+    [metadata.name, metadata.description, metadata.teamId, metadata.runAs]
   );
   const handleSave = useCallback(async () => {
     // Pre-save graph validation (NF1): give specific, actionable feedback

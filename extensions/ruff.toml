@@ -8,13 +8,14 @@
 # at 88, and the next person to run the repo's own tooling over it rewrapped
 # the same lines to 100. This file makes the answer the same everywhere.
 #
-# Scope, stated plainly: `extensions/` is NOT gated. The pre-commit ruff hooks
-# and the CI `lint` job both scope to `^(infra|backend|layers/shared-utilities)/`,
-# and this file does not change that. It aligns the settings ruff uses when it
-# IS run here — by hand, by an editor, or by an agent. Gating `extensions/`
-# is a separate decision with a real backlog behind it: with the settings below,
-# `ruff check` reports 358 findings and `ruff format --check` would rewrite 224
-# of the 514 Python files, across node versions owned by several people.
+# Gating: `ruff check` on `extensions/` is gated against a BASELINE, so only
+# NEW findings fail. The safe auto-fixes were applied once; what remained is
+# counted per (file, rule) in scripts/pre-commit/ruff-extensions-baseline.json,
+# and scripts/pre-commit/check-ruff-extensions.py compares against it — from the
+# `ruff-extensions` pre-commit hook (the files a commit touches) and from the CI
+# `lint:extensions` job (the whole tree). The baseline is a ceiling: it may
+# shrink, never grow. `ruff format` is NOT gated here; it would rewrite about
+# half the files, across node versions owned by several people.
 #
 # `target-version`, `line-length` and `[format]` are checked against
 # `infra/pyproject.toml` and `backend/pyproject.toml` by
@@ -22,6 +23,10 @@
 
 target-version = "py313"
 line-length = 100
+
+# Vendored upstream SeedVR2 source, kept byte-for-byte with upstream (the whitespace
+# pre-commit hooks exclude it for the same reason). Not ours to lint.
+extend-exclude = ["images/seedvr-serving/*/src/seedvr2"]
 
 [lint]
 # Same rule set as `infra/` and `backend/` so a manual run here answers the same

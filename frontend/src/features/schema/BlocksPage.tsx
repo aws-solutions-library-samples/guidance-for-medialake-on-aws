@@ -15,7 +15,7 @@ import { FeatureErrorBoundary } from '@/shared/components/errors';
 import { PageHeader } from '@/shared/components/layout';
 import { Button, toast } from '@/shared/components/ui/primitives';
 
-import { useCreateSchemaBlock } from './api';
+import { schemaErrorMessage, useCreateSchemaBlock } from './api';
 import { BlocksList } from './components/BlocksList';
 import { CreateBlockDialog } from './components/CreateBlockDialog';
 import type { CreateBlockInput } from './types';
@@ -29,6 +29,7 @@ export function BlocksPage() {
     hasMore: false,
   });
   const [showCreate, setShowCreate] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const createMutation = useCreateSchemaBlock();
 
@@ -47,9 +48,12 @@ export function BlocksPage() {
           });
         },
         onError: (error) => {
-          // The server refuses a namespace the platform already owns and names the owning
-          // block plus the two supported routes forward (mount it, or extend its slot).
-          toast.error(error instanceof Error ? error.message : t('BLOCKS.CREATE_FAILED'));
+          // The server refuses a namespace the platform already owns, a namespace of the wrong
+          // shape for the scope (`SCHEMA-069`) or a bad applies-to value, and says which. The
+          // dialog stays open with that text so the person can correct the one input.
+          const message = schemaErrorMessage(error, t('BLOCKS.CREATE_FAILED'));
+          setCreateError(message);
+          toast.error(message);
         },
       });
     },
@@ -90,9 +94,16 @@ export function BlocksPage() {
 
           <CreateBlockDialog
             isOpen={showCreate}
-            onClose={() => setShowCreate(false)}
-            onSubmit={handleCreate}
+            onClose={() => {
+              setShowCreate(false);
+              setCreateError(null);
+            }}
+            onSubmit={(input) => {
+              setCreateError(null);
+              handleCreate(input);
+            }}
             isPending={createMutation.isPending}
+            error={createError}
           />
         </FeatureErrorBoundary>
       )}

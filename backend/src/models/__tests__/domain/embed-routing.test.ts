@@ -91,7 +91,9 @@ describe('isAsyncOnlyEmbedModel', () => {
     });
 
     it('honors an explicit catalog marker', () => {
-        expect(isAsyncOnlyEmbedModel(model({ metadata: { asyncOnly: true } }))).toBe(true);
+        // `asyncOnly` is a legacy marker the code still reads but ModelMetadata no longer declares.
+        const legacy = { asyncOnly: true } as unknown as ResolvedModel['metadata'];
+        expect(isAsyncOnlyEmbedModel(model({ metadata: legacy }))).toBe(true);
         expect(isAsyncOnlyEmbedModel(model({ metadata: { invocationMode: 'async' } }))).toBe(true);
     });
 

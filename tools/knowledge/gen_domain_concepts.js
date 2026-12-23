@@ -17,10 +17,10 @@ function guardOverwrite(outPath, fs) {
 }
 
 /** Generate code-true OKF domain concepts from /tmp/domain_evidence.json (deep AST + CDK evidence). */
-const fs=require('fs'),path=require('path');
-const REPO=path.resolve(__dirname,'../..');
-const ev=require('/tmp/domain_evidence.json');
-const registry=require(path.join(REPO,'contracts/consumers.json'));
+import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
+const REPO=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const ev=JSON.parse(fs.readFileSync('/tmp/domain_evidence.json','utf8'));
+const registry=JSON.parse(fs.readFileSync(path.join(REPO,'contracts/consumers.json'),'utf8'));
 const TODAY='2026-09-03';
 function regDomain(p){const m=(p||'').match(/backend\/src\/([^/]+)/);return m&&m[1];}
 const reg={};for(const c of registry.consumers){const d=regDomain(c.path);if(!d)continue;for(const e of ((c.consumes||{}).events||[]))(reg[d]||=new Set()).add(e);}

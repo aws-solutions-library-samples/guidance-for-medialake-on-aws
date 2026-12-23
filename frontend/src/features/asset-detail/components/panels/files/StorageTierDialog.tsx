@@ -70,7 +70,6 @@ export function StorageTierDialog({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    setPreview(null);
     tierMutation
       .mutateAsync({ selector, includeDerived, dryRun: true, representationId })
       .then((data) => {
@@ -82,6 +81,8 @@ export function StorageTierDialog({
       });
     return () => {
       cancelled = true;
+      // The next run (or a close) starts from an empty preview.
+      setPreview(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectorKey captures every input
   }, [isOpen, selectorKey]);

@@ -89,6 +89,50 @@ and the panel shows how many are queued so far. **Show objects** lists the first
 200 with **Retry** for each. The run's counts update as objects recover, and the
 panel closes once none are left.
 
+## Connect a Google Cloud Storage bucket or an Azure Blob Storage container
+
+These two connector types copy your objects into a bucket Media Lake makes for the
+connector (its *landing bucket*) and register each copy as an asset. Media Lake never
+writes to or deletes from your storage, and it stores no cloud key: it signs in with a
+short-lived identity that your side trusts. A platform administrator must first turn on
+the deploy setting `connectors.outbound_identity_federation`.
+
+1. Open **Settings → Storage Connectors**, click **New Connector** and choose
+   **Google Cloud Storage** or **Azure Blob Storage**.
+2. Fill in where the media lives. For Google: **Project ID**, **Project number** and
+   **Bucket**. For Azure: **Directory (tenant) ID**, **Storage account** and **Container**.
+   **Include** and **Exclude** patterns, **When an object is deleted** (keep the asset or
+   move it to the trash) and the **Full check** schedule are optional.
+3. Click **Create**. The connector shows **Waiting for setup** and takes in nothing yet.
+4. Open the connector. The **Set up your side** panel lists the steps:
+   - **Get the template**. For Azure, **Download the template**: a file for the Azure
+     portal's *Deploy a custom template* page with Media Lake's values filled in. For
+     Google, the panel names the Terraform folder to deploy and the values to give it.
+   - **Make a new key**. The key is shown once; copy it, and wait one minute before you
+     deploy.
+   - Deploy the template in your own cloud account and paste the key into its hidden
+     field. On Azure the subscription needs the `Microsoft.Storage` resource provider
+     registered.
+   - If the panel lists outputs (Azure: **Client ID**), copy them from your deployment
+     and click **Save**.
+   - Click **Check connection**. Media Lake signs in to your side, reads the source and
+     looks for events. When it passes, the connector becomes **Active**.
+5. Under **Before the first copy**, click **Count objects** to see how much is there,
+   then **Start copy**. Your cloud provider bills you for data leaving it.
+
+From then on a new or changed object becomes an asset within seconds, and the full check
+(daily by default) catches anything an event missed. What to expect:
+
+- Each asset's **Details** shows an **Original** location: where the object lives in your
+  cloud, and whether it is still there.
+- New bytes at the same name make a new version of the same asset. A change that leaves
+  the bytes alone (an Azure metadata change, the same file uploaded again) copies nothing.
+- A rename or move in your cloud makes a new asset; the old one is marked removed.
+- Azure page blobs, append blobs and blobs in the archive tier are not copied; each is
+  recorded as skipped, with the reason.
+- Deleting the connector leaves the copies and the landing bucket. Remove your own
+  deployment in your cloud account yourself.
+
 ## Read the connectors page
 
 - The chips above the grid count **healthy**, **degraded** and **error**
@@ -185,6 +229,22 @@ the media begins. A source or cut whose media is all gone shows **No longer in t
 store** instead of the player, and its card shows **Not in store**. The asset and
 its analysis results are kept. The connector's sources list shows **Available
 from** for each watched source.
+
+### When the times do not match the picture
+
+A TAMS store stamps each piece of media with a time. The TAMS standard is TAI, which
+runs 37 seconds ahead of UTC, and some stores stamp UTC instead. **Store clock** in
+the connector's settings says which one this store uses: **TAI (TAMS standard)**, the
+default, or **UTC (Unix time)**. Choose UTC when the times on a live source's page
+are 37 seconds behind the picture.
+
+**Clock offset (seconds)** is for a store whose stamps run a fixed amount early or
+late: a positive number when the times shown are behind the picture, a negative one
+when they are ahead. Leave it at 0 when they match.
+
+Each new hour of a live source starts on the real hour by this clock. Hours already
+made keep their times, and the hour open when you change the setting may overlap the
+next or miss up to the difference, once.
 
 Operators: leftover store webhooks and key rotation are covered in the TAMS
 webhooks runbook in the repository's knowledge base

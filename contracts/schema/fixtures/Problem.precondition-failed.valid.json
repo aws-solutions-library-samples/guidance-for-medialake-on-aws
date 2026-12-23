@@ -1,7 +1,7 @@
 {
   "error": {
     "code": "SCHEMA-060",
-    "message": "If-Match is stale; re-read the profile and retry.",
+    "message": "If-Match is stale; re-read the block and retry.",
     "details": {
       "expectedRevision": 4,
       "suppliedRevision": 3

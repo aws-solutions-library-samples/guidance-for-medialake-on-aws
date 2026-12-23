@@ -56,7 +56,13 @@ vi.mock('@aws-lambda-powertools/metrics', () => ({
     MetricUnit: { Count: 'Count' },
 }));
 
-const { handler } = await import('../../workers/async-job-dlq/index.js');
+const { handler: middyHandler } = await import('../../workers/async-job-dlq/index.js');
+// The middy-wrapped handler takes `{ signal }` as its third argument, not a callback.
+const handler = (
+    event: Parameters<typeof middyHandler>[0],
+    context: Parameters<typeof middyHandler>[1],
+    _callback?: unknown,
+) => middyHandler(event, context, { signal: new AbortController().signal });
 
 const payload = {
     jobId: 'job-1',

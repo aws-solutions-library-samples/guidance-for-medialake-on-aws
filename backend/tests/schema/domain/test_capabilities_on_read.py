@@ -7,8 +7,8 @@ the blocks directly:
 * a tenant's own `scope=entity` block is a resolvable type (a template-imported type was
   missing from the stored projection, which only enumerated legacy schema records);
 * an archived type drops, a deprecated one is flagged;
-* the asset family carries the asset fields the tenant's asset profiles compose — not the
-  segment lanes, and not the representation-only embedded facets;
+* the asset family carries the fields of the asset blocks that apply — not the segment
+  lanes, and not the representation-only embedded facets;
 * there is no representation family until a representation-scope block exists;
 * the route serves what it built, with the document's own hash as its ETag.
 
@@ -24,9 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from domain.capabilities import build_capabilities_document, compute_document_hash
 from domain.catalog import (
-    PROFILES,
     SYSTEM_BLOCKS,
-    block_by_id,
     block_by_namespace,
     field_by_id,
     field_by_name,
@@ -125,8 +123,8 @@ class TestEntityTypesComeFromEntityBlocks:
         assert "human_person" not in rendered
 
 
-class TestTheAssetFamilyIsComposed:
-    def test_it_carries_mounted_asset_fields(self, repository):
+class TestTheAssetFamilyIsBuiltFromBlocks:
+    def test_it_carries_the_asset_block_fields(self, repository):
         keys = _document(repository)["resolvableTypes"]["asset"]["keys"]
         for name in ("title", "description", "tags", "duration", "width", "codec"):
             assert name in keys, name
@@ -155,16 +153,10 @@ class TestTheAssetFamilyIsComposed:
         """EXIF `cameraMake`-style tags describe a rendition, and their read-only `title`
         would otherwise shadow the asset's editable one."""
         keys = _document(repository)["resolvableTypes"]["asset"]["keys"]
-        whole = {
-            mount.block_id
-            for profile in PROFILES
-            for mount in profile.mounts
-            if block_by_id(mount.block_id).scope == "asset"
-        }
         whole_names = {
             field_by_id(fid).name
             for block in SYSTEM_BLOCKS
-            if block.block_id in whole
+            if block.scope == "asset" and block.plane == "asset"
             for fid in block.field_ids
         }
         exif = block_by_namespace("embedded.exif")
@@ -174,30 +166,78 @@ class TestTheAssetFamilyIsComposed:
         )
         assert not exif_only & set(keys)
 
-    def test_a_broken_profile_does_not_hide_the_others(self, repository):
-        port = BlockCapabilitiesPort(repository)
-        real = port._compile
+    def test_a_block_that_does_not_resolve_does_not_hide_the_others(self, repository):
+        import infra.block_capabilities as module
+
+        real = module.resolve_block_major
         calls = {"n": 0}
 
-        def _flaky(tenant_id, profile):
+        def _flaky(block, version):
             calls["n"] += 1
             if calls["n"] == 1:
-                raise RuntimeError("unreadable mount")
-            return real(tenant_id, profile)
+                raise RuntimeError("unreadable block")
+            return real(block, version)
 
-        with patch.object(port, "_compile", side_effect=_flaky):
+        port = BlockCapabilitiesPort(repository)
+        with patch.object(module, "resolve_block_major", side_effect=_flaky):
             names = {f.name for f in port.resolve_asset_fields(_TENANT)}
-        assert "title" in names
+        assert len(names) > 5
+
+    def test_it_narrows_to_the_blocks_that_apply_to_a_media_type(self, repository):
+        port = BlockCapabilitiesPort(repository)
+        everything = {f.name for f in port.resolve_asset_fields(_TENANT)}
+        video = {f.name for f in port.resolve_asset_fields(_TENANT, media_type="video")}
+        image = {f.name for f in port.resolve_asset_fields(_TENANT, media_type="image")}
+        # `technical.video` applies to video only; `technical.image` to image only.
+        # `technical.general` applies to every media type and carries `duration`.
+        video_only = {
+            field_by_id(fid).name for fid in block_by_namespace("technical.video").field_ids
+        } - {
+            field_by_id(fid).name
+            for ns in ("technical.image", "technical.general")
+            for fid in block_by_namespace(ns).field_ids
+        }
+        assert video_only and video_only <= video and not video_only & image
+        assert video <= everything and image <= everything
+
+    def test_a_block_that_applies_to_every_media_type_appears(self, repository):
+        """`editorial.interviews-committed` has an empty `applies_to`, so it shows for every
+        media type."""
+        names = {f.name for f in BlockCapabilitiesPort(repository).resolve_asset_fields(_TENANT)}
+        committed = {
+            field_by_id(fid).name
+            for fid in block_by_namespace("editorial.interviews-committed").field_ids
+        }
+        assert committed <= names
+
+    def test_a_segment_plane_block_stays_out_of_every_narrowing(self, repository):
+        port = BlockCapabilitiesPort(repository)
+        shots = {field_by_id(fid).name for fid in block_by_namespace("video.shots").field_ids} - {
+            field_by_id(fid).name for fid in block_by_namespace("descriptive.base").field_ids
+        }
+        for media_type in (None, "video"):
+            names = {f.name for f in port.resolve_asset_fields(_TENANT, media_type=media_type)}
+            assert not shots & names
 
 
 class TestTheRepresentationFamily:
     def test_the_seeded_embedded_facets_populate_it(self, repository):
-        """The image profile mounts `embedded.exif`, a representation-scope block, so its
-        fields are listed for renditions rather than for the asset."""
+        """`embedded.exif` is a representation-scope block, so its fields are listed for
+        renditions rather than for the asset."""
         family = _document(repository)["resolvableTypes"]["representation"]
         exif = block_by_namespace("embedded.exif")
         exif_names = {field_by_id(fid).name for fid in exif.field_ids}
         assert exif_names & set(family["keys"])
+
+    def test_it_narrows_by_media_type_and_leaves_the_keys_contract_alone(self, repository):
+        port = BlockCapabilitiesPort(repository)
+        image = {f.name for f in port.resolve_representation_fields(_TENANT, media_type="image")}
+        audio = {f.name for f in port.resolve_representation_fields(_TENANT, media_type="audio")}
+        exif = {field_by_id(fid).name for fid in block_by_namespace("embedded.exif").field_ids}
+        id3 = {field_by_id(fid).name for fid in block_by_namespace("embedded.id3").field_ids}
+        assert exif <= image
+        assert id3 <= audio
+        assert (exif - id3) and not (exif - id3) & audio
 
     def test_a_port_that_reports_fields_gets_one(self, repository):
         from domain.capabilities import CapabilityField
@@ -212,33 +252,72 @@ class TestTheRepresentationFamily:
         assert set(family["keys"]) == {"id", "make"}
 
 
+def _route(repository: RecordRepository, query: dict[str, str] | None = None) -> dict[str, Any]:
+    """Call ``GET /schemas/capabilities`` through the app with ``query``."""
+    from api.app import app
+    from api.routes import capabilities
+
+    ctx = MagicMock(tenant_id=_TENANT, metadata_grants=[], metadata_grants_json="")
+    event = {
+        "httpMethod": "GET",
+        "path": "/schemas/capabilities",
+        "resource": "/schemas/capabilities",
+        "headers": {},
+        "queryStringParameters": query,
+        "pathParameters": None,
+        "body": None,
+        "isBase64Encoded": False,
+        "requestContext": {"stage": "test", "requestId": "r", "identity": {}},
+    }
+    with (
+        patch.object(capabilities, "_repository", repository),
+        patch.object(capabilities, "get_current_context", return_value=ctx),
+    ):
+        return app.resolve(event, MagicMock())
+
+
+def _namespace_names(namespace: str) -> set[str]:
+    return {field_by_id(fid).name for fid in block_by_namespace(namespace).field_ids}
+
+
 class TestTheRouteServesWhatItBuilt:
     def test_the_etag_is_the_built_document_hash(self, repository):
-        from api.app import app
-        from api.routes import capabilities
-
-        ctx = MagicMock(tenant_id=_TENANT, metadata_grants=[], metadata_grants_json="")
-        event = {
-            "httpMethod": "GET",
-            "path": "/schemas/capabilities",
-            "resource": "/schemas/capabilities",
-            "headers": {},
-            "queryStringParameters": None,
-            "pathParameters": None,
-            "body": None,
-            "isBase64Encoded": False,
-            "requestContext": {"stage": "test", "requestId": "r", "identity": {}},
-        }
-        with (
-            patch.object(capabilities, "_repository", repository),
-            patch.object(capabilities, "get_current_context", return_value=ctx),
-        ):
-            result = app.resolve(event, MagicMock())
+        result = _route(repository)
         body = json.loads(result["body"])
         expected = compute_document_hash(_document(repository), _TENANT)
         assert result["statusCode"] == 200
         assert body["meta"]["contentHash"] == expected
         assert "person" in body["data"]["resolvableTypes"]
+
+    def test_media_type_narrows_the_asset_family(self, repository):
+        """`?mediaType=` reaches the builder: `technical.video` fields show for video and
+        not for image, and the two documents hash differently."""
+        video_only = _namespace_names("technical.video") - (
+            _namespace_names("technical.image") | _namespace_names("technical.general")
+        )
+        assert video_only
+
+        video = _route(repository, {"mediaType": "video"})
+        image = _route(repository, {"mediaType": "image"})
+        assert video["statusCode"] == image["statusCode"] == 200
+        video_body, image_body = json.loads(video["body"]), json.loads(image["body"])
+        video_keys = set(video_body["data"]["resolvableTypes"]["asset"]["keys"])
+        image_keys = set(image_body["data"]["resolvableTypes"]["asset"]["keys"])
+        assert video_only <= video_keys
+        assert not video_only & image_keys
+        assert video_body["meta"]["contentHash"] != image_body["meta"]["contentHash"]
+
+    @pytest.mark.parametrize("bad", ["videos", "VIDEO", "proxy/video"])
+    def test_an_unknown_media_type_is_422_not_the_unnarrowed_document(self, repository, bad):
+        result = _route(repository, {"mediaType": bad})
+        assert result["statusCode"] == 422
+        assert json.loads(result["body"])["error"]["field"] == "mediaType"
+
+    @pytest.mark.parametrize("bad", ["proxy", "nonsense/video"])
+    def test_an_unknown_purpose_is_422_naming_the_parameter(self, repository, bad):
+        result = _route(repository, {"purpose": bad})
+        assert result["statusCode"] == 422
+        assert json.loads(result["body"])["error"]["field"] == "purpose"
 
 
 class TestTheStoredProjectionIsGone:
@@ -247,11 +326,12 @@ class TestTheStoredProjectionIsGone:
         assert not (_SCHEMA_SRC / "infra" / "capabilities_store.py").exists()
 
     def test_no_repository_reads_or_writes_a_capabilities_record(self):
-        legacy = pytest.importorskip("infra.repositories")
+        # ``infra.repositories`` (the legacy SchemaRepository) is gone from src, so its half
+        # of this check was an importorskip that always skipped. What is left is the
+        # current repository.
         for name in (
             "get_capabilities_record",
             "get_capabilities_content_hash",
             "put_capabilities_record",
         ):
-            assert not hasattr(legacy.SchemaRepository, name), name
             assert not hasattr(RecordRepository, name), name

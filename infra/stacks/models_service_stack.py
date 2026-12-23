@@ -304,9 +304,6 @@ class ModelsServiceStack(Stack):
                 cold_retention_days=props.cold_retention_days,
                 cold_partition_granularity=props.cold_partition_granularity,
                 working_artifact_expiration_days=props.working_artifact_expiration_days,
-                # Resolved here rather than passed in: a bucket NAME does not
-                # justify a cross-stack dependency on DataPlaneStack, and the
-                # deploy-time SSM reference keeps the two independently deployable.
                 uploads_bucket_name=(
                     props.uploads_bucket_name
                     or ssm.StringParameter.value_for_string_parameter(

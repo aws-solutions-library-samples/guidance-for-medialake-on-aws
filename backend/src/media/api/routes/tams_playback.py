@@ -159,6 +159,14 @@ def _json(body: Any, link: str | None = None, *, cache_control: str = _CACHE_CON
     )
 
 
+def _nanos(value: Any) -> int | None:
+    """A timeline time (decimal-string nanoseconds) as an int, or ``None``."""
+    try:
+        return None if value in (None, "") else int(str(value))
+    except ValueError:
+        return None
+
+
 def _viewer() -> str:
     headers = app.current_event.headers or {}
     return next((str(v) for k, v in headers.items() if k.lower() == "authorization" and v), "")
@@ -238,7 +246,10 @@ class _Asset(PlaybackScope):
         if not authorization.strip():
             raise ScopeError(401, "UNAUTHORIZED", "Playback needs the viewer's token")
         self.tenant_id = require_tenant_id(get_current_context())
-        asset = source_reads.fetch_viewer_asset(asset_id, authorization)
+        # A call through the agent gateway names its user by its run, not its token.
+        run_id = source_reads.run_id_of(app.current_event.headers)
+        asset = source_reads.fetch_viewer_asset(asset_id, authorization, run_id)
+        self.asset_id = asset_id
         self.connector_id = str(asset.get("connectorId") or "")
         self.source_ref = str(asset.get("sourceRef") or "")
         if not self.connector_id or not self.source_ref:
@@ -250,6 +261,8 @@ class _Asset(PlaybackScope):
         #: timeline end.
         self.open = timeline.get("end") is None
         self.closed = self.scope.end is not None and not self.open
+        #: How far the asset's media reaches (ns), or ``None`` before the first report.
+        self.head = _nanos(timeline.get("head"))
 
     def store_get(
         self, path: str, params: dict[str, str] | None = None, *, closed: bool

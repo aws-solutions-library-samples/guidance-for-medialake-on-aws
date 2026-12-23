@@ -200,8 +200,12 @@ class FakePlatformHttp:
             merged["availableFrom"] = str(min(value, head if end is None else int(end)))
         elif previous is None:
             merged["availableFrom"] = str(start)
+        # ``clock`` and ``reportInterval`` follow every write that names them (the
+        # assets service keeps the newest); the other two are set once.
         for wire in ("segmentDuration", "windowSeconds", "clock", "reportInterval"):
-            if body.get(wire) is not None and (wire == "reportInterval" or wire not in merged):
+            if body.get(wire) is not None and (
+                wire in ("reportInterval", "clock") or wire not in merged
+            ):
                 merged[wire] = deepcopy(body[wire])
         asset["mediaTimeline"] = merged
         return _ok({"assetId": asset["assetId"], "mediaTimeline": deepcopy(merged)})
@@ -351,8 +355,15 @@ def tams_world(
     every_seconds: int = 60,
     segment_seconds: int = 6,
     write_scopes: str = "tams-api/read tams-api/write tams-api/delete",
+    clock: Mapping[str, Any] | None = None,
 ) -> TamsWorld:
-    """A muxed (or split) watched Source, its connector and its source asset (no timeline)."""
+    """A muxed (or split) watched Source, its connector and its source asset (no timeline).
+
+    ``clock`` is the watched source's clock as its connector's worker stamps it. The
+    default is a store that stamps Unix time, so derived ranges fall on the world's own
+    whole minutes; pass ``{"kind": "epoch_tai"}`` for a standard TAMS store, whose ranges
+    start 37 s later on its timeline.
+    """
     from shared_utilities.tams.rendition_fixtures import (
         AUDIO,
         AUDIO_PARAMS,
@@ -443,6 +454,7 @@ def tams_world(
         },
         playingExternalId=root,
         playingFlowIds=playing,
+        clock=dict(clock) if clock is not None else {"kind": "epoch_utc"},
         **({"writeSince": str(WORLD_T0 * NS)} if write_back else {}),
     )
     platform.add_asset("src-asset", sourceRef=watched, connectorId=connector_id)

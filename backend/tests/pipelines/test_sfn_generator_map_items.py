@@ -96,24 +96,21 @@ class TestMapItemsCompilation:
         assert states["fan_out__finalize"]["Type"] == "Task"
         assert states["fan_out__finalize"]["Next"] == "collect"
 
-    def test_error_handler_fail_state_is_emitted(self):
-        """The chain's Catch blocks target an EMITTED Fail state.
+    def test_the_chain_has_no_catch_so_resume_restarts_the_failed_state(self):
+        """No state of the chain catches into a Fail state, and no Catch target dangles.
 
-        Regression: ``_has_catch_handler`` omitted ``map_items`` so every
-        Catch in the prepare → Map → finalize chain pointed at a
-        ``Handle_{id}_Error`` state that was never generated —
-        CreateStateMachine rejected the definition with
-        MISSING_TRANSITION_TARGET on the first live map deploy.
+        The chain used to catch into ``Handle_{id}_Error`` (a missing handler once made
+        CreateStateMachine reject the definition). A redrive restarts at the state that
+        failed last, so that ``Fail`` state also made every Resume fail again. A failure
+        now ends the run at the chain's own prepare, Map or finalize state.
         """
-        asl = self._compile()
-        states = asl["States"]
-        handler = states["Handle_n_map_Error"]
-        assert handler["Type"] == "Fail"
-        # No Catch target anywhere may dangle.
-        catches = [catch["Next"] for state in states.values() for catch in state.get("Catch", [])]
-        assert catches, "map chain must carry Catch blocks"
-        for target in catches:
-            assert target in states
+        states = self._compile()["States"]
+        assert not [n for n, s in states.items() if s["Type"] == "Fail"]
+        for state in states.values():
+            for catch in state.get("Catch", []):
+                assert catch["Next"] in states
+                assert states[catch["Next"]]["Type"] != "Fail"
+        assert "Catch" not in states["fan_out"]
 
     def test_prepare_lifts_only_the_bounded_control_block(self):
         asl = self._compile()

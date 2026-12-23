@@ -24,8 +24,11 @@ Design goals:
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -38,6 +41,7 @@ from shared_utilities.runtime_registry import (
     RESOURCE_SK_PREFIX,
     ResourceType,
     deletion_order_for,
+    is_keep_only,
     split_event_rule_arn,
 )
 
@@ -108,6 +112,9 @@ class SweepResult:
     failed: list[dict[str, str]] = field(default_factory=list)
     scanned_tables: list[str] = field(default_factory=list)
     missing_tables: list[str] = field(default_factory=list)
+    #: Keep-only rows (see ``runtime_registry.KEEP_ONLY_TYPES``): listed, never deleted,
+    #: their registry rows left in place. Neither a deletion nor a failure.
+    kept: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def status(self) -> str:
@@ -124,6 +131,7 @@ class SweepResult:
             "deleted": self.deleted,
             "already_absent": self.already_absent,
             "failed": self.failed,
+            "kept": self.kept,
             "scanned_tables": self.scanned_tables,
             "missing_tables": self.missing_tables,
         }
@@ -189,6 +197,12 @@ def _sort_by_deletion_order(items: Iterable[dict[str, Any]]) -> list[dict[str, A
 #: ``failed`` and names the endpoint.
 ENDPOINT_DELETE_WAIT_SECONDS = 300
 ENDPOINT_DELETE_POLL_SECONDS = 10
+
+#: Third-party provider resources are deleted over HTTPS with
+#: the tenant's provider key. Defaults; a row's ``extra.endpoint`` overrides the base.
+HIGGSFIELD_BASE_URL = "https://platform.higgsfield.ai"
+ELEVENLABS_BASE_URL = "https://api.elevenlabs.io"
+PROVIDER_DELETE_TIMEOUT_SECONDS = 20
 
 #: Error codes SageMaker and Application Auto Scaling use for "no such
 #: resource" that the shared not-found set does not cover. Kept separate from
@@ -309,6 +323,13 @@ class ResourceDeleter:
         resource_type = item.get("resource_type", "")
         physical_id = item.get("physical_id", "")
         extra = item.get("extra", {}) or {}
+        if is_keep_only(resource_type):
+            # Defence in depth: ``sweep_items`` never calls this for a keep-only row, and
+            # there is no deleter to dispatch to. A caller that does is refused.
+            raise ValueError(
+                f"{resource_type} {physical_id!r} is keep-only: it is recorded and listed, "
+                "never deleted"
+            )
         # Each row is deleted in the region it was created in (satellite rows
         # carry another region); rows without one use the sweeper's region.
         # Not thread-safe: this is per-row state on the instance.
@@ -331,6 +352,10 @@ class ResourceDeleter:
             ResourceType.GATEWAY_TARGET.value: self._delete_gateway_target,
             ResourceType.CREDENTIAL_PROVIDER.value: self._delete_credential_provider,
             ResourceType.REKOGNITION_COLLECTION.value: self._delete_rekognition_collection,
+            ResourceType.HIGGSFIELD_CUSTOM_REFERENCE.value: (
+                self._delete_higgsfield_custom_reference
+            ),
+            ResourceType.ELEVENLABS_VOICE.value: self._delete_elevenlabs_voice,
             ResourceType.ECS_TASK_DEFINITION.value: self._delete_ecs_task_definition,
             ResourceType.BEDROCK_DATA_SOURCE.value: self._delete_bedrock_data_source,
             ResourceType.BEDROCK_KNOWLEDGE_BASE.value: self._delete_bedrock_knowledge_base,
@@ -713,6 +738,55 @@ class ResourceDeleter:
             return False
         return True
 
+    # -- third-party provider resources ---------------
+
+    def _provider_api_key(self, resource_type: str, physical_id: str, extra) -> str:
+        """The tenant's provider API key, read from the Integration secret in ``extra``.
+
+        ``extra.secret_arn`` is REQUIRED: the resource lives on the provider's
+        platform under that key and nothing else can delete it. The type is ordered
+        before ``secret`` so the key is still there to read.
+        """
+        secret_arn = (extra or {}).get("secret_arn")
+        if not secret_arn:
+            raise ValueError(
+                f"{resource_type} {physical_id!r} has no extra.secret_arn; a provider "
+                "resource is deleted with the tenant's provider key and cannot be "
+                "deleted without the Integration secret that holds it"
+            )
+        response = self._client("secretsmanager").get_secret_value(SecretId=secret_arn)
+        values = json.loads(response.get("SecretString") or "{}")
+        api_key = values.get("apiKey") or values.get("api_key")
+        if not api_key:
+            raise ValueError(f"Integration secret for {physical_id!r} carries no apiKey")
+        return str(api_key)
+
+    def _provider_delete(self, url: str, headers: dict[str, str]) -> bool:
+        """``DELETE url``; True when accepted, False when the provider says it is gone."""
+        request = urllib.request.Request(url, headers=headers, method="DELETE")
+        try:
+            with urllib.request.urlopen(request, timeout=PROVIDER_DELETE_TIMEOUT_SECONDS):
+                return True
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return False
+            raise
+
+    def _delete_higgsfield_custom_reference(self, item, physical_id, extra) -> bool:
+        """Delete a Higgsfield custom reference (``DELETE /v1/custom-references/{id}``)."""
+        api_key = self._provider_api_key("higgsfield_custom_reference", physical_id, extra)
+        base = ((extra or {}).get("endpoint") or HIGGSFIELD_BASE_URL).rstrip("/")
+        return self._provider_delete(
+            f"{base}/v1/custom-references/{physical_id}",
+            {"Authorization": f"Key {api_key}"},
+        )
+
+    def _delete_elevenlabs_voice(self, item, physical_id, extra) -> bool:
+        """Delete an ElevenLabs voice (``DELETE /v1/voices/{voice_id}``)."""
+        api_key = self._provider_api_key("elevenlabs_voice", physical_id, extra)
+        base = ((extra or {}).get("endpoint") or ELEVENLABS_BASE_URL).rstrip("/")
+        return self._provider_delete(f"{base}/v1/voices/{physical_id}", {"xi-api-key": api_key})
+
     def _delete_bedrock_data_source(self, item, physical_id, extra) -> bool:
         """Delete a data source attached to a Bedrock Knowledge Base.
 
@@ -1069,6 +1143,15 @@ def sweep_items(
             logger.info("Skipping protected resource", extra={"physical_id": physical_id})
             continue
 
+        if is_keep_only(resource_type):
+            # Listed, never deleted; its row stays so the next listing still shows it.
+            result.kept.append({"resource_type": resource_type, "physical_id": physical_id})
+            logger.info(
+                "Keeping a keep-only runtime resource",
+                extra={"resource_type": resource_type, "physical_id": physical_id},
+            )
+            continue
+
         try:
             really_deleted = deleter.delete(item)
             record = {"resource_type": resource_type, "physical_id": physical_id}
@@ -1197,6 +1280,10 @@ class ResourceProbe:
             ResourceType.LOG_GROUP.value: lambda: self._probe_log_group(physical_id),
             ResourceType.CLOUDWATCH_ALARM.value: lambda: self._probe_alarm(physical_id),
             ResourceType.VECTOR_INDEX.value: lambda: self._probe_vector_index(physical_id, extra),
+            # Read-only, and the only thing the sweeper ever does with a kept bucket.
+            ResourceType.S3_BUCKET.value: lambda: self._client("s3").head_bucket(
+                Bucket=physical_id
+            ),
             ResourceType.S3_LIFECYCLE_RULE.value: lambda: self._probe_lifecycle_rule(
                 physical_id, extra
             ),
@@ -1231,6 +1318,17 @@ class ResourceProbe:
             ResourceType.AUTOSCALING_TARGET.value: lambda: self._probe_scalable_target(
                 physical_id, extra
             ),
+            ResourceType.HIGGSFIELD_CUSTOM_REFERENCE.value: lambda: self._probe_provider_resource(
+                "/v1/custom-references/",
+                HIGGSFIELD_BASE_URL,
+                physical_id,
+                extra,
+                "Authorization",
+                "Key ",
+            ),
+            ResourceType.ELEVENLABS_VOICE.value: lambda: self._probe_provider_resource(
+                "/v1/voices/", ELEVENLABS_BASE_URL, physical_id, extra, "xi-api-key", ""
+            ),
         }
         fn = probes.get(resource_type)
         if fn is None:
@@ -1255,6 +1353,28 @@ class ResourceProbe:
                 extra={"resource_type": resource_type, "physical_id": physical_id, "error": str(e)},
             )
             return "unknown"
+
+    def _probe_provider_resource(
+        self, path: str, default_base: str, physical_id: str, extra, header: str, prefix: str
+    ) -> Any:
+        """``GET`` a third-party provider resource with the tenant's key."""
+        secret_arn = (extra or {}).get("secret_arn")
+        if not secret_arn:
+            raise ValueError("no extra.secret_arn")
+        response = self._client("secretsmanager").get_secret_value(SecretId=secret_arn)
+        values = json.loads(response.get("SecretString") or "{}")
+        api_key = str(values.get("apiKey") or values.get("api_key") or "")
+        base = ((extra or {}).get("endpoint") or default_base).rstrip("/")
+        request = urllib.request.Request(
+            f"{base}{path}{physical_id}", headers={header: f"{prefix}{api_key}"}, method="GET"
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=PROVIDER_DELETE_TIMEOUT_SECONDS):
+                return True
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return False
+            raise
 
     def _probe_rule(self, item, physical_id, extra) -> Any:
         bus, name = ResourceDeleter._resolve_rule_identity(item, physical_id, extra)
@@ -1499,6 +1619,7 @@ def sweep_tables(
         combined.deleted.extend(res.deleted)
         combined.already_absent.extend(res.already_absent)
         combined.failed.extend(res.failed)
+        combined.kept.extend(res.kept)
 
     logger.info(
         "Sweep complete",

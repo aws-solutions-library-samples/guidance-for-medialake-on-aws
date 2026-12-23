@@ -24,6 +24,11 @@ export interface ContentBlock {
 }
 
 export interface ChatMessage {
+  /**
+   * A user message whose text the server keeps by reference (a part over 64 KiB): the read
+   * returns no text for it. Set only when true, by `listServerMessages`.
+   */
+  heldByReference?: boolean;
   id: string;
   role: 'user' | 'assistant' | 'system';
   /** Prose only — previews, titles, summaries. */
@@ -176,6 +181,35 @@ export interface ChatState {
    * thread is ready. Never persisted: a reload must not resend it.
    */
   pendingPrompt: { sessionId: string; text: string } | null;
+  /**
+   * The Space a launcher tile press just opened: the panel there starts on a new conversation
+   * the first time it opens. Never persisted, so a reload cannot fire it again. Cleared when that
+   * Space is left, by any explicit choice of conversation, and on a tenant or user change.
+   */
+  launchSpaceId: string | null;
+  /**
+   * The empty conversation a launch made, until its first send. Never persisted. A later launch
+   * reuses it, so presses with no message leave one empty conversation, not a pile.
+   */
+  launchEmptyId: string | null;
+  /**
+   * The conversations that exist in this page only, by id, with the title the server create will
+   * carry. A launch's new conversation is one until its first send: nothing is asked of the
+   * server for it (no create, no history, no rename, no delete), and it is left out of the lists
+   * of other screens. Never persisted; emptied on a tenant or user change.
+   */
+  localOnly: Record<string, string>;
+  /**
+   * Local-only conversations a message was sent in. They are listed (the typed message lives in
+   * them, so a failed first create must not hide it), though the server still has no row.
+   */
+  sendAttempted: string[];
+  /**
+   * The page was loaded while an untouched local conversation was the active one (only that fact
+   * is kept in the browser, never the id). The panel then starts a fresh one, not an older
+   * conversation. Cleared by any choice of conversation.
+   */
+  reloadDraft: boolean;
 }
 
 /**
@@ -194,6 +228,25 @@ export interface ChatActions {
   createSession: (title?: string) => string;
   /** Select a chat session */
   selectSession: (sessionId: string) => void;
+  /** Make no session active and drop the transcript on screen (the session is kept). */
+  clearActiveSession: () => void;
+  /** A launcher tile for this Space was pressed: its panel starts on a new conversation. */
+  markLaunch: (spaceId: string) => void;
+  /** Drop the launch mark (the Space was left, or the user chose a conversation). */
+  clearLaunch: () => void;
+  /** A message was sent in this conversation: a later launch must not reuse it as empty. */
+  noteSent: (sessionId: string) => void;
+  /**
+   * Show the conversation a launch starts on: the empty one a past launch made when it is still
+   * empty, else a new one. Touches no other conversation, cache or waiting prompt.
+   */
+  openLaunchConversation: () => string;
+  /**
+   * Make sure the conversation is on the server before a run starts in it. A local-only one is
+   * created now, with its title, and then stops being local-only; a failure leaves it local so
+   * the next send tries again. Any other conversation: the usual create, which is a no-op once made.
+   */
+  ensureSessionOnServer: (sessionId: string) => Promise<void>;
   /** Delete a chat session */
   deleteSession: (sessionId: string) => void;
   /** Rename a chat session */

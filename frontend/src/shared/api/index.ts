@@ -180,10 +180,8 @@ export type {
  * This module provides specialized factories for API patterns that go beyond
  * simple REST CRUD operations. Use these when your API requires:
  *
- * - **Nested Sub-Resources**: Resources scoped to a parent (e.g., `/chats/{id}/messages`)
  * - **Action Endpoints**: Custom operations on resources (e.g., `/assets/{id}:publish`)
  * - **Batch Operations**: Process multiple items in one request (e.g., `POST /assets/batch`)
- * - **POST Search**: Complex search with JSON body (e.g., `POST /assets/search`)
  * - **Complex Filters**: Advanced operators (e.g., `?filter[size][gte]=1000000`)
  * - **Dynamic Path Templates**: Multiple path parameters (e.g., `/models/{provider}/{id}`)
  *
@@ -200,14 +198,6 @@ export type {
  *
  * @example
  * ```ts
- * // Nested resources (messages under chat sessions)
- * const messageHooks = createNestedResourceHooks({
- *   name: 'Message',
- *   parentPath: 'chats',
- *   resourcePath: 'messages',
- *   keys: createNestedQueryKeys('messages', 'chats'),
- * });
- *
  * // Action endpoints (publish asset)
  * const usePublishAsset = createFlexibleActionMutation({
  *   name: 'PublishAsset',
@@ -224,15 +214,6 @@ export type {
  *   .build();
  * ```
  */
-export {
-  // Nested Resources
-  createNestedResourceHooks,
-  createNestedQueryKeys,
-  type NestedResourceConfig,
-  type NestedResourceHooks,
-  type NestedQueryKeyFactory,
-} from './createNestedResourceHooks';
-
 export {
   // Action Endpoints
   createActionMutation as createFlexibleActionMutation,
@@ -255,17 +236,6 @@ export {
   type BatchDeleteResponse,
   type FailureDetail,
 } from './createBatchOperation';
-
-export {
-  // Search Hooks
-  createSearchHook,
-  buildSearchRequest,
-  searchPatterns,
-  type SearchConfig,
-  type SearchRequest,
-  type SortConfig,
-  type PaginationConfig,
-} from './createSearchHook';
 
 export {
   // Path Templates

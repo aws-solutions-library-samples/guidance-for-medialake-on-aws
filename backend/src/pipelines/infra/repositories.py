@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -96,6 +97,11 @@ _NULLABLE_DEFINITION_ATTRS: tuple[str, ...] = (
     "owner_id",
     "source_template_id",
     "source_template_version",
+    # The pipeline's run-as (``domain.run_as``). REMOVEd when cleared: the custom
+    # authorizer reads these two attributes on every collections call a node makes.
+    "run_as_kind",
+    "run_as_id",
+    "run_as_set_by",
 )
 
 #: Attributes :meth:`PipelineRepository.update` must NEVER write. The Deploy
@@ -214,6 +220,9 @@ def _pipeline_to_item(tenant_id: str, pipeline: Pipeline) -> dict[str, Any]:
         item["project_id"] = pipeline.project_id
     if pipeline.owner_id:
         item["owner_id"] = pipeline.owner_id
+    for run_as_attr in ("run_as_kind", "run_as_id", "run_as_set_by"):
+        if getattr(pipeline, run_as_attr):
+            item[run_as_attr] = getattr(pipeline, run_as_attr)
 
     # Governance tags. Always emitted, so the stored list is
     # exactly the model's (an empty list included).
@@ -1656,6 +1665,17 @@ def _metered_unit_list(value: Any) -> list[dict[str, Any]] | None:
     return records or None
 
 
+class StaleExecutionEvent(Exception):
+    """An event of an earlier redrive attempt reached a row that has moved on."""
+
+    def __init__(self, execution_id: str, event_redrive_count: int) -> None:
+        super().__init__(
+            f"Execution {execution_id}: event of redrive attempt {event_redrive_count} is stale"
+        )
+        self.execution_id = execution_id
+        self.event_redrive_count = event_redrive_count
+
+
 class ExecutionRepository:
     """DynamoDB repository for execution records.
 
@@ -1700,6 +1720,71 @@ class ExecutionRepository:
 
         return execution
 
+    def record_run_starter(
+        self, tenant_id: str, execution_id: str, pipeline_id: str, user_id: str
+    ) -> None:
+        """Write the person who started a run onto its row, creating the row if needed.
+
+        Called BEFORE the run starts. The custom authorizer reads ``started_by_user_id``
+        to decide whose collections a node of this run reaches (design: pipeline-run-as).
+        Written once (``if_not_exists``), with the identity keys, so the row exists
+        whichever writer arrives first and nothing later can replace the starter.
+        """
+        self._table.update_item(
+            Key={"PK": self._pk(tenant_id), "SK": self._exec_sk(execution_id)},
+            UpdateExpression=(
+                "SET #eid = if_not_exists(#eid, :eid), #tid = if_not_exists(#tid, :tid), "
+                "#pid = if_not_exists(#pid, :pid), #type = if_not_exists(#type, :type), "
+                "#sbu = if_not_exists(#sbu, :sbu)"
+            ),
+            ExpressionAttributeNames={
+                "#eid": "execution_id",
+                "#tid": "tenant_id",
+                "#pid": "pipeline_id",
+                "#type": "type",
+                "#sbu": "started_by_user_id",
+            },
+            ExpressionAttributeValues={
+                ":eid": execution_id,
+                ":tid": tenant_id,
+                ":pid": pipeline_id,
+                ":type": "EXECUTION",
+                ":sbu": user_id,
+            },
+        )
+
+    def record_run_root(
+        self, tenant_id: str, execution_id: str, pipeline_id: str, root_execution_id: str
+    ) -> None:
+        """Write the run at the top of a run's chain onto its row, BEFORE the run starts.
+
+        A child of the run reads it (the trigger worker's ``_root_execution_id``) and is
+        refused when it is missing. Written once, with the identity keys, like
+        :meth:`record_run_starter`.
+        """
+        self._table.update_item(
+            Key={"PK": self._pk(tenant_id), "SK": self._exec_sk(execution_id)},
+            UpdateExpression=(
+                "SET #eid = if_not_exists(#eid, :eid), #tid = if_not_exists(#tid, :tid), "
+                "#pid = if_not_exists(#pid, :pid), #type = if_not_exists(#type, :type), "
+                "#rex = if_not_exists(#rex, :rex)"
+            ),
+            ExpressionAttributeNames={
+                "#eid": "execution_id",
+                "#tid": "tenant_id",
+                "#pid": "pipeline_id",
+                "#type": "type",
+                "#rex": "root_execution_id",
+            },
+            ExpressionAttributeValues={
+                ":eid": execution_id,
+                ":tid": tenant_id,
+                ":pid": pipeline_id,
+                ":type": "EXECUTION",
+                ":rex": root_execution_id,
+            },
+        )
+
     def get_execution(self, tenant_id: str, execution_id: str) -> Execution | None:
         """GetItem scoped to tenant partition."""
         resp = self._table.get_item(
@@ -1731,12 +1816,25 @@ class ExecutionRepository:
         tenant_id: str,
         execution_id: str,
         updates: dict[str, Any],
+        remove: Sequence[str] = (),
+        *,
+        event_redrive_count: int | None = None,
     ) -> None:
-        """UpdateItem with dynamic attribute updates."""
-        if not updates:
+        """UpdateItem with dynamic attribute updates.
+
+        ``updates`` are SET; ``remove`` names attributes to REMOVE in the same write.
+
+        ``event_redrive_count`` is the redrive count of the Step Functions event being
+        applied (0 for the first attempt). The write is refused with
+        :class:`StaleExecutionEvent` when the row already belongs to a later attempt
+        (``redrive_count`` above the event's), so a late or replayed event of an
+        earlier attempt cannot undo a Resume. The applied count is stored.
+        """
+        if not updates and not remove:
             return
 
         expr_parts: list[str] = []
+        remove_parts: list[str] = []
         attr_names: dict[str, str] = {}
         attr_values: dict[str, Any] = {}
 
@@ -1746,17 +1844,66 @@ class ExecutionRepository:
             attr_names[name_placeholder] = key
             attr_values[value_placeholder] = value
             expr_parts.append(f"{name_placeholder} = {value_placeholder}")
+        for idx, key in enumerate(remove):
+            attr_names[f"#r{idx}"] = key
+            remove_parts.append(f"#r{idx}")
 
-        self._table.update_item(
-            Key={
-                "PK": self._pk(tenant_id),
-                "SK": self._exec_sk(execution_id),
-            },
-            UpdateExpression="SET " + ", ".join(expr_parts),
-            ExpressionAttributeNames=attr_names,
-            ExpressionAttributeValues=attr_values,
-            ConditionExpression="attribute_exists(PK)",
-        )
+        condition = "attribute_exists(PK)"
+        if event_redrive_count is not None:
+            attr_names["#rc"] = "redrive_count"
+            attr_values[":erc"] = event_redrive_count
+            condition += " AND (attribute_not_exists(#rc) OR #rc <= :erc)"
+            expr_parts.insert(0, "#rc = :erc")
+        expression = ""
+        if expr_parts:
+            expression += "SET " + ", ".join(expr_parts)
+        if remove_parts:
+            expression += " REMOVE " + ", ".join(remove_parts)
+
+        key = {"PK": self._pk(tenant_id), "SK": self._exec_sk(execution_id)}
+        try:
+            self._table.update_item(
+                Key=key,
+                UpdateExpression=expression.strip(),
+                ExpressionAttributeNames=attr_names,
+                ConditionExpression=condition,
+                **({"ExpressionAttributeValues": attr_values} if attr_values else {}),
+            )
+        except ClientError as exc:
+            if (
+                event_redrive_count is not None
+                and exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
+                and self._table.get_item(Key=key, ConsistentRead=True).get("Item")
+            ):
+                raise StaleExecutionEvent(execution_id, event_redrive_count) from exc
+            raise
+
+    def mark_execution_resumed(self, tenant_id: str, execution_id: str, redrive_count: int) -> bool:
+        """Move a redriven execution back to ``running`` as its Resume is accepted.
+
+        Clears what described the attempt that ended (error fields, end time, duration, ttl:
+        a running execution carries none) and stamps ``redrive_count``. Only applies when the
+        row belongs to an earlier attempt, so a Resume whose response is slow cannot reopen a
+        run whose redriven attempt already ended. Returns whether the row changed.
+        """
+        try:
+            self._table.update_item(
+                Key={"PK": self._pk(tenant_id), "SK": self._exec_sk(execution_id)},
+                UpdateExpression=(
+                    "SET #s = :running, #rc = :n "
+                    "REMOVE end_time, duration_seconds, error_type, error_message, #ttl"
+                ),
+                ExpressionAttributeNames={"#s": "status", "#rc": "redrive_count", "#ttl": "ttl"},
+                ExpressionAttributeValues={":running": "running", ":n": redrive_count},
+                ConditionExpression=(
+                    "attribute_exists(PK) AND (attribute_not_exists(#rc) OR #rc < :n)"
+                ),
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
 
     def merge_execution_defaults(
         self,

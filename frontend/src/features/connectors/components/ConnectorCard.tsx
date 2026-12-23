@@ -14,6 +14,7 @@ import { RefreshCw, Pencil, Trash2, FlaskConical, Database, Clock, Satellite } f
 import { clsx } from 'clsx';
 import { useConnectorTypeEntry } from '../api';
 import { connectorTypeLabel, hasCapability, identityParameters } from '../model/settings';
+import { isAwaitingSetup } from '../model/setup';
 import type { Connector, ConnectorStatus, ConnectorType } from '../types';
 import { ConnectorSettingsList } from './ConnectorSettingsList';
 
@@ -43,6 +44,7 @@ export const getStatusColor = (
       return 'danger';
     case 'syncing':
     case 'provisioning':
+    case 'awaiting_setup':
       return 'accent';
     default:
       return 'default';
@@ -90,7 +92,9 @@ export function ConnectorCard({ connector, onSync, onEdit, onDelete, onTest }: C
               className="capitalize"
               data-testid="connector-status"
             >
-              {connector.status}
+              {isAwaitingSetup(connector)
+                ? t('CONNECTORS.STATUS_AWAITING_SETUP')
+                : connector.status}
             </Chip>
           </div>
         </Surface.Header>
@@ -151,7 +155,7 @@ export function ConnectorCard({ connector, onSync, onEdit, onDelete, onTest }: C
           )}
 
           <div className="flex items-center gap-2 pt-2">
-            {hasCapability(connector, 'sync') && (
+            {hasCapability(connector, 'sync') && !isAwaitingSetup(connector) && (
               <Button
                 size="sm"
                 onPress={() => onSync(connector.connectorId)}

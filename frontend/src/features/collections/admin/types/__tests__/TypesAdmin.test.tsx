@@ -33,6 +33,27 @@ vi.mock('@/features/schema/api', () => ({
     data: { pages: [{ data: { items: m.blocks } }] },
     isError: false,
   }),
+  useSchemaBlockByNamespace: (namespace: string) => {
+    const block = (m.blocks as Array<{ namespace: string; blockId?: string }>).find(
+      (candidate) => candidate.namespace === namespace
+    );
+    return { data: block ?? null, isSuccess: true };
+  },
+}));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    children,
+    params,
+    ...rest
+  }: {
+    children: React.ReactNode;
+    params: { blockId: string };
+    'aria-label'?: string;
+  }) => (
+    <a href={`/metadata/schema/blocks/${params.blockId}`} aria-label={rest['aria-label']}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock('@/features/pipelines/api', () => ({
   usePipelines: () => ({ data: [{ pipelineId: 'p-1', name: 'Export pipeline' }] }),
@@ -77,6 +98,28 @@ describe('TypesAdminPage', () => {
     expect(within(rows[1]!).getByTestId('type-delete')).toBeInTheDocument();
   });
 
+  it("links a type's bound block to its schema page, and names a missing one", () => {
+    m.blocks = [{ ...(m.blocks[0] as object), blockId: 'blk-voice' }];
+    m.types = [
+      {
+        ...base,
+        typeId: 'voice',
+        name: 'Voice',
+        isSystem: false,
+        block: { namespace: 'voice_ns' },
+      },
+      { ...base, typeId: 'gone', name: 'Gone', isSystem: false, block: { namespace: 'old_ns' } },
+    ];
+    render(<TypesAdminPage />);
+    const link = screen.getByRole('link', {
+      name: 'collections:TYPES_ADMIN.OPEN_BLOCK:voice_ns',
+    });
+    expect(link).toHaveAttribute('href', '/metadata/schema/blocks/blk-voice');
+    expect(
+      screen.getByText('old_ns · collections:TYPES_ADMIN.BLOCK_NOT_FOUND')
+    ).toBeInTheDocument();
+  });
+
   it('hides write controls without the capabilities', () => {
     m.can.mockReturnValue(false);
     render(<TypesAdminPage />);
@@ -114,7 +157,7 @@ describe('TypesAdminPage', () => {
       name: 'Film',
       allowedItemKinds: ['asset'],
       allowedMediaTypes: ['video', 'audio'],
-      block: { namespace: 'voice_ns', major: 2 },
+      block: { namespace: 'voice_ns' },
       actions: {
         toolbar: [
           {

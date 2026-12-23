@@ -34,7 +34,7 @@ from infra.identity_repository import IdentityRepository  # noqa: E402
 from moto import mock_aws  # noqa: E402
 from workers.erasure import index_erasure  # noqa: E402
 
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import seed_core
 
 TABLE = "test-entities-table"
@@ -133,7 +133,7 @@ def _seed(repo, *, custom_identities=7, default_identities=2):
                 crop_key="k",
                 attached_by=BY,
                 authorized_by={"review_id": "rev"},
-                ctx=test_ctx(),
+                ctx=make_test_ctx(),
             )
 
     for i in range(custom_identities):

@@ -24,6 +24,18 @@
     {
       "fieldId": "fld-ab138533-584b-4aad-aa81-e0a7a1b28edf",
       "name": "occursAt"
+    },
+    {
+      "fieldId": "fld-0e7f108d-5c1e-4ee3-b319-ddc2a4322c48",
+      "name": "itemKind"
+    },
+    {
+      "fieldId": "fld-0176979a-4b57-403b-b382-43de20928ca5",
+      "name": "itemTitle"
+    },
+    {
+      "fieldId": "fld-900f1330-05d0-4f23-807c-47adb8761e67",
+      "name": "via"
     }
   ],
   "relationship": {

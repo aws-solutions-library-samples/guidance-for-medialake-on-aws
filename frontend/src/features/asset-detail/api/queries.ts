@@ -18,7 +18,12 @@ import type { Asset } from '../types';
  * Fetch asset by ID from the backend API
  */
 export async function fetchAsset(id: string): Promise<Asset> {
-  const response = await api.get<ApiResponse<BackendAssetResponse>>(`assets/${id}`);
+  // `externalLocations` adds the Original (where a copied file lives in its source
+  // system) to the component's locations. Only this page asks for it: it is a record,
+  // shown beside the locations, and is never read for bytes.
+  const response = await api.get<ApiResponse<BackendAssetResponse>>(`assets/${id}`, {
+    searchParams: { include: 'externalLocations' },
+  });
   return transformApiAsset(response.data);
 }
 
@@ -39,6 +44,9 @@ export function useAsset(
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes (formerly cacheTime)
     enabled: !!id,
+    // Nothing pushes representation changes to this page (a pipeline can remove one),
+    // so opening the page rereads the asset even inside the stale window.
+    refetchOnMount: 'always',
     ...options,
   });
 }

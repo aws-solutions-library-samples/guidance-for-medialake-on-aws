@@ -43,7 +43,7 @@
  */
 
 import { useId, useMemo, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { ChevronRight, Network } from 'lucide-react';
 
 import { useI18n } from '@/i18n';

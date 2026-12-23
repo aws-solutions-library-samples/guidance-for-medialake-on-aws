@@ -15,9 +15,15 @@ response models that predated that finding were retired with the retired routes.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, StringConstraints
+from domain.presentation import (
+    DISPLAY_FIELD_NAME_PATTERN,
+    MAX_DISPLAY_FIELD_NAMES,
+    FieldJob,
+    FieldShow,
+)
+from pydantic import Field, StringConstraints, field_validator
 
 from shared_utilities.models import BaseRequest
 
@@ -49,6 +55,27 @@ _OntologyRefStr = Annotated[
     ),
 ]
 _MAX_ONTOLOGY_REFS = 8
+#: A wire field name in the display list (``fieldDisplay``).
+_DisplayFieldNameStr = Annotated[
+    str, StringConstraints(min_length=1, max_length=128, pattern=DISPLAY_FIELD_NAME_PATTERN)
+]
+
+
+class FieldDisplayEntryRequest(BaseRequest):
+    """One ``{name, show, job}`` entry of a block's ``fieldDisplay`` list.
+
+    ``job`` is one of the closed :class:`FieldJob` set or ``null`` (no job). A value outside the
+    set is a 422 from this model.
+    """
+
+    name: _DisplayFieldNameStr
+    show: FieldShow = FieldShow.CARD
+    job: FieldJob | None = None
+
+    @field_validator("show", mode="before")
+    @classmethod
+    def _null_is_card(cls, value: Any) -> Any:
+        return "card" if value is None else value
 
 
 # ---------------------------------------------------------------------------
@@ -203,16 +230,41 @@ class BlockPresentationRequest(BaseRequest):
     icon: _PresentationStr | None = Field(default=None)
     color: _PresentationStr | None = Field(default=None)
     levels: list[dict[str, Any]] = Field(default_factory=list)
-    color_by: _PointerStr | None = Field(default=None)
     ontology_refs: list[_OntologyRefStr] = Field(
         default_factory=list, max_length=_MAX_ONTOLOGY_REFS
     )
 
+    # Field display (every scope; display only). Bounded and de-duplicated here so a bad list
+    # never reaches the store. Names are checked against the block's fields in the PATCH route.
+    field_display: list[FieldDisplayEntryRequest] = Field(
+        default_factory=list, max_length=MAX_DISPLAY_FIELD_NAMES
+    )
+    unnamed_keys: Literal["more", "hidden"] = Field(default="more")
+
+    @field_validator("field_display", mode="before")
+    @classmethod
+    def _null_is_empty(cls, value: Any) -> Any:
+        return [] if value is None else value
+
+    @field_validator("unnamed_keys", mode="before")
+    @classmethod
+    def _null_is_more(cls, value: Any) -> Any:
+        return "more" if value is None else value
+
+    @field_validator("field_display")
+    @classmethod
+    def _no_repeated_name(
+        cls, entries: list[FieldDisplayEntryRequest]
+    ) -> list[FieldDisplayEntryRequest]:
+        names = [entry.name for entry in entries]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            raise ValueError(
+                f"a name may appear once in the list (repeated: {', '.join(repeated)})"
+            )
+        return entries
+
     # Entity/collection type defaults
     plural_display_name: _PresentationStr | None = Field(default=None)
-    title_field: _PointerStr | None = Field(default=None)
-    subtitle_field: _PointerStr | None = Field(default=None)
-    thumbnail_field: _PointerStr | None = Field(default=None)
-    geo_field: _PointerStr | None = Field(default=None)
     list_columns: list[_PointerStr] = Field(default_factory=list, max_length=_MAX_LIST_ENTRIES)
     facet_order: list[_PointerStr] = Field(default_factory=list, max_length=_MAX_LIST_ENTRIES)

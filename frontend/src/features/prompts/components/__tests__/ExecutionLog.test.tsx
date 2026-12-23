@@ -98,6 +98,16 @@ describe('ExecutionLog', () => {
     expect(screen.getByText('EXECUTIONS.NOT_STORED')).toBeInTheDocument();
   });
 
+  it('offers the prompt of an offloaded invocation, fetched by id', () => {
+    executionsResult = {
+      data: { items: [row({ compiledPrompt: undefined, payloadRef: 's3://b/prompts/x.json' })] },
+      isLoading: false,
+    };
+    render(<ExecutionLog promptRef="image-topic-summary" />);
+    expect(screen.queryByText('EXECUTIONS.NOT_STORED')).not.toBeInTheDocument();
+    expect(screen.getByText('EXECUTIONS.VIEW')).toBeInTheDocument();
+  });
+
   it('flags a failed invocation rather than burying it', () => {
     executionsResult = {
       data: { items: [row({ status: 'error', executionId: 'inv-2' })] },

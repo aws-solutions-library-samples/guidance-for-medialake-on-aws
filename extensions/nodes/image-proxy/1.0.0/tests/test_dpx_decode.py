@@ -10,7 +10,6 @@ import struct
 
 import numpy as np
 import pytest
-
 from dpx_decode import DpxDecodeError, decode_dpx, is_dpx_bytes
 
 HEADER_BYTES = 2048

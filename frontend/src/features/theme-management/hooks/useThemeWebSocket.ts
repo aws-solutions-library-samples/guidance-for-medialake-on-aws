@@ -15,6 +15,9 @@ import { logger } from '@/utils/logger';
 
 // Types
 
+/** How often the admin themes are refetched while the socket is not connected. */
+export const THEME_FALLBACK_POLL_MS = 2 * 60 * 1000;
+
 /** Payload shape for ThemeUpdated WebSocket events */
 export interface ThemeUpdatedEvent {
   readonly type: 'ThemeUpdated';
@@ -132,4 +135,18 @@ export function useThemeWebSocket({ enabled = true }: UseThemeWebSocketOptions =
       logger.debug('[ThemeWebSocket] Unsubscribed from ThemeUpdated events');
     };
   }, [enabled, handleWebSocketMessage]);
+
+  // The polling fallback. Where the socket cannot connect (a private deployment
+  // has no WebSocket endpoint the browser can reach) no ThemeUpdated event ever
+  // arrives, so the admin themes are refetched now and then instead;
+  // useThemeRuntime validates the active theme after each load.
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setInterval(() => {
+      const connected = (window as { __realtimeWsConnected?: boolean }).__realtimeWsConnected;
+      if (connected || document.visibilityState === 'hidden') return;
+      void queryClient.invalidateQueries({ queryKey: adminThemeKeys.all });
+    }, THEME_FALLBACK_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [enabled, queryClient]);
 }

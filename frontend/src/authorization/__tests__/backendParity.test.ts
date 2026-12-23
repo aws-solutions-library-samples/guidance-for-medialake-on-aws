@@ -31,6 +31,7 @@
 import { describe, it, expect } from 'vitest';
 import { AbilityBuilder, createMongoAbility } from '@casl/ability';
 import { createAbilityFor, detectSubjectType } from '../ability';
+import { canOpenSpace } from '../utils/spaceAccess';
 import { definePermissionSetRules } from '../rules/permissionSet.rules';
 import { RESOURCE_TO_SUBJECT } from '../utils/permissionMapping';
 import { DEFAULT_TENANT_ID } from './fixtures';
@@ -297,6 +298,102 @@ describe('Backend parity — the mirror never over-grants', () => {
       const oracle = oracleGrants(scopes, cap); // false (carve-out)
       // The real invariant (mirror ⇒ oracle) would FAIL for the broken mirror:
       expect(!brokenMirror || oracle).toBe(false);
+    });
+  });
+});
+
+// ── Spaces: the entry check and the Space-scope intersection ──
+
+describe('Backend parity — Space entry permission and Space scopes', () => {
+  const SPACE_IDS = ['agents', 'library', 'console', 'feed-triage'];
+  const CLAIMS: Record<string, string[]> = {
+    empty: [],
+    'agents only': ['spaces.agents:open'],
+    'library only': ['spaces.library:open'],
+    'tenant wildcard': ['*:*'],
+    'platform wildcard': ['platform.*:*'],
+    'spaces.*:open': ['spaces.*:open'],
+    'spaces.agents:*': ['spaces.agents:*'],
+    'action wildcard on read only': ['*:read'],
+  };
+
+  for (const [name, scopes] of Object.entries(CLAIMS)) {
+    for (const id of SPACE_IDS) {
+      it(`entry check [${name}] × ${id} equals the server matcher`, () => {
+        expect(canOpenSpace(scopes, id)).toBe(oracleGrants(scopes, `spaces.${id}:open`));
+      });
+    }
+  }
+
+  it('one Space entry permission never opens another Space', () => {
+    expect(canOpenSpace(['spaces.agents:open'], 'agents')).toBe(true);
+    expect(canOpenSpace(['spaces.agents:open'], 'library')).toBe(false);
+  });
+
+  it('the tenant wildcard matches every Space; the platform wildcard matches none', () => {
+    for (const id of SPACE_IDS) {
+      expect(canOpenSpace(['*:*'], id)).toBe(true);
+      expect(canOpenSpace(['platform.*:*'], id)).toBe(false);
+    }
+  });
+
+  it('a malformed id opens nothing, even for the tenant wildcard', () => {
+    for (const id of [
+      '',
+      'Agents',
+      'agents.x',
+      '../agents',
+      'agents/x',
+      '%61gents',
+      'a b',
+      'x'.repeat(40),
+    ]) {
+      expect(canOpenSpace(['*:*'], id), id).toBe(false);
+    }
+  });
+
+  describe('createAbilityFor with Space scopes: both sides must say yes', () => {
+    const USER = ['assets:read', 'assets:update', 'collections:*'];
+    const cases: Array<[string, string[], string[]]> = [
+      ['no Space scopes', USER, []],
+      ['narrower Space scope', USER, ['assets:read']],
+      ['Space scope the user lacks', USER, ['pipelines:read']],
+      ['wildcard Space scope', USER, ['*:*']],
+      ['wildcard user claims', ['*:*'], ['assets:read', 'collections:list']],
+      ['both wildcard', ['*:*'], ['*:*']],
+      ['platform claim vs tenant wildcard Space scope', ['platform.*:*'], ['*:*']],
+      ['tenant wildcard claim vs platform Space scope', ['*:*'], ['platform.tenants:read']],
+      ['hierarchy wildcards', ['teams.*:read'], ['teams.members:*']],
+    ];
+    const probes = [
+      'assets:read',
+      'assets:update',
+      'assets:delete',
+      'collections:read',
+      'collections:list',
+      'pipelines:read',
+      'teams:read',
+      'teams.members:read',
+      'teams.members:add',
+      'platform.tenants:read',
+    ];
+    for (const [name, user, space] of cases) {
+      it(`${name}`, () => {
+        for (const cap of probes) {
+          const [resource, action] = splitFirstColon(cap);
+          const subject = RESOURCE_TO_SUBJECT[resource] as Subject;
+          const ability = createAbilityFor(makeUser(user), space);
+          const expected = oracleGrants(user, cap) && oracleGrants(space, cap);
+          // Over-grant is the security direction; equality is the contract.
+          expect(ability.can(action as Action, subject), cap).toBe(expected);
+        }
+      });
+    }
+
+    it('without Space scopes the ability is unchanged', () => {
+      const a = createAbilityFor(makeUser(USER));
+      const b = createAbilityFor(makeUser(USER), undefined);
+      expect(b.rules).toEqual(a.rules);
     });
   });
 });

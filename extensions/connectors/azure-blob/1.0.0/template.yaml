@@ -1,0 +1,294 @@
+# Azure Blob Storage Connector Configuration Template (version: see `version` below and release.yaml)
+#
+# Copies the blobs of one Azure Blob Storage container into a bucket Media Lake makes for this
+# connector (landing_bucket below), and keeps the copy in step with Azure: new blobs, new
+# versions (an overwrite) and deletes. It never writes to Azure. The published S3 package,
+# run as the connector's ingest function, registers each copy as an asset under this
+# connector; this connector reports what only Azure knows (the blob's name, path, modified
+# time, whether it was removed, and the Original location, the blob's name) through the
+# Assets service's source-facts route.
+#
+# The customer deploys one ARM template (customer/template.json, beside this file) in their
+# own Azure subscription before the connector works: a user-assigned managed identity with a
+# federated credential that trusts this connector's AWS role (no key is stored on either
+# side), a read grant on the one container, and an Event Grid subscription that calls the
+# connector's endpoint with a secret header. `setup` below names the values the template needs.
+# The customer then types the identity's client id back into this connector. The connector
+# waits in `awaiting_setup` until the customer's Check connection passes.
+#
+# Events are hints: the worker asks Azure what each named blob is before it copies or reports
+# a removal. The first copy is a person's choice: after activation the worker counts the
+# container (blobs and bytes, nothing copied) and a person starts the copy.
+#
+# Left out of the first build: page and append blobs and blobs in the archive tier (skipped,
+# each with a named reason), snapshots, soft-deleted blobs, renames (an account with a
+# hierarchical namespace), sovereign clouds.
+
+name: azure-blob-connector
+version: 1.0.0
+display_name: Azure Blob Storage
+description: Copy the blobs of an Azure Blob Storage container into Media Lake and keep the copy in step
+
+# The connector copies into a bucket Media Lake makes for it. The published S3 worker is its
+# ingest function: it registers each copy as an asset under this connector.
+landing_bucket:
+  ingest:
+    connector: s3
+    version: "1.1.0"
+
+# Where the blobs come from: the record-only source root and the Original location (the
+# blob's name). Each value names one of this type's settings.
+source_storage:
+  provider: azure-blob
+  bucket: container
+  account: storageAccount
+
+# How the worker signs in: an AWS web identity token (RS256, 300 seconds) for this one
+# audience, which Entra trades for an access token (design 7.3, A.9). The platform grants the
+# connector's role `sts:GetWebIdentityToken` for exactly this audience and no other role has it.
+identity:
+  web_identity:
+    audience: "api://AzureADTokenExchange"
+
+parameters:
+  - name: tenantId
+    type: text
+    label: Directory (tenant) ID
+    description: The Microsoft Entra directory that holds the storage account.
+    required: true
+    pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  - name: storageAccount
+    type: text
+    label: Storage account
+    description: The name of the storage account (3 to 24 lower-case letters and digits).
+    required: true
+    pattern: "^[a-z0-9]{3,24}$"
+  - name: container
+    type: text
+    label: Container
+    description: The container to copy from. One container for each connector.
+    required: true
+    pattern: "^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$"
+  # Typed back by the customer after the deployment, from its outputs. Absent at create.
+  - name: clientId
+    type: text
+    label: Client ID
+    description: >-
+      The client ID of the managed identity the deployment made (its output `clientId`).
+      Enter it after you deploy the template.
+    pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  - name: include
+    type: array
+    items: text
+    label: Include
+    description: >-
+      A blob is copied when its name matches an include pattern, or include is empty, and
+      matches no exclude pattern. A pattern without *, ? or [ is a name prefix.
+    default: []
+    max_items: 100
+  - name: exclude
+    type: array
+    items: text
+    label: Exclude
+    default: []
+    max_items: 100
+  - name: onSourceDelete
+    type: select
+    label: When a blob is deleted in the container
+    description: >-
+      Keep the asset and mark it removed from Azure, or move it to Media Lake's trash.
+      Nothing is deleted for good.
+    options:
+      - value: keep
+        label: Keep the asset
+      - value: trash
+        label: Move the asset to the trash
+    default: keep
+  # The worker runs its own scheduled full check. It starts only after a first copy has run once.
+  - name: fullSyncSchedule
+    type: select
+    label: Full check
+    description: List the container again on a schedule, to catch anything an event missed.
+    options:
+      - value: daily
+        label: Every day
+      - value: weekly
+        label: Every week
+      - value: "off"
+        label: "Off"
+    default: daily
+  # The copy function's concurrency cap (resources.functions[].concurrency_setting).
+  - name: maxCopyRuns
+    type: number
+    label: Copy runs at once
+    description: The most copy runs at one time, each of up to 30 minutes.
+    integer: true
+    min: 2
+    max: 100
+    default: 8
+  # Read by the ingest function (the S3 connector's own setting, same options and default).
+  - name: dedupStrategy
+    type: select
+    label: Duplicate handling
+    description: What happens when a blob's content matches an asset Media Lake already has.
+    default: link_and_review
+    options:
+      - value: link_and_review
+        label: Link and send for review
+      - value: link_auto_accept
+        label: Link automatically
+      - value: independent_copy
+        label: Keep an independent copy
+      - value: merge
+        label: Merge into the existing asset
+      - value: prevent
+        label: Refuse the duplicate
+
+# A different directory, account or container is a different connector.
+immutable_parameters:
+  - tenantId
+  - storageAccount
+  - container
+
+# What the customer's ARM template needs from Media Lake. The wizard offers the file with the
+# values filled in as parameter defaults (design A.9). The one secret, the event key, is shown
+# once and typed into the template's hidden field: the file never holds it. The customer types
+# the deployment's `clientId` output back into this connector.
+setup:
+  kind: file
+  path: customer/
+  values:
+    - name: awsIssuerUrl
+      from: oidc_issuer_url
+    - name: awsRoleArn
+      from: role_arn
+    - name: endpointUrl
+      from: endpoint_url
+    - name: storageAccountName
+      from: "setting:storageAccount"
+    - name: containerName
+      from: "setting:container"
+    - name: connectorShortId
+      from: connector_short_id
+  secrets:
+    - name: eventKey
+      from: webhook_key
+  outputs:
+    - clientId
+
+# How the connector's endpoint verifies a delivery: the webhooks service's `azure_event_grid`
+# profile reads the connector's own key from the `x-medialake-key` header (the platform makes
+# the key secret because `setup` declares a secret) and answers Event Grid's subscription
+# check.
+webhook:
+  profile: azure_event_grid
+
+# What the worker answers (the closed list in backend/src/connectors/domain/declaration.py):
+# a scheduled tick (housekeeping only: it never lists the container outside a sync, apart from
+# the scheduled full check), a sync the worker runs itself (`count` or `copy`) and reports, the
+# cleanup the platform asks for before it deletes the connector, `stats`, the bounded read of
+# its own rows that the connector's page shows, and `check_setup`, the bounded read-only check
+# of the customer's side. `notify`: the hooks queue feeds the worker with hints.
+capabilities:
+  - poll
+  - notify
+  - sync
+  - cleanup
+  - stats
+  - setup
+
+# Two extra functions, each fed by its own queue. `copy` (COPY_QUEUE_URL): one blob per
+# message; the memory covers 8 slices of 128 MiB at once with headroom. `report`
+# (REPORT_QUEUE_URL): one blob per message, sent by the copy function after a copy lands; it
+# looks for the asset the ingest function registers and reports the blob's facts to it,
+# sending itself a later message while the asset is not there yet.
+resources:
+  functions:
+    - name: copy
+      handler: copy_handler.handler
+      timeout_seconds: 1800
+      memory_mb: 3008
+      ephemeral_storage_mb: 512
+      batch_size: 1
+      concurrency_setting: maxCopyRuns
+    - name: report
+      handler: report_handler.handler
+      timeout_seconds: 120
+      memory_mb: 512
+      ephemeral_storage_mb: 512
+      batch_size: 1
+      concurrency: 2
+
+# How the connector is built (ConnectorBuildStack). The runtime gets the shared utilities (the
+# copying-worker core, the copy engine, the platform signing) as the platform's Lambda LAYER,
+# never in handler.zip.
+build:
+  shared_utilities: true
+
+# Lambda configuration of the control worker.
+lambda:
+  runtime: python3.13
+  architecture: arm64
+  memory_mb: 512
+  # A listing runs for most of this and saves its place, then continues in a new run.
+  timeout_seconds: 900
+  reserved_concurrency: null
+
+environment:
+  required:
+    - CONNECTOR_ID
+    - TENANT_ID
+    # The connectors table and this connector's partition in it (FILE#, COPY#, LIST#,
+    # SYNCJOB#, FACTS# and STREAM# rows).
+    - CONNECTORS_TABLE
+    - CONNECTOR_STATE_PK
+    # The platform API (assets, sync report), called with the signed service identity.
+    - PLATFORM_API_BASE_URL
+    # The validated settings above, as JSON.
+    - CONNECTOR_CONFIG
+    # The copy function's queue and the report function's queue (resources.functions).
+    - COPY_QUEUE_URL
+    - REPORT_QUEUE_URL
+    # The connector's own landing bucket (landing_bucket), set by the provisioner.
+    - LANDING_BUCKET
+  optional:
+    - DEPLOYED_VERSION
+    - WORKER_FUNCTION
+    # The connector's hooks FIFO queue, its key secret (the key Event Grid sends in the
+    # x-medialake-key header; the setup_secret action makes a new one) and the address Event
+    # Grid calls, set by the platform.
+    - HOOKS_QUEUE_URL
+    - WEBHOOK_KEY_SECRET_ARN
+    - WEBHOOK_ENDPOINT_URL
+
+# IAM permissions the connector's role is granted by the provisioner. (`sts:GetWebIdentityToken`
+# is not listed: the platform grants it from the `identity` block, for that audience only.)
+permissions:
+  # FILE#, COPY#, LIST#, SYNCJOB#, FACTS# and STREAM# rows, in this connector's partition only.
+  # The platform's role grants update and delete to a type that declares `cleanup` (the
+  # delete's sweep removes rows one at a time: the permissions boundary has no BatchWriteItem).
+  - dynamodb:Query
+  - dynamodb:GetItem
+  - dynamodb:PutItem
+  - dynamodb:UpdateItem
+  - dynamodb:DeleteItem
+  # GET /assets/by-location, PUT /assets/{id}/source-facts,
+  # POST /connectors/{id}/sync/{syncId}/report.
+  - execute-api:Invoke
+  # The tick continues a listing by invoking this function asynchronously.
+  - lambda:InvokeFunction
+  # The copy and report queues: the control worker sends, the functions receive and re-queue.
+  - sqs:SendMessage
+  - sqs:ReceiveMessage
+  - sqs:DeleteMessage
+  - sqs:GetQueueAttributes
+  - sqs:ChangeMessageVisibility
+  # The copy engine, on the connector's own landing bucket only (the platform writes the
+  # role's S3 statements from landing_bucket).
+  - s3:PutObject
+  - s3:PutObjectTagging
+  - s3:AbortMultipartUpload
+  - s3:ListMultipartUploadParts
+  - s3:GetObject
+  - s3:DeleteObject
+  - s3:DeleteObjectVersion

@@ -39,7 +39,7 @@
  * A configurable head cap, trailer toggle, and total-bytes budget guarantee the
  * whole object is never downloaded.
  *
- * Like `image-metadata-extract`, the TypeScript runtime has no `@node_handler`
+ * The TypeScript runtime has no `@node_handler`
  * decorator, so this handler re-implements the Node Execution Contract inline:
  *
  *   1. Parse the SFN event `{context}` for the execution identity.
@@ -49,19 +49,13 @@
  *   4. Run MediaInfo over ranged reads and build a structured tech-info payload.
  *   5. Write `output.json` + `metadata.json` (or `error.json`) under the
  *      execution prefix, every object stamped with `x-correlation-id`.
- *   6. Optionally publish a `media-lake.nodes` / `SourceMediaInfoExtracted`
- *      EventBridge event so the assets domain persists the info onto the asset.
- *   7. Return `{payload_uri, status, correlation_id}` to Step Functions.
+ *   6. Return `{payload_uri, status, correlation_id}` to Step Functions.
  *
  * The MediaInfo WASM binary is base64-inlined (see `mediainfo-wasm.generated.ts`,
  * produced by `scripts/inline-wasm.mjs` at build time) and decoded to `/tmp` at
  * cold start, because the shared pipeline-node build bundles only `handler.js`.
  */
 
-import {
-    EventBridgeClient,
-    PutEventsCommand,
-} from "@aws-sdk/client-eventbridge";
 // Only reads: HeadObject for the file size and ranged GetObject for the probe.
 // Every WRITE goes through the middleware (ctx.s3 / the NodeOutput artifact
 // map), which enforces the execution prefix and stamps the correlation id.
@@ -71,7 +65,6 @@ import { GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s
 // step that rewrites the query before signing; the SDK's own signer and credentials
 // do the rest.
 import { Buffer } from "node:buffer";
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import mediaInfoFactory, {
@@ -91,23 +84,17 @@ import {
     nodeHandler,
     NodeContractError,
     parseS3Uri,
-    v2BusArn,
-    v2SystemMetadata,
     type NodeContext,
     type NodeInput,
 } from "../../../../../layers/node-middleware-js/nodejs/node_middleware/index";
 
 const s3 = new S3Client({});
-const eventBridge = new EventBridgeClient({});
 
 /** MediaInfo read granularity — bytes requested per `readChunk` call. */
 const CHUNK_SIZE = 256 * 1024;
 
-const EVENT_SOURCE = "media-lake.nodes";
-const EVENT_DETAIL_TYPE = "SourceMediaInfoExtracted";
-
 // ---------------------------------------------------------------------------
-// Node Execution Contract types (mirrors image-metadata-extract).
+// Node Execution Contract types.
 // ---------------------------------------------------------------------------
 
 /** Node configuration resolved from `ctx.config`. */
@@ -116,8 +103,6 @@ interface NodeConfig {
     maxHeadBytes: number;
     enableTrailerFetch: boolean;
     maxTotalBytes: number;
-    writeBack: boolean;
-    metadataNamespace: string;
     includeRaw: boolean;
     /** When true (default), promote the source_original rep by adding "original" + writing
      *  probed technical metadata onto it via PATCH /v1/assets/{id}/representations/{repId}.
@@ -149,8 +134,6 @@ export const parseConfig = (config: Record<string, unknown>): NodeConfig => ({
     maxHeadBytes: asNumber(config.max_head_bytes, 4 * 1024 * 1024),
     enableTrailerFetch: asBoolean(config.enable_trailer_fetch, true),
     maxTotalBytes: asNumber(config.max_total_bytes, 16 * 1024 * 1024),
-    writeBack: asBoolean(config.write_back, true),
-    metadataNamespace: asString(config.metadata_namespace, "technical"),
     includeRaw: asBoolean(config.include_raw, false),
     promoteSourceOriginal: asBoolean(config.promote_source_original, true),
 });
@@ -835,79 +818,6 @@ export const buildTechnicalInfo = (
 };
 
 // ---------------------------------------------------------------------------
-// Write-back event
-// ---------------------------------------------------------------------------
-
-const publishExtractedEvent = async (
-    context: Pick<NodeContext, "pipeline_id" | "execution_id" | "node_id" | "instance_id">,
-    config: NodeConfig,
-    identity: { assetId: string | null; tenantId: string },
-    sourceUri: string,
-    technical: Record<string, unknown>,
-    correlationId: string,
-): Promise<boolean> => {
-    const busName = process.env.EVENT_BUS_NAME;
-    const busArn = v2BusArn();
-    if ((!busName && !busArn) || !identity.assetId || !identity.tenantId) {
-        return false;
-    }
-    const detail = {
-        event_id: randomUUID(),
-        timestamp: new Date().toISOString(),
-        tenant_id: identity.tenantId,
-        asset_id: identity.assetId,
-        correlation_id: correlationId,
-        namespace: config.metadataNamespace,
-        technical,
-        source_uri: sourceUri,
-        pipeline_id: context.pipeline_id,
-        execution_id: context.execution_id,
-        node_id: context.node_id,
-        instance_id: context.instance_id,
-        performed_by: "system:source-media-info",
-    };
-    if (busArn) {
-        // EventsV2 (EVENT_BUS_ARN): grouped by the run and deduplicated on the
-        // event id, like every other middleware publish. A rejected entry throws,
-        // as the classic call below does on a transport error.
-        const { EventBridgeV2Client, PutEventsCommand: PutEventsV2Command } = await import(
-            "@aws-sdk/client-eventbridgev2"
-        );
-        const response = await new EventBridgeV2Client({}).send(
-            new PutEventsV2Command({
-                EventBusArn: busArn,
-                Entries: [
-                    {
-                        Source: EVENT_SOURCE,
-                        DetailType: EVENT_DETAIL_TYPE,
-                        Detail: JSON.stringify(detail),
-                        SystemMetadata: await v2SystemMetadata(EVENT_SOURCE, EVENT_DETAIL_TYPE, detail),
-                    },
-                ],
-            }),
-        );
-        const code = response.Entries?.[0]?.ErrorCode;
-        if (code && code !== "DEDUPLICATED") {
-            throw new Error(`${EVENT_DETAIL_TYPE} rejected by EventsV2: ${code}`);
-        }
-        return true;
-    }
-    await eventBridge.send(
-        new PutEventsCommand({
-            Entries: [
-                {
-                    Source: EVENT_SOURCE,
-                    DetailType: EVENT_DETAIL_TYPE,
-                    Detail: JSON.stringify(detail),
-                    EventBusName: busName,
-                },
-            ],
-        }),
-    );
-    return true;
-};
-
-// ---------------------------------------------------------------------------
 // Source-rep promotion (adds "original" purpose + writes probed technical)
 // ---------------------------------------------------------------------------
 
@@ -1080,22 +990,7 @@ export const handler = nodeHandler(async (ctx, inputs) => {
             technical.available_bytes = probes[0].fileSize;
         }
 
-        // 4. Optionally publish the write-back event.
-        // Never for a partial object: the asset's technical metadata must describe
-        // the whole object, not its first part.
-        let writeBackPublished = false;
-        if (config.writeBack && !partialObject) {
-            writeBackPublished = await publishExtractedEvent(
-                ctx,
-                config,
-                identity,
-                sourceUri,
-                technical,
-                ctx.correlation_id,
-            );
-        }
-
-        // 5. Optionally promote the source_original representation: add the
+        // 4. Optionally promote the source_original representation: add the
         //    "original" purpose and write the probed technical metadata onto it.
         //    Conditional on: config.promoteSourceOriginal and the accessor having
         //    been constructible (ASSET_SERVICE_URL + tenant id) — reusing the one
@@ -1119,8 +1014,6 @@ export const handler = nodeHandler(async (ctx, inputs) => {
             technical,
             asset_id: identity.assetId,
             tenant_id: identity.tenantId,
-            metadata_namespace: config.metadataNamespace,
-            write_back_published: writeBackPublished,
             source_rep_promoted: sourceRepPromoted,
         };
 

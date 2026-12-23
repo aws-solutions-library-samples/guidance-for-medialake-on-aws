@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuthUser } from '@/features/auth';
 import {
+  DEGRADED_POLL_MS,
   useRealtimeChannel,
   type RealtimeChannelState,
 } from '@/shared/realtime/useRealtimeChannel';
@@ -50,5 +51,7 @@ export function useCollectionsTenantLive(): RealtimeChannelState {
     messageTypes: COLLECTION_TENANT_MESSAGE_TYPES,
     onMessage: scheduleRefresh,
     onResubscribe: () => void refreshCollectionLists(queryClient),
+    // No socket (a private deployment): the collection lists still follow changes.
+    pollWhileDegradedMs: DEGRADED_POLL_MS,
   });
 }

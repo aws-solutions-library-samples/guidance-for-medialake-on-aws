@@ -97,7 +97,7 @@ class TestSatelliteRegionManagerRole:
         template.has_resource_properties(
             "AWS::IAM::Role",
             {
-                "RoleName": "mlake-dev-satellite-region-manager",
+                "RoleName": "ml2-dev-satellite-region-manager",
                 "AssumeRolePolicyDocument": Match.object_like(
                     {
                         "Statement": Match.array_with(
@@ -139,7 +139,7 @@ class TestSatelliteRegionManagerRole:
         template.has_resource_properties(
             "AWS::IAM::Role",
             {
-                "RoleName": "mlake-dev-satellite-manager-sfn",
+                "RoleName": "ml2-dev-satellite-manager-sfn",
                 "AssumeRolePolicyDocument": Match.object_like(
                     {
                         "Statement": Match.array_with(
@@ -168,7 +168,7 @@ class TestStepFunctionsStateMachine:
         template.has_resource_properties(
             "AWS::StepFunctions::StateMachine",
             {
-                "StateMachineName": "mlake-dev-satellite-region-manager",
+                "StateMachineName": "ml2-dev-satellite-region-manager",
                 "TracingConfiguration": {"Enabled": True},
             },
         )

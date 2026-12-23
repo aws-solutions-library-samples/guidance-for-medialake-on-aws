@@ -359,6 +359,25 @@ class TestMiddlewareMemberRole:
         assert _build_request_context(event).member_role == ""
 
 
+class TestMiddlewareActorKind:
+    """``actorKind``: who a pipeline node's collections call acts as. Authorizer context only."""
+
+    _event = staticmethod(TestMiddlewareMemberRole._custom_authorizer_event)
+
+    @pytest.mark.parametrize("kind", ["user", "team", "service"])
+    def test_the_authorizers_value_reaches_context(self, kind):
+        assert _build_request_context(self._event(actorKind=kind)).actor_kind == kind
+
+    def test_absent_or_unknown_is_empty(self):
+        assert _build_request_context(self._event()).actor_kind == ""
+        assert _build_request_context(self._event(actorKind="admin")).actor_kind == ""
+
+    def test_a_value_in_jwt_claims_is_ignored(self):
+        event = _make_event(tenant_id="t-1")
+        event["requestContext"]["authorizer"]["claims"]["actorKind"] = "service"
+        assert _build_request_context(event).actor_kind == ""
+
+
 # ---------------------------------------------------------------------------
 # X-Ray: redacted summaries instead of Powertools' raw response capture
 # ---------------------------------------------------------------------------
@@ -462,3 +481,32 @@ class TestMiddlewareTraceCapture:
         tracer.disabled = True
         handler(_make_event(), _make_lambda_context())
         assert tracer.metadata == {}
+
+    def test_a_handler_that_asks_keeps_its_answer_out_of_the_trace(self):
+        from shared_utilities.trace_capture import BODY_NOT_TRACED, omit_response_body
+
+        shown_once = "shownOnceMarker0123456789abcdefghijklmnopqrstuvwxyz"
+
+        def key_handler(event, context):
+            omit_response_body()
+            return {
+                "statusCode": 200,
+                "headers": {"Cache-Control": "no-store"},
+                "body": json.dumps({"data": {"name": "eventKey", "value": shown_once}}),
+            }
+
+        handler, tracer = _traced_handler(api_middleware, key_handler)
+        handler(_make_event(), _make_lambda_context())
+
+        assert shown_once not in json.dumps(tracer.metadata)
+        assert tracer.metadata["handler_response"]["body"] == BODY_NOT_TRACED
+
+    def test_the_ask_does_not_carry_into_the_next_invocation(self):
+        """A warm container runs one handler after another in the same process."""
+        from shared_utilities.trace_capture import omit_response_body
+
+        omit_response_body()  # what an earlier invocation left behind
+        handler, tracer = _traced_handler(api_middleware)
+        handler(_make_event(), _make_lambda_context())
+
+        assert tracer.metadata["handler_response"]["body"][0]["object_id"] == "o-1"

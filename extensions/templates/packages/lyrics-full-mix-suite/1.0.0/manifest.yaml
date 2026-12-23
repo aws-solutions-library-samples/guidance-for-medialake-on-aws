@@ -34,6 +34,19 @@ spec:
     - model_id: whisper-large-v3-turbo-onnx
       version_range: ">=1.0.0 <2.0.0"
   resources:
+    - logical_id: schema.audio.lyrics-summary
+      kind: schema
+      resource_ref: audio-lyrics-summary-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.audio.separation
+      kind: schema
+      resource_ref: audio-separation-schema
+      version_range: "^1.0.0"
+    - logical_id: schema.audio.structure
+      kind: schema
+      resource_ref: audio-structure-schema
+      version_range: "^1.0.0"
+
     # The lanes first: the pipeline writes into both, and a standalone import of the
     # pipeline brings neither (a standalone import plans exactly one resource, and a
     # standalone manifest's own `dependencies` are never resolved), which is why this

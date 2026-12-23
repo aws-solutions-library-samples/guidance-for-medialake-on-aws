@@ -43,62 +43,10 @@ def create_deploy_config(
 
 def create_base_config() -> dict:
     """Create a valid base-config.json content."""
-    return {
-        "deployment": {
-            "name": "medialake",
-            "prefix": "ml",
-            "resource_prefix": "medialake",
-            "short_prefix": "ml-",
-            "environment": "dev",
-            "enable_encryption": True,
-            "enable_versioning": True,
-            "enable_cloudtrail": True,
-        },
-        "infrastructure": {
-            "opensearch": {
-                "engine_version": "3.3",
-                "node_count": 2,
-                "node_type": "t3.medium.elasticsearch",
-                "volume_size_gb": 100,
-            },
-            "rds": {
-                "engine": "postgres",
-                "engine_version": "15.3",
-                "allocated_storage": 100,
-                "backup_retention_days": 7,
-            },
-            "lambda": {
-                "memory_mb": 256,
-                "timeout_seconds": 60,
-            },
-        },
-        "audit": {
-            "cloudtrail_retention_days": 90,
-            "cloudwatch_logs_retention_days": 30,
-            "s3_access_logs_retention_days": 90,
-        },
-        "pipelines": {
-            "ingestion": {
-                "batch_size": 100,
-                "parallelism": 4,
-                "timeout_seconds": 300,
-            },
-            "processing": {
-                "batch_size": 50,
-                "parallelism": 2,
-                "timeout_seconds": 600,
-            },
-        },
-        "agents": {
-            "metadata_extraction": {
-                "model_version": "v1.0",
-                "confidence_threshold": 0.8,
-            },
-            "analysis": {
-                "model_version": "v1.0",
-            },
-        },
-    }
+    # The shipped base-config.json is the one config the current schema is
+    # guaranteed to accept, so it cannot drift from the models the way a
+    # hand-written copy did.
+    return json.loads((Path(__file__).parents[3] / "base-config.json").read_text(encoding="utf-8"))
 
 
 class TestConfigManagerIntegration:
@@ -122,9 +70,9 @@ class TestConfigManagerIntegration:
             )
 
             # Create environment override
-            env_dir = project_root / "dev" / "base-config"
+            env_dir = project_root / "config" / "environments" / "dev"
             env_dir.mkdir(parents=True)
-            env_override = {"deployment": {"prefix": "dev"}}
+            env_override = {"deployment": {"enable_cloudtrail": False}}
             (env_dir / "config.json").write_text(json.dumps(env_override), encoding="utf-8")
 
             # Create pipeline override
@@ -140,10 +88,10 @@ class TestConfigManagerIntegration:
             config = manager.get_config("dev")
 
             # Verify merge order
-            assert config.deployment.name == "medialake"  # From base-config.json
-            assert config.deployment.prefix == "dev"  # From environment override
+            assert config.deployment.enable_encryption is True  # From base-config.json
+            assert config.deployment.enable_cloudtrail is False  # From environment override
             assert config.pipelines.ingestion.batch_size == 200  # From pipeline override
-            assert config.infrastructure.opensearch.node_count == 2  # From base-config.json
+            assert config.pipelines.processing.batch_size == 50  # From base-config.json
 
     def test_environment_not_found_error(self):
         """Test that non-existent environment raises ValidationError."""
@@ -237,7 +185,7 @@ class TestConfigManagerIntegration:
                             }
                         },
                     },
-                    "staging": {
+                    "stg": {
                         "aws_region": "us-west-2",
                         "cognito": {
                             "initial_user": {
@@ -255,7 +203,7 @@ class TestConfigManagerIntegration:
 
             manager = ConfigManager(project_root)
 
-            assert manager.environments == ["dev", "prod", "staging"]
+            assert manager.environments == ["dev", "prod", "stg"]
 
     def test_config_mode_local(self):
         """Test config_mode returns 'local' when no bucket configured."""
@@ -430,8 +378,8 @@ class TestConfigManagerIntegration:
             config = manager.get_config("dev")
 
             # Should use code defaults
-            assert config.deployment.name == "medialake"
-            assert config.infrastructure.lambda_config.memory_mb == 256
+            assert config.deployment.resource_prefix == "ml"
+            assert config.infrastructure.lambda_config.default_memory_mb == 256
 
     def test_environment_updates_deployment_environment(self):
         """Test that deployment.environment is set to target environment."""
@@ -538,6 +486,25 @@ class TestConfigOverridesLayer:
         assert config.connector_sync.intake_reserved_concurrency == 1
         # Deep merge: the section's other fields keep their defaults.
         assert config.connector_sync.consumer_max_concurrency == 100
+
+    def test_reaches_the_network_block(self, tmp_path):
+        config = self._config(
+            tmp_path,
+            {
+                "network": {
+                    "existing_vpc": {
+                        "vpc_id": "vpc-073fc499127b75897",
+                        "private_subnet_ids": [
+                            "subnet-0db6fa68fedbbe9c4",
+                            "subnet-0a2fde5fc5f248acb",
+                        ],
+                    },
+                    "endpoints": False,
+                }
+            },
+        )
+        assert config.network.uses_existing_vpc
+        assert config.network.existing_vpc.vpc_id == "vpc-073fc499127b75897"
 
     def test_wins_over_the_deploy_config_block_it_targets(self, tmp_path):
         config = self._config(

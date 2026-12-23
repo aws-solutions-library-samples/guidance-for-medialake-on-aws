@@ -26,19 +26,21 @@ class BucketConfig(InternalModel):
     processing: str = ""
 
 
-class FeatureFlags(InternalModel):
-    """Feature flags for system settings."""
+class TenantDefaultSettings(InternalModel):
+    """The tenant settings new tenants start with (the ``tenant_defaults`` map)."""
 
-    semantic_search: bool = True
-    workflow_canvas: bool = True
-    api_keys: bool = True
+    api_keys_enabled: bool = True
+    #: Reference libraries: off until a tenant opts in.
+    voice_library: bool = False
+    character_library: bool = False
+    style_library: bool = False
 
 
 class SystemSettings(InternalModel):
     """System settings domain entity."""
 
     buckets: BucketConfig = Field(default_factory=BucketConfig)
-    feature_flags: FeatureFlags = Field(default_factory=FeatureFlags)
+    tenant_defaults: TenantDefaultSettings = Field(default_factory=TenantDefaultSettings)
     default_tenant_id: str = "default"
 
 
@@ -62,6 +64,61 @@ class SystemOnboardingState(InternalModel):
     enabled: bool = True
     completed_by: str | None = None
     completed_at: str | None = None
+    updated_at: str | None = None
+
+
+class CostConfirmation(InternalModel):
+    """Whether a run must be confirmed when its estimated cost crosses a threshold."""
+
+    enabled: bool = True
+    threshold_usd: float = 1.0
+
+
+class TenantPolicy(InternalModel):
+    """A tenant's own feature policy — what Config answers to EVERY user of the tenant.
+
+    Owned by the tenant's administrators and readable by anyone in the tenant
+    (the Tenants record needs ``platform.tenants:read``,
+    so an ordinary user could never learn that a flag was on). A library flag left
+    ``None`` inherits the platform default from :class:`SystemSettings`; the
+    cost-confirmation setting is always the tenant's own.
+    """
+
+    voice_library: bool | None = None
+    character_library: bool | None = None
+    style_library: bool | None = None
+    cost_confirmation: CostConfirmation = Field(default_factory=CostConfirmation)
+    updated_by: str | None = None
+    updated_at: str | None = None
+
+    def effective(self, defaults: TenantDefaultSettings) -> EffectiveTenantPolicy:
+        """The policy with every inherited flag resolved against the platform defaults."""
+        return EffectiveTenantPolicy(
+            voice_library=(
+                defaults.voice_library if self.voice_library is None else self.voice_library
+            ),
+            character_library=(
+                defaults.character_library
+                if self.character_library is None
+                else self.character_library
+            ),
+            style_library=(
+                defaults.style_library if self.style_library is None else self.style_library
+            ),
+            cost_confirmation=self.cost_confirmation,
+            updated_by=self.updated_by,
+            updated_at=self.updated_at,
+        )
+
+
+class EffectiveTenantPolicy(InternalModel):
+    """A :class:`TenantPolicy` with no inherited (``None``) flags left."""
+
+    voice_library: bool = False
+    character_library: bool = False
+    style_library: bool = False
+    cost_confirmation: CostConfirmation = Field(default_factory=CostConfirmation)
+    updated_by: str | None = None
     updated_at: str | None = None
 
 

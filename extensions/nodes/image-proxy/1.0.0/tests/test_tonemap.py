@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from tonemap import (
     DEFAULT_TONE_MAP,
     TONE_MAPS,

@@ -2,7 +2,7 @@
 
 How long audit is kept is a compliance choice per deployment, so it is
 configuration rather than code: the DynamoDB record lifetime (TTL), the
-searchable audit-logs index lifetime (ISM), and whether a deleted tenant's
+searchable activity-events index lifetime (ISM), and whether a deleted tenant's
 audit is erased or retained. An environment that omits the block keeps the
 shipped lifetimes.
 """
@@ -42,16 +42,16 @@ def _rollover_age(policy: dict) -> int:
 class TestDefaults:
     def test_defaults_are_the_shipped_lifetimes(self):
         config = _section()
-        assert config.record_retention_days == OsConst.AUDIT_RECORD_DEFAULT_RETENTION_DAYS == 90
-        assert config.index_hot_days == OsConst.AUDIT_LOGS_DEFAULT_HOT_DAYS == 90
-        assert config.index_retention_days == OsConst.AUDIT_LOGS_DEFAULT_TOTAL_DAYS == 180
+        assert config.record_retention_days == OsConst.AUDIT_RECORD_DEFAULT_RETENTION_DAYS == 30
+        assert config.index_hot_days == OsConst.ACTIVITY_EVENTS_DEFAULT_HOT_DAYS == 7
+        assert config.index_retention_days == OsConst.ACTIVITY_EVENTS_DEFAULT_TOTAL_DAYS == 30
         assert config.tenant_deletion == "erase"
 
     def test_the_default_policy_constant_matches_the_builder(self):
-        """Callers still reading AUDIT_LOGS_ISM_POLICY_BODY get the default policy."""
+        """Callers still reading ACTIVITY_EVENTS_ISM_POLICY_BODY get the default policy."""
         assert (
-            OsConst.audit_logs_ism_policy_body(hot_days=90, total_days=180)
-            == OsConst.AUDIT_LOGS_ISM_POLICY_BODY
+            OsConst.activity_events_ism_policy_body(hot_days=7, total_days=30)
+            == OsConst.ACTIVITY_EVENTS_ISM_POLICY_BODY
         )
 
     def test_existing_environment_configs_still_validate(self):
@@ -75,7 +75,7 @@ class TestConfiguredValues:
     @pytest.mark.parametrize("total", [365, 2555, 3650])
     def test_long_retention_reaches_the_ism_policy(self, total):
         config = _section(index_hot_days=30, index_retention_days=total)
-        policy = OsConst.audit_logs_ism_policy_body(
+        policy = OsConst.activity_events_ism_policy_body(
             hot_days=config.index_hot_days, total_days=config.index_retention_days
         )
         assert _rollover_age(policy) == 30
@@ -85,7 +85,7 @@ class TestConfiguredValues:
         with pytest.raises(ValidationError, match="live write index"):
             _section(index_hot_days=90, index_retention_days=60)
         with pytest.raises(ValueError, match="must exceed"):
-            OsConst.audit_logs_ism_policy_body(hot_days=30, total_days=30)
+            OsConst.activity_events_ism_policy_body(hot_days=30, total_days=30)
 
     def test_only_known_tenant_deletion_modes(self):
         assert _section(tenant_deletion="retain").tenant_deletion == "retain"
@@ -120,4 +120,4 @@ class TestStackWiring:
             v["AUDIT_DYNAMO_RETENTION_DAYS"]
             for v in variables
             if "AUDIT_DYNAMO_RETENTION_DAYS" in v
-        } == {"90"}
+        } == {"30"}

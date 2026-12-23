@@ -1,0 +1,103 @@
+{
+  "description": "Messages the Azure contract refuses, each with the rule it breaks.",
+  "examples": [
+    {
+      "name": "version_2",
+      "why": "v is 1",
+      "message": {
+        "v": 2,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.Storage.BlobCreated", "url": "https://a.blob.core.windows.net/c/b", "eventId": "e1" }
+      }
+    },
+    {
+      "name": "gcs_kind",
+      "why": "kind is azure.notification",
+      "message": {
+        "v": 1,
+        "kind": "gcs.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.Storage.BlobCreated", "url": "https://a.blob.core.windows.net/c/b", "eventId": "e1" }
+      }
+    },
+    {
+      "name": "validation_event",
+      "why": "the subscription validation event is answered, never queued",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.EventGrid.SubscriptionValidationEvent", "url": "https://a.blob.core.windows.net/c/b", "eventId": "e1" }
+      }
+    },
+    {
+      "name": "http_url",
+      "why": "url is https",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.Storage.BlobCreated", "url": "http://a.blob.core.windows.net/c/b", "eventId": "e1" }
+      }
+    },
+    {
+      "name": "url_with_a_control_character",
+      "why": "url has no control characters (a space is allowed: Event Grid sends a blob's name as it is)",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.Storage.BlobCreated", "url": "https://a.blob.core.windows.net/c/a\tb", "eventId": "e1" }
+      }
+    },
+    {
+      "name": "negative_size",
+      "why": "contentLength is not negative",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.Storage.BlobCreated", "url": "https://a.blob.core.windows.net/c/b", "eventId": "e1", "contentLength": -1 }
+      }
+    },
+    {
+      "name": "missing_event_id",
+      "why": "eventId is required: it is the dedupe key",
+      "message": {
+        "v": 1,
+        "kind": "azure.notification",
+        "deliveryId": "dlv_abcdefghijklmnopqrstuvwxyz234567",
+        "endpointId": "whk_abcdefghijklmnopqrstuvwxyz234567",
+        "tenantId": "default",
+        "connectorId": "conn-example-azure",
+        "receivedAt": "2026-12-19T00:01:05Z",
+        "hint": { "eventType": "Microsoft.Storage.BlobCreated", "url": "https://a.blob.core.windows.net/c/b" }
+      }
+    }
+  ]
+}

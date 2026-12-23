@@ -32,6 +32,7 @@ import { usePreviewUpdate, useResolveConflicts, useSubmitUpdate } from './api/up
 import { progressFor } from './config/jobProgress';
 import { BindingResolutionPanel } from './components/BindingResolutionPanel';
 import { RollbackConfirmDialog } from './components/RollbackConfirmDialog';
+import { JobModelsPanel } from './components/JobModelsPanel';
 import { JobResourceTable } from './components/JobResourceTable';
 import { JobStatusPill } from './components/JobStatusPill';
 import { UpdatePanel } from './components/UpdatePanel';
@@ -405,7 +406,9 @@ export function JobDetailPage({ jobId }: JobDetailPageProps) {
             job is moving — a reconcile against resources that are still being created
             would diff against a half-built tenant.
           */}
-          {!isUpdate && job.settled && job.counts.total > 0 && (
+          {/* Not on a rolled-back import either: its resources are gone, so there is
+              nothing to reconcile and the preview can only report the version it ran. */}
+          {!isUpdate && job.settled && job.state !== 'rolled_back' && job.counts.total > 0 && (
             <UpdatePanel
               plan={updatePlan}
               isPreviewing={previewUpdate.isPending}
@@ -475,6 +478,8 @@ export function JobDetailPage({ jobId }: JobDetailPageProps) {
               descriptions of one row (what was promised, what happened) and the
               preview and the job show the same table. */}
           <JobResourceTable rows={job.resourceStates} plan={tablePlan} />
+
+          <JobModelsPanel models={job.models ?? []} settled={job.settled} />
 
           {/*
             Why rollback is absent on a healthy import, said once rather than as a

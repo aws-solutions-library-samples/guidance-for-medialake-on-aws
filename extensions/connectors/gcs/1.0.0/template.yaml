@@ -1,0 +1,270 @@
+# Google Cloud Storage Connector Configuration Template (version: see `version` below and release.yaml)
+#
+# Copies the objects of one Google Cloud Storage bucket into a bucket Media Lake makes for this
+# connector (landing_bucket below), and keeps the copy in step with Google: new objects, new
+# versions (an overwrite) and deletes. It never writes to Google. The published S3 package,
+# run as the connector's ingest function, registers each copy as an asset under this
+# connector; this connector reports what only Google knows (the object's name, path, modified
+# time, whether it was removed, and the Original location, the object's name) through the
+# Assets service's source-facts route.
+#
+# The customer deploys one Terraform folder (customer/, beside this file) in their own Google
+# project before the connector works: a workload identity pool that trusts this connector's AWS
+# role (no key is stored on either side), a read grant on the one bucket, a bucket notification
+# to Pub/Sub, and a push subscription that calls the connector's endpoint with a signed token.
+# `setup` below names the values the template needs. The connector waits in `awaiting_setup`
+# until the customer's Check connection passes.
+#
+# Events are hints: the worker asks Google what each named object is before it copies or
+# reports a removal. The first copy is a person's choice: after activation the worker counts
+# the bucket (objects and bytes, nothing copied) and a person starts the copy.
+
+name: gcs-connector
+version: 1.0.0
+display_name: Google Cloud Storage
+description: Copy the objects of a Google Cloud Storage bucket into Media Lake and keep the copy in step
+
+# The connector copies into a bucket Media Lake makes for it. The published S3 worker is its
+# ingest function: it registers each copy as an asset under this connector.
+landing_bucket:
+  ingest:
+    connector: s3
+    version: "1.1.0"
+
+# Where the objects come from: the record-only source root and the Original location (the
+# object's name). Each value names one of this type's settings.
+source_storage:
+  provider: gcs
+  bucket: sourceBucket
+  account: projectId
+
+parameters:
+  - name: projectId
+    type: text
+    label: Project ID
+    description: The Google Cloud project that holds the bucket (not its name or number).
+    required: true
+    max_length: 30
+    pattern: "^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
+  - name: projectNumber
+    type: text
+    label: Project number
+    description: The project's number, shown on its dashboard. The sign-in names the project by it.
+    required: true
+    pattern: "^[0-9]{6,20}$"
+  - name: sourceBucket
+    type: text
+    label: Bucket
+    description: The bucket to copy from. One bucket for each connector.
+    required: true
+    min_length: 3
+    max_length: 222
+  - name: include
+    type: array
+    items: text
+    label: Include
+    description: >-
+      An object is copied when its name matches an include pattern, or include is empty, and
+      matches no exclude pattern. A pattern without *, ? or [ is a name prefix.
+    default: []
+    max_items: 100
+  - name: exclude
+    type: array
+    items: text
+    label: Exclude
+    default: []
+    max_items: 100
+  - name: onSourceDelete
+    type: select
+    label: When an object is deleted in the bucket
+    description: >-
+      Keep the asset and mark it removed from Google, or move it to Media Lake's trash.
+      Nothing is deleted for good.
+    options:
+      - value: keep
+        label: Keep the asset
+      - value: trash
+        label: Move the asset to the trash
+    default: keep
+  # The worker runs its own scheduled full check. It starts only after a first copy has run once.
+  - name: fullSyncSchedule
+    type: select
+    label: Full check
+    description: List the bucket again on a schedule, to catch anything an event missed.
+    options:
+      - value: daily
+        label: Every day
+      - value: weekly
+        label: Every week
+      - value: "off"
+        label: "Off"
+    default: daily
+  # The copy function's concurrency cap (resources.functions[].concurrency_setting).
+  - name: maxCopyRuns
+    type: number
+    label: Copy runs at once
+    description: The most copy runs at one time, each of up to 30 minutes.
+    integer: true
+    min: 2
+    max: 100
+    default: 8
+  # Read by the ingest function (the S3 connector's own setting, same options and default).
+  - name: dedupStrategy
+    type: select
+    label: Duplicate handling
+    description: What happens when an object's content matches an asset Media Lake already has.
+    default: link_and_review
+    options:
+      - value: link_and_review
+        label: Link and send for review
+      - value: link_auto_accept
+        label: Link automatically
+      - value: independent_copy
+        label: Keep an independent copy
+      - value: merge
+        label: Merge into the existing asset
+      - value: prevent
+        label: Refuse the duplicate
+
+# A different project or bucket is a different connector.
+immutable_parameters:
+  - projectId
+  - projectNumber
+  - sourceBucket
+
+# What the customer's Terraform needs from Media Lake. With `pack`, the values travel as one
+# base64 JSON value named medialake_setup (the wizard shows it decoded beside it), so the
+# customer pastes one value in Infrastructure Manager. The names are the Terraform's
+# (design A.8). No value is a secret: the sign-in is keyless.
+setup:
+  kind: git
+  path: customer/
+  pack: medialake_setup
+  values:
+    - name: aws_account_id
+      from: aws_account_id
+    - name: aws_role_name
+      from: role_name
+    - name: endpoint_url
+      from: endpoint_url
+    - name: bucket_name
+      from: "setting:sourceBucket"
+    - name: connector_short_id
+      from: connector_short_id
+    - name: project_id
+      from: "setting:projectId"
+
+# How the connector's endpoint verifies a delivery: the webhooks service's `gcs_pubsub`
+# profile checks Google's signed push token (issuer, audience, sender). The audience is the
+# endpoint's own address and the sender is the push service account the Terraform makes.
+webhook:
+  profile: gcs_pubsub
+  context:
+    audience: "{endpoint_url}"
+    sender: "medialake-push-{connector_short_id}@{setting:projectId}.iam.gserviceaccount.com"
+
+# What the worker answers (the closed list in backend/src/connectors/domain/declaration.py):
+# a scheduled tick (housekeeping only: it never lists the bucket outside a sync, apart from
+# the scheduled full check), a sync the worker runs itself (`count` or `copy`) and reports, the
+# cleanup the platform asks for before it deletes the connector, `stats`, the bounded read of
+# its own rows that the connector's page shows, and `check_setup`, the bounded read-only check
+# of the customer's side. `notify`: the hooks queue feeds the worker with hints.
+capabilities:
+  - poll
+  - notify
+  - sync
+  - cleanup
+  - stats
+  - setup
+
+# Two extra functions, each fed by its own queue. `copy` (COPY_QUEUE_URL): one object per
+# message; the memory covers 8 slices of 128 MiB at once with headroom. `report`
+# (REPORT_QUEUE_URL): one object per message, sent by the copy function after a copy lands; it
+# looks for the asset the ingest function registers and reports the object's facts to it,
+# sending itself a later message while the asset is not there yet.
+resources:
+  functions:
+    - name: copy
+      handler: copy_handler.handler
+      timeout_seconds: 1800
+      memory_mb: 3008
+      ephemeral_storage_mb: 512
+      batch_size: 1
+      concurrency_setting: maxCopyRuns
+    - name: report
+      handler: report_handler.handler
+      timeout_seconds: 120
+      memory_mb: 512
+      ephemeral_storage_mb: 512
+      batch_size: 1
+      concurrency: 2
+
+# How the connector is built (ConnectorBuildStack). The runtime gets the shared utilities (the
+# copying-worker core, the copy engine, the platform signing) as the platform's Lambda LAYER,
+# never in handler.zip.
+build:
+  shared_utilities: true
+
+# Lambda configuration of the control worker.
+lambda:
+  runtime: python3.13
+  architecture: arm64
+  memory_mb: 512
+  # A listing runs for most of this and saves its place, then continues in a new run.
+  timeout_seconds: 900
+  reserved_concurrency: null
+
+environment:
+  required:
+    - CONNECTOR_ID
+    - TENANT_ID
+    # The connectors table and this connector's partition in it (FILE#, COPY#, LIST#,
+    # SYNCJOB# and STREAM# rows).
+    - CONNECTORS_TABLE
+    - CONNECTOR_STATE_PK
+    # The platform API (assets, sync report), called with the signed service identity.
+    - PLATFORM_API_BASE_URL
+    # The validated settings above, as JSON.
+    - CONNECTOR_CONFIG
+    # The copy function's queue and the report function's queue (resources.functions).
+    - COPY_QUEUE_URL
+    - REPORT_QUEUE_URL
+    # The connector's own landing bucket (landing_bucket), set by the provisioner.
+    - LANDING_BUCKET
+  optional:
+    - DEPLOYED_VERSION
+    - WORKER_FUNCTION
+    # The connector's hooks FIFO queue and the address Pub/Sub calls, set by the platform.
+    - HOOKS_QUEUE_URL
+    - WEBHOOK_ENDPOINT_URL
+
+# IAM permissions the connector's role is granted by the provisioner.
+permissions:
+  # FILE#, COPY#, LIST#, SYNCJOB#, FACTS# and STREAM# rows, in this connector's partition only.
+  # The platform's role grants update and delete to a type that declares `cleanup` (the
+  # delete's sweep removes rows one at a time: the permissions boundary has no BatchWriteItem).
+  - dynamodb:Query
+  - dynamodb:GetItem
+  - dynamodb:PutItem
+  - dynamodb:UpdateItem
+  - dynamodb:DeleteItem
+  # GET /assets/by-location, PUT /assets/{id}/source-facts,
+  # POST /connectors/{id}/sync/{syncId}/report.
+  - execute-api:Invoke
+  # The tick continues a listing by invoking this function asynchronously.
+  - lambda:InvokeFunction
+  # The copy and report queues: the control worker sends, the functions receive and re-queue.
+  - sqs:SendMessage
+  - sqs:ReceiveMessage
+  - sqs:DeleteMessage
+  - sqs:GetQueueAttributes
+  - sqs:ChangeMessageVisibility
+  # The copy engine, on the connector's own landing bucket only (the platform writes the
+  # role's S3 statements from landing_bucket).
+  - s3:PutObject
+  - s3:PutObjectTagging
+  - s3:AbortMultipartUpload
+  - s3:ListMultipartUploadParts
+  - s3:GetObject
+  - s3:DeleteObject
+  - s3:DeleteObjectVersion

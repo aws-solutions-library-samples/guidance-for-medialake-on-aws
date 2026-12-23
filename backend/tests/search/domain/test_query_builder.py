@@ -956,10 +956,10 @@ class TestPhrasesGoThroughTheSpine:
         assert built.body["query"]["bool"]["must"] == [{"match_none": {}}]
         assert "search_text" not in json.dumps(built.body)
 
-    def test_the_spine_is_dropped_when_weighted_beside_its_own_sources(self):
+    def test_the_spine_leaves_the_weighted_list_beside_its_own_sources(self):
         """Listing the spine next to `title` in one `combined_fields` clause counts
-        every title term TWICE — once in `title`, once in the copy. The spine loses,
-        because the explicitly weighted source field is what the author asked for."""
+        every title term TWICE. The spine leaves the weighted list and is searched by
+        its own low-weight clause instead."""
         built = build_query(
             tenant_id="t-1",
             parsed=parse("alice"),
@@ -972,8 +972,9 @@ class TestPhrasesGoThroughTheSpine:
             bindings=_spine_bindings(),
         )
         clause = built.body["query"]["bool"]["must"][0]["bool"]["must"][0]
-        assert clause["combined_fields"]["fields"] == ["title^3.0"]
-        assert any(d.reason == "spineWeightedAlongsideItsSources" for d in built.plan.degradations)
+        named, spine = clause["bool"]["should"]
+        assert named["combined_fields"]["fields"] == ["title^3.0"]
+        assert spine["combined_fields"]["fields"] == ["search_text"]
 
     def test_a_profile_binding_only_the_spine_is_left_alone(self):
         """The unweighted form of the same model, and legitimate: with no source field

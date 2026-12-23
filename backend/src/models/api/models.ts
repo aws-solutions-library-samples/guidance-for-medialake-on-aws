@@ -57,7 +57,7 @@ const PROVIDER_TYPE_VALUES = [
  * bare string ("alias-id" | "providerId/providerModelId"). The resolver
  * (coerceModelReference) normalizes all of these.
  */
-const ModelReferenceSchema = z.union([
+export const ModelReferenceSchema = z.union([
     z.string().min(1).max(512),
     z.object({ aliasId: ModelIdSchema }),
     z.object({
@@ -128,21 +128,16 @@ export const ToolSchema = z.object({
 });
 export type Tool = z.infer<typeof ToolSchema>;
 
-/** One prior conversation turn, folded in per the prompt's history policy. */
-export const PromptHistoryTurnSchema = z.object({
-    role: z.enum(['system', 'user', 'assistant', 'tool']),
-    text: z.string().min(1),
-});
+const SEMVER = /^\d+\.\d+\.\d+$/;
+const RANGE = /^\^\d+(\.\d+){0,2}$/;
 
 /**
  * A Prompt Service reference to compile for this invocation.
  *
- * `slots` are the render-time values. Template variables are import-time and
- * frozen into the stored version, so they cannot be set per call; `.strict()`
- * rejects any key not declared here.
- *
- * `alias` and `version` are both optional and mutually exclusive — omitting both
- * compiles the current published version.
+ * Exactly one of `promptRef` (a catalog prompt by id or slug with at most one of
+ * `range` | `label` | `version`, or `draft: true`) or `inline` (prompt content a
+ * node carries, standard type only). `variables` are the render-time values;
+ * `.strict()` rejects any key not declared here.
  */
 export const PromptRefSchema = z
     .object({
@@ -150,17 +145,26 @@ export const PromptRefSchema = z
         promptRef: z
             .object({
                 promptId: z.string().min(1),
-                alias: z.string().min(1).optional(),
-                version: z.number().int().positive().optional(),
+                range: z.string().regex(RANGE, 'range must be ^<major>').optional(),
+                label: z.string().min(1).max(32).optional(),
+                version: z.string().regex(SEMVER, 'version must be MAJOR.MINOR.PATCH').optional(),
+                draft: z.boolean().optional(),
             })
             .strict()
-            .refine((ref) => !(ref.alias && ref.version !== undefined), {
-                message: 'Specify either alias or version, not both',
-            }),
-        slots: z.record(z.string(), z.unknown()).default({}),
-        history: z.array(PromptHistoryTurnSchema).max(200).optional(),
+            .refine(
+                (ref) =>
+                    [ref.range, ref.label, ref.version, ref.draft].filter((x) => x !== undefined && x !== false)
+                        .length <= 1,
+                { message: 'Specify at most one of range, label, version or draft' },
+            )
+            .optional(),
+        inline: z.record(z.string(), z.unknown()).optional(),
+        variables: z.record(z.string(), z.unknown()).default({}),
     })
-    .strict();
+    .strict()
+    .refine((ref) => Boolean(ref.promptRef) !== Boolean(ref.inline), {
+        message: 'Specify exactly one of promptRef or inline',
+    });
 export type PromptRef = z.infer<typeof PromptRefSchema>;
 
 export const MetadataSchema = z.object({
@@ -177,6 +181,18 @@ export const MetadataSchema = z.object({
     executionId: z.string().optional(),
     nodeId: z.string().optional(),
     instanceId: z.string().optional(),
+    /** Request tags an alias route's `conditions.tags` can match on. */
+    tags: z.array(z.string().min(1).max(128)).max(20).optional(),
+    /**
+     * Keep the provider's content safety checks on (default). `false` needs the
+     * caller to hold `models:disable_safety` and is recorded on the invocation.
+     */
+    safetyChecker: z.boolean().optional(),
+    /**
+     * Where the call comes from, for the prompt execution record. A
+     * header names the service; this says which of its surfaces (`chat`).
+     */
+    source: z.string().max(64).optional(),
 });
 export type RequestMetadata = z.infer<typeof MetadataSchema>;
 
@@ -803,6 +819,13 @@ export const VisionRequestSchema = z
             })
             .strict()
             .optional(),
+        /**
+         * Who is calling (pipeline / execution / node run). Declared because this
+         * schema is `.strict()` and the pipeline node client adds `callerContext` to
+         * every request body, as on the generation routes. The value is validated by
+         * `readCallerAttribution`, not here. Vision is not held to the per-run cap.
+         */
+        callerContext: z.record(z.string(), z.unknown()).optional(),
     })
     .strict();
 export type VisionRequest = z.infer<typeof VisionRequestSchema>;
@@ -926,12 +949,46 @@ export const EmbedRequestSchema = z.object({
 });
 export type EmbedRequest = z.infer<typeof EmbedRequestSchema>;
 
+/**
+ * Media a generation supplies to a compiled prompt: each entry
+ * is the value of one of the prompt's media variables, by name, with the purpose
+ * the prompt declared (`source`, `reference`, `first_frame`, …).
+ */
+export const GenerationMediaSchema = z
+    .array(
+        z
+            .object({
+                name: z.string().min(1).max(64),
+                purpose: z.string().min(1).max(32).optional(),
+                ref: MediaRefSchema,
+            })
+            .strict(),
+    )
+    .max(16);
+
+/** A generation request names its text either inline (`input.prompt`) or by prompt reference. */
+function checkGenerationPromptSource(
+    data: { prompt?: unknown; input: { prompt?: string } },
+    ctx: z.RefinementCtx,
+): void {
+    if (data.prompt && data.input.prompt) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['input', 'prompt'],
+            message: "'input.prompt' cannot be combined with a prompt reference — the compiled prompt supplies the text",
+        });
+    }
+}
+
 export const ImageGenerateRequestSchema = z
     .object({
         model: ModelReferenceSchema,
+        /** A Prompt Service reference or inline prompt compiled for this generation. */
+        prompt: PromptRefSchema.optional(),
+        media: GenerationMediaSchema.optional(),
         input: z
             .object({
-                prompt: z.string().min(1).max(10000),
+                prompt: z.string().min(1).max(10000).optional(),
                 /**
                  * Source image for an image-TO-image endpoint.
                  *
@@ -1020,7 +1077,17 @@ export const ImageGenerateRequestSchema = z
          */
         callerContext: z.record(z.string(), z.unknown()).optional(),
     })
-    .strict();
+    .strict()
+    .superRefine((data, ctx) => {
+        checkGenerationPromptSource(data, ctx);
+        if (!data.prompt && !data.input.prompt) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['input', 'prompt'],
+                message: 'one of input.prompt or a prompt reference is required',
+            });
+        }
+    });
 export type ImageGenerateRequest = z.infer<typeof ImageGenerateRequestSchema>;
 
 /** A prompt box in source-image pixels; a `negative` box excludes a region. */
@@ -1119,6 +1186,21 @@ export const UpscaleRequestSchema = z
 export type UpscaleRequest = z.infer<typeof UpscaleRequestSchema>;
 
 /**
+ * `input.options` of a generate route, without the keys that set length or count.
+ *
+ * The adapter merges `options` over the body last, so `options.duration` would beat
+ * the bounded `durationSeconds` and `options.num_*` would multiply the output. Both
+ * are billed per unit, so they are dropped, not trusted.
+ */
+export const GenerationOptionsSchema = z
+    .record(z.string(), z.unknown())
+    .transform((options) =>
+        Object.fromEntries(
+            Object.entries(options).filter(([key]) => !/^(duration|num_)/i.test(key)),
+        ),
+    );
+
+/**
  * POST /generate/audio — async audio generation (text-to-audio, text-to-speech).
  *
  * `durationSeconds` is bounded at 60. Audio and video families price per second
@@ -1127,8 +1209,11 @@ export type UpscaleRequest = z.infer<typeof UpscaleRequestSchema>;
  */
 export const AudioGenerateRequestSchema = z.object({
     model: ModelReferenceSchema,
+    /** A Prompt Service reference or inline prompt compiled for this generation. */
+    prompt: PromptRefSchema.optional(),
+    media: GenerationMediaSchema.optional(),
     input: z.object({
-        prompt: z.string().min(1).max(10000),
+        prompt: z.string().min(1).max(10000).optional(),
         durationSeconds: z.number().int().min(1).max(60).optional(),
         /**
          * The voice to speak with, for text-to-speech models that address one
@@ -1162,7 +1247,7 @@ export const AudioGenerateRequestSchema = z.object({
          * code change, so the shared fields above stay honest defaults and the
          * caller may name its own.
          */
-        options: z.record(z.string(), z.unknown()).optional(),
+        options: GenerationOptionsSchema.optional(),
     }),
     metadata: MetadataSchema.default({}),
         /**
@@ -1170,6 +1255,15 @@ export const AudioGenerateRequestSchema = z.object({
          * this is in the body rather than the query string.
          */
         waitSeconds: z.number().int().min(0).max(25).optional(),
+}).superRefine((data, ctx) => {
+    checkGenerationPromptSource(data, ctx);
+    if (!data.prompt && !data.input.prompt) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['input', 'prompt'],
+            message: 'one of input.prompt or a prompt reference is required',
+        });
+    }
 });
 export type AudioGenerateRequest = z.infer<typeof AudioGenerateRequestSchema>;
 
@@ -1183,6 +1277,9 @@ export type AudioGenerateRequest = z.infer<typeof AudioGenerateRequestSchema>;
 export const VideoGenerateRequestSchema = z
     .object({
         model: ModelReferenceSchema,
+        /** A Prompt Service reference or inline prompt compiled for this generation. */
+        prompt: PromptRefSchema.optional(),
+        media: GenerationMediaSchema.optional(),
         input: z.object({
             prompt: z.string().max(10000).optional(),
             /** HTTPS URL or `data:` URI for the first frame. */
@@ -1209,7 +1306,7 @@ export const VideoGenerateRequestSchema = z
                 .array(z.string().min(1).max(256))
                 .max(8)
                 .optional(),
-            options: z.record(z.string(), z.unknown()).optional(),
+            options: GenerationOptionsSchema.optional(),
         }),
         metadata: MetadataSchema.default({}),
         /**
@@ -1221,7 +1318,8 @@ export const VideoGenerateRequestSchema = z
     .superRefine((data, ctx) => {
         // A video endpoint needs something to work from. Queuing a job with
         // neither is a guaranteed provider 422 discovered minutes later by polling.
-        if (!data.input.prompt && !data.input.imageUrl && !data.input.image) {
+        checkGenerationPromptSource(data, ctx);
+        if (!data.prompt && !data.input.prompt && !data.input.imageUrl && !data.input.image) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['input'],
@@ -1240,7 +1338,18 @@ export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
 
 export const BatchRequestSchema = z.object({
     model: ModelReferenceSchema,
-    prompt: PromptRefSchema.nullable().optional(),
+    /**
+     * Refused: the batch processor never compiled a prompt, so a batch that
+     * named one ran every input without it. Until the processor renders each input
+     * as the prompt's variables, a request that passes one is told so instead of
+     * being run bare.
+     */
+    prompt: z
+        .null()
+        .optional()
+        .refine((value) => value === null || value === undefined, {
+            message: 'prompt is not supported on /models/batch; use /models/invoke per input',
+        }),
     inputs: z.array(z.record(z.string(), z.unknown())).min(1).max(100),
     config: z
         .object({
@@ -1369,6 +1478,11 @@ export const CreateAliasSchema = z
         tags: z.array(z.string().min(1).max(128)).max(50).default([]),
         teamId: z.string().min(1).max(128).nullable().default(null),
         enabled: z.boolean().default(true),
+        /**
+         * Save without fit-checking the prompts and nodes that follow this alias.
+         * Recorded on the alias as `fitCheckSkippedBy` / `fitCheckSkippedAt`.
+         */
+        skipFitCheck: z.boolean().optional(),
     })
     .superRefine((data, ctx) => checkAliasRoutes(data.routes, ctx, data.routingStrategy));
 export type CreateAliasInput = z.infer<typeof CreateAliasSchema>;
@@ -1385,6 +1499,8 @@ export const UpdateAliasSchema = z
         teamId: z.string().min(1).max(128).nullable().optional(),
         enabled: z.boolean().optional(),
         status: AliasStatusSchema.optional(),
+        /** Save a route change without the follower fit check; recorded. */
+        skipFitCheck: z.boolean().optional(),
     })
     .superRefine((data, ctx) => {
         // Strategy-specific route checks need both halves; when only one is being

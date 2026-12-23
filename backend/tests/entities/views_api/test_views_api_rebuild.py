@@ -195,7 +195,7 @@ def _resolution_inputs():
                 id="hasParticipant",
                 source_types=frozenset({"person"}),
                 target_types=frozenset({"person"}),
-                edge_fields=frozenset({"participantRole"}),
+                edge_fields=frozenset({"note"}),
             )
         },
         relationship_catalog_authoritative=True,

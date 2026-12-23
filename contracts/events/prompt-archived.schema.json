@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/prompt-archived.schema.json",
   "title": "PromptArchived",
-  "description": "A prompt was archived. None of its versions is selectable. Source media-lake.prompts; open-content (unknown fields ignored).",
+  "description": "A prompt was archived: it is not resolvable and refuses writes until restored. Source media-lake.prompts; open-content (unknown fields ignored).",
   "type": "object",
   "required": [
     "detail-type",

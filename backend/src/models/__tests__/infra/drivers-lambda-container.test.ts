@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
-import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
+import { LambdaClient, InvokeCommand, type InvokeCommandOutput } from '@aws-sdk/client-lambda';
 import {
     functionFromTarget,
     invokeLambdaContainer,
@@ -46,8 +46,12 @@ function target(overrides: Partial<TargetDescriptor> = {}): TargetDescriptor {
     };
 }
 
-function encode(payload: unknown): Uint8Array {
-    return new TextEncoder().encode(JSON.stringify(payload));
+// The SDK types `Payload` as a byte array with stream helpers; the code under test only
+// reads the bytes, so a plain encoded array is enough.
+type LambdaPayload = NonNullable<InvokeCommandOutput['Payload']>;
+
+function encode(payload: unknown): LambdaPayload {
+    return new TextEncoder().encode(JSON.stringify(payload)) as LambdaPayload;
 }
 
 beforeEach(() => lambdaMock.reset());

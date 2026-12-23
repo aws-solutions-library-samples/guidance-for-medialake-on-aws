@@ -16,8 +16,8 @@ under **Settings** (see [Workspace settings](22-workspace-settings.md)).
 The lane has three groups:
 
 - **Identity** — Overview, Global Users, Tenant Management, Tenant Defaults,
-  Delegation;
-- **Health** — Platform observability, Failed messages, Audit, Cross-domain cost,
+  Release flags, Delegation;
+- **Health** — Platform observability, Failed messages, Activity, Cross-domain cost,
   Service console;
 - **Env** — Accounts & Regions, Search Indexes.
 
@@ -29,7 +29,7 @@ card for each page.
 A sensible order:
 
 1. Review **Accounts & Regions**, so connectors can reach buckets where they live.
-2. Set **Tenant Defaults**, so new tenants start with the right features.
+2. Set **Tenant Defaults**, so new tenants start with the right settings.
 3. Add tenants.
 4. Look at **Platform observability** once there is traffic.
 
@@ -49,15 +49,14 @@ Open **Tenant Management** ([open](app:/platform/tenants)).
    is provisioned with this administrator so it is never left without access;
    they receive an invite email.
 4. Set its **Limits** — **Max Users**, **Max Storage (GB)**, **Max Assets**, **Max
-   Collections** — and its **Features** (**Semantic Search**, **Workflow Canvas**,
-   **API Keys**).
+   Collections** — and its **Settings** (**API Keys**).
 5. Create it.
 
 ### Manage a tenant
 
 Each row's menu offers:
 
-- **Edit** — tabs for **General**, **Limits**, **Features** and **Branding**
+- **Edit** — tabs for **General**, **Limits**, **Settings** and **Branding**
   (**Logo URL**, **Primary Color**, **Application Name**);
 - **Face indexes** — see below;
 - **Deactivate** or **Suspend** an active tenant, and **Reactivate** an inactive
@@ -98,9 +97,29 @@ tenant and use Settings → Users (see
 ## Tenant defaults
 
 **Tenant Defaults** ([open](app:/platform/tenant-config)) holds the **Default
-feature catalog**: the features new tenants start with — **Semantic Search**,
-**Workflow Canvas** and **API Keys**. A tenant admin can toggle these for their own
-tenant if delegation allows it.
+tenant settings**: the settings new tenants start with — **API Keys**. A tenant
+admin can change it for their own tenant if delegation allows it. Turning **API
+Keys** off for a tenant blocks new keys and stops its existing keys within
+about a minute.
+
+## Release flags
+
+A release flag switches a new feature on or off for everyone, without a deploy.
+**Release flags** ([open](app:/platform/release-flags)) lists every flag with its
+description, **Default**, **Owner**, **Remove by** date and whether the value is set
+by an admin or is the default. A flag whose remove-by date has passed is marked
+**Overdue**.
+
+Only a platform administrator can flip a flag. Use the switch on a row; a flip reaches
+people within about a minute, and they do not need to sign in again. **Reset to
+default** appears when an admin has set a value. It removes that value, so the default
+applies again. If the list could not be loaded, the page shows a warning and no
+switches, so you never flip a flag against a state the server did not report. When no
+flag exists, the page says so.
+
+Every flip is recorded in the audit log with who made it. If a flip cannot be
+recorded it is not saved: the switch stays where it was and the page says the change
+was not saved. Try again in a moment.
 
 ## Delegation
 
@@ -168,10 +187,11 @@ tenant). Each message in a group shows its tenant. With a **Tenant** entered,
 
 Replay and discard are granted separately from read access to this page.
 
-## Audit, cost and the console
+## Activity, cost and the console
 
-- **Audit** ([open](app:/platform/audit)) is the cross-tenant audit trail — the same
-  viewer as Settings → Activity, with **Show events across all tenants**.
+- **Activity** ([open](app:/platform/activity)) is the cross-tenant activity trail —
+  the same viewer as Settings → Activity, opening with **Show events across all
+  tenants** already on.
 - **Cross-domain cost** ([open](app:/platform/cost)) shows spend across every domain
   that publishes cost facts, for the **Last 7 days**, **Last 30 days** or **Last 90
   days**, **By domain** or **By dimension**. It reports **Priced facts** and
@@ -204,7 +224,7 @@ review it, then **Apply Mapping**.
 - **Delete Tenant is missing from the menu** — only inactive or suspended,
   non-default tenants can be deleted. Deactivate or suspend it first; the default
   tenant can never be deleted.
-- **Feature defaults could not be loaded** — Tenant Defaults will not let you
+- **Default tenant settings could not be loaded** — Tenant Defaults will not let you
   toggle anything against a state it could not read. Reload.
 - **Connection validation failed** — the CloudFormation template was not deployed
   correctly in the target account, or the role ARNs do not match its outputs.

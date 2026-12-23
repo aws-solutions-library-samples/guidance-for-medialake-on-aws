@@ -1,0 +1,11 @@
+api_version: medialake.release/v1
+released_at: 2026-12-22
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Makes a video from a prompt, a source image asset or an image URL with a
+  Models Service video model, through Wait for Async Job by default or inline. Several
+  generations in one step with a count. The tenant's per-run generation cap is checked before
+  any call and enforced by the Models Service; a dry run reports the estimate and submits
+  nothing.

@@ -20,11 +20,10 @@ fix is not "remember to add a DLQ", it is "the suite fails if you do not".
 from __future__ import annotations
 
 import json
-import pathlib
 import re
 from pathlib import Path
 
-import pytest
+from tests._app_synth import shared_app_assembly
 
 INFRA_ROOT = Path(__file__).resolve().parent.parent
 
@@ -119,19 +118,16 @@ class TestEveryStreamConsumerHasAStreamToConsume:
 
     @staticmethod
     def _templates() -> list[tuple[str, dict]]:
-        out = pathlib.Path(__file__).resolve().parent.parent.parent / "cdk.out"
-        templates: list[tuple[str, dict]] = []
-        for path in sorted(out.glob("*.template.json")):
-            try:
-                templates.append((path.name, json.loads(path.read_text())))
-            except (OSError, json.JSONDecodeError):  # pragma: no cover - defensive
-                continue
+        """Every stack template of the run's shared app synth (no ``cdk synth`` needed)."""
+        templates = [
+            (path.name, json.loads(path.read_text()))
+            for path in sorted(shared_app_assembly().glob("*.template.json"))
+        ]
+        assert templates, "the shared synth produced no stack templates"
         return templates
 
     def test_every_stream_arn_reference_resolves_to_a_streamed_table(self) -> None:
         templates = self._templates()
-        if not templates:
-            pytest.skip("no synthesised templates; run `cdk synth` first")
 
         problems: list[str] = []
         for name, template in templates:

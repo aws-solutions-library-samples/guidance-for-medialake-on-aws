@@ -107,7 +107,6 @@ def test_the_two_versions_declare_the_same_connector() -> None:
     assert new.immutable_parameters == old.immutable_parameters
     assert new.integration_checks == old.integration_checks
     assert new.functions == old.functions
-    assert new.copy_target == old.copy_target
     assert new.validate_config(STORED) == old.validate_config(STORED) == STORED
 
 

@@ -39,7 +39,7 @@ What the worker reports about itself. It answers every failure as a result, so L
 live-source metric set (`shared_utilities.live_sources.metrics`, EMF in
 `MediaLake/Connectors`, dimension `ConnectorId` plus a bounded `Outcome` or `Kind`, never a
 source): `SourceObservations{Outcome}`, `ObserveDurationMs`, `SourceHeadLagSeconds` (an
-open source's head behind wall time, read as TAI), `StoreErrors{Kind}`, `ReadRangeRequests{Outcome}`,
+open source's head behind wall time, read on the connector's store clock), `StoreErrors{Kind}`, `ReadRangeRequests{Outcome}`,
 `ReadRangeDurationMs`, `DerivedAssetsRegistered` (cuts this observation created, not repeat
 registrations), `AnalysisWindowsAnnounced` (from the `PUT media-timeline` answer), `Ticks` and
 `TickFanoutFailures`. Each `observe`, `read_range` and `release` also logs one
@@ -234,3 +234,11 @@ the repository's shared-utilities source, which the deployed layer is built from
   (`src/worker_input.py`), and the template declares `published_events`, the eleven TAMS
   detail types the worker's role may publish. `tests/test_characterisation.py` runs the same
   scripted scenario against 1.0.0 and 1.1.0 and requires equal answers, calls and rows.
+- **1.2.0** adds the store clock. "Store clock" (`storeClock`: `tai`, the TAMS standard and
+  the default, or `utc`) says how the store stamps media time, and "Clock offset (seconds)"
+  (`clockOffsetSeconds`, -86400 to 86400) is added to the stamps to reach air time. The worker
+  writes both on every watched source at each check (`clock`, `clock_offset_seconds`), and the
+  TAMS pipelines read them there: `live-source-timeline` 1.0.1 writes the clock on the source
+  and hour timelines and cuts each new hour on the real hour. On a TAI store that is 37 seconds
+  later than before. Hours already cut keep their times, and the hour open when the clock
+  setting changes may overlap or miss up to the difference once.

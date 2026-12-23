@@ -209,7 +209,6 @@ def _agent_version_view(version: Any) -> dict[str, Any]:
         "version": version.version,
         "digest": version.digest,
         "instructions": version.instructions,
-        "promptRefs": list(version.prompt_refs),
         "skillRefs": [
             {"skillId": ref.get("skill_id", ref.get("skillId")), "version": ref.get("version")}
             for ref in version.skill_refs
@@ -283,19 +282,6 @@ def _model_view(profile: Any, *, operator: bool, restricted: int | None = None) 
 # ---------------------------------------------------------------------- agents
 
 
-def _prompt_resolver(tenant_id: str):
-    """The copy made at publish, from the projection and a prompts read."""
-    from domain.prompt_projection import PromptResolver
-    from infra.fabric_repositories import PromptTemplateRefRepository
-    from infra.prompts_client import PromptsClient
-
-    return PromptResolver(
-        projection=PromptTemplateRefRepository(TABLE_NAME),
-        prompts=PromptsClient(),
-        tenant_id=tenant_id,
-    )
-
-
 def _agents(ctx: Any) -> tuple[AgentRegistryRepository, AgentRegistryService]:
     repo = AgentRegistryRepository(TABLE_NAME, tenant_id=ctx.tenant_id)
     region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1"
@@ -303,7 +289,6 @@ def _agents(ctx: Any) -> tuple[AgentRegistryRepository, AgentRegistryService]:
         repo,
         clock=_now,
         deployment_region=region,
-        prompts=_prompt_resolver(ctx.tenant_id),
     )
 
 
@@ -511,12 +496,21 @@ def _owner_switches(tenant_id: str):
 
 
 def _team_admin(tenant_id: str):
-    """An authorization decision, so a point read of the Teams row. A failure raises 503, never allows."""
+    """Team-admin authority, asked of the Teams service (``GET /teams/{id}/admin-check``).
+
+    An authorization decision: a failed lookup raises TeamsUnavailable (503), never
+    allows. Answers are kept for this request, so one decision over several skills
+    or servers asks once per team and user.
+    """
+    answers: dict[tuple[str, str], bool] = {}
 
     def check(team_id: str, user_id: str) -> bool:
-        from infra.team_rows import TeamRows
+        from infra.teams_client import TeamsClient
 
-        return TeamRows().is_team_admin(tenant_id=tenant_id, team_id=team_id, user_id=user_id)
+        key = (team_id, user_id)
+        if key not in answers:
+            answers[key] = TeamsClient().is_team_admin(team_id, user_id, tenant_id=tenant_id)
+        return answers[key]
 
     return check
 
@@ -528,7 +522,6 @@ def _skills(ctx: Any) -> tuple[SkillRegistryRepository, SkillRegistryService]:
         clock=_now,
         team_admin=_team_admin(ctx.tenant_id),
         owner_kind_allowed=_owner_switches(ctx.tenant_id),
-        prompts=_prompt_resolver(ctx.tenant_id),
     )
 
 

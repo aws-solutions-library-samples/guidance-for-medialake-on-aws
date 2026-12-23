@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import uuid
 from datetime import UTC, datetime
 
 import boto3
@@ -13,20 +14,25 @@ from aws_lambda_powertools.event_handler.exceptions import (
     InternalServerError,
 )
 from aws_lambda_powertools.metrics import MetricUnit
+from domain import provisioning as run_state
 from domain.sources import SourceRefInvalid, normalize_source_ref
 from domain.sync_engine import (
+    DEFAULT_SYNC_MODE,
     WORKER,
     ReportInvalid,
+    SyncModeInvalid,
     history_stats_of,
     parse_report,
+    parse_sync_mode,
     sync_engine,
+    worker_sync_action,
 )
 from domain.sync_monitor import build_batch_job_card, history_stats
 from infra import sync_failures, worker_sync_jobs
 from infra.sync_pipeline_gateway import SyncPipelineGateway
 from infra.worker_dispatch import WorkerCallFailed, invoke_worker
-from shared_utilities import get_current_context, json_response
-from shared_utilities.exceptions import ConflictError, NotFoundError
+from shared_utilities import get_current_context, json_response, to_camel_case_dict
+from shared_utilities.exceptions import ConflictError, MediaLakeError, NotFoundError
 
 import sync_live
 from handler import (
@@ -40,12 +46,15 @@ from handler import (
     tracer,
 )
 from models import SyncHistoryEntry, SyncJobStatus
-from provisioning_guard import refuse_while_provisioning
+from provisioning_guard import refuse_while_awaiting_setup, refuse_while_provisioning
 from sync_job_gateway import SyncJobGateway
 
 # Read-only monitoring view over the sync JOB# rows (owned by the sync workers). Reused across
 # warm invocations; degrades to None when SYNC_JOB_TABLE is unset.
 _sync_job_gateway = SyncJobGateway()
+
+#: The sync mode that copies files (the other, ``count``, only lists and reports totals).
+COPY_MODE = "copy"
 
 _pipeline_gateway: SyncPipelineGateway | None = None
 
@@ -287,38 +296,71 @@ def _job_lifecycle_status(
     return _HISTORY_TO_JOB_STATUS.get(raw, raw), history_row.get("status_message")
 
 
-def _start_sync(item: dict, ctx, *, scope: str | None = None) -> dict:
+def _requested_mode(declaration) -> str:
+    """The ``mode`` of the request body (``count`` or ``copy``; ``copy`` when absent)."""
+    body = app.current_event.json_body
+    if body is None:
+        body = {}
+    if not isinstance(body, dict):
+        raise BadRequestError("Body must be a JSON object")
+    try:
+        return parse_sync_mode(body.get("mode"), declaration)
+    except SyncModeInvalid as err:
+        raise BadRequestError(str(err)) from err
+
+
+def _start_sync(
+    item: dict, ctx, *, scope: str | None = None, mode: str = DEFAULT_SYNC_MODE
+) -> dict:
     """Start a sync of ``item`` (one watched source when ``scope`` names it).
 
-    The lock, the ``SYNC#`` history row and ``ConnectorSyncStarted`` are the same for
+    The lock, then the ``SYNC#`` history row and ``ConnectorSyncStarted`` are the same for
     every engine; what then runs follows from the declaration
     (:func:`domain.sync_engine.sync_engine`). An engine that cannot be started releases
-    the lock, so the connector is never left ``syncing``.
+    the lock, so the connector is never left ``syncing``. ``mode`` is kept on the history
+    and job rows; the first ``copy`` sync of a connector also sets its
+    ``first_copy_started_at``, which a ``count`` never does.
     """
     tenant_id, user_id, connector_id = ctx.tenant_id, ctx.user_id, item["connector_id"]
     engine = sync_engine(declaration_for(item))
     if engine is None:
         raise BadRequestError("This connector type does not sync")
+    if run_state.is_awaiting_setup(item):
+        # The routes answer 409 CONNECTOR_AWAITING_SETUP first; this is the last guard.
+        raise ConflictError("Cannot sync a connector that is waiting for its setup")
     if item.get("status") == "inactive":
         raise BadRequestError("Cannot sync inactive connector")
     if scope is not None and engine != WORKER:
         raise BadRequestError("This connector type syncs as a whole, not by source")
 
     sync_type = "manual" if scope is None else "source"
-    sync_record = repository.create_sync_record(
-        tenant_id, connector_id, sync_type, user_id, triggered_by_email=ctx.email or None
-    )
-    job_id = sync_record["sync_id"]
-
-    # Acquire sync lock with conditional write
-    lock_acquired = repository.acquire_sync_lock(tenant_id, connector_id, job_id)
-    if not lock_acquired:
+    # The sync id is made first and keys the lock; the history row is written only once the
+    # lock is held, so a refused start leaves no orphan ``SYNC#`` row.
+    job_id = str(uuid.uuid4())
+    if not repository.acquire_sync_lock(tenant_id, connector_id, job_id):
         active_job_id = item.get("active_sync_job_id", "unknown")
-        raise ConflictError(f"Connector is already syncing (active job: {active_job_id})")
+        raise MediaLakeError(
+            f"Connector is already syncing (active job: {active_job_id})",
+            error_code="CONNECTOR_SYNC_RUNNING",
+            status_code=409,
+        )
+    try:
+        sync_record = repository.create_sync_record(
+            tenant_id,
+            connector_id,
+            sync_type,
+            user_id,
+            triggered_by_email=ctx.email or None,
+            mode=mode,
+            sync_id=job_id,
+        )
+    except Exception:
+        repository.release_sync_lock(tenant_id, connector_id, status="active")
+        raise
 
     try:
         if engine == WORKER:
-            _start_worker_sync(item, job_id, scope)
+            _start_worker_sync(item, job_id, scope, mode)
         else:
             _start_batch_sync(item, job_id)
     except Exception as exc:
@@ -327,9 +369,18 @@ def _start_sync(item: dict, ctx, *, scope: str | None = None) -> dict:
         logger.exception("Failed to start the sync engine; released sync lock")
         raise InternalServerError("Failed to start sync") from exc
 
+    if mode == COPY_MODE and not item.get("first_copy_started_at"):
+        # The first copy has started: the web app now offers Sync Now instead of Start copy.
+        # A count never sets it. Written after the engine started, so a start that failed
+        # leaves the marker unset; a failure here does not undo a sync that is running.
+        try:
+            repository.mark_first_copy_started(tenant_id, connector_id)
+        except Exception:  # noqa: BLE001 — the sync runs; the marker is retried by the next copy
+            logger.exception("Could not record the first copy start")
+
     logger.info(
         "Sync triggered",
-        extra={"connector_id": connector_id, "sync_id": job_id, "engine": engine},
+        extra={"connector_id": connector_id, "sync_id": job_id, "engine": engine, "mode": mode},
     )
     _publish_event(
         "ConnectorSyncStarted",
@@ -342,6 +393,7 @@ def _start_sync(item: dict, ctx, *, scope: str | None = None) -> dict:
         "syncId": job_id,
         "status": "syncing",
         "type": sync_type,
+        "mode": mode,
         "startedAt": sync_record["started_at"],
         **({"sourceRef": scope} if scope is not None else {}),
     }
@@ -368,7 +420,7 @@ def _start_batch_sync(item: dict, job_id: str) -> None:
     )
 
 
-def _start_worker_sync(item: dict, job_id: str, scope: str | None) -> None:
+def _start_worker_sync(item: dict, job_id: str, scope: str | None, mode: str) -> None:
     """The worker engine: the job row, then ``sync`` on the connector's own worker."""
     if not _sync_job_gateway.enabled:
         raise RuntimeError("SYNC_JOB_TABLE is not configured")
@@ -378,11 +430,12 @@ def _start_worker_sync(item: dict, job_id: str, scope: str | None) -> None:
         connector_id=item["connector_id"],
         tenant_id=item["tenant_id"],
         scope=scope,
+        mode=mode,
     )
     invoke_worker(
         item,
         "sync",
-        {"syncId": job_id, **({"sourceRef": scope} if scope is not None else {})},
+        worker_sync_action(job_id, mode, scope),
         asynchronous=True,
     )
 
@@ -398,19 +451,26 @@ def trigger_sync(connector_id: str):
         raise NotFoundError(f"Connector {connector_id} not found")
     if (blocked := refuse_while_provisioning(item)) is not None:
         return blocked
-    return json_response(_start_sync(item, ctx))
+    if (blocked := refuse_while_awaiting_setup(item, command="sync")) is not None:
+        return blocked
+    mode = _requested_mode(declaration_for(item))
+    return json_response(_start_sync(item, ctx, mode=mode))
 
 
 @app.post("/connectors/<connector_id>/sources/<source_ref>/sync")
 @tracer.capture_method
 def trigger_source_sync(connector_id: str, source_ref: str):
-    """Sync one watched source of a connector whose worker runs its own sync."""
+    """Sync one watched source of a connector whose worker runs its own sync.
+
+    The body's ``mode`` (``count`` or ``copy``) is read as :func:`trigger_sync` reads it."""
     ctx = get_current_context()
     metrics.add_metric(name="TriggerSourceSync", unit=MetricUnit.Count, value=1)
     item = repository.get_connector(connector_id, ctx.tenant_id)
     if not item:
         raise NotFoundError(f"Connector {connector_id} not found")
     if (blocked := refuse_while_provisioning(item)) is not None:
+        return blocked
+    if (blocked := refuse_while_awaiting_setup(item, command="sync")) is not None:
         return blocked
     if not declaration_for(item).supports("sources"):
         raise BadRequestError("This connector type does not watch sources")
@@ -420,7 +480,8 @@ def trigger_source_sync(connector_id: str, source_ref: str):
         raise BadRequestError(str(err)) from err
     if not repository.get_source(ctx.tenant_id, connector_id, ref):
         raise NotFoundError(f"Source {ref} is not watched by connector {connector_id}")
-    return json_response(_start_sync(item, ctx, scope=ref))
+    mode = _requested_mode(declaration_for(item))
+    return json_response(_start_sync(item, ctx, scope=ref, mode=mode))
 
 
 @app.post("/connectors/<connector_id>/sync/<job_id>/report")
@@ -507,9 +568,18 @@ def list_sync_jobs(connector_id: str):
                 stats=history_stats(h.get("stats", {}), jobs.get(h.get("sync_id", ""))),
                 triggeredBy=h.get("triggered_by", "unknown"),
                 triggeredByEmail=h.get("triggered_by_email"),
+                mode=h.get("mode"),
             ).model_dump(mode="json", exclude_none=True)
         )
-    return json_response(entries)
+    wire = [_history_wire(entry) for entry in entries]
+    return json_response(wire, convert_case=False)
+
+
+def _history_wire(entry: dict) -> dict:
+    """One history entry as served: every key camelCase, its ``stats`` included. The two
+    scanned totals of a count are ``totalObjectsScanned`` and ``totalBytesScanned``; each is
+    absent when the worker reported none."""
+    return to_camel_case_dict(entry)
 
 
 @app.get("/connectors/<connector_id>/sync/<job_id>")

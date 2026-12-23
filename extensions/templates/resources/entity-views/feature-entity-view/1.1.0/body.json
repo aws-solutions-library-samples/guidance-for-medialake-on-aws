@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1",
+  "entityTypeId": "feature",
+  "scope": "tenant",
+  "arrangement": "rail",
+  "header": {
+    "titleBinding": "name",
+    "subtitleBindings": [
+      "releaseYear",
+      "productionCompany"
+    ],
+    "keyArt": true,
+    "aspect": "2:3",
+    "breadcrumb": false
+  },
+  "groups": [
+    {
+      "id": "scenes",
+      "label": "Scenes",
+      "chipLabel": "Scenes"
+    },
+    {
+      "id": "schedule",
+      "label": "Shoot days",
+      "chipLabel": "Schedule"
+    },
+    {
+      "id": "assets",
+      "label": "Cuts and assets",
+      "chipLabel": "Assets"
+    }
+  ],
+  "sections": [
+    {
+      "id": "about",
+      "component": "field-group",
+      "label": "About",
+      "placement": {
+        "rail": true
+      },
+      "bindings": {
+        "fields": [
+          "synopsis",
+          "runtimeMinutes",
+          "productionCompany",
+          "aliases"
+        ]
+      }
+    },
+    {
+      "id": "graph",
+      "component": "graph-launcher",
+      "label": "Relationship graph",
+      "placement": {
+        "rail": true
+      }
+    },
+    {
+      "id": "scenes",
+      "component": "relationship-table",
+      "label": "Narrative scenes",
+      "placement": {
+        "group": "scenes"
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production",
+        "renderer": "table",
+        "counterpartTypes": [
+          "narrative-scene"
+        ],
+        "targetFields": [
+          "name"
+        ],
+        "tableColumns": [
+          {
+            "source": "target",
+            "fields": [
+              "sceneNumber"
+            ],
+            "label": "Scene"
+          },
+          {
+            "source": "target",
+            "fields": [
+              "intExt"
+            ],
+            "label": "Inside or outside"
+          },
+          {
+            "source": "target",
+            "fields": [
+              "timeOfDay"
+            ],
+            "label": "Time of day"
+          },
+          {
+            "source": "target",
+            "fields": [
+              "synopsis"
+            ],
+            "label": "Synopsis"
+          }
+        ],
+        "sort": {
+          "field": "createdAt",
+          "direction": "asc"
+        },
+        "pageSize": 100,
+        "previewSize": 12
+      }
+    },
+    {
+      "id": "shoot-days",
+      "component": "relationship-list",
+      "label": "Shoot days",
+      "placement": {
+        "group": "schedule"
+      },
+      "relationshipProfile": {
+        "relationshipType": "part-of-production",
+        "renderer": "cards",
+        "counterpartTypes": [
+          "shoot-day"
+        ],
+        "sort": {
+          "field": "createdAt",
+          "direction": "asc"
+        },
+        "pageSize": 50,
+        "previewSize": 6
+      }
+    },
+    {
+      "id": "assets",
+      "component": "asset-gallery",
+      "label": "Cuts and assets",
+      "placement": {
+        "group": "assets"
+      },
+      "style": {
+        "aspect": "16:9"
+      }
+    }
+  ],
+  "graph": {
+    "enabled": true,
+    "defaultDepth": 2,
+    "allowedDepths": [
+      1,
+      2,
+      3
+    ],
+    "launchPoints": {
+      "launcherSection": true
+    }
+  },
+  "actions": []
+}

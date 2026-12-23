@@ -963,7 +963,6 @@ class TestPresenceIsNotTheSpan:
 # ---------------------------------------------------------------------------
 # The declared output_schema holds against the real handler (both directions)
 # ---------------------------------------------------------------------------
-from pathlib import Path  # noqa: E402
 
 from medialake_node_core.output_contract import (  # noqa: E402
     assert_output_matches_manifest,

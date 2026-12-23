@@ -14,6 +14,7 @@ from aws_cdk import aws_wafv2 as wafv2
 
 from constants import CloudWatch, Edge, ResourceNames, SSMPaths
 from constructs._cdk import Construct
+from constructs.core.managed_login_branding import add_managed_login_branding
 from constructs.edge import waf_rules
 
 # Maps the per-environment MFA config string to the CDK enum. "optional" keeps
@@ -138,6 +139,9 @@ class AuthStackProps:
     # MFA mode for the user pool: "off" | "optional" (default) | "required".
     # Optional keeps TOTP available without forcing it on users.
     mfa: str = "optional"
+    # Minimum password length for the pool; Cognito sizes the initial temporary
+    # password from it. Set per environment by cognito.password_min_length.
+    password_min_length: int = 14
     # REGIONAL WAF WebACL on the user pool (sign-in / token / hosted UI endpoints).
     waf_enabled: bool = True
     waf_rate_limit_per_5min: int = Edge.COGNITO_RATE_LIMIT_PER_5MIN
@@ -205,7 +209,16 @@ class AuthStack(Stack):
         # Agents machine clients and their platform secrets
         self._create_agents_clients(user_pool)
         # The external MCP clients' public client
-        self._create_external_mcp_client(user_pool, user_pool_client)
+        external_mcp_client = self._create_external_mcp_client(user_pool, user_pool_client)
+
+        # Media Lake's style for the hosted sign-in pages, one per client that shows
+        # them. The domain serves managed login, where a client with no style has no
+        # pages, so the domain waits for these: an upgrade never leaves a gap.
+        for name, client in (("Web", user_pool_client), ("ExternalMcp", external_mcp_client)):
+            branding = add_managed_login_branding(
+                self, f"{name}ManagedLoginBranding", user_pool=user_pool, client=client
+            )
+            user_pool_domain.node.add_dependency(branding)
 
         # NOTE: Initial user provisioning has been moved to InitialUserStack
         # which deploys AFTER UIStack. This ensures the Custom Message Lambda
@@ -549,7 +562,7 @@ class AuthStack(Stack):
                 ),
             },
             password_policy=cognito.PasswordPolicy(
-                min_length=8,
+                min_length=self._props.password_min_length,
                 require_lowercase=True,
                 require_uppercase=True,
                 require_digits=True,
@@ -970,6 +983,10 @@ class AuthStack(Stack):
             cognito_domain=cognito.CognitoDomainOptions(
                 domain_prefix=domain_prefix,
             ),
+            # Managed login (version 2), styled per client by
+            # ``add_managed_login_branding``; the classic hosted UI takes a logo and a
+            # few colours only. It needs the Essentials or Plus plan (the pool is Plus).
+            managed_login_version=cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
         )
 
     def _create_identity_pool(

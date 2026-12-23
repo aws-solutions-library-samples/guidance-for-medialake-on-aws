@@ -63,3 +63,7 @@ spec:
         Which stems to separate: a preset (two, four, six or dme) or a comma-separated list
         of stem ids, such as vocals,instrumental. Sent to the model with the request, so
         change it together with separation_model; on AudioShake every stem is billed.
+  dependencies:
+    - type: depends_on
+      target: audio-separation-schema
+      version_range: ^1.0.0

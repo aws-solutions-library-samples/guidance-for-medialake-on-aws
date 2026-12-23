@@ -93,6 +93,8 @@ from shared_utilities.display_art import (
 from shared_utilities.exceptions import ValidationError
 from shared_utilities.metadata_grants_resolution import resolve_effective_grants
 from shared_utilities.models import BaseRequest
+from shared_utilities.namespace_governance import NamespaceNotGoverned, NamespaceNoUsableMajor
+from shared_utilities.schema_client import SchemaUnavailableError
 
 logger = Logger(child=True)
 
@@ -465,6 +467,11 @@ def write_key_art(entity_id: str, slot: str):
         return _error(403, "FORBIDDEN", str(exc))
     except (EntityWriteError, ConditionFailed):
         # The transaction did not commit, so no row names this object.
+        _abandon(stored.key)
+        raise
+    except (NamespaceNotGoverned, NamespaceNoUsableMajor, SchemaUnavailableError):
+        # The namespace rule refused the write (422/503); the object it would have named
+        # is unreferenced.
         _abandon(stored.key)
         raise
 

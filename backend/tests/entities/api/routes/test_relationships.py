@@ -1368,7 +1368,7 @@ class TestEdgeValuesMeetTheirContract:
     @patch("routes.relationship_linker.publish_event")
     @patch("routes.relationship_linker._repository")
     @patch("routes.relationships.get_current_context")
-    def test_declared_values_and_undeclared_anchors_link(
+    def test_declared_values_and_platform_anchors_link(
         self, mock_ctx, mock_link_repo, _publish, lambda_context
     ):
         from api.handler import handler
@@ -1387,7 +1387,7 @@ class TestEdgeValuesMeetTheirContract:
                         "depictionScope": "exterior",
                         "startDate": "2009",
                         "endDate": "2017-06",
-                        "evidenceRef": "call-sheet-12",
+                        "note": "call-sheet-12",
                     },
                 },
             ),
@@ -1397,4 +1397,173 @@ class TestEdgeValuesMeetTheirContract:
         assert response["statusCode"] == 201, response["body"]
         written = mock_link_repo.create_relationship.call_args.kwargs["metadata"]
         assert written["depictionScope"] == "exterior"
-        assert written["evidenceRef"] == "call-sheet-12"
+        assert written["note"] == "call-sheet-12"
+
+
+# ---------------------------------------------------------------------------
+# Keys the relationship type does not declare
+# ---------------------------------------------------------------------------
+
+
+def _participant_row(*, with_fields: bool = True) -> dict:
+    """``has-participant`` as its ``RELTYPE#`` row projects it: role is a declared field."""
+    row = {
+        "relationship_type_id": "has-participant",
+        "display_name": "Participants",
+        "reverse_label": "Participated In",
+        "source_types": ["interview"],
+        "target_types": ["person"],
+        "cardinality": "many_to_many",
+        "allow_circular": False,
+        "origin": "system",
+        "status": "active",
+        "source_schema_id": "sch-has-participant",
+    }
+    if with_fields:
+        row["fields"] = [
+            {"name": "confidence", "type": "number"},
+            {"name": "note", "type": "string"},
+            {"name": "role", "type": "string"},
+        ]
+    return row
+
+
+def _wire_participant(mock_link_repo, *, with_fields: bool = True) -> None:
+    mock_link_repo.list_relationship_types.side_effect = lambda t: (
+        [_participant_row(with_fields=with_fields)] if t == "SYSTEM" else []
+    )
+    mock_link_repo.get.side_effect = lambda t, eid: {
+        "e-interview": _entity("e-interview", "interview"),
+        "e-jane": _entity("e-jane", "person"),
+    }.get(eid)
+    mock_link_repo.count_relationships_of_type.return_value = 0
+    mock_link_repo.get_relationship.return_value = None
+    mock_link_repo.create_relationship.side_effect = lambda tenant_id, **kw: {
+        "relationship_id": kw["relationship_id"],
+        "relationship_type": kw["relationship_type"],
+        "source_id": kw["source_id"],
+        "target_id": kw["target_id"],
+        "metadata": kw["metadata"],
+        "direction": "outgoing",
+    }
+
+
+def _link_body(metadata: dict) -> dict:
+    return {"relationshipType": "has-participant", "targetEntityId": "e-jane", "metadata": metadata}
+
+
+class TestUnknownEdgeKeysAreRefused:
+    """``rol`` for ``role`` used to be stored silently and show an empty Role cell."""
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_a_typo_is_refused_naming_the_key_and_what_is_accepted(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        _wire_participant(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-interview/relationships",
+                body=_link_body({"rol": "Host"}),
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 422, response["body"]
+        error = json.loads(response["body"])["error"]
+        assert error["code"] == "ENT_EDGE_METADATA_INVALID"
+        assert "'rol'" in error["message"]
+        assert "role" in error["message"] and "confidence" in error["message"]
+        mock_link_repo.create_relationship.assert_not_called()
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_declared_and_platform_keys_link(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        _wire_participant(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-interview/relationships",
+                body=_link_body(
+                    {"role": "Host", "startTime": "00:01:02.000", "evidenceModality": "voice"}
+                ),
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 201, response["body"]
+
+    @patch("routes.relationship_linker.publish_event")
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.relationships.get_current_context")
+    def test_a_type_whose_contract_is_unknown_is_not_judged(
+        self, mock_ctx, mock_link_repo, _publish, lambda_context
+    ):
+        """A row projected with no field summary must not refuse a link."""
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        _wire_participant(mock_link_repo, with_fields=False)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities/e-interview/relationships",
+                body=_link_body({"rol": "Host"}),
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 201, response["body"]
+
+    @patch("routes.relationship_linker.publish_event", create=True)
+    @patch("routes.relationship_linker._repository")
+    @patch("routes.create_entity.publish_event", create=True)
+    @patch("routes.create_entity._repository")
+    @patch("routes.create_entity.get_current_context")
+    def test_an_inline_link_with_an_unknown_key_blocks_entity_creation(
+        self,
+        mock_ctx,
+        mock_create_repo,
+        mock_create_publish,
+        mock_link_repo,
+        mock_link_publish,
+        lambda_context,
+    ):
+        from api.handler import handler
+
+        mock_ctx.return_value = MagicMock(tenant_id="SYSTEM", user_id="user-1")
+        _wire_participant(mock_link_repo)
+
+        response = handler(
+            _event(
+                "POST",
+                "/entities",
+                body={
+                    "entityTypeId": "interview",
+                    "name": "Morning interview",
+                    "relationships": [_link_body({"rol": "Host"})],
+                },
+            ),
+            lambda_context,
+        )
+
+        assert response["statusCode"] == 422, response["body"]
+        error = json.loads(response["body"])["error"]
+        assert error["code"] == "ENT_EDGE_METADATA_INVALID"
+        assert "'rol'" in error["message"]
+        mock_create_repo.create.assert_not_called()
+        mock_link_repo.create_relationship.assert_not_called()

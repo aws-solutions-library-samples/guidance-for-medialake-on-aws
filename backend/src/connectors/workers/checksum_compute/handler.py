@@ -57,6 +57,7 @@ from domain.crc64nvme import crc64nvme_encode, crc64nvme_function
 from domain.hash_outcomes import HashFailureReason, HashState
 
 from shared_utilities.service_urls import ServicePaths, base_url_configured, service_url
+from shared_utilities.sqs_send import PLATFORM_TENANT, send_message
 
 logger = Logger()
 tracer = Tracer()
@@ -347,9 +348,11 @@ def _sqs() -> Any:
 def _continue_later(msg: dict, target: str, progress: dict) -> dict[str, Any]:
     """Send the rest of the work to this worker's own queue, from where it stopped."""
     try:
-        _sqs().send_message(
-            QueueUrl=CHECKSUM_COMPUTE_QUEUE_URL,
-            MessageBody=json.dumps({**msg, "progress": {**progress, "target": target}}),
+        send_message(
+            CHECKSUM_COMPUTE_QUEUE_URL,
+            {**msg, "progress": {**progress, "target": target}},
+            tenant_id=msg.get("tenantId") or PLATFORM_TENANT,
+            client=_sqs(),
         )
     except Exception as e:  # the record redrives and starts over: slower, never wrong
         raise ChecksumComputeError(f"Could not queue the checksum continuation: {e}") from e
@@ -361,7 +364,9 @@ def _continue_later(msg: dict, target: str, progress: dict) -> dict[str, Any]:
     return {"status": "continued", "target": target, "offset": progress.get("offset")}
 
 
-def _replay_event(replay: dict, checksum: str, size: int | None, version_id: str | None) -> None:
+def _replay_event(
+    replay: dict, checksum: str, size: int | None, version_id: str | None, tenant_id: str
+) -> None:
     """Hand the held S3 event back to its connector Worker, now with its checksum."""
     queue_url = str(replay.get("queueUrl") or "")
     body = replay.get("body")
@@ -377,7 +382,7 @@ def _replay_event(replay: dict, checksum: str, size: int | None, version_id: str
         },
     }
     try:
-        _sqs().send_message(QueueUrl=queue_url, MessageBody=json.dumps(body))
+        send_message(queue_url, body, tenant_id=tenant_id or PLATFORM_TENANT, client=_sqs())
     except Exception as e:
         raise ChecksumComputeError(f"Could not return the event to its connector: {e}") from e
 
@@ -425,7 +430,7 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
         # come back, so the event is returned without a checksum: the version is
         # registered as new rather than lost.
         if replay:
-            _replay_event_without_checksum(replay)
+            _replay_event_without_checksum(replay, tenant_id)
         metrics.add_metric(name="ChecksumComputeUnavailable", unit=MetricUnit.Count, value=1)
         logger.warning(
             "CRC64NVME implementation unavailable — terminal",
@@ -449,7 +454,7 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
         # a misleading "unreachable" story. Checked before reading: there would be
         # nowhere to put the digest.
         if replay:
-            _replay_event_without_checksum(replay)
+            _replay_event_without_checksum(replay, tenant_id)
         metrics.add_metric(name="ChecksumAttachUnconfigured", unit=MetricUnit.Count, value=1)
         logger.error(
             "No Asset Service URL configured — the checksum would attach to nothing",
@@ -483,7 +488,7 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
             if replay and (_permanent(e) or _last_attempt(record)):
                 # A held event must not die with this record: return it without a
                 # checksum, and the version is registered as new bytes.
-                _replay_event_without_checksum(replay)
+                _replay_event_without_checksum(replay, tenant_id)
                 logger.warning(
                     "Could not hash a held version; returned it without a checksum",
                     extra={"key": key, "version_id": vid, "error": str(e)},
@@ -527,7 +532,7 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
         computed["prior"] = outcome["state"]
 
     if replay:
-        _replay_event(replay, current["value"], current.get("size"), version_id)
+        _replay_event(replay, current["value"], current.get("size"), version_id, tenant_id)
         metrics.add_metric(name="ChecksumComputeReplayed", unit=MetricUnit.Count, value=1)
         logger.info(
             "Held version returned to its connector with its checksum",
@@ -560,7 +565,7 @@ def record_handler(record: SQSRecord) -> dict[str, Any]:
     return {"status": "computed"}
 
 
-def _replay_event_without_checksum(replay: dict) -> None:
+def _replay_event_without_checksum(replay: dict, tenant_id: str) -> None:
     """Return a held event with no checksum, so it is registered rather than lost.
 
     ``_checksum`` with no value tells the Worker not to hold it again.
@@ -570,9 +575,11 @@ def _replay_event_without_checksum(replay: dict) -> None:
     if not queue_url.startswith("https://sqs.") or not isinstance(body, dict):
         return
     try:
-        _sqs().send_message(
-            QueueUrl=queue_url,
-            MessageBody=json.dumps({**body, "_checksum": {"unavailable": True}}),
+        send_message(
+            queue_url,
+            {**body, "_checksum": {"unavailable": True}},
+            tenant_id=tenant_id or PLATFORM_TENANT,
+            client=_sqs(),
         )
     except Exception as e:
         raise ChecksumComputeError(f"Could not return the event to its connector: {e}") from e

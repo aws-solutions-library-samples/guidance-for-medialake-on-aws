@@ -1,8 +1,10 @@
 /**
  * NamespaceCard — one collapsible card per metadata namespace.
  *
- * Values grid from the mirror (first 6 fields; "＋N more fields" pill
- * bottom-LEFT expands). Fields become capability-aware: an
+ * Values grid from the mirror, drawn in the block's display order. The block's
+ * display settings put some fields (and any key it does not name) behind a
+ * "＋N more fields" pill, bottom-LEFT, which expands them, and keep hidden fields off the card
+ * altogether. Fields become capability-aware: an
  * effective-editable field reveals a hover ✎ and swaps to a click-to-edit
  * input (Enter/blur → single-namespace PATCH; field-level spinner; inline 422
  * error; 403 grant message). A whole namespace with no editable field renders
@@ -13,7 +15,7 @@
 
 import { memo, useState, type FormEvent } from 'react';
 import { clsx } from 'clsx';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import {
   Check,
   ChevronDown,
@@ -30,6 +32,7 @@ import { usePermission } from '@/authorization';
 import { Button, Spinner, toast } from '@/shared/components/ui/primitives';
 import { useDisclosureCommand, type DisclosureCommand } from '@/shared/components/panel';
 import { humanizeFieldLabel } from '@/shared/utils';
+import type { FieldFormat } from '@/shared/utils/fieldValue';
 import { logger } from '@/utils/logger';
 import {
   usePromoteMetadataVersion,
@@ -40,12 +43,20 @@ import { useEffectiveEditability } from '@/shared/api/capabilities';
 import { useWorkflowWriter } from '../../../api/writer-label';
 import { useUserLabels } from '@/shared/hooks/useUserLabels';
 import {
-  useNamespaceFieldLabels,
+  useNamespaceFieldNames,
   useNamespaceGovernance,
   type FieldLabel,
   type NamespaceCatalogEntry,
 } from '../../../api/namespace-catalog';
-import { editableValue, formatValue, provenanceLine } from './metadata-model';
+import {
+  displayOrder,
+  editableValue,
+  formatValue,
+  provenanceLine,
+  showOfFrom,
+  splitForDisplay,
+  type FieldDisplayEntry,
+} from './metadata-model';
 import {
   fieldErrorMessage,
   forbiddenMessage,
@@ -53,48 +64,8 @@ import {
   landedAsCandidate,
 } from './metadata-edit-model';
 
-const VISIBLE_FIELDS = 6;
-
-/**
- * Pipeline-owned facts are useful to inspect but unsafe to imply are curated fields.
- * Match normalized field-name categories so this applies to any generated namespace,
- * not only to one diarization payload.
- */
-function fieldNameWords(fieldKey: string): string[] {
-  return fieldKey
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .split(/[^a-zA-Z0-9]+/)
-    .map((word) => word.toLowerCase())
-    .filter(Boolean);
-}
-
-function isOperationalField(fieldKey: string): boolean {
-  const words = fieldNameWords(fieldKey);
-  const last = words[words.length - 1] ?? '';
-  return (
-    ['status', 'state', 'producer', 'count', 'counts', 'version', 'versions'].includes(last) ||
-    ['id', 'ids', 'path', 'key', 'uri', 'url', 'arn'].includes(last) ||
-    words.includes('bucket') ||
-    words.includes('prefix')
-  );
-}
-
-function isSummaryField(fieldKey: string): boolean {
-  const words = fieldNameWords(fieldKey);
-  const last = words[words.length - 1] ?? '';
-  return ['status', 'state', 'producer', 'count', 'counts'].includes(last);
-}
-
 function fieldDisplayLabel(fieldKey: string, label?: FieldLabel): string {
   return label?.displayName || humanizeFieldLabel(fieldKey) || fieldKey;
-}
-
-function operationalDisplayValue(fieldKey: string, value: unknown): string {
-  const formatted = formatValue(value, fieldKey);
-  if (/status|state/i.test(fieldKey) && typeof value === 'string') {
-    return humanizeFieldLabel(value) || formatted;
-  }
-  return formatted;
 }
 
 function CopyValueButton({ value, field }: { value: string; field: string }) {
@@ -156,6 +127,7 @@ export interface NamespaceCardProps {
 function ValueField({
   fieldKey,
   label,
+  format,
   value,
   canEdit,
   onSave,
@@ -163,6 +135,8 @@ function ValueField({
   fieldKey: string;
   /** The field's declared display name and unit, when its block declares one. */
   label?: FieldLabel;
+  /** The field's catalog type and unit: what the value is formatted from. */
+  format?: FieldFormat;
   value: unknown;
   canEdit: boolean;
   onSave: (next: string) => Promise<{ error: string | null }>;
@@ -172,7 +146,7 @@ function ValueField({
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const display = formatValue(value, fieldKey);
+  const display = formatValue(value, format);
   // Editing works on the verbatim value, not the formatted one — see
   // `editableValue`. Sharing one string would save `8 Mbps` over `8000000`.
   const editable = editableValue(value);
@@ -340,6 +314,8 @@ function AttributionLine({
   );
 }
 
+const NO_FIELD_DISPLAY: readonly FieldDisplayEntry[] = [];
+
 export const NamespaceCard = memo(function NamespaceCard({
   assetId,
   entry,
@@ -355,7 +331,7 @@ export const NamespaceCard = memo(function NamespaceCard({
   const promote = usePromoteMetadataVersion(assetId);
   const updateField = useUpdateNamespaceField(assetId);
   const { isFieldEditable, canWriteNamespace } = useEffectiveEditability();
-  const fieldLabels = useNamespaceFieldLabels(catalog);
+  const { labels: fieldLabels, formats, versionNames } = useNamespaceFieldNames(catalog);
   const { can } = usePermission();
 
   // Governed display name where the namespace has a record; machine key otherwise.
@@ -393,16 +369,18 @@ export const NamespaceCard = memo(function NamespaceCard({
       )
     : null;
 
-  // Field-name heuristics describe machine output, not author intent. Apply them
-  // only when provenance proves this version came from a run/model; otherwise a
-  // tenant field such as website_url or episode_count must retain its edit path.
+  // The block decides which fields show and in what order (its display settings), never
+  // the card: shown rows first, folded and loose keys behind the pill.
+  const fieldDisplay = catalog?.fieldDisplay ?? NO_FIELD_DISPLAY;
+  const order = displayOrder(versionNames, fieldDisplay);
+  const { shown, more } = splitForDisplay(
+    values,
+    order,
+    showOfFrom(fieldDisplay),
+    catalog?.unnamedKeys ?? 'more'
+  );
   const fields = Object.entries(values);
-  const operationalFields = prov?.system ? fields.filter(([key]) => isOperationalField(key)) : [];
-  const operationalKeys = new Set(operationalFields.map(([key]) => key));
-  const summaryFields = operationalFields.filter(([key]) => isSummaryField(key));
-  const curatedFields = fields.filter(([key]) => !operationalKeys.has(key));
-  const visible = showAll ? curatedFields : curatedFields.slice(0, VISIBLE_FIELDS);
-  const hiddenCount = curatedFields.length - visible.length;
+  const hiddenCount = showAll ? 0 : more.length;
 
   // Whole-card read-only: the caller holds no write grant on THIS namespace
   // (per-namespace, honest — not a coarse scope-wide signal).
@@ -556,32 +534,14 @@ export const NamespaceCard = memo(function NamespaceCard({
               {t('DETAIL.SHELL.METADATA.NO_VALUES')}
             </p>
           )}
-          {summaryFields.length > 0 && (
-            <dl
-              className="mt-2 flex flex-wrap gap-1.5"
-              aria-label={t('DETAIL.SHELL.METADATA.SUMMARY')}
-              data-testid={`namespace-summary-${entry.namespace}`}
-            >
-              {summaryFields.map(([key, value]) => (
-                <div
-                  key={key}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2 py-1 text-[10px]"
-                >
-                  <dt className="font-semibold text-text-tertiary">
-                    {fieldDisplayLabel(key, fieldLabels.get(key))}:
-                  </dt>
-                  <dd className="text-text">{operationalDisplayValue(key, value)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {curatedFields.length > 0 && (
+          {shown.length > 0 && (
             <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5">
-              {visible.map(([key, value]) => (
+              {shown.map(([key, value]) => (
                 <ValueField
                   key={key}
                   fieldKey={key}
                   label={fieldLabels.get(key)}
+                  format={formats.get(key)}
                   value={value}
                   canEdit={isFieldEditable('asset', entry.namespace, key)}
                   onSave={(next) => saveField(key, next)}
@@ -589,34 +549,29 @@ export const NamespaceCard = memo(function NamespaceCard({
               ))}
             </dl>
           )}
-          {operationalFields.length > 0 && (
-            <details className="mt-2 rounded-lg border border-border/60 bg-surface/40 px-2.5 py-1.5">
-              <summary className="flex min-h-7 cursor-pointer items-center text-[10px] font-semibold text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
-                {t('DETAIL.SHELL.METADATA.TECHNICAL_DETAILS', {
-                  count: operationalFields.length,
-                })}
-              </summary>
-              <dl className="mt-1 space-y-1 border-t border-border/60 pt-1.5">
-                {operationalFields.map(([key, value]) => {
-                  const display = operationalDisplayValue(key, value);
-                  return (
-                    <div key={key} className="flex items-start gap-2 py-0.5">
-                      <div className="min-w-0 flex-1">
-                        <dt className="text-[9px] font-semibold text-text-tertiary" title={key}>
-                          {fieldDisplayLabel(key, fieldLabels.get(key))}
-                        </dt>
-                        <dd className="break-all font-mono text-[10px] text-text-secondary">
-                          {display}
-                        </dd>
-                      </div>
-                      {display !== '—' && (
-                        <CopyValueButton value={editableValue(value)} field={key} />
-                      )}
-                    </div>
-                  );
-                })}
-              </dl>
-            </details>
+          {showAll && more.length > 0 && (
+            <dl
+              className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-border/60 pt-2"
+              data-testid={`namespace-more-${entry.namespace}`}
+            >
+              {more.map(([key, value]) => (
+                <div key={key} className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <ValueField
+                      fieldKey={key}
+                      label={fieldLabels.get(key)}
+                      format={formats.get(key)}
+                      value={value}
+                      canEdit={isFieldEditable('asset', entry.namespace, key)}
+                      onSave={(next) => saveField(key, next)}
+                    />
+                  </div>
+                  {formatValue(value, formats.get(key)) !== '—' && (
+                    <CopyValueButton value={editableValue(value)} field={key} />
+                  )}
+                </div>
+              ))}
+            </dl>
           )}
 
           {/* ⚠ Candidate banner — never replaces the active value */}

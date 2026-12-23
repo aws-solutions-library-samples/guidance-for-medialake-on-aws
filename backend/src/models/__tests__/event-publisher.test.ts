@@ -10,8 +10,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';
 import type {
-    ModelCreatedEvent,
-    ModelDeletedEvent,
+    AliasDeletedEvent,
+    ModelStatusChangedEvent,
     ModelJobCompletedEvent,
     ModelServiceEvent,
 } from '../domain/events.js';
@@ -26,16 +26,16 @@ const { publishEvent, publishEvents } = await import('../infra/event-publisher.j
 
 // ── Fixtures ──────────────────────────────────────────────────────────
 
-const sampleEvent: ModelCreatedEvent = {
+const sampleEvent: ModelStatusChangedEvent = {
     source: 'media-lake.models',
-    detailType: 'ModelCreated',
+    detailType: 'ModelStatusChanged',
     schemaVersion: '1.0',
     tenantId: 'tenant-abc',
     timestamp: '2025-01-15T10:00:00Z',
     modelId: 'my-model',
-    displayName: 'My Model',
-    providerId: 'bedrock',
-    capabilities: ['chat'],
+    oldStatus: 'preview',
+    newStatus: 'active',
+    reason: 'promoted',
 };
 
 // ── Tests ─────────────────────────────────────────────────────────────
@@ -57,7 +57,7 @@ describe('EventPublisher', () => {
             const entries = calls[0].args[0].input.Entries;
             expect(entries).toHaveLength(1);
             expect(entries![0].Source).toBe('media-lake.models');
-            expect(entries![0].DetailType).toBe('ModelCreated');
+            expect(entries![0].DetailType).toBe('ModelStatusChanged');
             expect(entries![0].EventBusName).toBe('test-event-bus');
         });
 
@@ -150,7 +150,7 @@ describe('EventPublisher', () => {
             expect(extra.failedEntryCount).toBe(1);
             expect(extra.rejected).toEqual([
                 expect.objectContaining({
-                    detailType: 'ModelCreated',
+                    detailType: 'ModelStatusChanged',
                     errorCode: 'ThrottlingException',
                     errorMessage: 'slow down',
                     detailBytes: expect.any(Number),
@@ -184,12 +184,12 @@ describe('EventPublisher', () => {
                 sampleEvent,
                 {
                     source: 'media-lake.models',
-                    detailType: 'ModelDeleted',
+                    detailType: 'AliasDeleted',
                     schemaVersion: '1.0',
                     tenantId: 'tenant-abc',
                     timestamp: '2025-01-15T10:01:00Z',
-                    modelId: 'old-model',
-                } satisfies ModelDeletedEvent,
+                    aliasId: 'old-alias',
+                } satisfies AliasDeletedEvent,
             ];
 
             await publishEvents(events);

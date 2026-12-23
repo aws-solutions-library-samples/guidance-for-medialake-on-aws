@@ -122,7 +122,7 @@ class EntityViewDrift:
     #: The entity types a deployment ships a platform view for.
     #:
     #: Derived from the hydration entries rather than restated, so the two cannot drift:
-    #: ``TemplatesService.HYDRATED_ENTITY_VIEWS`` pins ``("person-entity-view", "1.0.0")``
+    #: ``TemplatesService.HYDRATED_ENTITY_VIEWS`` pins ``("person-entity-view", "1.1.0")``
     #: and the entity type is that id less the ``-entity-view`` suffix. An infra test pins
     #: the derivation, because a hand-written list here would silently stop matching the
     #: seeds the deploy actually imports.

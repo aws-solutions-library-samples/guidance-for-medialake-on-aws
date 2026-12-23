@@ -13,7 +13,7 @@ from models import (
     TenantResponse,
     TenantSummary,
     UpdateTenantBrandingRequest,
-    UpdateTenantFeaturesRequest,
+    UpdateTenantSettingsRequest,
     UpdateTenantLimitsRequest,
     UpdateTenantRequest,
 )
@@ -292,26 +292,27 @@ def update_tenant_limits(tenant_id: str):
     return json_response(TenantResponse.from_domain(updated).model_dump(mode="json", by_alias=True))
 
 
-@app.patch("/tenants/<tenant_id>/features")
+@app.patch("/tenants/<tenant_id>/settings")
 @tracer.capture_method
-def update_tenant_features(tenant_id: str):
-    """Update tenant feature flags."""
-    metrics.add_metric(name="UpdateTenantFeatures", unit=MetricUnit.Count, value=1)
-    request = parse_request_body(app, UpdateTenantFeaturesRequest)
+def update_tenant_settings(tenant_id: str):
+    """Update tenant settings."""
+    metrics.add_metric(name="UpdateTenantSettings", unit=MetricUnit.Count, value=1)
+    request = parse_request_body(app, UpdateTenantSettingsRequest)
 
     updates = request.model_dump(exclude_unset=True, by_alias=True)
     if not updates:
-        raise BadRequestError("At least one feature flag must be provided")
+        raise BadRequestError("At least one tenant setting must be provided")
 
-    # Delegation gate: feature toggles are delegated by default, but the
-    # platform can reserve them or force an individual toggle — reserved/forced
-    # denies a tenant admin's change at the platform gate (403).
+    # Delegation gate: setting changes are delegated by default, but the platform can reserve
+    # them or force an individual setting — reserved/forced denies a tenant admin's change at
+    # the platform gate (403). The capability keeps its stored name ``features``: renaming it
+    # would orphan every stored delegation posture, and it has its own screen.
     try:
         enforce_capability_change(repository, get_current_context(), tenant_id, "features")
     except DelegationDenied as denied:
         return error_response(403, "DELEGATION_DENIED", str(denied))
 
-    updated = repository.update_tenant_features(tenant_id, updates)
+    updated = repository.update_tenant_settings(tenant_id, updates)
     if not updated:
         raise NotFoundError(f"Tenant '{tenant_id}' not found")
 

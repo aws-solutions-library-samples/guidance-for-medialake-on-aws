@@ -235,6 +235,9 @@ class NodeCategory(StrEnum):
     write entity-scoped versioned metadata (mirrors asset_operations for the
     entity scope owner)."""
     ASSET_OPERATIONS = "asset_operations"
+    COLLECTIONS = "collections"
+    """Collection operations — read, create, update and delete collections, and list,
+    add, move and remove their items (assets, asset segments and entities)."""
     THIRD_PARTY_INTEGRATION = "third_party_integration"
     """Tenant-configured external services that fetch/enrich data into the pipeline.
     Egress/sink nodes wait for the parked Output category; send-email remains flow."""
@@ -711,6 +714,14 @@ class Pipeline(InternalModel):
     #: available update the user applies.
     auto_adopt_patches: bool = True
     owner_id: str | None = None
+    #: The user or team this pipeline's collections nodes act as when nobody started the
+    #: run (``domain.run_as``): ``run_as_kind`` is ``user`` or ``team`` and ``run_as_id``
+    #: names it. Both ``None`` for a pipeline that acts as itself. ``run_as_set_by`` is the
+    #: person who set it, for the record. The custom authorizer reads the pair from this
+    #: row on every collections call a node makes, so a change applies at once.
+    run_as_kind: str | None = None
+    run_as_id: str | None = None
+    run_as_set_by: str | None = None
     # Tenant-scoped governance tags. Bounded (<=20),
     # normalized lowercase (see domain.pipeline_tags.normalize_tags). Permission
     # sets may grant per-action rights against a tag value; removing

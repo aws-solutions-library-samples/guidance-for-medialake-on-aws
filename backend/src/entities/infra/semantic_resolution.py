@@ -60,6 +60,7 @@ from domain.view_semantics import (
     FieldSet,
     RelationshipContract,
     ResolutionInputs,
+    table_row_types,
 )
 from domain.workflow_projection import known_workflow_ids
 from infra.entity_type_authority import confirm_relationship_type
@@ -158,6 +159,7 @@ def _with_edge_fields(
     contracts: dict[str, RelationshipContract],
     referenced: set[str],
     schema_ids: dict[str, str],
+    majors: dict[str, int] | None = None,
 ) -> dict[str, RelationshipContract]:
     """Fill ``edge_fields`` on the referenced contracts, leaving the rest unknown.
 
@@ -179,6 +181,10 @@ def _with_edge_fields(
     attempted on behalf of the SYSTEM partition — the authorizer refuses a reserved tenant
     id, so the call is doomed and its 401 reads like a Schema outage (the platform-scope
     hydration logged one per referenced contract).
+
+    The artifact is read at the relationship type's newest live major (``majors``, off the row's
+    ``resolvable_major``), the same major its entity-type counterpart is read at; major 1 only
+    when nothing says otherwise.
     """
     if not referenced:
         return contracts
@@ -201,7 +207,9 @@ def _with_edge_fields(
         if contract is None or not schema_id:
             continue
         try:
-            artifact = validator.resolve_relationship_artifact(tenant_id, schema_id)
+            artifact = validator.resolve_relationship_artifact(
+                tenant_id, schema_id, (majors or {}).get(rel_id) or 1
+            )
             field_set = (
                 _field_set_from_compiled(artifact.compiled_schema or {})
                 if artifact is not None
@@ -224,6 +232,7 @@ def _confirm_missing_relationship_types(
     contracts: dict[str, RelationshipContract],
     schema_ids: dict[str, str],
     referenced: set[str],
+    majors: dict[str, int] | None = None,
 ) -> None:
     """Fill in, in place, any referenced relationship type the projection has not caught
     up to yet — see :func:`infra.entity_type_authority.confirm_relationship_type`.
@@ -271,12 +280,14 @@ def _confirm_missing_relationship_types(
         schema_id = confirmed.get("source_schema_id")
         if isinstance(schema_id, str) and schema_id:
             schema_ids[rel_id] = schema_id
+        if majors is not None and confirmed.get("resolvable_major"):
+            majors[rel_id] = int(confirmed["resolvable_major"])
 
 
 def _relationship_contracts(
     tenant_id: str,
-) -> tuple[dict[str, RelationshipContract], dict[str, str]] | None:
-    """Merged relationship contracts + each one's source schema id, or ``None``.
+) -> tuple[dict[str, RelationshipContract], dict[str, str], dict[str, int]] | None:
+    """Merged relationship contracts, each one's source schema id and newest live major, or ``None``.
 
     The schema ids ride along because :func:`_with_edge_fields` needs them to
     resolve edge metadata, and re-reading the projection to get them would double
@@ -308,6 +319,7 @@ def _relationship_contracts(
 
     contracts: dict[str, RelationshipContract] = {}
     schema_ids: dict[str, str] = {}
+    majors: dict[str, int] = {}
     for item in merged:
         contracts[item.id] = RelationshipContract(
             id=item.id,
@@ -325,6 +337,8 @@ def _relationship_contracts(
         )
         if isinstance(item.source_schema_id, str) and item.source_schema_id:
             schema_ids[item.id] = item.source_schema_id
+        if item.resolvable_major:
+            majors[item.id] = item.resolvable_major
     for item in projected:
         # A tenant row deprecated while a LIVE system type shares its slug is not
         # deprecated from the author's point of view — system won, so skip it.
@@ -337,7 +351,7 @@ def _relationship_contracts(
                 hierarchy=bool(getattr(item, "hierarchy", False)),
                 edge_fields=_edge_field_names(item),
             )
-    return contracts, schema_ids
+    return contracts, schema_ids, majors
 
 
 def _edge_field_names(item: Any) -> frozenset[str] | None:
@@ -446,7 +460,9 @@ def _field_sets(tenant_id: str, entity_type_id: str) -> dict[str, FieldSet] | No
             # An ungoverned type has no schema to resolve — not an error, just
             # nothing to check bindings against.
             return {}
-        artifact = _schema_validator().resolve_entity_artifact(tenant_id, schema_id)
+        # The major new writes are checked against, projected onto the type row.
+        major = int((row or {}).get("resolvable_major") or 1)
+        artifact = _schema_validator().resolve_entity_artifact(tenant_id, schema_id, major)
         if artifact is None:
             return {}
         field_set = _field_set_from_compiled(artifact.compiled_schema or {})
@@ -458,6 +474,42 @@ def _field_sets(tenant_id: str, entity_type_id: str) -> dict[str, FieldSet] | No
             exc_info=True,
         )
         return {}
+
+
+def _row_field_sets(tenant_id: str, type_ids: frozenset[str]) -> dict[str, FieldSet]:
+    """Field sets for the types a table's ``target`` and ``length`` columns read.
+
+    From the ``ENTITYTYPE#`` rows' field summaries only, tenant partition first and then
+    SYSTEM: two catalog reads however many types are asked for, and no Schema call. A type
+    with no row or no summary is left OUT: ``ENTITYVIEW-049`` then judges the names against
+    the types that remain, and a name none of them declares is only a warning
+    (``ENTITYVIEW-050``) that names the types left out. Types are never filled in from the
+    shipped catalogue; only what this tenant has installed counts.
+    """
+    if not type_ids:
+        return {}
+    found: dict[str, FieldSet] = {}
+    for partition in (tenant_id, SYSTEM_TENANT_ID):
+        try:
+            rows = _entity_repository.list_entity_types(partition)
+        except Exception:
+            logger.warning(
+                "entity-type catalog read failed; target-column rule may skip",
+                extra={"partition_is_system": partition == SYSTEM_TENANT_ID},
+                exc_info=True,
+            )
+            continue
+        for row in rows:
+            type_id = row.get("entity_type_id")
+            if type_id not in type_ids or type_id in found:
+                continue
+            summaries = field_summaries_from_row(row.get("fields"))
+            if summaries is not None:
+                found[type_id] = FieldSet(
+                    names=frozenset(summary.name for summary in summaries),
+                    types={summary.name: summary.type for summary in summaries},
+                )
+    return found
 
 
 def _asset_predicate_fields(tenant_id: str) -> frozenset[str] | None:
@@ -531,7 +583,7 @@ def build_resolution_inputs(
     resolved = _relationship_contracts(tenant_id)
     relationship_types: dict[str, RelationshipContract] | None = None
     if resolved is not None:
-        contracts, schema_ids = resolved
+        contracts, schema_ids, majors = resolved
         referenced = _referenced_relationship_ids(definition)
         if scope != SCOPE_PLATFORM:
             # The same race `entity_type_authority.confirm_entity_type` exists for, one
@@ -545,10 +597,21 @@ def build_resolution_inputs(
             # confirming against one tenant's catalog on behalf of a platform-scope
             # definition would be exactly the per-tenant-enforcement mistake that flag
             # exists to prevent.
-            _confirm_missing_relationship_types(tenant_id, contracts, schema_ids, referenced)
-        relationship_types = _with_edge_fields(tenant_id, contracts, referenced, schema_ids)
+            _confirm_missing_relationship_types(
+                tenant_id, contracts, schema_ids, referenced, majors
+            )
+        relationship_types = _with_edge_fields(tenant_id, contracts, referenced, schema_ids, majors)
+    field_sets = _field_sets(tenant_id, entity_type_id)
+    # A relationship table may draw columns from the LINKED entities' own fields
+    # (`tableColumns`, sources `target` and `length`). Those names are judged against the
+    # types the rows can be (ENTITYVIEW-049), so their field sets are read too: only when
+    # such a column is authored, and never overriding the page type's own set.
+    row_types = table_row_types(definition, relationship_types, entity_type_id)
+    if field_sets is not None and row_types:
+        extra = _row_field_sets(tenant_id, row_types - set(field_sets))
+        field_sets = {**extra, **field_sets}
     return ResolutionInputs(
-        field_sets=_field_sets(tenant_id, entity_type_id),
+        field_sets=field_sets,
         relationship_types=relationship_types,
         relationship_catalog_authoritative=(scope != SCOPE_PLATFORM),
         known_workflow_ids=_known_workflow_ids(tenant_id),

@@ -15,6 +15,9 @@ sources:
 - id: indexes-content-index-listing
   title: backend/src/indexes/infra/content_index_listing.py
   resource: ../../../backend/src/indexes/infra/content_index_listing.py
+- id: indexes-content-index-paths
+  title: backend/src/indexes/infra/content_index_paths.py
+  resource: ../../../backend/src/indexes/infra/content_index_paths.py
 - id: indexes-content-index-baselines
   title: backend/src/indexes/infra/content_index_baselines.py
   resource: ../../../backend/src/indexes/infra/content_index_baselines.py
@@ -54,12 +57,22 @@ row in the Indexes config table under `CONTENTINDEX#{family}`.
 | `TenantCreated`, `TenantReactivated` | One, for that tenant. | Creates the row when it is absent. |
 | `TenantDeletionRequested` | One, for that tenant. | Tombstones the row. The `vectors` family, which has no owning domain, also erases its indexes now. |
 | `TenantDataErased` of the owning domain (`assets` from `media-lake.assets`, `entities` from `media-lake.entities`) | One, for that tenant. | Erases the family's indexes, deletes the row and acknowledges. |
+| `BlockSettingsUpdated` (`assets` and `entities` only) | The same messages as a publish, with the same triggers. | None. Reconciles an existing row. |
 | `BlockVersionPublished` (`assets` and `entities` only) | One for a tenant block; one per row for a system block. | None. Reconciles an existing row. |
 | Sweep, every 15 minutes | One per row of the family. | None. Reconciles an existing row. |
 
+- A `BlockSettingsUpdated` event (an index flag, the loose-blob switch or `applies_to` changed in
+  place) is routed like a publish. Its scope picks the family: asset scope the `assets` family,
+  entity scope the `entities` family. The new mapping path reaches the tenant index in the next run
+  because the block's `publish_seq` rose with the change. No new `trigger` value is needed.
 - A `BlockVersionPublished` event concerns a family only when the block's scope maps onto that
   family's document kinds. Entity scope maps onto entity documents. Asset scope maps onto asset
   documents, or onto segment documents when the plane is `segment`. Other scopes map nothing.
+- Every message carries a `trigger`, repeated on `ContentIndexReconciled`: `publish` (a tenant's own
+  block publish), `platform-publish` (the fan-out of a block published under the reserved platform
+  tenant), `lifecycle` (a tenant lifecycle or erasure event), `sweep` and `deploy`. A message that
+  names none reads as `lifecycle`. A consumer that must act only after a platform publish, such as
+  the entities read plane, filters on it, because the event is also published by every sweep.
 - The fan-out reads the tenant list from the family's own rows, so a sweep does not depend on
   another service being available. A message from a fan-out never creates a row.
 - The message group is `{family}#{tenant}`, so runs for one tenant and family are serial. The
@@ -139,6 +152,37 @@ deployment.
 **Listing.** `GET /indexes/search-indexes` lists the caller's content indexes beside the registry
 records, and `GET /indexes/search-indexes/{indexId}` returns one of them.
 
+**Path readiness.** `GET /indexes/content-indexes/{family}/paths?namespace={namespace}` (`search:read`)
+answers, from the caller's own row, whether each path a block namespace maps into the `assets` or
+`entities` index has been applied. It reads the Indexes table only and never calls the search
+cluster. The `vectors` family and an unknown family answer `404`, a missing `namespace` answers
+`400`, and a tenant with no row for the family answers `404`.
+
+| Row record | Path `state` |
+|---|---|
+| Path is `ready` (mapped and backfilled) | `applied` |
+| Path is `pending` or `backfilling` | `pending` |
+| Path is `backfilling` and its namespace's backfill has failed on 2 consecutive reconcile runs | `failed`, with the recorded reason |
+| Path is `pending` and the row's `error` holds `{namespace}: {reason}`, or the index was refused with `capacity: ...` | `failed`, with the reason, cut at 300 characters |
+
+The response also carries `indexState`, `lastRunAt` and `revision`, the ledger revision the last run
+read for the namespace. A path the row does not list was either never reconciled or was already in
+the mapping. A reader decides by comparing the block's `publish_seq` with `revision`: at or below it
+the namespace has been reconciled, above it the run has not happened yet. A catalog outage
+(`schemas: ...`) is a retry and leaves paths `pending`.
+
+**A backfill that keeps failing.** Step 7 polls each open backfill. A task that finished with
+failures, or that the cluster cannot find, is resubmitted and recorded in the row's
+`backfillFailures` for its namespace: the number of consecutive runs that found it failed, the
+reason (cut at 300 characters) and when. A run counts one failure per namespace however many times it
+loops. A backfill that finishes clean removes the entry, so the count starts again from 1 after a
+repair. The rule for the screen: one failed run leaves the paths `pending`, because the next sweep
+usually repairs it and the screen must not flip to `failed` and back. The second consecutive failed
+run (`BACKFILL_FAILED_AFTER` in `tenant_index.py`) makes the namespace's `backfilling` paths
+`failed`. The paths themselves stay `backfilling` in the row and the resubmitted backfill keeps
+running, so a later clean finish turns them `ready` and `applied`. `ContentIndexReconciled` does not
+carry the failure.
+
 - The first page, without a cursor, carries at most one content index per family, ahead of the
   registry records. A later page carries registry records only, and the registry cursor is
   unaffected.
@@ -179,6 +223,7 @@ The diagram shows the states of a content index row and what moves a row between
 | Interface | Detail |
 |---|---|
 | `GET` `/indexes/search-indexes` and `GET` `/indexes/search-indexes/{indexId}` | Include the caller's content indexes. See [API](api.md). |
+| `GET` `/indexes/content-indexes/{family}/paths` | Per-path readiness of one block namespace, from the row. See [API](api.md). |
 | `ContentIndexReconciled` | Published with source `media-lake.indexes`. See [events](events.md). |
 | `TenantDataErased` | Published with source `media-lake.indexes`. See [events](events.md). |
 

@@ -30,7 +30,7 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `sourceEntityIdSourcePath` | Source Entity ID Source Path | `text` | config |  |  | Dot-path into inputs.data resolving to the source entity id. |
 | `targetEntityId` | Target Entity ID | `text` | config |  |  | The target entity. If absent, resolves targetEntityIdSourcePath. |
 | `targetEntityIdSourcePath` | Target Entity ID Source Path | `text` | config |  |  | Dot-path into inputs.data resolving to the target entity id. |
-| `metadata` | Edge Metadata | `json` | config |  |  | Typed edge metadata carried on the relationship (e.g. {"confidence": 0.9}). |
+| `metadata` | Edge Metadata | `json` | config |  |  | Typed edge metadata carried on the relationship (e.g. {"confidence": 0.9}). Only keys the relationship type declares are accepted, plus startTime, endTime, startDate, endDate, parts, guestStartTime, positionIdentity, sourceAssetId, hourAssetId, live, confidence and evidenceModality; any other key is refused (ENT_EDGE_METADATA_INVALID). |
 
 ## Versions
 

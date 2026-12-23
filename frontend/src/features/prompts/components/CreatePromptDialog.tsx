@@ -8,8 +8,15 @@
 
 import { useCallback, useState } from 'react';
 import { useI18n } from '@/i18n';
-import { Button, Dialog, Input, TextArea } from '@/shared/components/ui/primitives';
-import type { CreatePromptInput } from '../types';
+import {
+  Button,
+  Dialog,
+  Input,
+  Select,
+  SelectItem,
+  TextArea,
+} from '@/shared/components/ui/primitives';
+import type { CreatePromptInput, PromptType } from '../types';
 
 interface CreatePromptDialogProps {
   isOpen: boolean;
@@ -28,6 +35,7 @@ export function CreatePromptDialog({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
+  const [promptType, setPromptType] = useState<PromptType>('standard');
 
   const isValid = name.trim().length > 0;
 
@@ -35,13 +43,14 @@ export function CreatePromptDialog({
     if (!isValid) return;
     onSubmit({
       name: name.trim(),
+      promptType,
       description: description.trim() || undefined,
       tags: tags
         .split(',')
         .map((tag) => tag.trim())
         .filter(Boolean),
     });
-  }, [isValid, name, description, tags, onSubmit]);
+  }, [isValid, name, promptType, description, tags, onSubmit]);
 
   return (
     <Dialog isOpen={isOpen} onClose={onClose} size="lg" aria-label={t('CREATE_DIALOG.TITLE')}>
@@ -63,6 +72,17 @@ export function CreatePromptDialog({
           placeholder={t('CREATE_DIALOG.DESCRIPTION_PLACEHOLDER')}
           rows={3}
         />
+        <Select
+          label={t('CREATE_DIALOG.PROMPT_TYPE')}
+          items={[{ id: 'standard' }, { id: 'segmentation' }]}
+          selectedKey={promptType}
+          onSelectionChange={(key) => key && setPromptType(key as PromptType)}
+        >
+          {(item) => (
+            <SelectItem id={item.id}>{t(`PROMPT_TYPE.${item.id.toUpperCase()}`)}</SelectItem>
+          )}
+        </Select>
+        <p className="text-xs text-text-secondary">{t('CREATE_DIALOG.PROMPT_TYPE_HELP')}</p>
         <Input
           label={t('CREATE_DIALOG.TAGS')}
           value={tags}

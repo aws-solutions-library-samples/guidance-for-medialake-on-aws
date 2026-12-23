@@ -25,7 +25,7 @@
  */
 
 import { useId, useMemo } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { usePermission } from '@/authorization';
 import { Spinner } from '@/shared/components/ui/primitives';

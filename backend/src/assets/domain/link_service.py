@@ -199,6 +199,19 @@ def link_as_version(
     refresh_current_version_content(
         repo, tenant_id=tenant_id, asset_id=target_asset_id, rep_id=target_rep_id
     )
+    # The source asset's raw tags and named values describe the bytes the target now holds,
+    # and they die with the source asset: the target's new version takes a copy first.
+    source_version_id = source_rep.get("current_version_id")
+    if source_version_id:
+        repo.copy_embedded_blocks(
+            tenant_id,
+            source_asset_id,
+            source_rep["representation_id"],
+            source_version_id,
+            target_asset_id,
+            target_rep_id,
+            res["to_version_id"],
+        )
     rows_purged = repo.permanently_delete(tenant_id, source_asset_id)
     return {
         **res,

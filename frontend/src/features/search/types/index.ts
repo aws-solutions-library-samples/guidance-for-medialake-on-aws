@@ -106,7 +106,7 @@ interface ContentSearchItemBase {
 export interface AssetSearchVideoTrack {
   width?: number;
   height?: number;
-  durationSeconds?: number;
+  duration?: number;
 }
 
 /** One representation on an asset search hit — only the fields the card reads. */
@@ -161,7 +161,7 @@ export interface AssetSearchItem extends ContentSearchItemBase {
    */
   metadata?: {
     technical?: {
-      general?: { durationSeconds?: number; fileSizeBytes?: number };
+      general?: { duration?: number; fileSize?: number };
       video?: AssetSearchVideoTrack | AssetSearchVideoTrack[];
     };
   };

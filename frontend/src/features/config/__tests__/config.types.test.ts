@@ -7,10 +7,11 @@ import { describe, it, expect } from 'vitest';
 import type {
   Tenant,
   TenantLimits,
-  TenantFeatureFlags,
+  TenantSettings,
   TenantBranding,
   CreateTenantInput,
-  UpdateTenantFeaturesInput,
+  UpdateTenantSettingsInput,
+  MemberTenantSettings,
   TenantMembership,
   ActiveTenant,
   TenantMember,
@@ -25,11 +26,8 @@ describe('Config Types', () => {
       isDefault: false,
       status: 'active',
       limits: { maxUsers: 100, maxStorageGb: 100, maxAssets: 10000, maxCollections: 1000 },
-      featureFlags: {
-        semanticSearch: true,
-        workflowCanvas: true,
-        apiKeys: true,
-        onboardingEnabled: true,
+      settings: {
+        apiKeysEnabled: true,
       },
       branding: {},
     };
@@ -44,11 +42,8 @@ describe('Config Types', () => {
       isDefault: false,
       status: 'inactive',
       limits: { maxUsers: 50, maxStorageGb: 50, maxAssets: 5000, maxCollections: 500 },
-      featureFlags: {
-        semanticSearch: false,
-        workflowCanvas: false,
-        apiKeys: false,
-        onboardingEnabled: false,
+      settings: {
+        apiKeysEnabled: false,
       },
       branding: {},
     };
@@ -66,36 +61,47 @@ describe('Config Types', () => {
     expect(limits.maxStorageGb).toBe(1000);
   });
 
-  it('TenantFeatureFlags has all flag fields', () => {
-    const flags: TenantFeatureFlags = {
-      semanticSearch: true,
-      workflowCanvas: false,
-      apiKeys: true,
-      onboardingEnabled: true,
+  it('TenantSettings carries exactly the one tenant setting', () => {
+    // The type check is the test: a removed key here fails `tsc`.
+    const settings: TenantSettings = {
+      apiKeysEnabled: true,
     };
-    expect(flags.semanticSearch).toBe(true);
-    expect(flags.workflowCanvas).toBe(false);
+    expect(Object.keys(settings)).toEqual(['apiKeysEnabled']);
   });
 
-  it('TenantFeatureFlags carries exactly the four standard flags', () => {
-    const flags: TenantFeatureFlags = {
-      semanticSearch: true,
-      workflowCanvas: true,
-      apiKeys: true,
-      onboardingEnabled: true,
-    };
-    expect(Object.keys(flags).sort()).toEqual([
-      'apiKeys',
-      'onboardingEnabled',
-      'semanticSearch',
-      'workflowCanvas',
-    ]);
+  it('UpdateTenantSettingsInput accepts a single setting as a partial patch', () => {
+    const input: UpdateTenantSettingsInput = { apiKeysEnabled: true };
+    expect(input.apiKeysEnabled).toBe(true);
   });
 
-  it('UpdateTenantFeaturesInput accepts a single flag as a partial patch', () => {
-    const input: UpdateTenantFeaturesInput = { apiKeys: true };
-    expect(input.apiKeys).toBe(true);
-    expect(input.semanticSearch).toBeUndefined();
+  it('UpdateTenantSettingsInput refuses a removed setting', () => {
+    // @ts-expect-error semanticSearch is no longer a tenant setting
+    const removed: UpdateTenantSettingsInput = { semanticSearch: true };
+    expect(removed).toBeDefined();
+  });
+
+  it('the old flag names are gone from the tenant types', () => {
+    const tenant: Tenant = {
+      tenantId: 't',
+      name: 'T',
+      isDefault: false,
+      status: 'active',
+      limits: { maxUsers: 1, maxStorageGb: 1, maxAssets: 1, maxCollections: 1 },
+      settings: { apiKeysEnabled: true },
+      branding: {},
+    };
+    // @ts-expect-error featureFlags was renamed to settings
+    expect(tenant.featureFlags).toBeUndefined();
+    // @ts-expect-error apiKeys was renamed to apiKeysEnabled
+    expect(tenant.settings.apiKeys).toBeUndefined();
+    // @ts-expect-error apiKeys was renamed to apiKeysEnabled
+    const old: UpdateTenantSettingsInput = { apiKeys: true };
+    expect(old).toBeDefined();
+  });
+
+  it('MemberTenantSettings is the member read shape', () => {
+    const member: MemberTenantSettings = { tenantId: 't-abc', apiKeysEnabled: false };
+    expect(member.apiKeysEnabled).toBe(false);
   });
 
   it('TenantBranding supports null values', () => {

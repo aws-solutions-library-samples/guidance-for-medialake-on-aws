@@ -1,0 +1,13 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: breaking
+breaking: true
+notes: |
+  Box connectors copy into a landing bucket Media Lake makes for each connector, and the
+  assets belong to the Box connector itself, not to an S3 connector. Removed settings:
+  destinationConnectorId and destinationPrefix (a copy's key is now {fileId}/{name}). Each
+  asset also gets an Original location, files/{fileId}, that records where the file lives
+  in Box. The worker's stats answer gains a copies block. A Box connector of 1.0.0 is
+  deleted and created again; nothing is migrated, and a 1.0.0 connector cannot be moved
+  to this version. 1.0.0 is removed from the tree in the same change.

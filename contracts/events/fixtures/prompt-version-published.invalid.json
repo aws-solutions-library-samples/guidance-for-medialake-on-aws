@@ -9,15 +9,16 @@
     "performed_by": "user-aria",
     "prompt_id": "pr-01",
     "x_extension_field": "unknown fields must be ignored, never rejected",
-    "version": 3,
+    "version": "1.2.0",
+    "bump": "minor",
     "name": "Clip summary",
-    "category": "chat",
+    "prompt_type": "standard",
+    "produces": "text",
     "input_modalities": [
       "text"
     ],
-    "output_modalities": [
-      "text"
-    ],
-    "published_by": "user-aria"
+    "pass_count": 0,
+    "published_by": "user-aria",
+    "source_template_version": null
   }
 }

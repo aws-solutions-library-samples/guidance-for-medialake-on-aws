@@ -54,6 +54,7 @@ from constructs.compute.custom_resource_provider import (
     CustomResourceProviderProps,
 )
 from constructs.core import import_alarm_topic
+from constructs.core.private_access import private_api_vpc_kwargs
 from constructs.domain.platform_template_seeder import (
     PlatformTemplateSeeder,
     PlatformTemplateSeederProps,
@@ -100,7 +101,6 @@ _CATALOG_INPUTS: tuple[Path, ...] = (
     _SCHEMA_SRC / "domain" / "catalog.py",
     _SCHEMA_SRC / "domain" / "catalog" / "fields.json",
     _SCHEMA_SRC / "domain" / "catalog" / "blocks.json",
-    _SCHEMA_SRC / "domain" / "catalog" / "profiles.json",
     _SCHEMA_SRC / "workers" / "seed_catalog" / "handler.py",
 )
 
@@ -226,6 +226,9 @@ class PipelineHydrationStack(Stack):
                 "content through POST /templates/hydrate (SigV4, shared gateway)."
             ),
             log_group=instantiate_log_group,
+            **private_api_vpc_kwargs(
+                self, resource_prefix=props.resource_prefix, environment=props.environment
+            ),
             environment={
                 EnvVars.PLATFORM_API_BASE_URL: api_endpoint,
                 # The health metric's only dimension. Without it the handler skips
@@ -378,6 +381,9 @@ class PipelineHydrationStack(Stack):
                 "on gaps."
             ),
             log_group=sweep_log_group,
+            **private_api_vpc_kwargs(
+                self, resource_prefix=props.resource_prefix, environment=props.environment
+            ),
             environment={
                 # Same key as the CR above: `sweep.py` imports from `handler`, which reads
                 # `PLATFORM_API_BASE_URL` and raises without it. This site kept the old

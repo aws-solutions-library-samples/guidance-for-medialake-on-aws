@@ -23,8 +23,15 @@ import os
 import time
 from typing import Any
 
-from domain.playback_embed import GRID_MAX_ASSETS, POSTER_TTL_SECONDS, poster_url
-from domain.playback_link import readiness
+from domain.playback_embed import (
+    GRID_MAX_ASSETS,
+    POSTER_TTL_SECONDS,
+    has_live_media,
+    is_live_source,
+    live_complete,
+    playback_readiness,
+    poster_url,
+)
 from domain.segment_service import resolve_asset_duration_seconds
 from embed_signing import get_embed_signing
 from handler import app, logger, tracer
@@ -98,14 +105,21 @@ def create_asset_previews():
             missing.append(asset_id)
             continue
         reps = _repository.list_representations(ctx.tenant_id, asset_id)
-        duration = resolve_asset_duration_seconds(core, reps)
+        # The same rule get_playback uses: a live-source asset plays from its store once
+        # its timeline has begun, with no proxy file of its own. Without it the card of a
+        # live hour said "No playable version" while get_playback played it.
+        status, duration = playback_readiness(
+            core, reps, resolve_asset_duration_seconds(core, reps)
+        )
         items.append(
             {
                 "assetId": asset_id,
                 "title": core.get("title") or core.get("name") or asset_id,
                 "assetType": core.get("asset_type") or core.get("assetType"),
                 "durationMs": int(duration * 1000) if duration else None,
-                "status": readiness(reps),
+                "status": status,
+                # Still growing: the card says LIVE. A complete hour is a recording.
+                "live": is_live_source(core) and has_live_media(core) and not live_complete(core),
             }
         )
         if sign is not None:

@@ -33,9 +33,9 @@ shows the tenant you are working in:
   **Tenant ID**;
 - **Limits** — **Max Users**, **Max Storage (GB)**, **Max Assets**, **Max
   Collections**;
-- **Feature Flags** — which features are on for this tenant.
+- **Settings** — which settings are on for this tenant.
 
-This page reads the configuration; limits and features are managed by platform
+This page reads the configuration; limits and settings are managed by platform
 administrators (see [Platform administration](23-platform-administration.md)).
 
 Platform administrators also see an **Onboarding** card here:
@@ -97,6 +97,13 @@ how many actions it allows. From its menu:
 
 You need API key read access to see the page, create access for **Create key**,
 and manage access for **Rotate** and **Revoke**.
+
+A platform administrator can turn **API Keys** off for your tenant. New keys are
+then blocked and the tenant's existing keys stop working within about a minute.
+The API Configuration entry disappears from the menu; if you open the page
+directly it shows a notice, with no **Create key** and no **Rotate**. You can
+still see the list and **Revoke** keys. A key that would read **Active** reads
+**Turned off** instead, because it no longer works.
 
 ## Search profiles and providers
 
@@ -174,9 +181,9 @@ message closes, and notifications that arrive in the meantime are kept.
 
 ## When it goes wrong
 
-- **The Branding page shows only a title** — `/settings/branding` is a
-  placeholder. Branding is edited on **Appearance → Branding**, which only
-  tenant administrators see.
+- **An old Branding link opened Appearance** — `/settings/branding` now opens
+  **Appearance → Branding**, where branding is edited. Only tenant
+  administrators see that tab.
 - **I don't see the Themes and Branding tabs** — you are not a tenant
   administrator; you can still pick your own theme and mode.
 - **I lost an API key's secret** — it cannot be shown again. **Rotate** the key

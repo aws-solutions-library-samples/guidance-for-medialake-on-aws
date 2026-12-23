@@ -97,11 +97,13 @@
     "AUTH_API_KEYS": "API Keys",
     "SETTINGS": "Settings",
     "DASHBOARDS": "Dashboards",
+    "SPACES": "Spaces",
     "NOTIFICATIONS": "Notifications",
     "ACTIVITY": "Activity",
     "CHAT": "Chat",
     "PROMPTS": "Prompts",
-    "SEARCH": "Search"
+    "SEARCH": "Search",
+    "MODELS": "Models"
   },
   "ACTION_CATEGORIES": {
     "CRUD": "CRUD",
@@ -111,9 +113,11 @@
     "ADMIN": "Admin",
     "CONTENT": "Content",
     "CONNECTOR": "Connector",
+    "SPACE": "Space",
     "AUDIT": "Audit"
   },
   "ACTIONS": {
+    "OPEN": "Open",
     "CREATE": "Create",
     "READ": "Read",
     "LIST": "List",
@@ -143,10 +147,11 @@
     "REPLAY": "Replay",
     "DISCARD": "Discard",
     "EXPORT": "Export",
-    "VIEW_AUDIT": "View Audit",
     "READ_LOGS": "Read Logs",
     "WRITE": "Write",
-    "ADMIN": "Administer"
+    "ADMIN": "Administer",
+    "INVOKE": "Invoke",
+    "DISABLE_SAFETY": "Disable safety checker"
   },
   "TEAMS": {
     "TITLE": "Team Assignments",

@@ -11,8 +11,6 @@ import {
   Settings as CogIcon,
   Bot as BotIcon,
   RefreshCw as ArrowPathRoundedSquareIcon,
-  CircleUser as UserCircleIcon,
-  LogOut as ArrowRightOnRectangleIcon,
   Users as UsersIcon,
   UsersRound as UserGroupIcon,
   Search as MagnifyingGlassIcon,
@@ -21,7 +19,6 @@ import {
   Zap as BoltIcon,
   Link as LinkIcon,
   Palette as SwatchIcon,
-  BookOpen as BookOpenIcon,
   Building2 as BuildingOfficeIcon,
   Globe as GlobeIcon,
   LayoutDashboard as LayoutDashboardIcon,
@@ -30,14 +27,12 @@ import {
   Terminal as TerminalIcon,
   CircleDollarSign as CostIcon,
   ArrowLeftRight as ArrowsIcon,
+  Flag as FlagIcon,
   KeyRound as KeyRoundIcon,
   Webhook as WebhookIcon,
-  Table as TableIcon,
+  Database as DatabaseIcon,
   List as ListIcon,
   Boxes as BoxesIcon,
-  Layers as LayersIcon,
-  LifeBuoy as LifeBuoyIcon,
-  Sparkles as SparklesIcon,
   Server as ServerIcon,
   Activity as ActivityIcon,
   Inbox as InboxIcon,
@@ -47,15 +42,10 @@ import {
   Bookmark as BookmarkIcon,
   ClipboardCheck as ClipboardCheckIcon,
   ListChecks as ListChecksIcon,
-  Sun as SunIcon,
-  Moon as MoonIcon,
   Scissors as ScissorsIcon,
 } from 'lucide-react';
-import { Avatar, Button, Menu, MenuItem } from '@/shared/components/ui/primitives';
-import { BrandMark } from '@/shared/components/ui/BrandMark';
 import { SettingsModal } from '@/shared/components/ui/SettingsModal';
 import { ThemeToggle } from '@/shared/components/ui/ThemeToggle';
-import { useAgentDockToggle } from '@/features/chat/dock/useAgentDockToggle';
 import { LeftSidebar } from '@/shared/components/layout/LeftSidebar';
 import { MenuScroller } from '@/shared/components/layout/MenuScroller';
 import { useIsNarrowViewport } from '@/shared/components/layout/useIsNarrowViewport';
@@ -73,13 +63,9 @@ import {
   useActiveSecondaryMenu,
   useLayoutActions,
 } from '@/stores/layoutStore';
-import { usePermission } from '@/authorization';
+import { useCanWithTenantSettings } from '@/features/tenants/hooks/useApiKeysEnabled';
 import type { Action, Subject } from '@/authorization';
-import { useOnboardingActions } from '@/features/onboarding';
-import { useProfile } from '@/features/me';
 import { useAuthUser } from '@/features/auth';
-import { getInitials } from '@/shared/utils';
-import { useColorMode, useThemeActions } from '@/stores/themeStore';
 import { clsx } from 'clsx';
 
 interface NavItemType {
@@ -87,13 +73,33 @@ interface NavItemType {
   labelKey: string;
   icon: React.ComponentType<{ className?: string }>;
   path: string;
+  /**
+   * The URL prefix that means "inside this section", when it is not `path` itself.
+   * Metadata enters at `/metadata/entities` yet owns every `/metadata/...` route.
+   */
+  sectionPath?: string;
   permission?: { action: Action; subject: Subject };
+  /**
+   * Visible when the user can see at least one of the section's lane items, in place of a
+   * permission of its own. For a section whose pages answer to different subjects.
+   */
+  laneGated?: boolean;
+  /**
+   * When exactly one lane item is visible, the rail shows that item (its label, icon and
+   * path) in place of the section's own.
+   */
+  soloTakesOver?: boolean;
 }
 
 interface InlineSubItem {
   labelKey: string;
   icon: React.ComponentType<{ className?: string }>;
   path: string;
+  /**
+   * Lit when the route is inside the section and no item's own path matches it. The
+   * collections list owns a collection's detail page this way.
+   */
+  sectionDefault?: boolean;
   permission?: { action: Action; subject: Subject };
 }
 
@@ -101,6 +107,12 @@ interface InlineSubItem {
 interface InlineSubGroup {
   id: string;
   labelKey: string;
+  /**
+   * Render no header even beside other groups. For a lead group whose one item is the
+   * section's own page: a title over it would restate the rail item. It cannot be
+   * folded; `labelKey` is still the group's accessible name.
+   */
+  headerless?: boolean;
   items: InlineSubItem[];
 }
 
@@ -134,56 +146,36 @@ const navItems: NavItemType[] = [
     labelKey: 'COLLECTIONS',
     icon: RectangleStackIcon,
     path: COLLECTIONS_LIST_PATH,
-    permission: { action: 'read', subject: 'Collection' },
+    // Types and Orphaned are pages of this section, reached from its lane, not rail
+    // items of their own. `laneGated`, not `read Collection`: each of the three pages
+    // has its own gate, and someone who may open Types or Orphaned but not the list
+    // must still reach them. The list is the section root, so `path` is the section's
+    // prefix too.
+    laneGated: true,
   },
   {
-    // Tenant admin view of collections whose owner left. Same gate as its route.
-    id: 'collections-orphaned',
-    labelKey: 'COLLECTIONS_ORPHANED',
-    icon: InboxIcon,
-    path: COLLECTIONS_ORPHANED_PATH,
-    permission: { action: 'admin', subject: 'Collection' },
-  },
-  {
-    // Collection types administration. Same gate as its route.
-    id: 'collections-types',
-    labelKey: 'COLLECTIONS_TYPES',
-    icon: BoxesIcon,
-    path: COLLECTION_TYPES_PATH,
-    permission: { action: 'list', subject: 'CollectionType' },
-  },
-  {
-    // `Entity`, not `Setting`. Every other item here names the subject it leads to, and
-    // these two borrowed Settings' — so a `Viewers` user holding `entities:read` lost
-    // the link entirely while the API served them entities with HTTP 200. The route
-    // guard had the same bug; both now name what they show.
-    id: 'entities',
-    labelKey: 'ENTITIES',
-    icon: CubeIcon,
+    // Entities and Schema are one section: both live under `/metadata`, and the schema
+    // is what gives an entity its fields. It carries no permission of its own because
+    // neither `Entity` nor `Schema` alone decides it: it shows when the user can open at
+    // least one of its lane items (`laneGated`), each of which names the subject it
+    // leads to. A user who can open exactly one of them (a `Viewers` user holding
+    // `entities:read`) gets that item on the rail under its own name (`soloTakesOver`),
+    // so nobody clicks "Metadata" to find one page.
+    id: 'metadata',
+    labelKey: 'METADATA',
+    icon: DatabaseIcon,
     path: '/metadata/entities',
-    permission: { action: 'read', subject: 'Entity' },
-  },
-  {
-    // Same correction: the schema routes already gate on `Schema` themselves.
-    id: 'schema',
-    labelKey: 'SCHEMA',
-    icon: TableIcon,
-    path: '/metadata/schema',
-    permission: { action: 'read', subject: 'Schema' },
+    sectionPath: '/metadata',
+    laneGated: true,
+    soloTakesOver: true,
   },
   {
     id: 'review',
     labelKey: 'REVIEW',
     icon: DocumentCheckIcon,
     path: '/review',
-    permission: { action: 'read', subject: 'Review' },
-  },
-  {
-    // The person identity queue: voice, face and name proposals.
-    id: 'review-identity',
-    labelKey: 'REVIEW_IDENTITY',
-    icon: UserGroupIcon,
-    path: '/review/identity',
+    // The person identity queue (`/review/identity`) is a page of this section: it is
+    // opened from the Identity queue on the review home, and lights this item.
     permission: { action: 'read', subject: 'Review' },
   },
   {
@@ -312,6 +304,44 @@ const inlineSubItems: Record<string, InlineSubGroup[]> = {
       ],
     },
   ],
+  // Collections — the list, then the two administration pages. Each item keeps the gate
+  // of its route, so a user who may only read collections sees one item and gets no lane
+  // (see `visibleLaneItemCount`).
+  collections: [
+    {
+      id: 'collections-browse',
+      labelKey: 'navigation:LANES.BROWSE',
+      headerless: true,
+      items: [
+        {
+          labelKey: 'navigation:SECONDARY.COLLECTIONS',
+          icon: RectangleStackIcon,
+          path: COLLECTIONS_LIST_PATH,
+          sectionDefault: true,
+          permission: { action: 'read', subject: 'Collection' },
+        },
+      ],
+    },
+    {
+      id: 'collections-manage',
+      labelKey: 'navigation:LANES.MANAGE',
+      items: [
+        {
+          labelKey: 'navigation:SECONDARY.TYPES',
+          icon: BoxesIcon,
+          path: COLLECTION_TYPES_PATH,
+          permission: { action: 'list', subject: 'CollectionType' },
+        },
+        {
+          // Tenant admin view of collections whose owner left.
+          labelKey: 'navigation:SECONDARY.ORPHANED',
+          icon: InboxIcon,
+          path: COLLECTIONS_ORPHANED_PATH,
+          permission: { action: 'admin', subject: 'Collection' },
+        },
+      ],
+    },
+  ],
   // Settings (tenant plane) — same lane style as Workflows. Group labels stay
   // single words: the header's 10px/0.08em has to fit the 66px content box inside
   // the outlined header (72px stack, less 1px border and 2px padding per side).
@@ -383,14 +413,20 @@ const inlineSubItems: Record<string, InlineSubGroup[]> = {
           permission: { action: 'read', subject: 'Permission' },
         },
         {
-          // Audit log sits with governance rather than in an "AUDIT" group of its
-          // own: "who did what" is the record of the access decisions made just
+          labelKey: 'common:SPACES.ASSIGN_TITLE',
+          icon: ShieldCheckIcon,
+          path: '/settings/spaces',
+          permission: { action: 'read', subject: 'Permission' },
+        },
+        {
+          // Activity sits with governance rather than in a group of its own:
+          // "who did what" is the record of the access decisions made just
           // above it, and a one-item group spends a header + a group boundary
           // (~30px of lane height) to introduce a single 41px row.
           labelKey: 'settings:ACTIVITY.TITLE',
           icon: BoltIcon,
           path: '/settings/activity',
-          permission: { action: 'view_audit', subject: 'AuditLog' },
+          permission: { action: 'list', subject: 'Activity' },
         },
       ],
     },
@@ -484,6 +520,12 @@ const inlineSubItems: Record<string, InlineSubGroup[]> = {
           permission: { action: 'manage', subject: 'Platform' },
         },
         {
+          labelKey: 'settings:RELEASE_FLAGS.TITLE',
+          icon: FlagIcon,
+          path: '/platform/release-flags',
+          permission: { action: 'manage', subject: 'Platform' },
+        },
+        {
           labelKey: 'settings:PLATFORM_OVERVIEW.NAV_DELEGATION',
           icon: ArrowsIcon,
           path: '/platform/delegation',
@@ -508,10 +550,10 @@ const inlineSubItems: Record<string, InlineSubGroup[]> = {
           permission: { action: 'read', subject: 'PlatformObservability' },
         },
         {
-          labelKey: 'settings:PLATFORM_OVERVIEW.NAV_AUDIT',
+          labelKey: 'settings:PLATFORM_OVERVIEW.NAV_ACTIVITY',
           icon: BoltIcon,
-          path: '/platform/audit',
-          permission: { action: 'view_audit', subject: 'AuditLog' },
+          path: '/platform/activity',
+          permission: { action: 'list', subject: 'PlatformActivity' },
         },
         {
           // Cost attribution (added on main) — platform-wide operational spend.
@@ -553,41 +595,46 @@ const inlineSubItems: Record<string, InlineSubGroup[]> = {
       ],
     },
   ],
-  // The V2 authoring order IS the lane order: a field is referenced by a block, a block's
-  // major is pinned by a mount, and a mount lives in a profile. Reversing it would put the
-  // last step first.
+  // The V2 authoring order IS the lane order: a field is referenced by a block, and a
+  // block is published as majors. Reversing it would put the last step first.
   //
-  // There is no `Mounts` entry, and that is the design rather than an omission: there is no
-  // `GET /schemas/mounts` — a mount is addressed under its profile and returned inline on the
-  // profile read — and a mount is meaningless apart from the profile that gives it meaning,
-  // so a flat cross-profile list would be a list of half-facts. Mounts are managed inside the
-  // profile detail.
+  // ONE schema group, not two. This briefly carried a `Registry` group holding the V1
+  // typed-schema list, which is what made the word "registry" ambiguous: it named the legacy
+  // surface while Fields and Blocks ARE the registry. The V1 list is gone, so the ambiguity
+  // goes with it and there is one group describing one system.
   //
-  // ONE group, not two. This briefly carried a `Registry` group holding the V1 typed-schema
-  // list, which is what made the word "registry" ambiguous — it named the legacy surface while
-  // Fields/Blocks/Profiles ARE the registry. The V1 list is gone, so the ambiguity goes with
-  // it and there is one lane describing one system.
-  schema: [
+  // Entities leads the lane without a header: it is the section's own page, and the records
+  // come before the schema that shapes them.
+  metadata: [
     {
-      id: 'schema-author',
-      labelKey: 'navigation:LANES.AUTHOR',
+      id: 'metadata-records',
+      labelKey: 'navigation:LANES.BROWSE',
+      headerless: true,
+      items: [
+        {
+          labelKey: 'navigation:SECONDARY.ENTITIES',
+          icon: CubeIcon,
+          path: '/metadata/entities',
+          permission: { action: 'read', subject: 'Entity' },
+        },
+      ],
+    },
+    {
+      id: 'metadata-schema',
+      labelKey: 'navigation:LANES.SCHEMA',
       items: [
         {
           labelKey: 'navigation:SECONDARY.FIELDS',
           icon: ListIcon,
           path: '/metadata/schema/fields',
+          // `/metadata/schema` renders the field catalog too, and no item path matches it.
+          sectionDefault: true,
           permission: { action: 'read', subject: 'Schema' },
         },
         {
           labelKey: 'navigation:SECONDARY.BLOCKS',
           icon: BoxesIcon,
           path: '/metadata/schema/blocks',
-          permission: { action: 'read', subject: 'Schema' },
-        },
-        {
-          labelKey: 'navigation:SECONDARY.PROFILES',
-          icon: LayersIcon,
-          path: '/metadata/schema/profiles',
           permission: { action: 'read', subject: 'Schema' },
         },
       ],
@@ -631,8 +678,9 @@ export function isPathWithinBoundary(currentPath: string, itemPath: string): boo
 /**
  * The one item path a route belongs to: the longest path the route sits within.
  *
- * Longest wins so a nested item takes its own routes from its parent: `/review/identity`
- * lights Person identity and not Review, while `/review/<id>` still lights Review.
+ * Longest wins so the most specific owner takes a route: `/collections/types` lights
+ * Types in the collections lane and not All, while `/review/<id>` and `/review/identity`
+ * both light Review on the rail.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function longestMatchingPath(
@@ -642,6 +690,101 @@ export function longestMatchingPath(
   return itemPaths
     .filter((path) => isPathWithinBoundary(currentPath, path))
     .sort((a, b) => b.length - a.length)[0];
+}
+
+/** A lane with fewer items than this restates its rail item, so the section gets none. */
+const MIN_LANE_ITEMS = 2;
+
+/** The lane items of a section this user may see, in lane order. */
+function visibleLaneItems(
+  sectionId: string,
+  can: (action: Action, subject: Subject) => boolean
+): InlineSubItem[] {
+  return (inlineSubItems[sectionId] ?? [])
+    .flatMap((group) => group.items)
+    .filter((item) => !item.permission || can(item.permission.action, item.permission.subject));
+}
+
+/** How many of a section's lane items this user may see. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function visibleLaneItemCount(
+  sectionId: string,
+  can: (action: Action, subject: Subject) => boolean
+): number {
+  return visibleLaneItems(sectionId, can).length;
+}
+
+/**
+ * The sections that get a secondary lane for this user: those with at least two visible
+ * items. With one item the lane would only repeat the rail item beside it.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function laneSectionIdsFor(can: (action: Action, subject: Subject) => boolean): string[] {
+  return Object.keys(inlineSubItems).filter(
+    (sectionId) => visibleLaneItemCount(sectionId, can) >= MIN_LANE_ITEMS
+  );
+}
+
+/**
+ * The lane item a route lights: the longest item path the route sits within, else the
+ * section's default item.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function activeLaneItemPath(
+  activeRoute: string,
+  items: ReadonlyArray<{ path: string; sectionDefault?: boolean }>
+): string | undefined {
+  return (
+    longestMatchingPath(
+      activeRoute,
+      items.map((item) => item.path)
+    ) ?? items.find((item) => item.sectionDefault)?.path
+  );
+}
+
+/** The URL prefix a rail item owns. */
+function sectionPathOf(item: NavItemType): string {
+  return item.sectionPath ?? item.path;
+}
+
+/** One rail item as this user sees it. `labelKey` is namespace-qualified. */
+export interface RailItem {
+  id: string;
+  labelKey: string;
+  icon: React.ComponentType<{ className?: string }>;
+  path: string;
+  sectionPath: string;
+}
+
+/**
+ * The rail for this user: which items show, and under which label, icon and path.
+ *
+ * An item shows when its permission allows it, or, for a `laneGated` section, when at
+ * least one of its lane items does. A `laneGated` item links to the first lane item the
+ * user may open, never to a page they may not: a user who can read Schema and not
+ * Entities gets a Metadata link that opens Fields. A `soloTakesOver` section with exactly
+ * one visible lane item is shown as that item, so the rail names the one page it leads to.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function railItemsFor(can: (action: Action, subject: Subject) => boolean): RailItem[] {
+  return navItems.flatMap((item) => {
+    const laneItems = visibleLaneItems(item.id, can);
+    const visible = item.laneGated
+      ? laneItems.length > 0
+      : !item.permission || can(item.permission.action, item.permission.subject);
+    if (!visible) return [];
+    const first = item.laneGated ? laneItems[0] : undefined;
+    const solo = item.soloTakesOver && laneItems.length === 1 ? laneItems[0] : undefined;
+    return [
+      {
+        id: item.id,
+        labelKey: solo ? solo.labelKey : `navigation:${item.labelKey}`,
+        icon: solo ? solo.icon : item.icon,
+        path: first ? first.path : item.path,
+        sectionPath: sectionPathOf(item),
+      },
+    ];
+  });
 }
 
 // ── Lane-split rail dimensions ──────────────────────────────────────────────
@@ -656,10 +799,6 @@ const RULE_WIDTH = 24;
 const LANE_WIDTH = 76; // secondary lane width when open
 
 const LANE_TRANSITION = 'width 0.35s cubic-bezier(0.22, 1, 0.36, 1)';
-
-export interface LeftMenuSidebarProps {
-  onSignOutClick?: () => void;
-}
 
 // The lane-split secondary column. Renders titled sub-sections (groups) of
 // icon + text items for the active parent section. Vertically anchored so its
@@ -721,7 +860,8 @@ function SecondaryLane({
   storageKey,
 }: SecondaryLaneProps) {
   const { t } = useI18n('navigation');
-  const { can } = usePermission();
+  // Also hides the API keys entry while the tenant has API keys off.
+  const can = useCanWithTenantSettings();
 
   // Per-group collapsed state, persisted so a lane the user folded down stays
   // folded across reloads. Same shape and failure handling as the settings panel.
@@ -759,10 +899,10 @@ function SecondaryLane({
   // sub-route, so a naive `startsWith` kept Overview highlighted everywhere.
   // Picking the most specific matching path fixes that: Overview lights up only
   // on the exact root, and each sub-page lights up its own item.
-  const activeItemPath = visibleGroups
-    .flatMap((g) => g.items.map((i) => i.path))
-    .filter((path) => isPathWithinBoundary(activeRoute, path))
-    .sort((a, b) => b.length - a.length)[0];
+  const activeItemPath = activeLaneItemPath(
+    activeRoute,
+    visibleGroups.flatMap((g) => g.items)
+  );
 
   // One group needs no header. The lane only ever opens for the section you are
   // already in, so a lone label restates the rail item you just clicked — the
@@ -801,7 +941,8 @@ function SecondaryLane({
         // The group containing the current page is always shown expanded, so the
         // page you are on can never be hidden inside a folded group. Derived from
         // the route, so no state has to be corrected when you navigate.
-        const isCollapsed = showGroupHeaders && !!collapsed[groupKey] && !holdsActiveItem;
+        const showHeader = showGroupHeaders && !group.headerless;
+        const isCollapsed = showHeader && !!collapsed[groupKey] && !holdsActiveItem;
         const contentId = `lane-group-${groupKey.replace(/[^a-zA-Z0-9]/g, '-')}`;
         return (
           <div
@@ -846,7 +987,7 @@ function SecondaryLane({
                 equally neutral and never drops below 1.17:1. Both are subtle by
                 design; the section's identity is carried by the AA-compliant accent
                 label, with the outline as reinforcement. */}
-            {showGroupHeaders && (
+            {showHeader && (
               <button
                 type="button"
                 onClick={() => toggleGroup(groupKey)}
@@ -1012,9 +1153,8 @@ function LaneRule({ open, onCollapse, label }: LaneRuleProps) {
   );
 }
 
-export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
+export function LeftMenuSidebar() {
   const { t } = useI18n(['common', 'navigation', 'chat']);
-  const agentDock = useAgentDockToggle();
   const authUser = useAuthUser();
   const laneStorageKey = getLaneCollapseStorageKey(authUser?.id, authUser?.tenantId);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -1032,20 +1172,10 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
   const activeParentSection = useActiveParentSection();
   const activeSecondaryMenu = useActiveSecondaryMenu();
 
-  const { can } = usePermission();
+  // Also hides the API keys entry while the tenant has API keys off.
+  const can = useCanWithTenantSettings();
 
-  const { openTours } = useOnboardingActions();
-  const { data: profile } = useProfile();
-  const colorMode = useColorMode();
-  const { toggleColorMode } = useThemeActions();
-  const colorModeLabel =
-    colorMode === 'dark'
-      ? t('NAVIGATION.SWITCH_TO_LIGHT_MODE')
-      : t('NAVIGATION.SWITCH_TO_DARK_MODE');
-
-  const visibleNavItems = navItems.filter(
-    (item) => !item.permission || can(item.permission.action, item.permission.subject)
-  );
+  const visibleNavItems = railItemsFor(can);
 
   const {
     closeLeftSidebar,
@@ -1058,10 +1188,11 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
   const currentPath = router.state.location.pathname;
   // Every item's path, not only the visible ones: a route owned by an item this user
   // cannot see must not fall through to that item's parent.
-  const activeRailPath = longestMatchingPath(
-    currentPath,
-    navItems.map((item) => item.path)
-  );
+  const activeRailPath = longestMatchingPath(currentPath, navItems.map(sectionPathOf));
+
+  // Which sections have a lane for THIS user. Joined to a string so the effects below
+  // re-run when the set changes (permissions arriving) and not on every render.
+  const laneIdsKey = laneSectionIdsFor(can).join('|');
 
   /**
    * The URL prefix that means "inside section X", taken from the nav item's own `path`.
@@ -1076,17 +1207,19 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
    */
   const laneSectionPrefixes = useMemo<Array<{ parentId: string; prefix: string }>>(
     () =>
-      Object.keys(inlineSubItems).map((parentId) => ({
-        parentId,
-        prefix: navItems.find((item) => item.id === parentId)?.path ?? `/${parentId}`,
-      })),
-    []
+      (laneIdsKey === '' ? [] : laneIdsKey.split('|')).map((parentId) => {
+        const item = navItems.find((candidate) => candidate.id === parentId);
+        return { parentId, prefix: item ? sectionPathOf(item) : `/${parentId}` };
+      }),
+    [laneIdsKey]
   );
+  const hasLane = (sectionId: string) =>
+    laneSectionPrefixes.some(({ parentId }) => parentId === sectionId);
 
   // ── Lane-split derived state ───────────────────────────────────────────
   // The lane is only open for sections that define secondary items (workflows).
   const laneSection =
-    activeSecondaryMenu && activeSecondaryMenu in inlineSubItems ? activeSecondaryMenu : null;
+    activeSecondaryMenu && hasLane(activeSecondaryMenu) ? activeSecondaryMenu : null;
   const laneOpen = laneSection !== null;
   const laneGroups = laneSection ? inlineSubItems[laneSection] : [];
 
@@ -1202,34 +1335,9 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
   return (
     <aside
       data-onboarding="sidebar"
-      className="fixed left-0 top-0 z-20 flex h-screen flex-col py-6"
+      className="fixed left-0 top-0 z-20 flex h-full flex-col py-6"
       style={{ width: shellWidth, transition: LANE_TRANSITION }}
     >
-      {/* Brand — favicon mark + wordmark, aligned under the primary rail. The
-          rail is only ~70px wide (56px compacted), so the wordmark wraps to
-          two lines rather than being clipped. */}
-      <Link
-        to="/"
-        aria-label={t('APP.TITLE')}
-        className="group mb-4 flex shrink-0 cursor-pointer flex-col items-center gap-1 px-1"
-        style={{ width: planeWidth, transition: LANE_TRANSITION }}
-      >
-        <BrandMark
-          className={clsx(
-            'text-primary transition-all duration-300 group-hover:scale-110 group-hover:drop-shadow-[0_0_10px_var(--color-primary-glow)]',
-            laneOpen ? 'h-6 w-6' : 'h-7 w-7'
-          )}
-        />
-        <span
-          className={clsx(
-            'w-full break-words text-center font-semibold leading-tight text-text transition-all duration-300',
-            laneOpen ? 'text-[0.55rem]' : 'text-[0.7rem]'
-          )}
-        >
-          {t('APP.TITLE')}
-        </span>
-      </Link>
-
       {/* Lanes — primary rail | hairline rule | secondary lane */}
       <div className="flex min-h-0 flex-1 flex-row items-center">
         {/* Primary rail (compacts to icon-only when a lane is open) */}
@@ -1240,13 +1348,16 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
           style={{ width: planeWidth, transition: LANE_TRANSITION }}
         >
           {visibleNavItems.map((item) => {
-            const hasInlineSub = item.id in inlineSubItems;
+            const hasInlineSub = hasLane(item.id);
+            const sectionPath = item.sectionPath;
             // A section without a lane owns its sub-routes too. An exact match left the
             // rail with nothing highlighted on every detail page (an entity, an asset, a
             // review), so the reader lost where they were.
             const isActive = hasInlineSub
-              ? matchRoute({ to: item.path, fuzzy: true })
-              : item.path === activeRailPath;
+              ? sectionPath !== item.path
+                ? isPathWithinBoundary(currentPath, sectionPath)
+                : matchRoute({ to: item.path, fuzzy: true })
+              : sectionPath === activeRailPath;
             const isParentActive = activeParentSection === item.id;
             const isHighlighted = !!(isActive || isParentActive);
             const subItems = hasInlineSub
@@ -1264,7 +1375,7 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
                   setActiveSecondaryMenu(item.id);
                   setActiveParentSection(item.id);
                   // Enter the section if we're not already in it.
-                  if (!isPathWithinBoundary(currentPath, item.path)) {
+                  if (!isPathWithinBoundary(currentPath, sectionPath)) {
                     const firstVisible = subItems.find(
                       (si) => !si.permission || can(si.permission.action, si.permission.subject)
                     );
@@ -1302,7 +1413,7 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
                   // scroll it into view when the rail overflows.
                   aria-current={isActive ? 'page' : undefined}
                   className="group relative z-[2] flex w-full cursor-pointer flex-col items-center px-1 py-2 transition-all duration-300"
-                  aria-label={t(`navigation:${item.labelKey}`)}
+                  aria-label={t(item.labelKey)}
                 >
                   {/* Icon container */}
                   <div
@@ -1338,7 +1449,7 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
                       color: isHighlighted ? 'var(--color-primary)' : undefined,
                     }}
                   >
-                    {t(`navigation:${item.labelKey}`)}
+                    {t(item.labelKey)}
                   </span>
                 </Link>
               </div>
@@ -1400,92 +1511,6 @@ export function LeftMenuSidebar({ onSignOutClick }: LeftMenuSidebarProps) {
         <div data-onboarding="theme-toggle">
           <ThemeToggle />
         </div>
-        <Menu
-          placement="top start"
-          menuChildren={
-            <>
-              <MenuItem
-                id="profile"
-                textValue={t('NAVIGATION.PROFILE')}
-                onAction={() => router.navigate({ to: '/me' })}
-              >
-                <UserCircleIcon className="w-4 h-4 mr-2" />
-                {t('NAVIGATION.PROFILE')}
-              </MenuItem>
-              {/*
-                No separate "Appearance" item: the appearance settings live in
-                the profile page itself, so this menu offers one way in rather
-                than two. (The old item navigated to /me with a `tab` search
-                param that nothing read, so it landed on the profile view
-                anyway.)
-              */}
-              <MenuItem
-                id="color-mode"
-                textValue={colorModeLabel}
-                onAction={() => toggleColorMode()}
-              >
-                {colorMode === 'dark' ? (
-                  <SunIcon className="w-4 h-4 mr-2" />
-                ) : (
-                  <MoonIcon className="w-4 h-4 mr-2" />
-                )}
-                {colorModeLabel}
-              </MenuItem>
-              {/*
-                One of the ways back to the "Ask the assistant" box after hiding it (with ⌘K and
-                the profile page). Its label says what it will do, like the colour-mode item.
-              */}
-              <MenuItem
-                id="agent-dock"
-                textValue={t(agentDock.shown ? 'chat:DOCK.HIDE_ACTION' : 'chat:DOCK.SHOW_ACTION')}
-                onAction={agentDock.toggle}
-              >
-                <SparklesIcon className="w-4 h-4 mr-2" />
-                {t(agentDock.shown ? 'chat:DOCK.HIDE_ACTION' : 'chat:DOCK.SHOW_ACTION')}
-              </MenuItem>
-              {/*
-                The user guide sits with the other "help me use this" entries rather than
-                on the rail: it is something you reach for occasionally, not a place you
-                work in, and the rail is for places you work in.
-              */}
-              <MenuItem
-                id="help-guide"
-                textValue={t('onboarding:MENU.GUIDE_AND_SETUP')}
-                onAction={() => router.navigate({ to: '/help' })}
-              >
-                <BookOpenIcon className="w-4 h-4 mr-2" />
-                {t('onboarding:MENU.GUIDE_AND_SETUP')}
-              </MenuItem>
-              <MenuItem id="help-tours" textValue={t('onboarding:MENU.TOURS')} onAction={openTours}>
-                <LifeBuoyIcon className="w-4 h-4 mr-2" />
-                {t('onboarding:MENU.TOURS')}
-              </MenuItem>
-              <MenuItem id="logout" textValue={t('NAVIGATION.LOG_OUT')} onAction={onSignOutClick}>
-                <ArrowRightOnRectangleIcon className="w-4 h-4 mr-2" />
-                {t('NAVIGATION.LOG_OUT')}
-              </MenuItem>
-            </>
-          }
-        >
-          <Button
-            size="sm"
-            variant="ghost"
-            className="w-10 h-10 min-w-10 p-0 transition-all duration-300 rounded-full hover:bg-[var(--color-text)]/[0.08]"
-            aria-label={t('ACCESSIBILITY.USER_MENU')}
-            data-onboarding="user-menu"
-          >
-            <Avatar size="md" className="bg-primary/20 text-primary" aria-hidden="true">
-              {profile?.avatarUrl ? <Avatar.Image src={profile.avatarUrl} alt="" /> : null}
-              <Avatar.Fallback>
-                {profile ? (
-                  getInitials(profile.displayName, profile.email)
-                ) : (
-                  <UserCircleIcon className="w-6 h-6 text-text-secondary" />
-                )}
-              </Avatar.Fallback>
-            </Avatar>
-          </Button>
-        </Menu>
       </div>
 
       {/* Settings Modal */}

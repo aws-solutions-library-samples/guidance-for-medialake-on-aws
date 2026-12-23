@@ -9,6 +9,7 @@
 import type { RouteHandler } from '../router.js';
 import { jsonResponse, errorResponse } from '@medialake/utilities';
 import { UpdateAliasSchema } from '../models.js';
+import { checkAliasFollowers } from '../../application/alias-fit-check.js';
 import { getAlias, updateAlias, getProviderModel } from '../../infra/catalog-repository.js';
 import { publishEvent } from '../../infra/event-publisher.js';
 import { EVENT_SOURCE, SCHEMA_VERSION } from '../../domain/events.js';
@@ -37,6 +38,15 @@ export const updateAliasRoute: RouteHandler = async (event, ctx, params) => {
     }
 
     const input = parsed.data;
+
+    // A built-in alias may be re-pointed, never switched off or retired.
+    if (existing.builtIn && (input.enabled === false || (input.status && input.status !== 'active'))) {
+        return errorResponse(
+            409,
+            'BUILT_IN_ALIAS',
+            `Alias '${aliasId}' is built in: it can be re-pointed but not disabled or retired.`,
+        );
+    }
 
     // The schema can only check strategy/route consistency when both are in the
     // body. Re-check against the MERGED alias so switching an existing alias to
@@ -78,9 +88,21 @@ export const updateAliasRoute: RouteHandler = async (event, ctx, params) => {
         }
     }
 
+    // A route change is checked against every prompt and node that follows the
+    // alias before it is saved; the editor confirms what becomes cannot_run.
+    const { skipFitCheck, ...changes } = input;
+    const fitCheck =
+        changes.routes && !skipFitCheck
+            ? await checkAliasFollowers({ aliasId, tenantId: ctx.tenantId, routes: changes.routes })
+            : null;
+
     const now = new Date().toISOString();
     const updated = await updateAlias(ctx.tenantId, aliasId, {
-        ...input,
+        ...changes,
+        ...(changes.routes && skipFitCheck ? { fitCheckSkippedBy: ctx.userId, fitCheckSkippedAt: now } : {}),
+        // A built-in alias that was waiting for its default model is ready once a
+        // person points it at a model that exists (checked above).
+        ...(existing.builtIn && input.routes ? { readiness: 'ready' as const, readinessReason: '' } : {}),
         updatedAt: now,
         version: existing.version + 1,
     });
@@ -92,8 +114,8 @@ export const updateAliasRoute: RouteHandler = async (event, ctx, params) => {
         tenantId: ctx.tenantId,
         timestamp: now,
         aliasId,
-        changes: input as unknown as Record<string, unknown>,
+        changes: changes as unknown as Record<string, unknown>,
     });
 
-    return jsonResponse(updated);
+    return jsonResponse({ ...updated, ...(fitCheck ? { fitCheck } : {}) });
 };

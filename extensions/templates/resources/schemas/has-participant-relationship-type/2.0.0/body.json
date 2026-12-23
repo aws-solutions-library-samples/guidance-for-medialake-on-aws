@@ -1,0 +1,48 @@
+{
+  "namespace": "relationship.has-participant",
+  "scope": "relationship",
+  "plane": "asset",
+  "displayName": "Participants",
+  "description": "Who takes part in an interview, a scene or a story.",
+  "fields": [
+    {
+      "fieldId": "fld-fe031f57-0c36-43f3-bc1c-ab47ba84204f",
+      "name": "confidence"
+    },
+    {
+      "fieldId": "fld-0ed40b5c-91b4-4b73-a70d-1be694f4f420",
+      "name": "note"
+    },
+    {
+      "fieldId": "fld-0f56cf31-059d-40a9-860e-483435a309f9",
+      "name": "role"
+    },
+    {
+      "fieldId": "fld-e72eeab6-4ffe-407e-9507-e3bc60cfdd91",
+      "name": "speakerId"
+    },
+    {
+      "fieldId": "fld-4ba13777-1494-4f84-a2c9-ea6a2f94a211",
+      "name": "nameSource"
+    },
+    {
+      "fieldId": "fld-1f645ee7-8fd9-4f2b-9b7f-89b001652046",
+      "name": "overlapSeconds"
+    }
+  ],
+  "relationship": {
+    "sourceTypes": [
+      "asset",
+      "interview",
+      "scene",
+      "story",
+      "event"
+    ],
+    "targetTypes": [
+      "person"
+    ],
+    "cardinality": "many_to_many",
+    "reverseLabel": "Participated In",
+    "allowCircular": false
+  }
+}

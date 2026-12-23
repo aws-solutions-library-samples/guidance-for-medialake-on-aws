@@ -138,8 +138,10 @@ coordinate case with a dedicated regression test.
 
 - Repositories scope every key by the tenant id taken from the request context and built with the
   `tenant_keys` helpers. That is where tenant scoping is applied.
-- `tenant_guard.enforce_tenant_isolation` (a route decorator) and `tenant_guard.validate_tenant_pk`
-  (a PK check) are available in `shared_utilities` but are not called from production code.
+- `tenant_guard.validate_tenant_pk` (a PK check) is in `shared_utilities` but is not called from
+  production code. There is no route-level tenant decorator: routes take the tenant from
+  `get_current_context()` (the old `enforce_tenant_isolation` decorator was deleted on
+  2026-12-22).
 
 ## Entity browse and count planes
 

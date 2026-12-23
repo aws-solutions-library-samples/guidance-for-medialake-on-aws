@@ -1,0 +1,17 @@
+api_version: medialake.release/v1
+released_at: 2026-12-19
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.1.1
+notes: |
+  Floors Participants (`has-participant`) at ^2.0.0, whose edge declares the free-text `role`
+  instead of the `participantRole` enum. The incremental pipeline is unchanged: its
+  reconcile-live-partition node (1.0.1, adopted by a patch range) writes each participant's
+  role onto the interview's and the hour's `has-participant` links. The people pages read
+  that column in Appearances & credits.
+
+  Floors the Organization and Topic Entity Views at ^1.2.0, whose sections hide themselves
+  when empty.
+
+  Like 1.1.1, it takes the pipeline versions that declare the self-hosted models they call, so importing it installs them.

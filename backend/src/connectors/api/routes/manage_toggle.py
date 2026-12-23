@@ -22,19 +22,23 @@ from datetime import UTC, datetime
 from aws_lambda_powertools.metrics import MetricUnit
 from domain import lifecycle_events
 from domain import webhook_lifecycle as hooks
+from domain.declaration import uses_store_webhook
 from domain.ingest_mode import webhook_state
 from infra import connector_outbox
 from infra.connector_event_source import (
+    ConnectorToggleResult,
     ConnectorToggleStatus,
     set_connector_event_source_enabled,
 )
 from shared_utilities import error_response, get_current_context, json_response
 from shared_utilities.exceptions import ConflictError, NotFoundError
 
+import webhook_endpoints
 from handler import (
     CONNECTOR_PRESERVE_KEYS,
     _to_detail,
     app,
+    declaration_for,
     logger,
     metrics,
     provisioner,
@@ -42,7 +46,7 @@ from handler import (
     repository,
     tracer,
 )
-from provisioning_guard import refuse_while_provisioning
+from provisioning_guard import refuse_while_awaiting_setup, refuse_while_provisioning
 from repository import ConnectorChanged
 
 #: The status message a paused connector carries until it is resumed.
@@ -70,8 +74,116 @@ def _toggle_connector(connector_id: str, *, enabled: bool):
         raise NotFoundError(f"Connector {connector_id} not found")
     if (blocked := refuse_while_provisioning(connector_item)) is not None:
         return blocked
+    if (
+        blocked := refuse_while_awaiting_setup(
+            connector_item, command="resume" if enabled else "pause"
+        )
+    ) is not None:
+        return blocked
+    return toggle_record(connector_item, tenant_id=tenant_id, user_id=user_id, enabled=enabled)
 
-    if webhook_state(connector_item) is not None:
+
+def set_landing_intake(
+    item: dict, *, tenant_id: str, enabled: bool
+) -> tuple[ConnectorToggleResult | None, object | None]:
+    """Turn a landing connector's three intake switches on or off together (design E12).
+
+    The switches are the ingest trigger (the event source mapping of the ingest
+    function), the tick schedule and the public endpoint. Pausing closes the outside
+    first (endpoint), then the trigger, then the tick; resuming opens in the reverse
+    order, so the endpoint only takes deliveries once the rest can use them. A failed
+    step puts the earlier ones back and answers a 502 (a mapping in transition, 409), so
+    the record's status never claims a state the switches are not in, and the same
+    request can be sent again: every switch is idempotent.
+
+    Returns ``(trigger result, None)`` or ``(None, response)``.
+    """
+    endpoint_id = str(item.get(hooks.ENDPOINT_ID_FIELD) or "")
+    schedule = item.get("tick_schedule_name")
+    connector_id = item["connector_id"]
+    trigger_result: list[ConnectorToggleResult] = []
+
+    def trigger(on: bool) -> None:
+        result = set_connector_event_source_enabled(item, enabled=on)
+        if result.status is ConnectorToggleStatus.PENDING:
+            raise _TriggerPending
+        trigger_result.append(result)
+
+    def tick(on: bool) -> None:
+        if schedule:
+            provisioner.set_tick_schedule_enabled(schedule, enabled=on)
+
+    def endpoint(on: bool) -> None:
+        if endpoint_id:
+            webhook_endpoints.set_endpoint_status(
+                tenant_id, endpoint_id, "active" if on else "paused"
+            )
+
+    order = [trigger, tick, endpoint]
+    if not enabled:
+        order = [endpoint, trigger, tick]
+    done: list = []
+    for step in order:
+        try:
+            step(enabled)
+        except Exception as exc:  # noqa: BLE001 — refused, so the status is not recorded
+            for earlier in reversed(done):
+                try:
+                    earlier(not enabled)
+                except Exception as undo_exc:  # noqa: BLE001 — logged; a retry converges
+                    logger.error(
+                        "Landing intake step not put back",
+                        extra={
+                            "connector_id": connector_id,
+                            "step": earlier.__name__,
+                            "error": str(undo_exc),
+                        },
+                    )
+            if isinstance(exc, _TriggerPending):
+                return None, error_response(
+                    409,
+                    "CONNECTOR_TRIGGER_PENDING",
+                    "The connector's event source mapping is currently transitioning. "
+                    "Please retry in a few seconds.",
+                )
+            logger.error(
+                "Landing intake step failed; the status is not recorded",
+                extra={"connector_id": connector_id, "step": step.__name__, "error": str(exc)},
+            )
+            return None, error_response(
+                502,
+                "CONNECTOR_TRIGGER_FAILED",
+                "The connector's intake could not be changed; retry",
+            )
+        done.append(step)
+    result = (
+        trigger_result[0]
+        if trigger_result
+        else ConnectorToggleResult(ConnectorToggleStatus.NOT_FOUND)
+    )
+    return result, None
+
+
+class _TriggerPending(Exception):
+    """The ingest event source mapping is mid-transition: a retry later."""
+
+
+def toggle_record(connector_item: dict, *, tenant_id: str, user_id: str, enabled: bool):
+    """Pause or resume the connector ``connector_item``: its event source, tick or endpoint,
+    the record's status and the lifecycle event.
+
+    The one code path a resume takes. ``POST /connectors/{id}/setup/check`` calls it when a
+    check passes on an ``awaiting_setup`` connector, so activation is exactly a resume.
+    The caller has refused a connector that is provisioning.
+    """
+    connector_id = connector_item["connector_id"]
+    landing = hooks.is_landing_connector(connector_item)
+    # A landing type with a ``setup`` has its endpoint for good (made by the create run);
+    # any other type with a ``webhook`` block is in the store-webhook lifecycle, landing
+    # or not, and pauses and resumes its store webhook with it.
+    if webhook_state(connector_item) is not None and uses_store_webhook(
+        declaration_for(connector_item)
+    ):
         now = datetime.now(UTC)
         if hooks.transition_in_progress(connector_item, now):
             from routes.manage_connectors import _transition_refused
@@ -84,7 +196,14 @@ def _toggle_connector(connector_id: str, *, enabled: bool):
                 connector_item, tenant_id=tenant_id, user_id=user_id, enabled=enabled, now=now
             )
 
-    result = set_connector_event_source_enabled(connector_item, enabled=enabled)
+    if landing:
+        # The ingest trigger, the tick and the public endpoint move together; a failed
+        # step puts the earlier ones back and nothing is recorded.
+        result, refusal = set_landing_intake(connector_item, tenant_id=tenant_id, enabled=enabled)
+        if refusal is not None:
+            return refusal
+    else:
+        result = set_connector_event_source_enabled(connector_item, enabled=enabled)
 
     if result.status is ConnectorToggleStatus.PENDING:
         return error_response(
@@ -95,7 +214,7 @@ def _toggle_connector(connector_id: str, *, enabled: bool):
         )
 
     # A poll connector has no event source: what pauses it is its tick schedule.
-    tick_schedule = connector_item.get("tick_schedule_name")
+    tick_schedule = None if landing else connector_item.get("tick_schedule_name")
     if tick_schedule:
         try:
             provisioner.set_tick_schedule_enabled(tick_schedule, enabled=enabled)

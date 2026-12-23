@@ -41,7 +41,7 @@ sources:
   resource: ../../../backend/src/auth/custom_authorizer/route_permissions.py
 provenance:
   extracted:
-  - '47 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
+  - '46 HTTP route(s) parsed from @app.<verb>() decorators (verb+path).'
   - '2 event class(es) defined in domain/events.py; 0 class(es) confirmed emitted via a direct publish_event(Class(...)) call.'
   - 'Emission mechanisms detected: none detected via known patterns.'
   - '7 worker directory/directories with handler.py.'
@@ -180,10 +180,10 @@ Every section from here to the end of the page is derived from the code by
 ## Structural facts
 
 <!-- generated:facts:begin -->
-## HTTP API (47 routes, verified from decorators)
+## HTTP API (46 routes, verified from decorators)
 
 - **GET** (19): `/collection-types`, `/collection-types/<type_id>`, `/collection-types/<type_id>/schema`, `/collections`, `/collections/<collection_id>`, `/collections/<collection_id>/ancestors`, `/collections/<collection_id>/children`, `/collections/<collection_id>/cover/<slot>/image`, `/collections/<collection_id>/cover/<slot>/image-url`, `/collections/<collection_id>/cover/credits`, `/collections/<collection_id>/grants`, `/collections/<collection_id>/items`, `/collections/<collection_id>/items/excluded`, `/collections/<collection_id>/move-preview`, `/collections/<collection_id>/rules`, `/collections/by-item`, `/collections/favorites`, `/collections/orphaned`, `/collections/shareable-principals`
-- **POST** (13): `/collection-types`, `/collections`, `/collections/<collection_id>/actions/<action_id>/run`, `/collections/<collection_id>/items`, `/collections/<collection_id>/items/<ref_key>/restore`, `/collections/<collection_id>/items/remove`, `/collections/<collection_id>/move`, `/collections/<collection_id>/reassign`, `/collections/<collection_id>/recover`, `/collections/<collection_id>/rules`, `/collections/<collection_id>/rules/<rule_id>/backfill`, `/collections/<collection_id>/rules/preview`, `/collections/<collection_id>/upgrade-type`
+- **POST** (12): `/collection-types`, `/collections`, `/collections/<collection_id>/actions/<action_id>/run`, `/collections/<collection_id>/items`, `/collections/<collection_id>/items/<ref_key>/restore`, `/collections/<collection_id>/items/remove`, `/collections/<collection_id>/move`, `/collections/<collection_id>/reassign`, `/collections/<collection_id>/recover`, `/collections/<collection_id>/rules`, `/collections/<collection_id>/rules/<rule_id>/backfill`, `/collections/<collection_id>/rules/preview`
 - **PUT** (5): `/collections/<collection_id>/cover/<slot>`, `/collections/<collection_id>/favorite`, `/collections/<collection_id>/grants/<kind>/<grantee_id>`, `/collections/<collection_id>/inheritance`, `/collections/<collection_id>/owner`
 - **PATCH** (4): `/collection-types/<type_id>`, `/collections/<collection_id>`, `/collections/<collection_id>/items/<ref_key>`, `/collections/<collection_id>/rules/<rule_id>`
 - **DELETE** (6): `/collection-types/<type_id>`, `/collections/<collection_id>`, `/collections/<collection_id>/cover/<slot>`, `/collections/<collection_id>/favorite`, `/collections/<collection_id>/grants/<kind>/<grantee_id>`, `/collections/<collection_id>/rules/<rule_id>`
@@ -210,5 +210,5 @@ Trigger type (queue/stream/schedule/rule) is not inferred from the name; check t
 
 ## shared_utilities imports (AST)
 
-`(root)`, `api_helpers`, `collection_access`, `display_art`, `event_constants`, `events`, `exceptions`, `health_route`, `http_client`, `http_exceptions`, `id_utils`, `models`, `refs`, `request_context`, `runtime_registry`, `schema_client`, `service_signing`, `service_urls`, `sqs_send`, `tenant_keys`
+`(root)`, `activity`, `api_helpers`, `collection_access`, `display_art`, `event_constants`, `events`, `exceptions`, `health_route`, `http_client`, `http_exceptions`, `id_utils`, `models`, `refs`, `request_context`, `runtime_registry`, `schema_client`, `service_signing`, `service_urls`, `sqs_send`, `tenant_erasure`, `tenant_keys`
 <!-- generated:facts:end -->

@@ -1,0 +1,203 @@
+{
+  "node_id": "remove-asset-relationship",
+  "version": "1.0.0",
+  "runtime": "python3.13",
+  "build": {
+    "source_path": "src"
+  },
+  "category": "asset_operations",
+  "title": "Remove Asset Relationship",
+  "summary": "Removes relationship edges between assets.",
+  "description": "Removes one edge per source asset and target. Refuses unclear matches and producer-owned edges. Tenant cap, dry run. No undo.",
+  "icon": "unlink",
+  "execution_pattern": "lambda",
+  "compute": {
+    "type": "lambda",
+    "profile": "BACKGROUND",
+    "timeout_seconds": 600
+  },
+  "max_retries": 2,
+  "deterministic": false,
+  "write_scope": "item_isolated",
+  "connections": {
+    "inputs": [
+      {
+        "name": "items",
+        "kinds": [
+          "any"
+        ],
+        "label": "Items",
+        "description": "Source assets to remove edges from, from an upstream list or the run's own asset.",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "kinds": [
+          "reference"
+        ],
+        "label": "Result",
+        "description": "What changed, what was already so and what was refused.",
+        "required": false,
+        "output_schema": [
+          {
+            "path": "changed",
+            "type": "array",
+            "description": "Edges removed (that would be removed on a dry run). Each entry has asset_id, code and reason, plus target_asset_id, type, relationship_id and producer."
+          },
+          {
+            "path": "unchanged",
+            "type": "array",
+            "description": "Edges that were not there. Each entry has asset_id, code and reason, plus target_asset_id and type."
+          },
+          {
+            "path": "refused",
+            "type": "array",
+            "description": "Edges not removed: AMBIGUOUS (with candidates), PRODUCER_OWNED, or a service refusal. Each entry has asset_id, code and reason, plus target_asset_id, type and producer."
+          },
+          {
+            "path": "changed_count",
+            "type": "number",
+            "description": "How many edges were removed."
+          },
+          {
+            "path": "unchanged_count",
+            "type": "number",
+            "description": "How many edges were already gone."
+          },
+          {
+            "path": "refused_count",
+            "type": "number",
+            "description": "How many edges were refused."
+          },
+          {
+            "path": "type",
+            "type": "string",
+            "description": "The relationship type.",
+            "example": "derived_from"
+          },
+          {
+            "path": "dry_run",
+            "type": "boolean",
+            "description": "True when nothing was written."
+          },
+          {
+            "path": "items",
+            "type": "array",
+            "description": "Source assets whose edge was removed or already gone, as {asset_id} entries, to pass on to the next step."
+          }
+        ]
+      },
+      {
+        "name": "failure",
+        "kinds": [
+          "error"
+        ],
+        "label": "Failure",
+        "description": "Emitted on a setup error, a limit breach, or a refusal when fail_on_refused is on.",
+        "required": false
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "json",
+      "label": "Items",
+      "description": "Assets or representations to act on. Empty reads the previous step's output.",
+      "help": "Assets or representations to act on. Empty reads the previous step's output.",
+      "required": false,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "value_schema": {
+        "description": "A list of {asset_id, representation_id?, purposes?} entries, asset id strings, or an object holding one under produced/representations."
+      }
+    },
+    {
+      "name": "type",
+      "type": "text",
+      "label": "Relationship Type",
+      "required": true,
+      "face": true,
+      "description": "The type of the edge to remove.",
+      "help": "For example derived_from or related_to."
+    },
+    {
+      "name": "target_asset_id",
+      "type": "json",
+      "label": "Target Asset",
+      "required": true,
+      "face": true,
+      "input_mode": "either",
+      "allow_expression": true,
+      "description": "The asset at the other end. One id or a list of ids.",
+      "help": "Each source asset loses its edge of this type to each target.",
+      "value_schema": {
+        "description": "An asset id string, or a list of asset id strings."
+      }
+    },
+    {
+      "name": "relationship_id",
+      "type": "text",
+      "label": "Relationship ID",
+      "required": false,
+      "face": false,
+      "description": "Picks one edge when the type allows several between the same two assets.",
+      "help": "Without it, several matching edges are refused as AMBIGUOUS and the ids are listed."
+    },
+    {
+      "name": "allow_producer_owned",
+      "type": "boolean",
+      "label": "Remove Producer-Owned Edges",
+      "default": false,
+      "face": false,
+      "description": "Remove edges a producer wrote, such as an EDL import.",
+      "help": "Off: refused as PRODUCER_OWNED. On: removed; the producer may add it back."
+    },
+    {
+      "name": "max_items",
+      "type": "number",
+      "integer": true,
+      "label": "Max Items",
+      "description": "Lowers the tenant limit for this step. It cannot raise it.",
+      "required": false,
+      "face": true,
+      "min": 1,
+      "max": 500,
+      "help": "Fail when more items arrive. Can only go below the tenant limit."
+    },
+    {
+      "name": "dry_run",
+      "type": "boolean",
+      "label": "Preview Only",
+      "description": "Read only. Report what would change without writing.",
+      "default": false,
+      "face": true,
+      "help": "Read only. Report what would change and write nothing."
+    },
+    {
+      "name": "fail_on_refused",
+      "type": "boolean",
+      "label": "Fail When Any Item Is Refused",
+      "description": "Fail the step after every item was tried if any was refused.",
+      "default": false,
+      "face": false,
+      "help": "Fail the step after all items were tried if any was refused."
+    },
+    {
+      "name": "fail_when_empty",
+      "type": "boolean",
+      "label": "Fail When No Items",
+      "description": "Fail the step when no items are given (the default). Off: the step succeeds with an empty items list, zero counts and nothing changed.",
+      "default": true,
+      "face": false
+    }
+  ],
+  "tags": [
+    "relationship",
+    "edge",
+    "remove"
+  ]
+}

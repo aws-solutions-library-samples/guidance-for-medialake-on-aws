@@ -57,7 +57,7 @@ import {
   AssetSectionEmptyState,
 } from './AssetChrome';
 import { AssetTile } from './AssetTile';
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import {
   assetCardAspectRatio,
   assetLinkSearch,

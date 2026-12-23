@@ -228,8 +228,8 @@ class TestAsrJoin:
         with pytest.raises(NodeContractError, match="did not resolve"):
             _collect(s3, models, asrWordsArtifact="{{nodes.transcribe.output.missing}}")
 
-    def test_sparse_coverage_is_refused_by_default(self) -> None:
-        s3, models = _fixture(_three())
+    def test_sparse_coverage_on_a_real_transcript_is_refused_by_default(self) -> None:
+        s3, models = _fixture(_programme_batches())
         artifact = write_artifact(
             s3.client,
             bucket="data",
@@ -241,6 +241,68 @@ class TestAsrJoin:
         ).to_payload()
         with pytest.raises(NodeContractError, match="below the required"):
             _collect(s3, models, asrWordsArtifact=artifact)
+
+
+def _programme_batches(words: int = 120) -> list[tuple[int, str, list[dict[str, Any]]]]:
+    """One batch of ``words`` distinct words: a real transcript, past the
+    too-little-speech floor."""
+    return [(0, "job-a", _words(0.0, *(f"word{i}" for i in range(words))))]
+
+
+def _asr(s3: FakeS3, items: list[dict[str, Any]]) -> dict[str, Any]:
+    return write_artifact(
+        s3.client,
+        bucket="data",
+        tenant_id="t-1",
+        run_id="asr",
+        stage="asr-words",
+        items=items,
+        producer={"node_id": "transcribe-speech"},
+    ).to_payload()
+
+
+class TestTooLittleSpeech:
+    """A few words over music or effects: the join fails because there is next to nothing
+    to join. The run ends empty and says why; a real transcript keeps the gate."""
+
+    def test_a_few_unjoinable_words_are_an_empty_result_that_says_why(self) -> None:
+        s3, models = _fixture(_three())
+        out = _collect(s3, models, asrWordsArtifact=_asr(s3, [{"word": "zzz", "probability": 0.8}]))
+        assert out.data["no_speech"] is True
+        assert "Too little speech" in out.data["note"]
+        assert out.data["words_artifact"] is None and out.data["word_count"] == 0
+        assert out.data["output"]["words_artifact"] is None
+        assert_output_matches_manifest(out.data, _MANIFEST, handle="words")
+
+    def test_the_cutoff_is_100_joinable_words(self) -> None:
+        """99 joinable words with a missed floor end empty; 100 still fail the gate."""
+        miss = [{"word": "zzz", "probability": 0.8}]
+        s3, models = _fixture(_programme_batches(99))
+        assert _collect(s3, models, asrWordsArtifact=_asr(s3, miss)).data["no_speech"] is True
+        s3, models = _fixture(_programme_batches(100))
+        with pytest.raises(NodeContractError, match="below the required"):
+            _collect(s3, models, asrWordsArtifact=_asr(s3, miss))
+
+    def test_the_floor_is_configurable(self) -> None:
+        s3, models = _fixture(_three())
+        with pytest.raises(NodeContractError, match="below the required"):
+            _collect(
+                s3,
+                models,
+                asrWordsArtifact=_asr(s3, [{"word": "zzz", "probability": 0.8}]),
+                tooLittleSpeechWords=0,
+            )
+
+    def test_a_bad_floor_is_refused(self) -> None:
+        s3, models = _fixture(_three())
+        with pytest.raises(NodeContractError, match="tooLittleSpeechWords"):
+            _collect(s3, models, tooLittleSpeechWords="many")
+
+    def test_full_coverage_is_not_no_speech(self) -> None:
+        s3, models = _fixture(_three())
+        asr = [{"word": w, "probability": 0.8} for w in ("one", "two", "three", "four", "five")]
+        out = _collect(s3, models, asrWordsArtifact=_asr(s3, asr))
+        assert out.data["no_speech"] is False and out.data["note"] is None
 
 
 class TestUnmeasuredWords:
@@ -280,7 +342,7 @@ class TestUnmeasuredWords:
         assert "probability" not in words[-1] and words[0]["probability"] == 0.8
 
     def test_a_lost_join_is_still_refused(self) -> None:
-        s3, models = _fixture(_three())
-        asr = [{"word": "zzz", "probability": 0.8}, {"word": "five", "unmeasured": True}]
+        s3, models = _fixture(_programme_batches())
+        asr = [{"word": "zzz", "probability": 0.8}, {"word": "word119", "unmeasured": True}]
         with pytest.raises(NodeContractError, match="below the required"):
             _collect(s3, models, asrWordsArtifact=self._artifact(s3, asr))

@@ -11,8 +11,8 @@ contract with the agents service as a registered consumer):
 They are served by ``/teams/{proxy+}`` and authorized by the shared custom
 authorizer's IAM strategy against the caller's seeded ceiling.
 ``agents_service_guard.require_agents_service_principal`` then requires the
-authorizer's service identity (``agents-api`` for all three; ``agents-interceptor``
-for keep-existing only, branch B, when enabled) and a tenant equal to the
+authorizer's service identity (``agents-api`` for all three; ``collections-service``
+and ``pipelines-api`` for admin-check only) and a tenant equal to the
 declared ``tenantId`` parameter, and installs the service request context. Route
 code then reads the tenant ONLY through ``get_current_context()`` and the
 repository is scoped to it, so

@@ -40,7 +40,7 @@ function model(overrides: Partial<ResolvedModel>): ResolvedModel {
         updatedAt: '2026-01-01T00:00:00Z',
         version: 1,
         ...overrides,
-    };
+    } as ResolvedModel;
 }
 
 describe('toBedrockInvocationId', () => {

@@ -107,14 +107,14 @@ export const EmbeddedTab = memo(function EmbeddedTab({ assetId, inPlayerRepId }:
               </div>
               <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5">
                 {category.items.map(({ standard, path, value }) => {
-                  const displayValue = embeddedFieldValue(path, value);
+                  const displayValue = embeddedFieldValue(value);
                   return (
                     <div key={`${standard}:${path}`} className="flex min-w-0 flex-col">
                       <dt
                         className="truncate text-[9px] font-semibold text-text-tertiary"
                         title={`${standard} · ${path}`}
                       >
-                        {embeddedFieldLabel(path, t('DETAIL.SHELL.EMBEDDED.FILE_SIZE_LABEL'))}
+                        {embeddedFieldLabel(path)}
                       </dt>
                       <dd
                         className="truncate text-[11px] text-text-secondary"

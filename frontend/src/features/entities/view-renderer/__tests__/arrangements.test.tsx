@@ -14,9 +14,16 @@
  * and the legacy screen are stubbed.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The viewer here holds `entities.faces:read`; the ability itself is covered in
+// `@/authorization/__tests__/entityFaceSubject.test.tsx`.
+vi.mock('@/authorization/hooks/useEntityFacePermissions', () => ({
+  useEntityFacePermissions: () => ({ canRead: true }),
+}));
 
 const mockGet = vi.fn();
 
@@ -243,13 +250,27 @@ describe('arrangement: rail (A)', () => {
     expect(rail.querySelector('[data-testid^="view-section-"]')).toBeNull();
   });
 
-  it('stacks a band members full-width — zones do not apply in rail', async () => {
+  it('stacks a band whose sections state no zone full-width in rail', async () => {
     route(GROUPED);
     renderRoute();
     await awaitRenderer();
-    expect(screen.queryByTestId('view-zone-grid')).not.toBeInTheDocument();
-    expect(screen.getByTestId('view-group-overview')).toContainElement(
-      screen.getByTestId('view-section-o2')
+    const overview = screen.getByTestId('view-group-overview');
+    expect(overview.querySelector('[data-testid="view-zone-grid"]')).toBeNull();
+    expect(overview).toContainElement(screen.getByTestId('view-section-o2'));
+  });
+
+  it('gives a rail band whose sections state zones the same zone grid as stacked', async () => {
+    route(GROUPED);
+    renderRoute();
+    await awaitRenderer();
+    await revealDeferredSections();
+    const related = screen.getByTestId('view-group-related');
+    expect(related.querySelectorAll('[data-testid="view-zone-grid"]')).toHaveLength(1);
+    expect(related.querySelector('[data-testid="view-zone-a"]')).toContainElement(
+      screen.getByTestId('view-section-r1')
+    );
+    expect(related.querySelector('[data-testid="view-zone-b"]')).toContainElement(
+      screen.getByTestId('view-section-r2')
     );
   });
 
@@ -459,25 +480,42 @@ describe('arrangement: stacked (B)', () => {
   });
 
   /**
-   * The governance panels are not a property of the RAIL, they are a property of the page.
+   * The identity record is reached from the page, not drawn on it, and that holds in BOTH
+   * arrangements. This one has no rail, so the entry row has to be placed by the shared
+   * composition: a person view authored as stacked (or built from the `custom` archetype,
+   * which is stacked) must still say where the stored faces are.
    *
-   * This arrangement has no rail to hang them on, and for a while that meant a person view
-   * authored as stacked — or built from the `custom` archetype, which is stacked — simply
-   * did not show the identity's stored faces or evidence bindings. Same defect as mounting
-   * them only on the legacy screen, one level down.
-   *
-   * Outside the content region on purpose: they are not sections, and the region's contract
-   * is that it holds every content-region section and attributes its own LCP.
+   * Outside the content region on purpose: the row is not a section, and the region's
+   * contract is that it holds every content-region section and attributes its own LCP.
    */
-  it('mounts the identity governance panels with no rail to put them in', async () => {
+  it('draws one identity entry row, and no pinned panels, with no rail to put it in', async () => {
     route(body({ arrangement: 'stacked', sections: [{ id: 'body-1', component: 'timeline' }] }));
     renderRoute();
     await awaitRenderer();
 
     expect(screen.queryByTestId('entity-view-identity-rail')).not.toBeInTheDocument();
-    const faces = await screen.findByText('FACES.TITLE');
-    expect(faces).toBeInTheDocument();
-    expect(screen.getByTestId('entity-view-content-region')).not.toContainElement(faces);
+    const entry = await screen.findByTestId('identity-panel-entry');
+    expect(screen.getAllByTestId('identity-panel-entry')).toHaveLength(1);
+    expect(screen.getByTestId('entity-view-content-region')).not.toContainElement(entry);
+    expect(screen.queryByText('FACES.TITLE')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('identity-biometrics')).not.toBeInTheDocument();
+  });
+
+  it('opens the panel on the Identity tab from the entry row, and only then reads the faces', async () => {
+    route(body({ arrangement: 'stacked', sections: [{ id: 'body-1', component: 'timeline' }] }));
+    renderRoute();
+    await awaitRenderer();
+
+    const entry = await screen.findByTestId('identity-panel-entry');
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    await userEvent.setup().click(entry);
+
+    const panel = await screen.findByRole('complementary');
+    expect(within(panel).getByRole('tab', { name: 'ACTIVITY.TAB_IDENTITY' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(await within(panel).findByText('FACES.TITLE')).toBeInTheDocument();
   });
 });
 

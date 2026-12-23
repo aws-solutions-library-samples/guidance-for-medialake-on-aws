@@ -243,17 +243,17 @@
       "name": "bucketField",
       "type": "text",
       "label": "Bucket Field",
-      "description": "Field in the metadata namespace holding the S3 bucket (e.g. 'diarization_output_bucket'). Used with 'Key Field' to compose the s3 URI.",
+      "description": "Field in the metadata namespace holding the S3 bucket (e.g. 'diarizationOutputBucket'). Used with 'Key Field' to compose the s3 URI.",
       "default": "",
-      "placeholder": "diarization_output_bucket"
+      "placeholder": "diarizationOutputBucket"
     },
     {
       "name": "keyField",
       "type": "text",
       "label": "Key Field",
-      "description": "Field in the metadata namespace holding the S3 key of the transcript document (e.g. 'diarization_transcript_key').",
+      "description": "Field in the metadata namespace holding the S3 key of the transcript document (e.g. 'diarizationTranscriptKey').",
       "default": "",
-      "placeholder": "diarization_transcript_key"
+      "placeholder": "diarizationTranscriptKey"
     },
     {
       "name": "uriField",

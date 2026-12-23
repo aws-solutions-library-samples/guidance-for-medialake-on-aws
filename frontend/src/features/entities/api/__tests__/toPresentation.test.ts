@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { toPresentation } from '..';
+import { readFieldFormats, toPresentation } from '..';
 
 describe('toPresentation', () => {
   it('carries the authored column order through unchanged', () => {
@@ -65,6 +65,35 @@ describe('toPresentation', () => {
     expect(presentation?.titleField).toBeUndefined();
   });
 
+  it('carries the display list in order and drops what is not an entry', () => {
+    expect(
+      toPresentation({
+        fieldDisplay: [
+          { name: 'summary', show: 'card' },
+          { name: 'personId', show: 'hidden' },
+          { name: 'status', show: 'more' },
+          { name: '', show: 'more' },
+          3,
+          { name: 'plain' },
+        ],
+        unnamedKeys: 'hidden',
+      })
+    ).toEqual({
+      fieldDisplay: [
+        { name: 'summary', show: 'card' },
+        { name: 'personId', show: 'hidden' },
+        { name: 'status', show: 'more' },
+        { name: 'plain', show: 'card' },
+      ],
+      unnamedKeys: 'hidden',
+    });
+  });
+
+  it('leaves the list and the pick absent when the wire sends none, null included', () => {
+    expect(toPresentation({ fieldDisplay: null, unnamedKeys: null })).toEqual({});
+    expect(toPresentation({ fieldDisplay: [], unnamedKeys: 'more' })).toEqual({});
+  });
+
   it('still maps the four fields it always did', () => {
     expect(
       toPresentation({
@@ -81,5 +110,65 @@ describe('toPresentation', () => {
       color: 'blue',
       listColumns: ['role'],
     });
+  });
+});
+
+describe('toPresentation fieldFormats', () => {
+  it('carries the type read’s fieldFormats beside the display list', () => {
+    expect(
+      toPresentation({ fieldFormats: { weight: { type: 'integer', unit: 'bytes' } } })?.fieldFormats
+    ).toEqual({ weight: { type: 'integer', unit: 'bytes' } });
+  });
+
+  it('leaves fieldFormats ABSENT when the read carries none', () => {
+    expect(toPresentation({ listColumns: ['a'] })).not.toHaveProperty('fieldFormats');
+  });
+});
+
+describe('readFieldFormats', () => {
+  it('reads each field’s catalog type and unit', () => {
+    expect(
+      readFieldFormats({
+        weight: { type: 'integer', unit: 'bytes' },
+        note: { type: 'string', unit: null },
+        rate: { type: 'number' },
+      })
+    ).toEqual({
+      weight: { type: 'integer', unit: 'bytes' },
+      note: { type: 'string', unit: null },
+      rate: { type: 'number', unit: null },
+    });
+  });
+
+  it('reads the value names of an enum field, and none when there are none', () => {
+    expect(
+      readFieldFormats({
+        kind: {
+          type: 'enum',
+          unit: null,
+          valueNames: { human_person: { en: 'Person', fr: 'Personne' } },
+        },
+        plain: { type: 'enum', unit: null, valueNames: {} },
+      })
+    ).toEqual({
+      kind: {
+        type: 'enum',
+        unit: null,
+        valueNames: { human_person: { en: 'Person', fr: 'Personne' } },
+      },
+      plain: { type: 'enum', unit: null },
+    });
+  });
+
+  it('drops an entry with no type, and reads a unit outside the set as no unit', () => {
+    expect(
+      readFieldFormats({ a: { unit: 'bytes' }, b: 'x', c: null, d: { type: 'number', unit: 'm' } })
+    ).toEqual({ d: { type: 'number', unit: null } });
+  });
+
+  it('reads anything that is not a map as no formats', () => {
+    expect(readFieldFormats(undefined)).toEqual({});
+    expect(readFieldFormats(['a'])).toEqual({});
+    expect(readFieldFormats('weight')).toEqual({});
   });
 });

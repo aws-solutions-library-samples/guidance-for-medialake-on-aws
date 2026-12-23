@@ -72,6 +72,7 @@ vi.mock('@/features/asset-detail/api/queries', () => ({
 
 vi.mock('@/authorization', () => ({
   usePermission: () => ({ can: mockCan }),
+  useEntityFacePermissions: () => ({ canRead: true }),
 }));
 
 vi.mock('@tanstack/react-router', () => ({

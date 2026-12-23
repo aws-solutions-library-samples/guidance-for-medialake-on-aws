@@ -5,6 +5,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/shared/api';
+import { useIsLocalOnly } from '../store';
 import { chatOptionsKey } from './useChatOptions';
 import type { ChatServer, ToolSelection } from './toolSelection';
 
@@ -12,6 +13,7 @@ export const toolSelectionKey = (sessionId: string) =>
   ['agents', 'sessions', sessionId, 'tool-selection'] as const;
 
 export function useToolSelection(sessionId: string | null) {
+  const local = useIsLocalOnly(sessionId);
   return useQuery({
     queryKey: toolSelectionKey(sessionId ?? ''),
     queryFn: async () =>
@@ -20,12 +22,13 @@ export function useToolSelection(sessionId: string | null) {
           `agents/sessions/${encodeURIComponent(sessionId!)}/tool-selection`
         )
       ).data,
-    enabled: !!sessionId,
+    enabled: !!sessionId && !local,
     staleTime: 30_000,
   });
 }
 
 export function useChatServers(sessionId: string | null) {
+  const local = useIsLocalOnly(sessionId);
   return useQuery({
     queryKey: chatOptionsKey(sessionId ?? ''),
     queryFn: async () =>
@@ -34,7 +37,7 @@ export function useChatServers(sessionId: string | null) {
           `agents/sessions/${encodeURIComponent(sessionId!)}/options`
         )
       ).data,
-    enabled: !!sessionId,
+    enabled: !!sessionId && !local,
     staleTime: 60_000,
     select: (o: { servers?: ChatServer[] }) => o.servers ?? [],
   });

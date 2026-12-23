@@ -67,8 +67,10 @@ committed, the prior lane version stays live, and the step fails loudly. An
 artifact small enough for one chunk degenerates to the single ``commit=True``
 call 1.1.0 made, because ``commit=True`` with no ``version`` *is* that call.
 
-``fail_on_invalid`` (default ``True``) controls whether a governed-write 422
-fails the step or is recorded in the output and absorbed.
+``fail_on_invalid`` (default ``True``) controls whether a governed-write VALUE-validation
+422 fails the step or is recorded in the output and absorbed. A namespace refusal (no block
+claims the namespace, or the block has no usable major) always fails the step, and a 503 from
+an unavailable schema service is retried by the node middleware.
 
 Output keys ``asset_updated`` / ``segments_written`` /
 ``representation_updated`` are ALWAYS present (null when not the chosen
@@ -562,7 +564,7 @@ def _write(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                 "validation_errors": result.get("validation_errors", []),
             }
         except MetadataWriteRejected as exc:
-            if fail_on_invalid:
+            if fail_on_invalid or exc.is_namespace_refusal:
                 raise
             log.warning(
                 "update-asset-metadata: metadata validation failed (fail_on_invalid=False)",
@@ -666,7 +668,7 @@ def _write(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                     replace_range=span,
                 )
             except MetadataWriteRejected as exc:
-                if fail_on_invalid:
+                if fail_on_invalid or exc.is_namespace_refusal:
                     raise
                 log.warning(
                     "update-asset-metadata: slice rejected (fail_on_invalid=False)",
@@ -917,7 +919,7 @@ def _write(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
                 "validation_errors": [],
             }
         except MetadataWriteRejected as exc:
-            if fail_on_invalid:
+            if fail_on_invalid or exc.is_namespace_refusal:
                 raise
             log.warning(
                 "update-asset-metadata: segment batch rejected (fail_on_invalid=False)",
@@ -998,6 +1000,12 @@ def _write(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             raise ValueError("grain=representation technicalSourcePath must resolve to an object")
         technical_payload: dict[str, Any] = {**static_technical, **extracted_technical}
 
+        # `embedOnly`: the payload is raw tags for the embedded block (EXIF), not
+        # measured facts, so it is kept out of the representation's `technical`.
+        embed_only = bool(config.get("embedOnly"))
+        if embed_only and not config.get("embedStandard"):
+            raise ValueError("embedOnly requires embedStandard: there is nowhere else to put it.")
+
         log.info(
             "update-asset-metadata: updating representation technical",
             extra={
@@ -1010,12 +1018,22 @@ def _write(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             },
         )
 
-        result = ctx.assets.reclassify_representation(
-            asset_id=asset_id,
-            representation_id=rep_id,
-            add_purposes=[],
-            technical=technical_payload if technical_payload else None,
-        )
+        if embed_only:
+            # Nothing on the representation changes: the payload goes to the embedded block
+            # alone. The Asset Service refuses a change request that changes nothing (400),
+            # so no request is sent; the block is written to the file's current version.
+            result = {
+                "representation_id": rep_id,
+                "technical_changed": False,
+                "version_id": _current_version_id(ctx, asset_id, rep_id),
+            }
+        else:
+            result = ctx.assets.reclassify_representation(
+                asset_id=asset_id,
+                representation_id=rep_id,
+                add_purposes=[],
+                technical=(technical_payload or None),
+            )
 
         log.info(
             JOURNAL_REPRESENTATION_TECHNICAL_UPDATED,
@@ -1089,6 +1107,26 @@ def _write(ctx: NodeContext, inputs: NodeInput) -> NodeOutput:
             "segments_written": segments_written,
             "representation_updated": representation_updated,
         }
+    )
+
+
+def _current_version_id(ctx: NodeContext, asset_id: str, representation_id: str) -> str:
+    """The id of the representation's current file version, read from the asset.
+
+    Raises:
+        ValueError: the representation is not on the asset, or it has no current version.
+            The embedded block is keyed by file version, so without one the tags would be
+            written nowhere.
+    """
+    for representation in ctx.assets.list_representations(asset_id):
+        if representation.get("representationId") == representation_id:
+            version_id = representation.get("currentVersionId")
+            if version_id:
+                return str(version_id)
+            break
+    raise ValueError(
+        f"Representation {representation_id!r} of asset {asset_id!r} has no current version; "
+        "the embedded block is stored per file version, so it cannot be written."
     )
 
 

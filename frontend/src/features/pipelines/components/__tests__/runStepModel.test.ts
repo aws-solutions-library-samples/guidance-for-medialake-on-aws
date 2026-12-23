@@ -22,8 +22,7 @@ describe('isInternalStep', () => {
     'transcode_media_info__join_0',
     'transcode_media_info__join_unmet',
     'wait__timed_out_route',
-    'Handle_n_wait_Error',
-    'Handle_n_wait_Heartbeat',
+    'wait__failed',
   ])('treats the compiler state %s as internal', (name) => {
     expect(isInternalStep(name)).toBe(true);
   });
@@ -41,12 +40,7 @@ describe('isInternalStep', () => {
 });
 
 describe('visibleSteps', () => {
-  const steps = [
-    step('a'),
-    step('a__choice'),
-    step('b', 'failed'),
-    step('Handle_n_b_Error', 'failed'),
-  ];
+  const steps = [step('a'), step('a__choice'), step('b', 'failed'), step('b__failed', 'failed')];
 
   it('hides internal steps, including the handler that repeats an authored failure', () => {
     expect(visibleSteps(steps, false).map((s) => s.stepName)).toEqual(['a', 'b']);
@@ -67,7 +61,7 @@ describe('rootFailedStep', () => {
   it('names the authored step that failed, not its error handler', () => {
     const steps = [
       step('wait_for_job', 'failed', { endTime: '2026-01-01T00:00:02Z', errorMessage: 'dirac' }),
-      step('Handle_n_wait_Error', 'failed', { endTime: '2026-01-01T00:00:01Z' }),
+      step('wait_for_job__failed', 'failed', { endTime: '2026-01-01T00:00:01Z' }),
     ];
     expect(rootFailedStep(steps)?.stepName).toBe('wait_for_job');
   });

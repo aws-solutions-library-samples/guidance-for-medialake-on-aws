@@ -21,13 +21,10 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
-from tests._app_synth import inherited_env
+from tests._app_synth import is_residue_sweep_policy, shared_app_assembly
 
 #: Object-level S3 actions. A bucket-level action (ListBucket, GetBucketLocation) is
 #: not a grant on the bytes, so it is not what this test guards.
@@ -116,6 +113,8 @@ def _policy_statements(resources: dict, stack: str) -> list[tuple[str, dict]]:
     """Every identity-policy statement of a template: policies, managed policies, inline."""
     out = []
     for lid, res in resources.items():
+        if is_residue_sweep_policy(stack, lid):
+            continue  # the residue sweep's sanctioned whole-bucket grant, see _app_synth
         props = res.get("Properties", {})
         docs = []
         if res["Type"] in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy"):
@@ -129,19 +128,8 @@ def _policy_statements(resources: dict, stack: str) -> list[tuple[str, dict]]:
 
 @pytest.fixture(scope="module")
 def synthesized(tmp_path_factory) -> dict[str, dict]:
-    infra_root = Path(__file__).resolve().parents[2]
-    outdir = tmp_path_factory.mktemp("uploads_grants") / "assembly"
-    env = {**inherited_env(), "CDK_OUTDIR": str(outdir), "JSII_DEPRECATED": "quiet"}
-    result = subprocess.run(
-        [sys.executable, str(infra_root / "app.py")],
-        cwd=infra_root,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, (
-        f"synth failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}"
-    )
+    del tmp_path_factory  # the assembly is synthesized once per run, see tests/_app_synth.py
+    outdir = shared_app_assembly()
     templates = {
         t.name[: -len(".template.json")].split("-", 2)[-1]: json.loads(t.read_text())
         for t in outdir.glob("*.template.json")

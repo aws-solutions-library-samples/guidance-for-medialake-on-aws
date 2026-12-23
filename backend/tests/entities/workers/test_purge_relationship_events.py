@@ -12,7 +12,7 @@ import json
 import pytest
 
 from shared_utilities import entity_keys as ek
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import partition
 from tests.entities.workers.conftest import T, claim_for_purge, make_entity
 
@@ -42,7 +42,7 @@ def _link(repo, rid, source, target, source_type="person"):
         target_id=target,
         target_type="person",
         metadata={},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
 
 
@@ -95,7 +95,7 @@ def test_an_asset_link_publishes_directly(moto_repo, purge, monkeypatch):
         target_id="doomed",
         target_type="person",
         metadata={},
-        ctx=test_ctx(),
+        ctx=make_test_ctx(),
     )
     claim_for_purge(moto_repo, "doomed", from_trash=False)
     purge.purge_identity(T, "doomed")

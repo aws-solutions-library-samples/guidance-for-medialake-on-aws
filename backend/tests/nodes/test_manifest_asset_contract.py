@@ -18,6 +18,7 @@ not a copy. A copy is how the two lists drift.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,10 @@ _MANIFESTS = sorted(_NODES_DIR.glob("*/*/node-manifest.json"))
 #:
 #: ``ctx.subject`` is here because a node consuming the MIDDLEWARE-resolved subject —
 #: the whole point of the declaration — need never call ``resolve_subject`` itself.
-_RESOLVE_MARKERS = ("resolve_subject(", "SOURCE_ACCEPTS", "ctx.subject", "DEFAULT_ACCEPTS")
+#: ``ctx.subject_asset_ids`` and ``ctx.subject_inputs`` are not here: they are the launch
+#: subject's plain ids, which a node may read with no representation resolved for it.
+_RESOLVE_MARKERS = ("resolve_subject(", "SOURCE_ACCEPTS", "DEFAULT_ACCEPTS")
+_SUBJECT_ATTRIBUTE = re.compile(r"ctx\.subject\b(?!_)")
 
 #: Nodes that resolve the subject THEMSELVES, on one path only, because the middleware's
 #: pre-resolve would make an asset read on the path that must not make one. Each entry
@@ -183,7 +187,9 @@ def test_handler_and_manifest_agree_on_needing_a_subject(manifest: Path) -> None
     # fail. The premise is "does this node use the subject", which is a property of the
     # node, not of one file in it.
     source = "\n".join(path.read_text() for path in sorted((manifest.parent / "src").rglob("*.py")))
-    resolves = any(marker in source for marker in _RESOLVE_MARKERS)
+    resolves = any(marker in source for marker in _RESOLVE_MARKERS) or bool(
+        _SUBJECT_ATTRIBUTE.search(source)
+    )
     declared = json.loads(manifest.read_text()).get("consumes")
     # A non-dict `consumes` is a malformed contract, not a declaration. Calling .get()
     # on it raised AttributeError and the test reported a crash instead of the

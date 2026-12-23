@@ -40,6 +40,15 @@ class PolicyGenerator:
         return (on_behalf_of.get("user_id") or "").strip() or None
 
     @staticmethod
+    def _actor_kind(principal: Principal) -> str:
+        """``user``, ``team`` or ``service`` for a pipeline node's collections call, else ""."""
+        if principal.principal_type.value != "service":
+            return ""
+        actor = (principal.metadata or {}).get("pipeline_actor")
+        kind = str(actor.get("kind") or "") if isinstance(actor, dict) else ""
+        return kind if kind in ("user", "team", "service") else ""
+
+    @staticmethod
     def generate(
         principal: Principal,
         method_arn: str,
@@ -95,6 +104,7 @@ class PolicyGenerator:
             principal_id=principal.principal_id,
             tenant_id=principal.tenant_id,
             email=principal.email,
+            display_name=principal.display_name or "",
             # Forward team memberships (custom:teams) so downstream services can
             # resolve team-scoped pipeline grants.
             teams=",".join(getattr(principal, "teams", []) or []),
@@ -129,6 +139,7 @@ class PolicyGenerator:
             caller_connector_type=str(
                 (principal.metadata or {}).get("caller_connector_type") or ""
             ),
+            actor_kind=PolicyGenerator._actor_kind(principal),
         )
 
         logger.debug(

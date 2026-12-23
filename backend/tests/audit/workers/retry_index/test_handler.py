@@ -66,7 +66,7 @@ class TestRetryIndex:
         event = _make_sqs_event([{"event_id": "evt-1", "tenant_id": "tenant-1"}])
         handler(event, lambda_context)
 
-        mock_search.index_audit_event.assert_called_once_with(_SAMPLE_RECORD)
+        mock_search.index_activity_event.assert_called_once_with(_SAMPLE_RECORD)
 
     @patch("audit.workers.retry_index.handler.publish_event")
     @patch("audit.workers.retry_index.handler.search_gateway")
@@ -75,7 +75,7 @@ class TestRetryIndex:
         from audit.workers.retry_index.handler import handler
 
         mock_repo.get_audit_record.return_value = _SAMPLE_RECORD
-        mock_search.index_audit_event.side_effect = FgacDenialError("403")
+        mock_search.index_activity_event.side_effect = FgacDenialError("403")
 
         event = _make_sqs_event([{"event_id": "evt-1", "tenant_id": "tenant-1"}])
         result = handler(event, lambda_context)
@@ -85,84 +85,30 @@ class TestRetryIndex:
         failures = result.get("batchItemFailures", [])
         assert len(failures) == 0
 
-
-class TestRetryHonoursTheStream:
-    """The indexer enqueues ``stream: "activity"`` when the activity-logs write
-    failed. The retry worker used to ignore it and ALWAYS re-indexed the audit log,
-    so the missing activity document was never retried and the queue looked healthy."""
-
     @patch("audit.workers.retry_index.handler.search_gateway")
     @patch("audit.workers.retry_index.handler.repositories")
-    def test_activity_stream_reindexes_the_activity_document(
-        self, mock_repo, mock_search, lambda_context
-    ):
+    def test_missing_record_is_acked_with_a_warning(self, mock_repo, mock_search, lambda_context):
         from audit.workers.retry_index.handler import handler
 
-        mock_repo.get_audit_record.return_value = _SAMPLE_RECORD
-        event = _make_sqs_event(
-            [{"event_id": "evt-1", "tenant_id": "tenant-1", "stream": "activity"}]
-        )
-
-        handler(event, lambda_context)
-
-        mock_search.index_activity_event.assert_called_once_with(_SAMPLE_RECORD)
-        mock_search.index_audit_event.assert_not_called()
-
-    @patch("audit.workers.retry_index.handler.search_gateway")
-    @patch("audit.workers.retry_index.handler.repositories")
-    def test_explicit_audit_stream_and_absent_stream_both_reindex_the_audit_log(
-        self, mock_repo, mock_search, lambda_context
-    ):
-        from audit.workers.retry_index.handler import handler
-
-        mock_repo.get_audit_record.return_value = _SAMPLE_RECORD
-        event = _make_sqs_event(
-            [
-                {"event_id": "evt-1", "tenant_id": "tenant-1", "stream": "audit"},
-                {"event_id": "evt-1", "tenant_id": "tenant-1"},
-            ]
-        )
-
-        handler(event, lambda_context)
-
-        assert mock_search.index_audit_event.call_count == 2
-        mock_search.index_activity_event.assert_not_called()
-
-    @patch("audit.workers.retry_index.handler.search_gateway")
-    @patch("audit.workers.retry_index.handler.repositories")
-    def test_unknown_stream_is_a_batch_item_failure_not_a_wrong_reindex(
-        self, mock_repo, mock_search, lambda_context
-    ):
-        from audit.workers.retry_index.handler import handler
-
-        mock_repo.get_audit_record.return_value = _SAMPLE_RECORD
-        event = _make_sqs_event(
-            [
-                {"event_id": "evt-1", "tenant_id": "tenant-1", "stream": "bogus"},
-                {"event_id": "evt-1", "tenant_id": "tenant-1", "stream": "activity"},
-            ]
-        )
+        mock_repo.get_audit_record.return_value = None
+        event = _make_sqs_event([{"event_id": "evt-9", "tenant_id": "tenant-1"}])
 
         result = handler(event, lambda_context)
 
-        # Only the malformed message fails (→ DLQ); the valid one still lands.
-        assert [f["itemIdentifier"] for f in result["batchItemFailures"]] == ["msg-0"]
-        mock_search.index_audit_event.assert_not_called()
-        mock_search.index_activity_event.assert_called_once()
+        assert result.get("batchItemFailures", []) == []
+        mock_search.index_activity_event.assert_not_called()
 
     @patch("audit.workers.retry_index.handler.publish_event")
     @patch("audit.workers.retry_index.handler.search_gateway")
     @patch("audit.workers.retry_index.handler.repositories")
-    def test_activity_fgac_denial_names_the_activity_scope(
+    def test_fgac_denial_names_the_activity_scope(
         self, mock_repo, mock_search, mock_events, lambda_context
     ):
         from audit.workers.retry_index.handler import handler
 
         mock_repo.get_audit_record.return_value = _SAMPLE_RECORD
         mock_search.index_activity_event.side_effect = FgacDenialError("403")
-        event = _make_sqs_event(
-            [{"event_id": "evt-1", "tenant_id": "tenant-1", "stream": "activity"}]
-        )
+        event = _make_sqs_event([{"event_id": "evt-1", "tenant_id": "tenant-1"}])
 
         result = handler(event, lambda_context)
 

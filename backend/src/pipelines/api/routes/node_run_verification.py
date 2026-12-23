@@ -9,9 +9,10 @@ metadata write's TRUE execution mode from the run record itself:
 instead of reading the executions table directly, so the table's shape stays
 a private implementation detail of this domain.
 
-INTERNAL route: IAM SigV4 (``execute-api``) callers only — registered with
-``None`` permission in the authorizer's route table (the IAM policy on the
-caller's role is the gate). Tenant scoping flows from the caller's
+A public route like any other: the authorizer's route table maps it to
+``pipelines:read``. The callers are the Assets and Entity services over
+SigV4 (``execute-api``) with ``X-Source-Service``, and their seeded ceilings
+hold ``pipelines:read``. Tenant scoping flows from the caller's
 ``X-Tenant-ID`` header via the authorizer's IAM strategy into
 ``get_current_context()``.
 

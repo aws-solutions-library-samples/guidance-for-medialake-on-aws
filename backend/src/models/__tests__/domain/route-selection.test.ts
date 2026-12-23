@@ -15,8 +15,13 @@ import {
 } from '../../domain/route-selection.js';
 import type { ModelPricing, Route } from '../../domain/models.js';
 
-function route(id: string, conditions?: Route['conditions']): Route {
-    return { target: { providerId: 'bedrock', providerModelId: id }, conditions };
+function route(id: string, conditions?: Partial<NonNullable<Route['conditions']>>): Route {
+    // `priority` is required on a stored route; these tests set only the fields they
+    // exercise, and the code under test reads each field defensively.
+    return {
+        target: { providerId: 'bedrock', providerModelId: id },
+        conditions: conditions as Route['conditions'],
+    };
 }
 
 function candidate(
@@ -47,18 +52,25 @@ const ids = (cs: RouteCandidate[]) => cs.map((c) => c.route.target.providerModel
 describe('indicativeCost', () => {
     it('prefers token rates, summing input + output per 1k', () => {
         expect(
-            indicativeCost({ currency: 'USD', inputPer1kTokens: 0.003, outputPer1kTokens: 0.015 }),
+            indicativeCost({
+                currency: 'USD',
+                region: '*',
+                inputPer1kTokens: 0.003,
+                outputPer1kTokens: 0.015,
+            }),
         ).toBeCloseTo(0.018);
     });
 
     it('falls back to a unit rate when there are no token rates', () => {
-        expect(indicativeCost({ currency: 'USD', perImage: 0.04 })).toBe(0.04);
-        expect(indicativeCost({ currency: 'USD', perAudioSecond: 0.0001 })).toBe(0.0001);
+        expect(indicativeCost({ currency: 'USD', region: '*', perImage: 0.04 })).toBe(0.04);
+        expect(indicativeCost({ currency: 'USD', region: '*', perAudioSecond: 0.0001 })).toBe(
+            0.0001,
+        );
     });
 
     it('is null for missing or empty pricing', () => {
         expect(indicativeCost(undefined)).toBeNull();
-        expect(indicativeCost({ currency: 'USD' })).toBeNull();
+        expect(indicativeCost({ currency: 'USD', region: '*' })).toBeNull();
     });
 });
 

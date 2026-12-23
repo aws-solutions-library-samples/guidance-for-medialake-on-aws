@@ -50,6 +50,10 @@ account and tenants belong to the [Users](../users/overview.md) domain.
 | DELETE | `/me/search/history/<history_id>` | Delete one history entry. | path: `history_id` | defined by return path; delegated/direct |
 | GET | `/me/settings` | Get user settings. | query: `namespace` | 200; standard envelope |
 | PATCH | `/me/settings` | Update user settings. | body: `UpdateSettingsRequest` | 200; standard envelope |
+| GET | `/me/spaces/<space_id>/prefs` | The caller's items in one Space whose key starts with ``prefix``. | path: `space_id`<br>query: `prefix`, `pageSize`, `cursor` | defined by return path; delegated/direct |
+| GET | `/me/spaces/<space_id>/prefs/<key>` | One item, or 404. | path: `space_id`, `key` | 200; standard envelope |
+| PUT | `/me/spaces/<space_id>/prefs/<key>` | Create or replace one item. Body: ``{"value": <any JSON>}``. | path: `space_id`, `key`<br>body: `PutSpacePreferenceRequest` | 200; standard envelope |
+| DELETE | `/me/spaces/<space_id>/prefs/<key>` | Delete one item, or 404. | path: `space_id`, `key` | defined by return path; delegated/direct |
 
 <details>
 <summary><code>GET /me/favorites</code> — request/response example</summary>
@@ -477,6 +481,114 @@ Optional fields: `appearance`, `localization`, `onboarding`.
 ```
 
 Implementation result: `settings`.
+
+</details>
+
+<details>
+<summary><code>GET /me/spaces/&lt;space_id&gt;/prefs</code> — request/response example</summary>
+
+Source: `backend/src/me/api/routes/space_preferences.py`
+
+**Request**
+
+```http
+GET /me/spaces/space-id-123/prefs?prefix=<prefix>&pageSize=<pageSize>&cursor=<cursor> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by paginated_response(items=items, next_cursor=next_cursor, has_more=next_cursor is not None, page_siz…>
+```
+
+Implementation result: `paginated_response(items=items, next_cursor=next_cursor, has_more=next_cursor is not None, page_siz…`.
+
+</details>
+
+<details>
+<summary><code>GET /me/spaces/&lt;space_id&gt;/prefs/&lt;key&gt;</code> — request/response example</summary>
+
+Source: `backend/src/me/api/routes/space_preferences.py`
+
+**Request**
+
+```http
+GET /me/spaces/space-id-123/prefs/key-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of item>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `item`.
+
+</details>
+
+<details>
+<summary><code>PUT /me/spaces/&lt;space_id&gt;/prefs/&lt;key&gt;</code> — request/response example</summary>
+
+Source: `backend/src/me/api/routes/space_preferences.py`
+
+**Request**
+
+```http
+PUT /me/spaces/space-id-123/prefs/key-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{"value":"<value>"}
+```
+
+Body model: `PutSpacePreferenceRequest` from `backend/src/me/api/models.py`. Required fields are shown above.
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of item>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `item`.
+
+</details>
+
+<details>
+<summary><code>DELETE /me/spaces/&lt;space_id&gt;/prefs/&lt;key&gt;</code> — request/response example</summary>
+
+Source: `backend/src/me/api/routes/space_preferences.py`
+
+**Request**
+
+```http
+DELETE /me/spaces/space-id-123/prefs/key-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — defined by return path (delegated/direct)**
+
+```text
+<response returned by error_response(404, 'NOT_FOUND', 'That preference does not exist.') or no_content_response()>
+```
+
+Implementation result: `error_response(404, 'NOT_FOUND', 'That preference does not exist.') or no_content_response()`.
 
 </details>
 

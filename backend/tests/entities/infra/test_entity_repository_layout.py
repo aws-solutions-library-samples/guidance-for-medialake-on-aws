@@ -11,6 +11,7 @@ from moto import mock_aws
 
 from shared_utilities import entity_keys as keys
 from tests._support.entity_tables import create_entity_tables, partition
+from tests.entities.domain.metadata_fakes import AcceptingValidator
 
 T = "tenant-a"
 
@@ -342,7 +343,7 @@ class TestRelationships:
 
 class TestPrimaryAsset:
     def test_conditional_assignment(self, repo):
-        _entity(repo, "e1")
+        _entity(repo, "e1", entity_type_id="organization")
         assert repo.set_primary_asset_if_absent(T, "e1", "a1", ctx=C())
         assert not repo.set_primary_asset_if_absent(T, "e1", "a2", ctx=C())
         assert not repo.repoint_primary_asset(
@@ -352,6 +353,19 @@ class TestPrimaryAsset:
             T, "e1", expected_asset_id="a1", new_asset_id=None, ctx=C()
         )
         assert "primary_asset_id" not in repo.get(T, "e1")
+
+    def test_a_person_is_never_auto_assigned_a_primary(self, repo):
+        """A frame of some programme is not a portrait: only a human sets a person's."""
+        _entity(repo, "p1")
+        assert not repo.set_primary_asset_if_absent(T, "p1", "a1", ctx=C())
+        assert "primary_asset_id" not in repo.get(T, "p1")
+
+    def test_a_persons_chosen_primary_clears_instead_of_promoting(self, repo):
+        _entity(repo, "p1", primary_asset_id="chosen")
+        assert repo.repoint_primary_asset(
+            T, "p1", expected_asset_id="chosen", new_asset_id="other", ctx=C()
+        )
+        assert "primary_asset_id" not in repo.get(T, "p1")
 
 
 class TestControlTable:
@@ -394,6 +408,32 @@ class TestControlTable:
         # Every major archived: no resolvable major at all.
         assert repo.set_entity_type_majors("SYSTEM", "blk-loc", {}, expected_revision=1)
         assert "resolvable_major" not in repo.get_entity_type("SYSTEM", "blk-loc")
+
+    def test_a_relationship_row_carries_its_resolvable_major_the_same_way(self, repo, tables):
+        repo.upsert_relationship_type(
+            T,
+            "blk-rel",
+            name="memberOf",
+            display_name="Member Of",
+            major_statuses={"1": "active", "2": "active"},
+        )
+        row = repo.get_relationship_type(T, "blk-rel")
+        assert row["resolvable_major"] == 2
+
+        assert repo.set_relationship_type_majors(
+            T, "blk-rel", {"1": "active", "2": "deprecated"}, expected_revision=None
+        )
+        row = repo.get_relationship_type(T, "blk-rel", consistent=True)
+        assert row["resolvable_major"] == 1
+        assert row["majors_revision"] == 1
+        # The write touched the row it names and no entity-type row appeared beside it.
+        assert repo.get_entity_type(T, "blk-rel") is None
+        assert (
+            repo.set_relationship_type_majors(
+                T, "blk-none", {"1": "active"}, expected_revision=None
+            )
+            is False
+        )
 
     def test_a_stale_revision_loses_and_is_retried(self, repo, tables):
         from botocore.exceptions import ClientError
@@ -440,6 +480,7 @@ class TestMetadataServiceEndToEnd:
             patch=patch,
             user_id="u1",
             write_mode_resolver=resolver,
+            validator=AcceptingValidator(),
             ctx=C(),
         )
 

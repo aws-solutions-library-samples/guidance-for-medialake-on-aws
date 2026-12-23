@@ -7,12 +7,13 @@
  */
 
 import { useEffect } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { Navigate, useNavigate } from '@tanstack/react-router';
 import { Button, Spinner, Surface } from '@/shared/components/ui/primitives';
 import { useI18n } from '@/i18n';
 import { useReviewDetail } from './hooks/useReviewDetail';
 import { WorkspaceShell } from './components/workspace';
 import { useWorkspaceActions } from './stores/workspaceStore';
+import { reviewScreenOf } from './utils/identity-screen';
 
 interface ReviewDetailRouteProps {
   reviewId: string;
@@ -53,6 +54,12 @@ export function ReviewDetailRoute({ reviewId }: ReviewDetailRouteProps) {
         </Button>
       </Surface>
     );
+  }
+
+  // An identity question has its own screen: it asks about people and has no asset to
+  // play, so the asset workspace is the wrong place for it.
+  if (reviewScreenOf(review) === 'identity') {
+    return <Navigate to="/review/identity" search={{ item: review.reviewId }} replace />;
   }
 
   return <WorkspaceShell review={review} />;

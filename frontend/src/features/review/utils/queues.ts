@@ -6,6 +6,9 @@
 
 import type { QueueInput, Review } from '../types/review';
 
+/** The built-in queue identity reviews go to (the Review Service's `IDENTITY_QUEUE_ID`). */
+export const IDENTITY_QUEUE_ID = 'identity';
+
 export const MIN_LEASE_MINUTES = 5;
 export const MAX_LEASE_MINUTES = 480;
 export const MAX_GRACE_HOURS = 720;

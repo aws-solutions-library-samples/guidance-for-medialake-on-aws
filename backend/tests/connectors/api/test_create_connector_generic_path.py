@@ -144,8 +144,6 @@ def route(monkeypatch):
     repository = MagicMock()
     repository.get_latest_version.return_value = version_entry("s3")
     repository.list_connectors.return_value = ([], None)
-    # No connector copies into the one a test deletes.
-    repository.copy_targets_registered.return_value = ({}, 0)
     repository.create_connector.side_effect = create_connector
     repository.apply_change.side_effect = apply_change
     handler = ModuleType("handler")

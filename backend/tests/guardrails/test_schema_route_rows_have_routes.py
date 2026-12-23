@@ -61,7 +61,7 @@ def test_the_schema_api_declares_routes():
     """A vacuous route scan would pass the real assertion for the wrong reason."""
     routes = _declared_routes()
     assert ("GET", "schemas/blocks") in routes
-    assert len(routes) > 30
+    assert len(routes) > 20
 
 
 def test_every_schema_row_matches_a_declared_route():

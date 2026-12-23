@@ -1,153 +1,97 @@
 /**
- * prompt-snapshot — what an invocation records about the prompt it sent.
+ * Unit tests for domain/prompt-snapshot.ts — the full, credential-stripped, hashed
+ * snapshot of what an invocation sent.
  *
- * Locks the three properties that make the snapshot safe to persist next to usage
- * figures: no credentials, bounded size, and a hash that survives truncation.
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    snapshotCompiledPrompt,
-    stripUrlCredentials,
-    SNAPSHOT_TEXT_BUDGET,
-    TRUNCATION_MARKER,
-} from '../../domain/prompt-snapshot';
-import type { IntermediateRepresentation } from '../../domain/prompt-ir';
+import { snapshotCompiledPrompt, stripUrlCredentials } from '../../domain/prompt-snapshot';
+import type { ResolvedIr } from '../../domain/ir-translator';
 
-const ir = (over: Partial<IntermediateRepresentation> = {}): IntermediateRepresentation =>
-    ({
-        messages: [
-            { role: 'system', parts: [{ type: 'text', text: 'Extract topics.' }] },
-            {
-                role: 'user',
-                parts: [
-                    { type: 'text', text: 'Describe this.' },
-                    {
-                        type: 'media',
-                        mediaUrl:
-                            'https://cdn.example.com/media/proxy/a/rep-1/v1/p.webp?X-Amz-Signature=deadbeef&X-Amz-Expires=900',
-                        mediaType: 'image',
-                    },
-                ],
-            },
-        ],
-        entityAnchors: [],
-        estimatedTokens: 2200,
-        ...over,
-    }) as IntermediateRepresentation;
+const SIGNED = 'https://cdn.example.com/assets/a1/frame.png?X-Amz-Signature=abc&X-Amz-Expires=300';
+
+function ir(parts: ResolvedIr['messages'][number]['parts']): ResolvedIr {
+    return { messages: [{ role: 'user', parts }] };
+}
 
 describe('stripUrlCredentials', () => {
     it('drops a presigned query string but keeps the object path', () => {
-        expect(
-            stripUrlCredentials('https://x/media/proxy/a/rep-1/v1/p.webp?X-Amz-Signature=abc'),
-        ).toBe('https://x/media/proxy/a/rep-1/v1/p.webp');
+        expect(stripUrlCredentials(SIGNED)).toBe('https://cdn.example.com/assets/a1/frame.png');
     });
 
     it('leaves an unsigned url alone', () => {
-        expect(stripUrlCredentials('s3://bucket/key.png')).toBe('s3://bucket/key.png');
+        expect(stripUrlCredentials('https://x/y.png')).toBe('https://x/y.png');
     });
 });
 
 describe('snapshotCompiledPrompt', () => {
-    it('keeps the rendered text of every message', () => {
-        const snap = snapshotCompiledPrompt(ir());
-        expect(snap.messages).toHaveLength(2);
-        expect(snap.messages[0].parts[0].text).toBe('Extract topics.');
-        expect(snap.messages[1].parts[0].text).toBe('Describe this.');
-        expect(snap.estimatedTokens).toBe(2200);
-        expect(snap.truncated).toBe(false);
-    });
-
-    it('records which object was sent without a usable presigned grant', () => {
-        const media = snapshotCompiledPrompt(ir()).messages[1].parts[1];
-        expect(media.mediaUrl).toBe('https://cdn.example.com/media/proxy/a/rep-1/v1/p.webp');
-        expect(media.mediaUrl).not.toContain('X-Amz-Signature');
-        expect(media.mediaType).toBe('image');
-    });
-
-    it('truncates past the budget and says so, keeping the earliest parts whole', () => {
+    it('keeps the rendered text of every message, with boundaries', () => {
         const snap = snapshotCompiledPrompt(
-            ir({
-                messages: [
-                    { role: 'system', parts: [{ type: 'text', text: 'keep me' }] },
-                    { role: 'user', parts: [{ type: 'text', text: 'x'.repeat(50) }] },
-                ],
-            } as Partial<IntermediateRepresentation>),
-            20,
+            { messages: [{ role: 'system', parts: [{ type: 'text', text: 'Rules', cacheBoundary: true }] }, { role: 'user', parts: [{ type: 'text', text: 'Go' }] }] },
+            12,
         );
-        expect(snap.truncated).toBe(true);
-        expect(snap.messages[0].parts[0].text).toBe('keep me');
-        expect(snap.messages[1].parts[0].text).toContain(TRUNCATION_MARKER);
-        expect(snap.messages[1].parts[0].text!.length).toBeLessThan(50);
+        expect(snap.messages).toEqual([
+            { role: 'system', parts: [{ type: 'text', text: 'Rules', cacheBoundary: true }] },
+            { role: 'user', parts: [{ type: 'text', text: 'Go' }] },
+        ]);
+        expect(snap.estimatedTokens).toBe(12);
     });
 
-    it('hashes the full prompt, so a truncated copy still identifies what ran', () => {
-        const full = snapshotCompiledPrompt(ir());
-        const clipped = snapshotCompiledPrompt(ir(), 5);
-        expect(clipped.truncated).toBe(true);
-        expect(clipped.hash).toBe(full.hash);
+    it('records the asset reference and the object sent, never the grant', () => {
+        const snap = snapshotCompiledPrompt(
+            ir([{ type: 'image', name: 'photo', purpose: 'subject', ref: { kind: 'asset', assetId: 'a1', accepts: 'proxy' }, url: SIGNED }]),
+            0,
+        );
+        expect(snap.messages[0].parts[0]).toEqual({
+            type: 'image',
+            name: 'photo',
+            purpose: 'subject',
+            assetId: 'a1',
+            accepts: 'proxy',
+            mediaUrl: 'https://cdn.example.com/assets/a1/frame.png',
+        });
+        expect(JSON.stringify(snap)).not.toContain('X-Amz-Signature');
     });
 
-    it('gives different prompts different hashes', () => {
-        const a = snapshotCompiledPrompt(ir());
-        const b = snapshotCompiledPrompt(
-            ir({
-                messages: [{ role: 'system', parts: [{ type: 'text', text: 'Something else.' }] }],
-            } as Partial<IntermediateRepresentation>),
+    it('records library and resource references', () => {
+        const snap = snapshotCompiledPrompt(
+            ir([
+                { type: 'voice', name: 'v', url: null, library: { collectionId: 'col', kind: 'voice' } },
+                { type: 'voice', name: 'w', url: null, resourceId: 'el-123' },
+            ]),
+            0,
         );
+        expect(snap.messages[0].parts).toEqual([
+            { type: 'voice', name: 'v', libraryCollectionId: 'col' },
+            { type: 'voice', name: 'w', resourceId: 'el-123' },
+        ]);
+    });
+
+    it('never truncates', () => {
+        const text = 'x'.repeat(200_000);
+        const snap = snapshotCompiledPrompt(ir([{ type: 'text', text }]), 50_000);
+        expect(snap.messages[0].parts[0].text).toHaveLength(200_000);
+        expect('truncated' in snap).toBe(false);
+    });
+
+    it('gives different prompts different hashes and the same prompt the same hash', () => {
+        const a = snapshotCompiledPrompt(ir([{ type: 'text', text: 'one' }]), 1);
+        const b = snapshotCompiledPrompt(ir([{ type: 'text', text: 'two' }]), 1);
         expect(a.hash).not.toBe(b.hash);
+        expect(snapshotCompiledPrompt(ir([{ type: 'text', text: 'one' }]), 1).hash).toBe(a.hash);
+    });
+
+    it('records the definitions that were the request, fields in the order sent, and hashes them', () => {
+        const definitions = [
+            { name: 'story', prompt: 'Stories.', fields: { headline: { type: 'string' }, tone: { type: 'string', enum: ['a', 'b'] } }, timeRanges: [] },
+        ];
+        const snap = snapshotCompiledPrompt({ messages: [] }, 0, definitions);
+        expect(snap.segmentDefinitions).toEqual([{ name: 'story', prompt: 'Stories.', fields: definitions[0].fields }]);
+        expect(Object.keys(snap.segmentDefinitions![0].fields)).toEqual(['headline', 'tone']);
+        expect(snap.hash).not.toBe(snapshotCompiledPrompt({ messages: [] }, 0).hash);
     });
 
     it('survives an empty IR', () => {
-        const snap = snapshotCompiledPrompt({
-            messages: [],
-            entityAnchors: [],
-            estimatedTokens: 0,
-        } as IntermediateRepresentation);
-        expect(snap.messages).toEqual([]);
-        expect(snap.truncated).toBe(false);
-        expect(snap.hash).toHaveLength(64);
-    });
-
-    it('defaults to a budget that fits a DynamoDB item', () => {
-        expect(SNAPSHOT_TEXT_BUDGET).toBeLessThan(400_000);
-    });
-});
-
-describe('snapshotCompiledPrompt with segment definitions', () => {
-    const definitions = [
-        {
-            name: 'news_story',
-            prompt: 'Split into stories.',
-            fields: {
-                headline: { type: 'string', description: 'A ticker headline.' },
-                storyType: { type: 'string', enum: ['report', 'live_shot'], description: 'The format.' },
-            },
-        },
-    ];
-
-    it('records the definitions that were the request, fields in the order sent', () => {
-        const snapshot = snapshotCompiledPrompt(ir(), SNAPSHOT_TEXT_BUDGET, definitions);
-        expect(snapshot.segmentDefinitions).toEqual(definitions);
-        expect(Object.keys(snapshot.segmentDefinitions![0].fields)).toEqual(['headline', 'storyType']);
-        expect(snapshot.truncated).toBe(false);
-    });
-
-    it('hashes the definitions, and leaves a message-only digest unchanged', () => {
-        const plain = snapshotCompiledPrompt(ir());
-        const withDefinitions = snapshotCompiledPrompt(ir(), SNAPSHOT_TEXT_BUDGET, definitions);
-        expect(snapshotCompiledPrompt(ir(), SNAPSHOT_TEXT_BUDGET, []).hash).toBe(plain.hash);
-        expect(withDefinitions.hash).not.toBe(plain.hash);
-    });
-
-    it('cuts definition prose to the budget but never a vocabulary', () => {
-        const budget = 'Extract topics.Describe this.'.length + 10;
-        const snapshot = snapshotCompiledPrompt(ir(), budget, definitions);
-        expect(snapshot.truncated).toBe(true);
-        const fields = snapshot.segmentDefinitions![0].fields as Record<string, Record<string, unknown>>;
-        expect(fields.storyType.enum).toEqual(['report', 'live_shot']);
-        expect(String(fields.storyType.description)).toContain(TRUNCATION_MARKER);
-        // The caller's definitions are not mutated.
-        expect(definitions[0].prompt).toBe('Split into stories.');
+        expect(snapshotCompiledPrompt({ messages: [] }, 0)).toMatchObject({ messages: [], estimatedTokens: 0 });
     });
 });

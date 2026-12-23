@@ -9,8 +9,6 @@ import struct
 import numpy as np
 import OpenEXR
 import pytest
-from PIL import Image
-
 from format_metadata import (
     dpx_metadata,
     exr_metadata,
@@ -19,6 +17,7 @@ from format_metadata import (
     probe_backend,
     radiance_metadata,
 )
+from PIL import Image
 
 EXR_MAGIC_BYTES = b"\x76\x2f\x31\x01" + b"\0" * 12
 RADIANCE_HEAD = b"#?RADIANCE\n\0\0\0\0\0"

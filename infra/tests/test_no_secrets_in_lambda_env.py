@@ -35,6 +35,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._app_synth import shared_app_assembly
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 INFRA_ROOT = REPO_ROOT / "infra"
 
@@ -274,23 +276,13 @@ def test_the_hmac_key_is_passed_by_arn_not_by_value(synthesized_templates):
 
 @pytest.fixture(scope="module")
 def synthesized_templates() -> dict[str, dict]:
-    """Synthesized CloudFormation for every stack, read from ``cdk.out``.
+    """Synthesized CloudFormation for every stack, from the run's shared app synth.
 
-    Uses the assembly the suite already produces rather than synthesizing again —
-    a second synth of 41 stacks would dominate this file's runtime.
+    The assembly is synthesized once per pytest run (``tests/_app_synth.py``), so
+    this sweep needs no ``cdk synth`` beforehand and never reads a stale ``cdk.out``.
     """
-    out_dir = REPO_ROOT / "cdk.out"
     templates: dict[str, dict] = {}
-    if out_dir.is_dir():
-        for path in out_dir.glob("*.template.json"):
-            try:
-                templates[path.name.replace(".template.json", "")] = json.loads(path.read_text())
-            except (OSError, json.JSONDecodeError):
-                continue
-
-    if not templates:
-        pytest.skip(
-            "no cdk.out assembly present — run `cdk synth` first for the "
-            "template-level secret sweep"
-        )
+    for path in shared_app_assembly().glob("*.template.json"):
+        templates[path.name.replace(".template.json", "")] = json.loads(path.read_text())
+    assert templates, "the shared synth produced no stack templates"
     return templates

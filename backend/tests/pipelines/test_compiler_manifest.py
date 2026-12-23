@@ -130,17 +130,11 @@ class TestWavePipeline:
         waves = [n for n, e in manifest["states"].items() if e["state_kind"] == "wave"]
         assert len(waves) == 1
         members = set(manifest["states"][waves[0]]["members"])
-        # Members are ALL nested states: the node states plus their per-node
-        # error handlers (Handle_{iid}_Error).
-        assert {"proxy", "thumbs"} <= members
+        # Members are ALL nested states; a plain node has no error-handler state.
+        assert members == {"proxy", "thumbs"}
         # Nested wave members are still first-class node entries.
         assert manifest["states"]["proxy"]["node_instance_id"] == "n_2"
         assert manifest["states"]["thumbs"]["node_instance_id"] == "n_3"
-        # Error handlers are attributed to their owning node, by instance id.
-        for member in members - {"proxy", "thumbs"}:
-            entry = manifest["states"][member]
-            assert entry["state_kind"] == "synthetic"
-            assert entry["node_instance_id"] in {"n_2", "n_3"}
 
 
 class TestConditionRouterPipeline:

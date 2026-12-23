@@ -53,6 +53,7 @@ export type RelationshipRenderer =
   | 'list'
   | 'cards'
   | 'chips'
+  | 'tiles'
   | 'map-linked-cards'
   // A story's parts (`part-of-story`, incoming) in time order with a Play link.
   | 'parts'
@@ -83,6 +84,10 @@ export const RELATIONSHIP_PREVIEW_DEFAULTS = {
   // Pills wrap several to a row, so a preview shows more of them than of cards: a
   // dozen topics is one glance, six would leave half the row's worth folded away.
   chips: 12,
+  // Tiles are about twice as dense as cards, so a preview shows twice as many of them.
+  tiles: 12,
+  // The segment bar's preview is a count of LINKS (one segment each), tracks being fewer.
+  segments: 8,
   'map-linked-cards': 6,
   // Both are rows: a parts row is taller (two description lines), a proposal is a list row.
   parts: 8,
@@ -160,6 +165,7 @@ export function rendererOf(section: ViewSectionDefinition): RelationshipRenderer
   if (
     renderer === 'cards' ||
     renderer === 'chips' ||
+    renderer === 'tiles' ||
     renderer === 'map-linked-cards' ||
     renderer === 'parts' ||
     renderer === 'proposals'
@@ -193,6 +199,7 @@ export function relationshipPreviewSize(
 export function previewKindOfListRenderer(renderer: RelationshipRenderer): RelationshipPreviewKind {
   if (renderer === 'list') return 'list';
   if (renderer === 'chips') return 'chips';
+  if (renderer === 'tiles') return 'tiles';
   if (renderer === 'parts') return 'parts';
   if (renderer === 'proposals') return 'proposals';
   return 'cards';
@@ -474,33 +481,8 @@ const ISO_DATE =
 const ISO_DATE_SCAN =
   /\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?/g;
 
-/** A four-digit year, for the `2024–2025` shape a range-named field carries. */
+/** A four-digit year. */
 const YEAR_ONLY = /^\d{4}$/;
-
-/**
- * Name SEGMENTS that read as a range, for the year-pair case ISO scanning misses.
- *
- * A set of whole segments rather than a substring pattern. `/(range|period|span)/`
- * is an unanchored match, so it fired on `arrangement`, `orange`, `stranger`,
- * `periodical` and `spanish` — five ordinary field names whose values would then be
- * split on a hyphen and, if they happened to look like two years, silently redrawn
- * as mono dates. Segments come from {@link fieldNameSegments}, which handles
- * `credit_range`, `creditRange` and `CREDIT RANGE` identically.
- */
-const RANGE_NAME_SEGMENTS = new Set(['range', 'period', 'span', 'between']);
-
-/**
- * The delimiters an authored range string uses.
- *
- * **A single ASCII hyphen is in here**, and it has to be: `"2024-2025"` is what an
- * author actually types, and without it that value rendered as a `tag` pill while
- * the typographically-correct `"2024–2025"` rendered as mono dates — the same fact
- * drawn two different ways depending on which dash was reachable on the keyboard.
- * It is safe because both halves still have to be a bare year or a full ISO date:
- * `"co-star"` splits and stays a tag. `--` is listed BEFORE `-` so the alternation
- * consumes the long form first.
- */
-const RANGE_DELIMITERS = /\s*(?:\/|--|—|–|\.{2,}|-|\bto\b|\bthrough\b)\s*/i;
 
 function isIsoDate(value: string): boolean {
   return ISO_DATE.test(value.trim());
@@ -519,36 +501,6 @@ export function isYearOnlyPart(value: string): boolean {
 }
 
 /**
- * A field name split into lower-cased word segments.
- *
- * `creditRange` → `['credit', 'range']`, `credit_range` → the same, `HTTPRange` →
- * `['http', 'range']`. Both camelCase transitions matter: lower→Upper for the
- * ordinary case and UPPER→Upperlower for an acronym run, or `HTTPRange` would come
- * out as one segment and miss.
- */
-function fieldNameSegments(field: string): string[] {
-  return field
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .map((segment) => segment.toLowerCase());
-}
-
-/**
- * Whether a field NAME reads as a range.
- *
- * Word/segment boundaries only, so `arrangement` and `orange` are not ranges while
- * `creditRange` and `air_period` are. `from…to` is two segments and is matched as
- * an adjacent pair, which also covers `fromTo` and `from_to`.
- */
-function readsAsRange(field: string): boolean {
-  const segments = fieldNameSegments(field);
-  if (segments.some((segment) => RANGE_NAME_SEGMENTS.has(segment))) return true;
-  return segments.some((segment, index) => segment === 'from' && segments[index + 1] === 'to');
-}
-
-/**
  * Classify one edge value by SHAPE, because no type contract exists (see the
  * module doc, point 3).
  *
@@ -556,16 +508,18 @@ function readsAsRange(field: string): boolean {
  * |---|---|
  * | ISO-8601 date/datetime string | `date` |
  * | array pair of ISO dates, or a string carrying two ISO dates | `date-range` |
- * | a range-NAMED field ({@link readsAsRange}) holding two year-ish halves | `date-range` |
  * | short string / boolean / number | `tag` |
  * | long string | `text` |
  * | object / other array / null / undefined / blank | `absent` |
+ *
+ * A relationship attribute is drawn as stored: no field name changes how it is drawn, and a
+ * string of two years (`1999-2003`) is a short string like any other, not a range.
  *
  * The object case matters most: `[object Object]` in a credit table is the failure
  * this replaces, and an em-dash is the honest answer for a value this renderer
  * cannot show.
  */
-export function classifyEdgeValue(field: string, value: unknown): EdgeCell {
+export function classifyEdgeValue(value: unknown): EdgeCell {
   if (value === null || value === undefined) return ABSENT_CELL;
 
   if (Array.isArray(value)) {
@@ -591,15 +545,6 @@ export function classifyEdgeValue(field: string, value: unknown): EdgeCell {
   const scanned = text.match(ISO_DATE_SCAN);
   if (scanned && scanned.length === 2) {
     return { kind: 'date-range', parts: [scanned[0], scanned[1]] };
-  }
-
-  if (readsAsRange(field)) {
-    const halves = text.split(RANGE_DELIMITERS).map((half) => half.trim());
-    // Both halves must be a bare year or a full ISO date. That is what keeps a
-    // genuinely hyphenated short string ("co-star", "first-unit") a tag.
-    if (halves.length === 2 && halves.every((half) => YEAR_ONLY.test(half) || isIsoDate(half))) {
-      return { kind: 'date-range', parts: [halves[0], halves[1]] };
-    }
   }
 
   return text.length <= EDGE_TAG_MAX_LENGTH
@@ -640,6 +585,25 @@ export function edgeColumns(
   return columns;
 }
 
+/**
+ * The authored edge columns minus those no LOADED row fills, when `hideEmpty` is on.
+ *
+ * Judged on the rows in hand, so a column returns when a later page brings a value.
+ * Authored order is kept. With no rows nothing is judged: the section is on its empty
+ * state then and draws no table, and dropping every column would only make the
+ * skeleton and the first page disagree.
+ */
+export function populatedEdgeColumns(
+  columns: readonly EdgeColumn[],
+  rows: readonly RelationshipSectionRow[],
+  hideEmpty: boolean
+): EdgeColumn[] {
+  if (!hideEmpty || rows.length === 0) return [...columns];
+  return columns.filter((column) =>
+    rows.some((row) => edgeValueOf(row, column.field).kind !== 'absent')
+  );
+}
+
 // Rows
 
 /** Whether the counterpart is missing or soft-deleted — the link exception. */
@@ -668,7 +632,7 @@ export function counterpartTitle(row: RelationshipSectionRow, untitledLabel: str
  * (`convert_case=False`), so keys are exactly as authored — no case juggling.
  */
 export function edgeValueOf(row: RelationshipSectionRow, field: string): EdgeCell {
-  return classifyEdgeValue(field, row.metadata?.[field]);
+  return classifyEdgeValue(row.metadata?.[field]);
 }
 
 /** The edge type that ties a story to an hour it has parts in. */
@@ -1088,4 +1052,59 @@ export function canUnlinkRows(
   isTwoHop: boolean
 ): boolean {
   return summary?.actions?.link === true && direction === 'outgoing' && !isTwoHop;
+}
+
+/** Who made a link, as the "Linked" cell reads it. */
+export type LinkedByLabel =
+  | { kind: 'pipeline'; name: string; executionId: string }
+  | { kind: 'agent'; name: string }
+  /** `name`: resolved; `''`: a removed account; `undefined`: the directory cannot say. */
+  | { kind: 'person'; name: string | undefined }
+  | { kind: 'system' }
+  | { kind: 'unknown' };
+
+const PERSON_ACTOR_TYPES: readonly string[] = ['user', 'api_key'];
+
+/** Whether naming this row's writer needs the people directory. */
+export function linkedByNeedsDirectory(row: Pick<RelationshipSectionRow, 'linkedBy'>): boolean {
+  const type = row.linkedBy?.type;
+  // No named writer at all: the id may still be a person's, which only the directory knows.
+  if (!type) return true;
+  // A person the server already named needs no directory read.
+  return PERSON_ACTOR_TYPES.includes(type) && !row.linkedBy?.name?.trim();
+}
+
+/**
+ * Who made the link. NEVER the raw id.
+ *
+ * `createdBy` is a bare actor id, and the cell used to print it: a pipeline-made link
+ * read `09f0a099-345c-…`. The row's `linkedBy` says what the id names, so the cell can
+ * say "Pipeline Live interviews", a person's name, or "Media Lake".
+ *
+ * A row with no `linkedBy` (the read plane could not say) is a person only if the
+ * directory knows the id. Anything else is `unknown`: an id that is not a known person
+ * is most likely a pipeline's, and printing it would name nothing to a reader.
+ */
+export function linkedByLabel(
+  row: Pick<RelationshipSectionRow, 'linkedBy' | 'createdBy'>,
+  resolvePerson: (id: string) => string | undefined
+): LinkedByLabel {
+  const actor = row.linkedBy;
+  if (!actor?.type) {
+    const id = row.createdBy?.trim();
+    const known = id ? resolvePerson(id) : undefined;
+    return known ? { kind: 'person', name: known } : { kind: 'unknown' };
+  }
+  if (actor.type === 'pipeline') {
+    return { kind: 'pipeline', name: actor.name.trim(), executionId: actor.executionId.trim() };
+  }
+  if (actor.type === 'agent') return { kind: 'agent', name: actor.name.trim() };
+  if (PERSON_ACTOR_TYPES.includes(actor.type)) {
+    // The server names the person on its own identity, so a reader who may not list the
+    // tenant's users still sees who it was. The directory is the fallback for a row
+    // served before that, and only an administrator's page can read it.
+    const named = actor.name.trim();
+    return { kind: 'person', name: named || (actor.id ? resolvePerson(actor.id) : undefined) };
+  }
+  return { kind: 'system' };
 }

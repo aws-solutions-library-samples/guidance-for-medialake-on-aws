@@ -218,7 +218,7 @@ describe('TourRunner', () => {
       await waitFor(() => expect(title()).toBe('TOURS.TEST_TOUR.STEPS.LOOK.TITLE'));
 
       // …and the user then wanders off somewhere else.
-      pathname = '/collections/all';
+      pathname = '/collections';
       view.rerender(<Harness />);
       await waitFor(() => expect(screen.queryByTestId('tour-coach-mark')).toBeNull());
       expect(saveTour).toHaveBeenCalledWith('test-tour', {

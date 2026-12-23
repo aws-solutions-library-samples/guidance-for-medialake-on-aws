@@ -1,0 +1,7 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+notes: |
+  Initial release. Where a speech-diarization run left its output: status, speaker and sentence counts, the output bucket and URI, and the keys of the transcript, captions and speakers files.

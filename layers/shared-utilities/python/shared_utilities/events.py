@@ -60,6 +60,7 @@ from typing import Any
 
 import boto3
 
+from shared_utilities.activity import attach_activity
 from shared_utilities.event_groups import (
     NOT_DECLARED,
     deduplication_id,
@@ -496,6 +497,7 @@ def _outgoing_from_event(event: Any, *, event_bus_name: str | None) -> _Outgoing
             del detail[name]
 
     event_id = _stamp_envelope(detail, overwrite=True)
+    attach_activity(event, detail)
     return _outgoing(
         event.source,
         event.detail_type,
@@ -522,6 +524,7 @@ def outbox_entry(event: Any, *, event_id: str, tenant_id: str) -> dict[str, Any]
     detail.pop("detail_type", None)
     _stamp_envelope(detail, overwrite=True, tenant_id=tenant_id)
     detail["event_id"] = event_id
+    attach_activity(event, detail)
     return {
         "source": str(event.source),
         "detail_type": str(event.detail_type),
@@ -645,6 +648,7 @@ def publish_detail(
     event_bus_name: str | None = None,
     client: Any = None,
     group_by: str | None = NOT_DECLARED,
+    activity: Mapping[str, Any] | None = None,
 ) -> str | None:
     """Publish a dict-shaped event with the same envelope as :func:`publish_event`.
 
@@ -669,6 +673,9 @@ def publish_detail(
         group_by: EventsV2 event group field, as ``event_group_by`` on a dataclass
             (a field name, or ``None`` for a group of one). Omit to use the
             source's default aggregate (:mod:`shared_utilities.event_groups`).
+        activity: The semantic activity block for user-visible events, built
+            with :func:`shared_utilities.activity.activity_block`. Kept when
+            the caller already put one in *detail*.
 
     Returns:
         The event id on success, ``None`` if suppressed (no bus) or rejected.
@@ -678,6 +685,8 @@ def publish_detail(
 
     payload = dict(detail)
     event_id = _stamp_envelope(payload, overwrite=False, tenant_id=tenant_id)
+    if activity and not payload.get("activity"):
+        payload["activity"] = dict(activity)
     item = _outgoing(source, detail_type, payload, event_id=event_id, group_by=group_by)
     ok = _send([item], event_bus_name=event_bus_name, client=client)[0]
     return event_id if ok else None
@@ -941,6 +950,7 @@ def prepare_event(event: Any) -> PreparedEvent:
     detail.pop("source", None)
     detail.pop("detail_type", None)
     event_id = _stamp_envelope(detail, overwrite=True)
+    attach_activity(event, detail)
     return _outgoing(
         event.source,
         event.detail_type,

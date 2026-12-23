@@ -141,7 +141,8 @@ def require_tenant_schema_admin_authority(context: RequestContext) -> None:
 # ---------------------------------------------------------------------------
 # Permission set
 # ---------------------------------------------------------------------------
-# No schemas:delete exists (no destructive deletes).
+# ``schemas:delete`` covers only what was never published (R-18): a block with no published
+# version, a field no published version uses, and a draft. Admins hold it; editors do not.
 
 PERMISSIONS: set[str] = {
     # Schema CRUD & lifecycle
@@ -151,6 +152,7 @@ PERMISSIONS: set[str] = {
     "schemas:publish",  # publish a version
     "schemas:deprecate",  # deprecate a schema
     "schemas:archive",  # archive a schema
+    "schemas:delete",  # delete a block never published, or a field no published version uses
     # Platform-plane system-catalog action. Writes to PK=SYSTEM#SCHEMAS
     # require platform-operator authority (``platform-operators``); a
     # tenant-plane principal is rejected regardless of the strings it holds
@@ -181,6 +183,7 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     "POST /v1/schemas/fields": "schemas:create",
     "GET /v1/schemas/fields/{fieldId}": "schemas:read",
     "PATCH /v1/schemas/fields/{fieldId}": "schemas:update",
+    "DELETE /v1/schemas/fields/{fieldId}": "schemas:delete",
     # -----------------------------------------------------------------------
     # Blocks (blocks.py)
     #
@@ -195,6 +198,10 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     "GET /v1/schemas/blocks/{blockId}": "schemas:read",
     "PATCH /v1/schemas/blocks/{blockId}": "schemas:update",
     "GET /v1/schemas/blocks/{blockId}/name-history": "schemas:read",
+    "DELETE /v1/schemas/blocks/{blockId}": "schemas:delete",
+    "GET /v1/schemas/blocks/{blockId}/impact": "schemas:read",
+    # The block's flagged index paths and its partition's field budget (settings screen).
+    "GET /v1/schemas/blocks/{blockId}/index-state": "schemas:read",
     "POST /v1/schemas/blocks/{blockId}/copy": "schemas:create",
     "GET /v1/schemas/blocks/{blockId}/config": "schemas:read",
     # Namespace-addressed resolution + config. These replace the retired model's
@@ -228,45 +235,18 @@ ROUTE_PERMISSIONS: dict[str, str] = {
     # drive-by inside a route story.
     # -----------------------------------------------------------------------
     "GET /v1/schemas/blocks/{blockId}/versions": "schemas:read",
-    "POST /v1/schemas/blocks/{blockId}/versions": "schemas:create",
-    "GET /v1/schemas/blocks/{blockId}/versions/{major}": "schemas:read",
-    # The compiled standalone artifact for one major — what a metadata validator reads.
-    "GET /v1/schemas/blocks/{blockId}/versions/{major}/artifact": "schemas:read",
-    "POST /v1/schemas/blocks/{blockId}/versions/{major}/publish": "schemas:publish",
+    "GET /v1/schemas/blocks/{blockId}/versions/{version}": "schemas:read",
+    # The compiled standalone artifact for one version — what a metadata validator reads.
+    "GET /v1/schemas/blocks/{blockId}/versions/{version}/artifact": "schemas:read",
+    # The block's one draft.
+    "POST /v1/schemas/blocks/{blockId}/draft": "schemas:create",
+    "GET /v1/schemas/blocks/{blockId}/draft": "schemas:read",
+    "PUT /v1/schemas/blocks/{blockId}/draft": "schemas:update",
+    "DELETE /v1/schemas/blocks/{blockId}/draft": "schemas:update",
+    "POST /v1/schemas/blocks/{blockId}/draft/preview": "schemas:update",
+    "POST /v1/schemas/blocks/{blockId}/draft/publish": "schemas:publish",
     "POST /v1/schemas/blocks/{blockId}/versions/{major}/deprecate": "schemas:deprecate",
     "POST /v1/schemas/blocks/{blockId}/versions/{major}/archive": "schemas:archive",
-    # -----------------------------------------------------------------------
-    # Axes, profiles and mounts (profiles.py)
-    #
-    # Every mutating profile/mount operation is `schemas:update` rather than a
-    # per-shape capability, because they are all one authority in practice: a
-    # caller who can add a mount can change the compiled artifact, and one who
-    # can delete a mount can do the same thing by subtraction. Splitting them
-    # would suggest a meaningful boundary that does not exist.
-    # -----------------------------------------------------------------------
-    "GET /v1/schemas/axes": "schemas:read",
-    "POST /v1/schemas/axes": "schemas:create",
-    "GET /v1/schemas/axes/{axisId}": "schemas:read",
-    "GET /v1/schemas/profiles": "schemas:read",
-    "POST /v1/schemas/profiles": "schemas:create",
-    "GET /v1/schemas/profiles/{profileId}": "schemas:read",
-    "PATCH /v1/schemas/profiles/{profileId}": "schemas:update",
-    "GET /v1/schemas/profiles/{profileId}/mounts": "schemas:read",
-    "POST /v1/schemas/profiles/{profileId}/mounts": "schemas:update",
-    "GET /v1/schemas/profiles/{profileId}/mounts/{mountId}": "schemas:read",
-    "PATCH /v1/schemas/profiles/{profileId}/mounts/{mountId}": "schemas:update",
-    "DELETE /v1/schemas/profiles/{profileId}/mounts/{mountId}": "schemas:update",
-    # -----------------------------------------------------------------------
-    # Composition + impact (compositions.py)
-    #
-    # Both composition routes are `schemas:read` despite being POSTs: the profile
-    # set is a request BODY because a set of ids does not fit a path segment, and
-    # neither persists anything. Mapping them to `schemas:create` because of the
-    # verb would require every reader to hold a write capability.
-    # -----------------------------------------------------------------------
-    "POST /v1/schemas/compositions/resolve": "schemas:read",
-    "POST /v1/schemas/compositions/validate": "schemas:read",
-    "GET /v1/schemas/blocks/{blockId}/dependents": "schemas:read",
     # -----------------------------------------------------------------------
     # Capabilities contract (capabilities.py)
     # -----------------------------------------------------------------------

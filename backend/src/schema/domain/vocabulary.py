@@ -1,4 +1,4 @@
-"""Closed vocabularies for the block/mount/profile model.
+"""Closed vocabularies for the block model.
 
 Every value set the records draw on lives here, once, as a ``StrEnum``, so a value
 is a type rather than a string literal repeated across the compiler, the repository,
@@ -13,12 +13,10 @@ Two of these vocabularies are identity, not settings:
   emitted ``document_kind``. A block is asset-plane XOR segment-plane; changing it
   would move every existing row.
 * :class:`Scope` is intrinsic to a ``Block`` too. It decides which object the instance
-  data describes (the asset, one of its representations, an entity...), which profiles
-  may mount the block (:data:`SCOPE_COMPATIBILITY`), and for ``representation`` that the
+  data describes (the asset, one of its representations, an entity...), and for ``representation`` that the
   fields are read out of a file rather than authored.
 
-Neither appears in a sort key: putting a mount-varying property in identity is what
-once made one logical block into several records.
+Neither appears in a sort key.
 """
 
 from __future__ import annotations
@@ -27,18 +25,12 @@ import re
 from enum import StrEnum
 
 __all__ = [
-    "Assignment",
     "BlockStatus",
-    "Cardinality",
     "GOVERNED_PLANE_SCOPES",
     "ONTOLOGY_NAMESPACE_PATTERN",
     "ONTOLOGY_SCOPES",
-    "MOUNTABLE_VERSION_STATUSES",
-    "MountKind",
     "Origin",
     "Plane",
-    "RESOLVABLE_VERSION_STATUSES",
-    "SCOPE_COMPATIBILITY",
     "Rung",
     "Scope",
     "VersionStatus",
@@ -50,39 +42,12 @@ class Plane(StrEnum):
     """Where a block's instance data physically lives. Intrinsic and immutable.
 
     ``asset`` rows are keyed by namespace and carry no span; ``segment`` rows
-    carry a ``timerange`` the platform injects, a ``mount_path`` and
+    carry a ``timerange`` the platform injects and
     a granularity policy that decides which documents exist at all.
     """
 
     ASSET = "asset"
     SEGMENT = "segment"
-
-
-class Cardinality(StrEnum):
-    """How many instances of a block sit at a mount path.
-
-    A block never declares this: the wrapper differs per mount, so the same
-    block is ``one`` at one path and ``many`` at another. A mount that declares
-    neither this nor ``required`` is rejected (``SCHEMA-057``) rather than
-    defaulted, because silence there is a missing decision.
-    """
-
-    ONE = "one"
-    MANY = "many"
-
-
-class MountKind(StrEnum):
-    """Whether a mount's path is authored or derived.
-
-    ``path`` mounts carry an absolute path. ``slot`` mounts bind **relatively**
-    to a parent block's extension slot and key on
-    ``(profileId, parentBlockId, slotName, blockId)``, so one slot mount
-    materialises at *every* mount of that parent — which is why its
-    absolute path is derived and read-only rather than stored.
-    """
-
-    PATH = "path"
-    SLOT = "slot"
 
 
 class Origin(StrEnum):
@@ -100,14 +65,14 @@ class Origin(StrEnum):
 class Scope(StrEnum):
     """What kind of thing a block's instance data describes.
 
-    Entities, collections and relationships use the identical block / mount / profile
-    machinery as assets; this enum says which family a block or profile serves, not a
+    Entities, collections and relationships use the identical block machinery as
+    assets; this enum says which family a block serves, not a
     separate model.
 
     ``representation`` describes one rendition of an asset (its master, a proxy, a still),
-    not the asset itself: its values are read out of that file, so a representation block
-    is mounted on an asset profile and its fields compile under the per-representation
-    path. Whether it applies to a given rendition is the mount's ``purposes``.
+    not the asset itself: its values are read out of that file, so a representation block's
+    fields compile under the per-representation path. Which media types it shows for is the
+    block's ``applies_to``.
     """
 
     ASSET = "asset"
@@ -130,37 +95,23 @@ class BlockStatus(StrEnum):
 
 
 class VersionStatus(StrEnum):
-    """A major's own lifecycle: ``draft -> active -> deprecated -> archived``.
+    """A version row's lifecycle: ``draft -> active -> (superseded | deprecated -> archived)``.
 
     The **action** is ``publish``; the resulting **state** is ``active``.
-    ``draft`` is editable and not pinnable; ``active`` is immutable, pinnable
-    and resolvable, and accepts instance writes; ``deprecated`` still resolves for existing
-    mounts but may not be **newly** mounted; ``archived`` is terminal.
+    ``draft`` is editable and not resolvable; ``active`` is the live, immutable row of its
+    major and accepts instance writes; ``deprecated`` withdraws the major from new use while
+    its live row still resolves; ``archived`` is terminal.
 
-    ``superseded`` is deliberately absent. In the retired model it meant "a newer
-    version published within the same major", because minors existed inside a
-    major. Here the pinnable unit *is* the major and mounts legitimately pin
-    older ones, so a newer major does not supersede an older one — the state
-    would be either unreachable or wrong. Auto-advance moves *pins*.
+    ``superseded`` means "a newer row of this major exists": a minor or patch published and
+    this row is history. It is never resolved. A newer *major* supersedes nothing, because
+    the older major stays live for its own users.
     """
 
     DRAFT = "draft"
     ACTIVE = "active"
+    SUPERSEDED = "superseded"
     DEPRECATED = "deprecated"
     ARCHIVED = "archived"
-
-
-class Assignment(StrEnum):
-    """How an axis value or profile reaches an instance.
-
-    ``derived`` is computed by the platform (``mediaType`` from the registered
-    bytes); ``asserted`` is stated by a caller or a pipeline. The distinction is
-    load-bearing for reclassification: a derived value may be recomputed, an
-    asserted one may not be silently overwritten.
-    """
-
-    DERIVED = "derived"
-    ASSERTED = "asserted"
 
 
 class Rung(StrEnum):
@@ -229,27 +180,3 @@ GOVERNED_PLANE_SCOPES: frozenset[tuple[Scope, Plane]] = frozenset(
         (Scope.RELATIONSHIP, Plane.ASSET),
     }
 )
-
-#: Statuses a major may be **newly** mounted at. ``deprecated`` is absent by
-#: design: that refusal is the entire difference between deprecate and archive.
-MOUNTABLE_VERSION_STATUSES: frozenset[VersionStatus] = frozenset({VersionStatus.ACTIVE})
-
-#: Statuses a major still resolves at for mounts that already pin it.
-RESOLVABLE_VERSION_STATUSES: frozenset[VersionStatus] = frozenset(
-    {VersionStatus.ACTIVE, VersionStatus.DEPRECATED}
-)
-
-
-#: Which block scopes a profile of each scope may mount.
-#:
-#: An asset profile composes the asset's own blocks and the blocks that describe its
-#: renditions; every other family composes only its own scope. Enforced at mount create and
-#: update (``SCHEMA-063``) and by the catalog at import, so neither path can author a table
-#: the compiler would have to reject.
-SCOPE_COMPATIBILITY: dict[Scope, frozenset[Scope]] = {
-    Scope.ASSET: frozenset({Scope.ASSET, Scope.REPRESENTATION}),
-    Scope.REPRESENTATION: frozenset({Scope.REPRESENTATION}),
-    Scope.ENTITY: frozenset({Scope.ENTITY}),
-    Scope.COLLECTION: frozenset({Scope.COLLECTION}),
-    Scope.RELATIONSHIP: frozenset({Scope.RELATIONSHIP}),
-}

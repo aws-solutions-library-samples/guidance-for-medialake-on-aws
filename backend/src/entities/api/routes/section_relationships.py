@@ -19,7 +19,9 @@ view definition): the counterpart display block (renderer fields — the
 target side for outgoing rows, the source side for incoming), the edge
 ``metadata`` dict verbatim (the edge-metadata columns substrate), and the
 link's provenance (``createdAt`` + ``createdBy``, the relationship table's
-trailing column).
+optional "linked" column). A table that draws columns from the COUNTERPART's own
+fields names them in ``targetFields``; each row then carries the ones that have a
+value as ``counterpart.fields``.
 
 Shared 1.6 semantics (mirrored by section_assets):
 - Typed-400 validation first, then the existence gate (404 absent or
@@ -43,8 +45,11 @@ Shared 1.6 semantics (mirrored by section_assets):
   has no in-Lambda permission check, consistent with the domain precedent.
 """
 
+from decimal import Decimal
+
 from aws_lambda_powertools.event_handler.exceptions import BadRequestError, NotFoundError
 from handler import app, logger, tracer
+from infra import people_directory
 from infra.repositories import EntityRepository
 from infra.search_gateway import section_relationship_rows, section_via_rows
 from routes.section_common import (
@@ -53,6 +58,7 @@ from routes.section_common import (
     parse_counterpart_types,
     parse_page_size,
     parse_sort,
+    parse_target_fields,
 )
 from routes.thumbnail_resolution import resolve_entity_art
 
@@ -94,6 +100,18 @@ def _geo_of(value: object) -> dict[str, float] | None:
     return {"lat": lat, "lon": lon}
 
 
+def _linked_by(block: object) -> dict[str, str] | None:
+    """The read plane's ``linked_by`` block as the row's ``linkedBy``, or ``None``."""
+    if not isinstance(block, dict) or not block.get("type"):
+        return None
+    return {
+        "type": str(block.get("type") or ""),
+        "id": str(block.get("id") or ""),
+        "name": str(block.get("name") or ""),
+        "executionId": str(block.get("execution_id") or ""),
+    }
+
+
 @app.get("/entities/<entity_id>/sections/relationships")
 @tracer.capture_method
 def get_section_relationships(entity_id: str):
@@ -122,6 +140,9 @@ def get_section_relationships(entity_id: str):
     # Definition's `relationshipProfile.counterpartTypes` — a section bound to
     # `mentions` on an interview wants the PEOPLE mentioned, not the places.
     counterpart_types = parse_counterpart_types(params)
+    # Optional: fields of each COUNTERPART a relationship table draws as columns
+    # (`relationshipProfile.tableColumns`, sources `target` and `length`).
+    target_fields = parse_target_fields(params)
     # Optional: one further hop (`relationshipProfile.via`). Both halves or neither — a
     # direction with no type, or a type with no direction, is a typed 400 rather than a
     # guess, because the first hop's counterpart may sit at either end of the second.
@@ -224,6 +245,11 @@ def get_section_relationships(entity_id: str):
             # ``modelId`` / ``confidence`` / run ids are metadata-VERSION
             # fields and do not exist on an edge, so nothing else is added.
             "createdBy": row.get("created_by"),
+            # WHO that id is: the actor's type and, for a pipeline or an agent, its name
+            # when the link was written, plus the run to open. ``None`` on a document
+            # projected before the read plane carried it; the client then shows no name
+            # rather than the raw id.
+            "linkedBy": _linked_by(row.get("linked_by")),
         }
         if via_type:
             # The first-hop counterpart this row was reached THROUGH: the second hop's
@@ -242,7 +268,8 @@ def get_section_relationships(entity_id: str):
     # monograms even when a primary asset gave them a face everywhere else.
     # Fill the gap through the same resolver every other surface uses.
     _attach_counterpart_art(ctx.tenant_id, items)
-    _attach_counterpart_analysis_status(ctx.tenant_id, items)
+    _attach_counterpart_analysis_status(ctx.tenant_id, items, target_fields)
+    _name_people_who_linked(ctx.tenant_id, items)
 
     logger.info(
         "Section relationships read",
@@ -254,6 +281,7 @@ def get_section_relationships(entity_id: str):
             "via_relationship_type": via_type or None,
             "via_direction": via_direction if via_type else None,
             "counterpart_types": counterpart_types,
+            "target_fields": target_fields,
             "sort": sort_field,
             "order": sort_order,
             "page_size": page_size,
@@ -336,7 +364,80 @@ def _description_of(row: dict) -> str | None:
     return None
 
 
-def _attach_counterpart_analysis_status(tenant_id: str, items: list[dict]) -> None:
+def _name_people_who_linked(tenant_id: str, items: list[dict]) -> None:
+    """Fill ``linkedBy.name`` for links a PERSON made.
+
+    A pipeline's or an agent's name is on the link already. A person's is not (the stamp
+    holds an id), and the page cannot look it up for a reader without ``users:list``, who
+    then saw "A person" on every row. So the service names them here, on its own identity
+    (``infra.people_directory``). Only rows on this page are named, one directory read at
+    most, and a failed lookup leaves ``name`` empty: the row still renders.
+    """
+    unnamed = [
+        item["linkedBy"]
+        for item in items
+        if isinstance(item.get("linkedBy"), dict)
+        and item["linkedBy"].get("type") == "user"
+        and not item["linkedBy"].get("name")
+        and item["linkedBy"].get("id")
+    ]
+    if not unnamed:
+        return
+    names = people_directory.names_of(tenant_id, (block["id"] for block in unnamed))
+    for block in unnamed:
+        block["name"] = names.get(block["id"], "")
+
+
+#: The longest text value a table cell carries. A column is a cell, not a document: a
+#: summary belongs in the row's description, which has its own channel.
+_MAX_FIELD_CHARS = 512
+
+
+def _field_value(value: object) -> str | int | float | bool | None:
+    """One counterpart field as a table cell can draw it, else ``None``.
+
+    Scalars only. A list or an object is not a cell, and the table would print it as
+    nothing; a blank string is no value. DynamoDB hands numbers back as ``Decimal``.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            return None
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, (int, float)):
+        return value if value == value and abs(value) != float("inf") else None
+    if isinstance(value, str):
+        text = value.strip()
+        return text[:_MAX_FIELD_CHARS] or None
+    return None
+
+
+def _fields_of(row: dict, names: list[str]) -> dict[str, str | int | float | bool]:
+    """The named fields of an entity row that have a value a cell can draw.
+
+    Read like the description and the status: the schema-keyed sub-documents first (what
+    the governed metadata route writes), then the flat metadata a pipeline mints with.
+    Only ``metadata`` is read, never the row's own attributes, so a name cannot reach a
+    key the entity page does not already show.
+    """
+    metadata = row.get("metadata")
+    if not isinstance(metadata, dict):
+        return {}
+    documents = [*(v for v in metadata.values() if isinstance(v, dict)), metadata]
+    found: dict[str, str | int | float | bool] = {}
+    for name in names:
+        for doc in documents:
+            value = _field_value(doc.get(name))
+            if value is not None:
+                found[name] = value
+                break
+    return found
+
+
+def _attach_counterpart_analysis_status(
+    tenant_id: str, items: list[dict], target_fields: list[str] | None = None
+) -> None:
     """Put a counterpart's ``analysisStatus``/``closedReason`` and ``description`` on its row.
 
     A person's or organization's interview list shows each interview's live or final badge, a story's proposal list shows the other story's badge, and a
@@ -345,13 +446,19 @@ def _attach_counterpart_analysis_status(tenant_id: str, items: list[dict]) -> No
     DynamoDB point reads, and only for those counterpart types. Absent (not ``None``) on
     every other row, so their wire shape is unchanged.
 
+    ``target_fields`` are the counterpart fields a relationship table asked for as columns
+    (``tableColumns``). They ride the same read, as ``counterpart.fields`` holding only the
+    names that have a value; with any asked for, every live counterpart is read, whatever
+    its type. Absent when none were asked for or none has a value.
+
     Best-effort, like the art pass: these are decoration on a row, so a read fault leaves
     them off rather than failing the section read.
     """
+    wanted = target_fields or []
     pending = [
         item
         for item in items
-        if item["counterpart"]["entityTypeId"] in (_ANALYSED_TYPES | _DESCRIBED_TYPES)
+        if (wanted or item["counterpart"]["entityTypeId"] in (_ANALYSED_TYPES | _DESCRIBED_TYPES))
         and not item["counterpart"]["tombstone"]
         and item["counterpart"]["entityId"]
     ]
@@ -377,6 +484,10 @@ def _attach_counterpart_analysis_status(tenant_id: str, items: list[dict]) -> No
                 description = _description_of(row)
                 if description is not None:
                     counterpart["description"] = description
+            if wanted:
+                fields = _fields_of(row, wanted)
+                if fields:
+                    counterpart["fields"] = fields
     except Exception:  # noqa: BLE001 — decoration, never fail the section read
         logger.warning(
             "counterpart status/description read failed; serving rows without them",

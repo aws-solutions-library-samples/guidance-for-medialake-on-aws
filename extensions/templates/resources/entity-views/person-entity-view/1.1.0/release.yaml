@@ -1,0 +1,33 @@
+api_version: medialake.release/v1
+released_at: 2026-12-16
+date_source: authored
+change_kind: feature
+breaking: false
+supersedes: 1.0.0
+notes: |
+  Renames the "Appearances & credits" group to "Appearances" and its table to "Appears in",
+  so the tab, the group and the card no longer repeat one label, and gives the table
+  columns that carry data: the kind of thing the person appears in (shown only when the rows mix kinds), its
+  start, end and length, then the person's `role` there and a `note`. Start and end read
+  each kind's own fields (an interview's position in its programme, a story's or an event's
+  dates). The "Linked" column is gone from this page; an author can add it back as a column.
+
+  Adds "Key stories" under it: the stories the person is a key entity of, with each story's
+  start, end and length. It hides itself when the person is key to no story.
+
+  Binds `role` to the free-text `role` edge field of `has-participant` (Participants 2.0.0)
+  and `note`, instead of the `participantRole` enum it replaced. Organizations show the
+  `role` of the affiliation.
+
+  Removes the three sections that could never show anything useful: the Profile metadata
+  table (no namespace bound, so every reader saw an authoring notice, and a bound one would
+  only repeat the header), the Timeline (bound to `birthDate` alone, a date the header
+  already shows and people extracted from media rarely carry, so the section was an empty
+  strip) and the Events cards (the same `has-participant` links the
+  Appearances table already lists). The Timeline group goes with its only section.
+
+  The rail arrangement and the key art on the left are unchanged.
+
+  Key stories, Portrays, Assets, Locations, Organizations and Mentioned in hide themselves when a person has
+  nothing there. Appears in and Bio stay drawn: an empty one is the prompt to add
+  something.

@@ -53,3 +53,13 @@ def test_a_child_nobody_waits_for_says_so() -> None:
 @pytest.mark.parametrize("detail", [{}, {"parent_awaits": True}])
 def test_a_waited_for_child_carries_no_flag(detail) -> None:
     assert "parent_awaits" not in _child_context(**detail)
+
+
+def test_a_child_with_no_named_root_is_directly_under_its_parent() -> None:
+    assert _child_context()["root_execution_id"] == "e-parent"
+
+
+def test_a_root_named_in_the_message_is_not_trusted() -> None:
+    # The root comes from the parent's own row (test_node_context_start_paths.py); here the
+    # conftest stub reads the parent as its own root, whatever the message says.
+    assert _child_context(root_execution_id="e-root")["root_execution_id"] == "e-parent"

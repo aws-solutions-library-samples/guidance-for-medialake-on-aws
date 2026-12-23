@@ -198,7 +198,7 @@ def _set_tenant_wide(dynamodb, flag: bool | None, tenant: str = TENANT) -> None:
     """Store ``collections.tenant_wide_grants_enabled`` (``None``: nothing stored)."""
     item: dict[str, Any] = {"PK": f"TENANT#{tenant}", "SK": "CONFIG", "status": "active"}
     if flag is not None:
-        item["feature_flags"] = {"collections_tenant_wide_grants_enabled": flag}
+        item["settings"] = {"collections_tenant_wide_grants_enabled": flag}
     dynamodb.Table(CONFIG_TABLE).put_item(Item=item)
 
 

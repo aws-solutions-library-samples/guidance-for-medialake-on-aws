@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/contracts/events/block-version-published.schema.json",
   "title": "BlockVersionPublished",
-  "description": "Emitted when a block major moves `draft -> active`. This is the cache-refresh signal for compiled-artifact consumers and the trigger for the indexes service's content-index reconcile. Each tenant's index is mapped on its own and reported by ContentIndexReconciled. Open-content: unknown fields must be ignored, never rejected.",
+  "description": "Emitted when a block version is published (a new major, minor or patch), by the publish route and by the catalog seeder. Consumers: the entities type catalog and drift plane, the assets namespace-eligibility projection, and the indexes service's content-index reconcile. Every declared field is sent and read by at least one of them. Each tenant's index is mapped on its own and reported by ContentIndexReconciled. Open-content: unknown fields must be ignored, never rejected.",
   "type": "object",
   "required": [
     "detail-type",
@@ -22,8 +22,11 @@
         "tenant_id",
         "block_id",
         "namespace",
+        "version",
         "major",
-        "content_hash",
+        "minor",
+        "patch",
+        "publish_seq",
         "plane",
         "scope"
       ],
@@ -33,6 +36,13 @@
         },
         "at": {
           "$ref": "common.defs.schema.json#/$defs/timestamp"
+        },
+        "timestamp": {
+          "$ref": "common.defs.schema.json#/$defs/timestamp",
+          "description": "Platform envelope stamp: when the event was recorded. Added to every event."
+        },
+        "activity": {
+          "$ref": "common.defs.schema.json#/$defs/activity"
         },
         "performed_by": {
           "type": "string"
@@ -53,12 +63,36 @@
           "$ref": "common.defs.schema.json#/$defs/blockNamespace",
           "description": "The IMMUTABLE wire identifier. Consumers key projections on this."
         },
+        "version": {
+          "$ref": "common.defs.schema.json#/$defs/blockVersion",
+          "description": "The full version this publish wrote."
+        },
         "major": {
           "$ref": "common.defs.schema.json#/$defs/blockMajor"
         },
-        "content_hash": {
-          "$ref": "common.defs.schema.json#/$defs/contentHash",
-          "description": "Of the published field snapshot. Keys the infinite-TTL compiled memo."
+        "minor": {
+          "$ref": "common.defs.schema.json#/$defs/versionPart"
+        },
+        "patch": {
+          "$ref": "common.defs.schema.json#/$defs/versionPart"
+        },
+        "publish_seq": {
+          "$ref": "common.defs.schema.json#/$defs/publishSeq"
+        },
+        "field_types": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "{field name: declared type} of every field this version names, flagged or not (an array is `array<item type>`). An indexer treats a key not listed here as loose and checks that a named key's value fits its type."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Whether this version accepts keys it does not name."
+        },
+        "loose_blob_index": {
+          "type": "boolean",
+          "description": "The block's loose-blob switch at publish time. A later change arrives as BlockSettingsUpdated."
         },
         "plane": {
           "$ref": "common.defs.schema.json#/$defs/blockPlane"
@@ -73,22 +107,49 @@
           ],
           "description": "The block's scope. Routes the ontology half (entity and relationship types) to the Entity Service catalogs; `representation` arrives with the representation scope."
         },
-        "is_breaking": {
-          "type": "boolean"
+        "display_name": {
+          "type": "string",
+          "description": "The block's label. The Entity Service's type catalog stores it."
         },
-        "supersedes_major": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "description": "The previous major, for readers building a lineage. NOT a retirement — mounts legitimately keep pinning it."
+        "presentation": {
+          "type": "object",
+          "description": "The block's presentation, snake_case. The Entity Service labels its catalog row from it and derives display-role bindings from it."
+        },
+        "relationship": {
+          "type": "object",
+          "description": "The typed-edge contract, snake_case, for `scope=relationship` only; an empty object for every other scope. The Entity Service's relationship catalog enforces endpoints and cardinality from it."
         },
         "fields": {
-          "type": ["array", "null"],
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "common.defs.schema.json#/$defs/fieldSummary"
           },
-          "description": "The major's field summary, populated ONLY for scope=entity and scope=relationship: the Entity Service stores it on its ENTITYTYPE#/RELTYPE# catalog row, so the view validator, the link path and the link dialog never read the block back. Resolved from the same snapshot the content hash covers. Describes fields, never values. Null for every other scope, and when the summary exceeds its 64KB byte budget; consumers read null as UNKNOWN, never as 'no fields'."
+          "description": "The major's field summary, populated ONLY for scope=entity and scope=relationship: the Entity Service stores it on its ENTITYTYPE#/RELTYPE# catalog row, so the view validator, the link path and the link dialog never read the block back. Resolved from the major's published field snapshot. Describes fields, never values. Null for every other scope, and when the summary exceeds its 64KB byte budget; consumers read null as UNKNOWN, never as 'no fields'."
+        },
+        "mapping": {
+          "type": "object",
+          "description": "The generated `metadata.{namespace}` sub-mapping, ready for the search index's put-mapping call. Read by the assets service to derive a segment lane's text fields. Empty when the block declares nothing queryable."
+        },
+        "queryable_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the fields declared searchable, filterable or sortable, sorted. Read by the assets service's namespace eligibility projection."
+        },
+        "applies_to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The block's applies-to setting at publish time. For `scope=entity`, a non-empty list marks an extension block: it defines no entity type, so the Entity Service must not create a type row from it. Empty for a block that defines its own type, and for every other scope the list holds media types or purposes, which no consumer reads."
+        },
+        "updated_at": {
+          "type": "string",
+          "description": "The version's own publish time (ISO 8601), or an empty string for a seeded major that carries none. The ordering fact for the Entity Service's catalog upsert: a redelivery carries the same value, and a later presentation change carries a later one."
         }
       }
     }

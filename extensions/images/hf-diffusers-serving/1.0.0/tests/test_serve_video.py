@@ -77,14 +77,14 @@ def _model_dir(tmp_path: pathlib.Path, index: dict) -> pathlib.Path:
 
 def test_the_video_allowlists_equal_the_vetting_profile() -> None:
     prof = vetting.DIFFUSERS_VIDEO_ASYNC
-    assert mod.VIDEO_PIPELINES == prof.diffusers_pipelines
-    assert mod.VIDEO_COMPONENTS == prof.diffusers_components
+    assert prof.diffusers_pipelines == mod.VIDEO_PIPELINES
+    assert prof.diffusers_components == mod.VIDEO_COMPONENTS
     assert mod.PIPELINE_SETTINGS == vetting.DIFFUSERS_PIPELINE_SETTINGS
     assert mod.NUMERIC_SETTINGS == vetting.DIFFUSERS_NUMERIC_SETTINGS
-    assert (mod.VIDEO_HEADROOM_RATIO, mod.VIDEO_HEADROOM_MIN_BYTES) == (
+    assert (
         prof.headroom_ratio,
         prof.headroom_min_bytes,
-    )
+    ) == (mod.VIDEO_HEADROOM_RATIO, mod.VIDEO_HEADROOM_MIN_BYTES)
 
 
 def test_no_pipeline_is_both_image_and_video() -> None:

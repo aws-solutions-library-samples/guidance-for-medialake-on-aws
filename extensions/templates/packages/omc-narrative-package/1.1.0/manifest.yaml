@@ -1,0 +1,390 @@
+# Template package: OMC Narrative Package (TemplatePackage source manifest).
+# Conforms to docs/api/templates-manifests.schema.json (kind: TemplatePackage).
+# Release history lives in each version's release.yaml; long-form docs in the artifact README.md.
+api_version: medialake.templates/v1
+kind: TemplatePackage
+metadata:
+  package_id: omc-narrative-package
+  name: OMC Narrative Package
+  description: >-
+    The MovieLabs OMC production model: features, scenes, shoot days, objects, wardrobe,
+    costumes and sets, the contracts that join them, the slate namespace and a scene lane,
+    with pages.
+  category: content-model
+  tags: [entity, ontology, omc, production, narrative, content-model]
+  publisher: medialake
+spec:
+  source:
+    repo_url: https://github.com/aws-solutions-library-samples/guidance-for-media-lake-on-aws
+    repo_path: extensions/templates/packages/omc-narrative-package/1.1.0
+  availability:
+    allowed_regions: [us-east-1, us-west-2, eu-west-1]
+    # The domains this package writes into, from the capability vocabulary derived from
+    # the deployed domain layers (`LambdaLayers.DOMAIN_LAYER_NAMES`): schema and entities
+    # for its types and contracts, pipelines for the pipelines it instantiates, and assets
+    # for the EDL pipeline's identifier lookups and DERIVED_FROM sets. The narrative and
+    # identity types it builds on (`narrative-location`, `character`,
+    # `production-location`, `person`) and `depicts` are SYSTEM-seeded, so nothing else
+    # must be installed first.
+    required_capabilities: [assets, schema, entities, pipelines]
+    min_platform_version: "2.0.0"
+  import_policy:
+    mode: whole-package-only
+    # `none` rather than `require-bindings`: no resource declares an integration binding.
+    # The one model anything here calls — TwelveLabs Pegasus, for the vision alignment
+    # pipeline's picture pass — is resolved by the Models Service at execution time. Its
+    # default destination is Amazon Bedrock (IAM, no key); a `pegasus_model` naming the
+    # TwelveLabs platform needs that provider onboarded, and without it the pipeline still
+    # installs and fails on its first run. Everything else calls no model at all.
+    activation: none
+  resources:
+    # ── Level 0: the four entity types and the two asset-side schemas ──────────────────
+    - logical_id: schema.type.feature
+      kind: schema
+      resource_ref: feature-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.narrativeScene
+      kind: schema
+      resource_ref: narrative-scene-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.productionScene
+      kind: schema
+      resource_ref: production-scene-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.shootDay
+      kind: schema
+      resource_ref: shoot-day-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.asset.productionSlate
+      kind: schema
+      resource_ref: production-slate-schema
+      version_range: "^1.0.0"
+    # The scene lane, with `placementMethod` saying how each span was placed. A tenant that
+    # already imported `scene-segment-schema` is upgraded in place (one copy).
+    - logical_id: schema.lane.scenes
+      kind: schema
+      resource_ref: scene-segment-schema
+      version_range: "^1.0.0"
+    # The picture pass's prompt (Pegasus, one `film_scene` definition), which the vision
+    # alignment pipeline binds by slug.
+    - logical_id: prompt.screenplay.sceneSegments
+      kind: prompt
+      resource_ref: screenplay-scene-segments
+      version_range: "^1.0.0"
+    # The story's objects and wardrobe, and
+    # the props, costumes and sets that stand in for them. Their depictions ride the
+    # SYSTEM `depicts`, which already lists these types.
+    - logical_id: schema.type.narrativeObject
+      kind: schema
+      resource_ref: narrative-object-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.narrativeWardrobe
+      kind: schema
+      resource_ref: narrative-wardrobe-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.productionObject
+      kind: schema
+      resource_ref: production-object-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.costume
+      kind: schema
+      resource_ref: costume-entity-type
+      version_range: "^1.0.0"
+    - logical_id: schema.type.productionSet
+      kind: schema
+      resource_ref: production-set-entity-type
+      version_range: "^1.0.0"
+
+    # ── Level 1: the contracts ─────────────────────────────────────────────────────────
+    # Each depends on the package types it names. The system types they also name
+    # (`narrative-location`, `character`, `production-location`) and the `asset` endpoint
+    # are always present, so they carry no edge.
+    - logical_id: schema.rel.realises
+      kind: schema
+      resource_ref: realises-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.feature
+    - logical_id: schema.rel.setIn
+      kind: schema
+      resource_ref: set-in-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+    - logical_id: schema.rel.featuresCharacter
+      kind: schema
+      resource_ref: features-character-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+    - logical_id: schema.rel.represents
+      kind: schema
+      resource_ref: represents-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionScene
+        - type: references
+          target: schema.type.narrativeScene
+    # A scene uses a `production-location`, the
+    # production's record of a place, not a general `location`.
+    - logical_id: schema.rel.usesLocation
+      kind: schema
+      resource_ref: uses-location-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionScene
+    - logical_id: schema.rel.scheduledOn
+      kind: schema
+      resource_ref: scheduled-on-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionScene
+        - type: references
+          target: schema.type.shootDay
+    - logical_id: schema.rel.capturedFor
+      kind: schema
+      resource_ref: captured-for-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionScene
+    # Shared with `episodic-package` (same logical id): one copy per tenant.
+    - logical_id: schema.rel.partOfProduction
+      kind: schema
+      resource_ref: part-of-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.feature
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.type.shootDay
+    # Contracts for objects, wardrobe and sets.
+    - logical_id: schema.rel.featuresObject
+      kind: schema
+      resource_ref: features-object-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.type.narrativeObject
+    - logical_id: schema.rel.featuresWardrobe
+      kind: schema
+      resource_ref: features-wardrobe-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.type.narrativeWardrobe
+    - logical_id: schema.rel.wardrobeFor
+      kind: schema
+      resource_ref: wardrobe-for-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeWardrobe
+    - logical_id: schema.rel.neededBy
+      kind: schema
+      resource_ref: needed-by-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeObject
+    - logical_id: schema.rel.usesObject
+      kind: schema
+      resource_ref: uses-object-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionScene
+        - type: references
+          target: schema.type.productionObject
+        - type: references
+          target: schema.type.costume
+        - type: references
+          target: schema.type.productionSet
+    # A set is built at a `production-location`.
+    - logical_id: schema.rel.builtAt
+      kind: schema
+      resource_ref: built-at-relationship-type
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionSet
+
+    # ── Level 2: the pages ─────────────────────────────────────────────────────────────
+    # Each depends on its own type and on every contract it binds: `validate_semantics`
+    # resolves each `relationshipProfile.relationshipType` against the tenant's catalog at
+    # publish, and an unpublished one is ENTITYVIEW-019 — blocking.
+    - logical_id: view.feature
+      kind: entity-view
+      resource_ref: feature-entity-view
+      version_range: "^1.1.0"
+      dependencies:
+        - type: references
+          target: schema.type.feature
+        - type: references
+          target: schema.rel.partOfProduction
+    - logical_id: view.narrativeScene
+      kind: entity-view
+      resource_ref: narrative-scene-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.rel.partOfProduction
+        - type: references
+          target: schema.rel.setIn
+        - type: references
+          target: schema.rel.featuresCharacter
+        - type: references
+          target: schema.rel.represents
+        - type: references
+          target: schema.rel.featuresObject
+        - type: references
+          target: schema.rel.featuresWardrobe
+        # Its "Shot at" map and cards read `uses-location` as their second hop.
+        - type: references
+          target: schema.rel.usesLocation
+    - logical_id: view.productionScene
+      kind: entity-view
+      resource_ref: production-scene-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionScene
+        - type: references
+          target: schema.rel.usesLocation
+        - type: references
+          target: schema.rel.scheduledOn
+        - type: references
+          target: schema.rel.represents
+        - type: references
+          target: schema.rel.usesObject
+    - logical_id: view.narrativeObject
+      kind: entity-view
+      resource_ref: narrative-object-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeObject
+        - type: references
+          target: schema.rel.featuresObject
+        - type: references
+          target: schema.rel.neededBy
+    - logical_id: view.productionSet
+      kind: entity-view
+      resource_ref: production-set-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.productionSet
+        - type: references
+          target: schema.rel.builtAt
+        - type: references
+          target: schema.rel.usesObject
+    - logical_id: view.shootDay
+      kind: entity-view
+      resource_ref: shoot-day-entity-view
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.shootDay
+        - type: references
+          target: schema.rel.partOfProduction
+        - type: references
+          target: schema.rel.scheduledOn
+        # Its map reads `uses-location` as the second hop.
+        - type: references
+          target: schema.rel.usesLocation
+
+    # ── Level 3: the screenplay pipelines ──────────────────────────────────────────────
+    # Each writes into types and contracts above, so each depends on them: a pipeline
+    # instantiated before the narrative-scene type is published would import a script's
+    # characters and places and skip every scene.
+    - logical_id: pipeline.screenplay.import
+      kind: pipeline
+      resource_ref: screenplay-import-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.rel.setIn
+        - type: references
+          target: schema.rel.featuresCharacter
+        - type: references
+          target: schema.rel.partOfProduction
+    - logical_id: pipeline.screenplay.align
+      kind: pipeline
+      resource_ref: script-alignment-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.rel.setIn
+        - type: references
+          target: schema.rel.featuresCharacter
+        - type: references
+          target: schema.rel.partOfProduction
+        # The lane it publishes, at the release that declares `placementMethod`.
+        - type: references
+          target: schema.lane.scenes
+    # The same alignment plus a Pegasus picture pass for the scenes with no dialogue. A
+    # pipeline of its own rather than a run-form switch, so the script is always parsed
+    # before a paid pass starts. Pegasus runs on Amazon Bedrock by default, through the
+    # `pegasus_model` variable.
+    - logical_id: pipeline.screenplay.alignVision
+      kind: pipeline
+      resource_ref: script-alignment-vision-pipeline
+      version_range: "^1.0.0"
+      dependencies:
+        - type: references
+          target: schema.type.narrativeScene
+        - type: references
+          target: schema.rel.setIn
+        - type: references
+          target: schema.rel.featuresCharacter
+        - type: references
+          target: schema.rel.partOfProduction
+        - type: references
+          target: schema.lane.scenes
+        - type: references
+          target: prompt.screenplay.sceneSegments
+    # Editorial lineage: a cut's DERIVED_FROM edges to the source clips its EDL names
+    # It writes asset relationships only — a core
+    # type no resource here installs — so it depends on nothing in the package.
+    - logical_id: pipeline.edl.import
+      kind: pipeline
+      resource_ref: edl-import-pipeline
+      version_range: "^1.0.0"
+  node_requirements:
+    # The nodes these pipelines are built on that are new with this package — script-align
+    # at the release with the picture pass, and the EDL reader — and the two platform nodes
+    # the vision pipeline runs Pegasus through.
+    - logical_node_ref: node.screenplay.parse
+      node_type: screenplay-parse
+      version_range: "^1.0.0"
+    - logical_node_ref: node.screenplay.align
+      node_type: script-align
+      version_range: "^1.0.0"
+    - logical_node_ref: node.edl.parse
+      node_type: edl-parse
+      version_range: "^1.0.0"
+    - logical_node_ref: node.video.analyze
+      node_type: analyze-video
+      version_range: "^1.0.0"
+    - logical_node_ref: node.flow.wait
+      node_type: wait-for-async-job
+      version_range: "^1.0.0"

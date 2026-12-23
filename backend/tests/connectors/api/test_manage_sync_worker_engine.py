@@ -126,6 +126,7 @@ def _run(
         patch.object(manage_sync, "invoke_worker", invoke),
         patch.object(manage_sync, "_publish_event", publish),
         patch.object(manage_sync, "declaration_for", return_value=declaration),
+        patch.object(manage_sync.uuid, "uuid4", return_value=JOB_ID),
         patch.object(manage_sync, "metrics", MagicMock()),
         patch.object(manage_sync, "lambda_client", MagicMock()),
         patch.object(manage_sync, "json_response", lambda data, status_code=200: data),
@@ -147,7 +148,7 @@ def test_a_poll_type_sync_creates_a_worker_job_and_asks_its_worker():
     assert m["jobs"].create_job.call_args.kwargs["scope"] is None
     item, action, payload = m["invoke"].call_args.args
     assert action == "sync"
-    assert payload == {"syncId": JOB_ID}
+    assert payload == {"action": "sync", "syncId": JOB_ID, "mode": "copy"}
     assert m["invoke"].call_args.kwargs == {"asynchronous": True}
     m["repo"].acquire_sync_lock.assert_called_once_with(TENANT_ID, CONNECTOR_ID, JOB_ID)
 
@@ -157,8 +158,14 @@ def test_a_source_sync_names_the_source_to_the_worker():
     assert out["type"] == "source"
     assert out["sourceRef"] == "box-folder-42"
     assert m["jobs"].create_job.call_args.kwargs["scope"] == "box-folder-42"
-    assert m["invoke"].call_args.args[2] == {"syncId": JOB_ID, "sourceRef": "box-folder-42"}
+    assert m["invoke"].call_args.args[2] == {
+        "action": "sync",
+        "syncId": JOB_ID,
+        "mode": "copy",
+        "sourceRef": "box-folder-42",
+    }
     assert m["repo"].create_sync_record.call_args.args[2] == "source"
+    assert m["repo"].create_sync_record.call_args.kwargs["sync_id"] == JOB_ID
 
 
 def test_a_source_that_is_not_watched_is_not_found():
@@ -192,6 +199,185 @@ def test_a_worker_that_cannot_be_asked_releases_the_lock_and_fails_the_history_r
         _run(manage_sync.trigger_sync, CONNECTOR_ID, repo=repo, invoke_error=RuntimeError("x"))
     repo.release_sync_lock.assert_called_once_with(TENANT_ID, CONNECTOR_ID, status="active")
     repo.mark_sync_record.assert_called_once_with(TENANT_ID, CONNECTOR_ID, JOB_ID, "failed")
+
+
+def _repo_with(**record: Any) -> MagicMock:
+    repo = MagicMock()
+    repo.get_connector.return_value = _connector(**record)
+    return repo
+
+
+class TestSyncMode:
+    """``POST /connectors/{id}/sync`` takes ``mode``: ``copy`` (the default) or ``count``."""
+
+    def test_the_default_is_copy_and_it_is_kept_on_the_history_and_job_rows(self):
+        out, m = _run(manage_sync.trigger_sync, CONNECTOR_ID)
+
+        assert out["mode"] == "copy"
+        assert m["repo"].create_sync_record.call_args.kwargs["mode"] == "copy"
+        assert m["jobs"].create_job.call_args.kwargs["mode"] == "copy"
+        assert m["invoke"].call_args.args[2]["mode"] == "copy"
+
+    def test_a_count_is_sent_to_the_worker_and_kept_on_both_rows(self):
+        out, m = _run(manage_sync.trigger_sync, CONNECTOR_ID, body={"mode": "count"})
+
+        assert out["mode"] == "count"
+        assert m["repo"].create_sync_record.call_args.kwargs["mode"] == "count"
+        assert m["jobs"].create_job.call_args.kwargs["mode"] == "count"
+        assert m["invoke"].call_args.args[2] == {
+            "action": "sync",
+            "syncId": JOB_ID,
+            "mode": "count",
+        }
+
+    def test_the_first_copy_sets_the_marker(self):
+        _out, m = _run(manage_sync.trigger_sync, CONNECTOR_ID, body={"mode": "copy"})
+
+        m["repo"].mark_first_copy_started.assert_called_once_with(TENANT_ID, CONNECTOR_ID)
+
+    def test_a_count_never_sets_the_marker(self):
+        _out, m = _run(manage_sync.trigger_sync, CONNECTOR_ID, body={"mode": "count"})
+
+        m["repo"].mark_first_copy_started.assert_not_called()
+
+    def test_a_copy_after_the_first_does_not_write_the_marker_again(self):
+        repo = _repo_with(first_copy_started_at="2026-12-19T00:00:00+00:00")
+
+        _run(manage_sync.trigger_sync, CONNECTOR_ID, repo=repo)
+
+        repo.mark_first_copy_started.assert_not_called()
+
+    def test_a_sync_that_could_not_start_leaves_the_marker_unset(self):
+        repo = MagicMock()
+        with pytest.raises(_ServerError):
+            _run(manage_sync.trigger_sync, CONNECTOR_ID, repo=repo, invoke_error=RuntimeError("x"))
+
+        repo.mark_first_copy_started.assert_not_called()
+
+    def test_a_marker_that_cannot_be_written_does_not_fail_the_running_sync(self):
+        repo = MagicMock()
+        repo.mark_first_copy_started.side_effect = RuntimeError("throttled")
+
+        out, _m = _run(manage_sync.trigger_sync, CONNECTOR_ID, repo=repo)
+
+        assert out["syncId"] == JOB_ID
+
+    def test_a_source_sync_is_a_copy(self):
+        _out, m = _run(manage_sync.trigger_source_sync, CONNECTOR_ID, "box-folder-42")
+
+        assert m["invoke"].call_args.args[2]["mode"] == "copy"
+        m["repo"].mark_first_copy_started.assert_called_once()
+
+    def test_a_count_source_sync_is_a_count_and_writes_nothing(self):
+        """A ``count`` of one source counts: the worker is asked to count, both rows keep
+        ``count``, and the first-copy marker is not written."""
+        out, m = _run(
+            manage_sync.trigger_source_sync, CONNECTOR_ID, "box-folder-42", body={"mode": "count"}
+        )
+
+        assert out["mode"] == "count"
+        assert m["invoke"].call_args.args[2] == {
+            "action": "sync",
+            "syncId": JOB_ID,
+            "mode": "count",
+            "sourceRef": "box-folder-42",
+        }
+        assert m["repo"].create_sync_record.call_args.kwargs["mode"] == "count"
+        assert m["jobs"].create_job.call_args.kwargs["mode"] == "count"
+        m["repo"].mark_first_copy_started.assert_not_called()
+
+    def test_a_source_sync_with_an_unknown_mode_is_a_bad_request_and_starts_nothing(self):
+        repo = _repo_with()
+        with pytest.raises(_BadRequest):
+            _run(
+                manage_sync.trigger_source_sync,
+                CONNECTOR_ID,
+                "box-folder-42",
+                body={"mode": "everything"},
+                repo=repo,
+            )
+
+        repo.acquire_sync_lock.assert_not_called()
+        repo.create_sync_record.assert_not_called()
+
+    @pytest.mark.parametrize("body", [{"mode": "everything"}, {"mode": 1}, {"mode": ""}, ["count"]])
+    def test_a_mode_that_is_not_known_is_a_bad_request_and_starts_nothing(self, body):
+        repo = MagicMock()
+        with pytest.raises(_BadRequest):
+            _run(manage_sync.trigger_sync, CONNECTOR_ID, body=body, repo=repo)
+
+        repo.create_sync_record.assert_not_called()
+        repo.acquire_sync_lock.assert_not_called()
+
+    def test_a_count_for_a_batch_type_is_a_bad_request(self):
+        """Only a worker can answer a count: the batch engine lists and feeds in one job."""
+        repo = MagicMock()
+        with pytest.raises(_BadRequest):
+            _run(
+                manage_sync.trigger_sync,
+                CONNECTOR_ID,
+                declaration=S3,
+                body={"mode": "count"},
+                repo=repo,
+            )
+
+        repo.acquire_sync_lock.assert_not_called()
+
+    def test_a_copy_for_a_batch_type_still_works(self):
+        with patch.dict("os.environ", {"SYNC_LAMBDA_ARN": "arn:aws:lambda:r:1:function:engine"}):
+            out, _m = _run(manage_sync.trigger_sync, CONNECTOR_ID, declaration=S3)
+
+        assert out["mode"] == "copy"
+
+
+class TestAwaitingSetupSync:
+    """A connector waiting for its setup is never synced."""
+
+    @pytest.mark.parametrize(
+        ("route", "args"),
+        [
+            (manage_sync.trigger_sync, (CONNECTOR_ID,)),
+            (manage_sync.trigger_source_sync, (CONNECTOR_ID, "box-folder-42")),
+        ],
+    )
+    def test_it_is_refused_with_a_409_and_nothing_starts(self, route, args):
+        repo = _repo_with(status="awaiting_setup")
+
+        out, m = _run(route, *args, repo=repo)
+
+        assert getattr(out, "status_code", 409) == 409
+        assert not isinstance(out, dict)
+        repo.create_sync_record.assert_not_called()
+        repo.acquire_sync_lock.assert_not_called()
+        m["jobs"].create_job.assert_not_called()
+        m["invoke"].assert_not_called()
+
+    def test_the_answer_carries_the_stable_code(self):
+        from connectors.api.provisioning_guard import refuse_while_awaiting_setup
+
+        response = refuse_while_awaiting_setup({"status": "awaiting_setup"}, command="sync")
+
+        assert response.status_code == 409
+        assert '"CONNECTOR_AWAITING_SETUP"' in response.body
+
+    @pytest.mark.parametrize("status", ["active", "inactive", "error", "syncing", "provisioning"])
+    def test_every_other_status_is_not_refused_by_this_rule(self, status):
+        from connectors.api.provisioning_guard import refuse_while_awaiting_setup
+
+        assert refuse_while_awaiting_setup({"status": status}, command="sync") is None
+
+    def test_the_last_guard_inside_the_start_refuses_it_too(self):
+        item = _connector(status="awaiting_setup")
+        repo = MagicMock()
+        with (
+            patch.object(manage_sync, "repository", repo),
+            patch.object(manage_sync, "declaration_for", return_value=BOX),
+            patch.object(manage_sync, "ConflictError", _Conflict),
+            pytest.raises(_Conflict),
+        ):
+            manage_sync._start_sync(item, _Ctx())
+
+        repo.create_sync_record.assert_not_called()
 
 
 def _worker_job(**extra: Any) -> dict[str, Any]:
@@ -229,6 +415,18 @@ def test_a_final_report_releases_the_lock_and_closes_the_history_row():
     args = m["repo"].mark_sync_record.call_args
     assert args.args == (TENANT_ID, CONNECTOR_ID, JOB_ID, "completed")
     assert args.kwargs["stats"]["objects_processed"] == 0
+
+
+def test_a_count_reports_like_any_worker_sync_and_never_sets_the_first_copy_marker():
+    out, m = _report(
+        {"status": "completed", "stats": {"total_objects_scanned": 9}},
+        job_row=_worker_job(mode="count"),
+    )
+
+    assert out["status"] == "completed"
+    m["repo"].release_sync_lock.assert_called_once_with(TENANT_ID, CONNECTOR_ID, status="active")
+    assert m["repo"].mark_sync_record.call_args.args[3] == "completed"
+    m["repo"].mark_first_copy_started.assert_not_called()
 
 
 @pytest.mark.parametrize("report_status", ["running", "completed", "failed"])

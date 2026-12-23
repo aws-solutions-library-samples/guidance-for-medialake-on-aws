@@ -101,8 +101,8 @@ reconciler's `TriggerReconcileRequested` is written to the same queue in the sam
 | `async_job_router` | The sources of [async jobs](async-jobs.md) | Resumes a paused step. |
 | Per-pipeline trigger rules | The events that each trigger node selects | Start executions. See [triggers](triggers.md). |
 
-`contracts/consumers.json` registers the domain as a consumer of `node-run-completed`. The domain also
-consumes an erasure event in `executions_erasure`, which the stack does not wire.
+`contracts/consumers.json` registers the domain as a consumer of `node-run-completed`. The domain
+consumes no asset or data-subject erasure event: the unwired `executions_erasure` worker was deleted.
 
 ## Delivery
 

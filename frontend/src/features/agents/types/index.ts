@@ -34,7 +34,6 @@ export interface AgentVersion {
   version: string;
   digest?: string;
   instructions: string;
-  promptRefs?: string[];
   skillRefs: SkillRef[];
   directToolIds: string[];
   supportedModels: SupportedModels;

@@ -61,7 +61,7 @@ def _repo() -> TeamsRepository:
 
 
 def _seed_team(repo: TeamsRepository) -> None:
-    repo.create_team(TeamMetadata(tenant_id=TENANT, team_id=TEAM, name="F-34"), "u-creator")
+    repo.create_team(TeamMetadata(tenant_id=TENANT, team_id=TEAM, name="Team A"), "u-creator")
 
 
 def _count(repo: TeamsRepository) -> int:

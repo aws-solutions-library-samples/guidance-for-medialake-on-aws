@@ -514,6 +514,23 @@ phases:
             ASSETS_EXTRA_PATH_ARGS="--extra-path $ASSETS_DIR"
           fi
 
+          # --- Another node's source ----------------------------------------
+          # A node may run another node's handler on other compute: the
+          # audio-normalize-fargate Dockerfile COPYs audio-normalize/1.0.0/src/
+          # and holds no src/ of its own. The hash below covers only $CONTEXT, so
+          # every tree a Dockerfile COPYs from another node version joins it too,
+          # or a fix to that handler leaves this node's hash unchanged and its
+          # image keeps the old copy. Derived from the Dockerfile, so a new
+          # node that does the same is covered without an edit here.
+          NODE_SOURCE_EXTRA_PATH_ARGS=""
+          for NODE_SOURCE in $(sed -n 's#^[[:space:]]*COPY[[:space:]][[:space:]]*\(extensions/nodes/[^[:space:]]*\).*#\1#p' "$CONTEXT/$DOCKERFILE" | sed 's#/*$##' | sort -u); do
+            case "$NODE_SOURCE" in
+              "$CONTEXT"|"$CONTEXT"/*) continue ;;
+            esac
+            NODE_SOURCE_EXTRA_PATH_ARGS="$NODE_SOURCE_EXTRA_PATH_ARGS --extra-path $CODEBUILD_SRC_DIR/$NODE_SOURCE"
+          done
+          # --- end another node's source
+
           # --- Change detection via SSM-stored source hash ------------------
           # Container images bake the shared Python node sources into the image
           # (the Dockerfiles COPY both `node_middleware` AND `medialake_node_core`
@@ -526,7 +543,8 @@ phases:
           # container node kept running the OLD copy of the shared code baked into
           # its existing image. The node's src/ would have to change by coincidence
           # for the fix to ship. Each COPY in a Dockerfile needs a matching
-          # --extra-path or the image is stale by construction. 43 Dockerfiles
+          # --extra-path or the image is stale by construction (another node's
+          # tree gets one from the block above). 43 Dockerfiles
           # also COPY the middleware's requirements.txt and pip-install it.
           #
           # The pin file carries the lock digest of every external FROM and the
@@ -544,7 +562,7 @@ phases:
             --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/python/medialake_node_core" \
             --extra-path "$CODEBUILD_SRC_DIR/layers/node-middleware-python/requirements.txt" \
             --extra-path "$PIN_FILE" \
-            $BASE_EXTRA_PATH_ARGS $ASSETS_EXTRA_PATH_ARGS)
+            $BASE_EXTRA_PATH_ARGS $ASSETS_EXTRA_PATH_ARGS $NODE_SOURCE_EXTRA_PATH_ARGS)
           SSM_BASE="$SSM_PREFIX/pipeline-nodes/$NODE_ID/$VERSION"
           STORED_SOURCE_HASH=$(aws ssm get-parameter --name "$SSM_BASE/source-hash" \
             --region "$AWS_REGION" --query "Parameter.Value" --output text 2>/dev/null || echo "")

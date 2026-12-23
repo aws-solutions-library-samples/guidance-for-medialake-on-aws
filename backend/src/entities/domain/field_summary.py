@@ -38,6 +38,26 @@ class FieldSummary:
     required: bool = False
     editable: bool = True
     system_defined: bool = False
+    #: What a number field measures (``bytes``, ``ms``, ...), or ``None``. Only a display
+    #: screen reads it, to format a value by type and unit.
+    unit: str | None = None
+    #: ``(value, locale, text)`` for each translated name of an enum value, in stored order.
+    #: Flat triples so the summary stays hashable. Empty for any field but a closed enum.
+    value_names: tuple[tuple[str, str, str], ...] = ()
+
+
+def _value_names_from_row(raw: object) -> tuple[tuple[str, str, str], ...]:
+    """``{value: {locale: text}}`` off a stored summary as flat triples; malformed entries drop."""
+    if not isinstance(raw, dict):
+        return ()
+    triples: list[tuple[str, str, str]] = []
+    for value, names in raw.items():
+        if not isinstance(value, str) or not isinstance(names, dict):
+            continue
+        for locale, text in names.items():
+            if isinstance(locale, str) and isinstance(text, str) and text:
+                triples.append((value, locale, text))
+    return tuple(triples)
 
 
 def field_summaries_from_row(raw: object) -> tuple[FieldSummary, ...] | None:
@@ -71,6 +91,8 @@ def field_summaries_from_row(raw: object) -> tuple[FieldSummary, ...] | None:
                 required=bool(entry.get("required", False)),
                 editable=bool(entry.get("editable", True)),
                 system_defined=bool(entry.get("system_defined", False)),
+                unit=entry.get("unit") if isinstance(entry.get("unit"), str) else None,
+                value_names=_value_names_from_row(entry.get("value_names")),
             )
         )
     return tuple(summaries)
@@ -98,5 +120,12 @@ def field_summaries_for_row(raw: object) -> list[dict[str, Any]] | None:
         }
         if summary.allowed_values:
             row["allowed_values"] = list(summary.allowed_values)
+        if summary.unit:
+            row["unit"] = summary.unit
+        if summary.value_names:
+            names: dict[str, dict[str, str]] = {}
+            for value, locale, text in summary.value_names:
+                names.setdefault(value, {})[locale] = text
+            row["value_names"] = names
         rows.append(row)
     return rows

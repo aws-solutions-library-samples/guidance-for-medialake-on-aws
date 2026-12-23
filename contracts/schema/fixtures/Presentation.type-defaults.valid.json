@@ -2,9 +2,12 @@
   "icon": "film",
   "color": "violet",
   "pluralDisplayName": "Episodes",
-  "titleField": "name",
-  "subtitleField": "episodeNumber",
-  "thumbnailField": "keyArt",
+  "fieldDisplay": [
+    { "name": "name", "show": "card", "job": "title" },
+    { "name": "episodeNumber", "show": "card", "job": "subtitle" },
+    { "name": "keyArt", "show": "card", "job": "thumbnail" },
+    { "name": "airDate", "show": "card" }
+  ],
   "listColumns": ["name", "episodeNumber", "airDate"],
   "facetOrder": ["airDate", "episodeNumber"]
 }

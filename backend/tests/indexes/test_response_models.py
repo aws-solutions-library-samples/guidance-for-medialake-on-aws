@@ -112,18 +112,6 @@ class TestSearchIndexFromDynamoItem:
         assert model.created_by == "user-1"
         assert model.updated_by == "user-2"
 
-    def test_ignores_dynamo_internal_keys(self):
-        """model_validate does not set any DynamoDB internal key as an attribute."""
-        # Pass raw item WITHOUT stripping — extra="ignore" on InternalModel handles it
-        raw = _raw_dynamo_item()
-        model = SearchIndex.model_validate(raw)
-
-        # The model should not have PK, SK, GSI, entity_type as attributes
-        assert not hasattr(model, "PK")
-        assert not hasattr(model, "SK")
-        assert not hasattr(model, "GSI1PK")
-        assert not hasattr(model, "entity_type")
-
     def test_defaults_for_missing_fields(self):
         """Missing optional fields use defaults."""
         model = SearchIndex.model_validate({"id": "x", "name": "Minimal"})
@@ -154,34 +142,6 @@ class TestSearchIndexResponse:
         assert "index_type" not in dumped
         assert "storage_backend" not in dumped
         assert "created_at" not in dumped
-
-    def test_ignores_extra_fields(self):
-        """BaseResponse extra=ignore drops PK/SK if somehow present."""
-        # Construct directly with extra fields — they should be silently dropped
-        data = {
-            "id": "sidx-1",
-            "name": "Test",
-            "index_type": "keyword",
-            "storage_backend": "opensearch",
-            "provisioning_mode": "admin",
-            "status": "active",
-            "is_system": False,
-            "is_default": False,
-            "version": 1,
-            "created_at": "2024-01-01T00:00:00Z",
-            "created_by": "user-1",
-            "updated_at": "2024-01-01T00:00:00Z",
-            "PK": "should-be-dropped",
-            "SK": "should-be-dropped",
-            "entity_type": "should-be-dropped",
-        }
-        response = SearchIndexResponse(**data)
-        dumped = response.model_dump(mode="json", by_alias=True)
-
-        assert "PK" not in dumped
-        assert "SK" not in dumped
-        assert "entity_type" not in dumped
-        assert "entityType" not in dumped
 
     def test_contains_all_business_fields(self):
         """Full response contains all expected business fields."""
@@ -293,8 +253,8 @@ _extra_key_st = st.text(
 _value_st = st.one_of(st.text(max_size=20), st.integers(-100, 100), st.booleans())
 
 
-class TestSearchIndexWhitelistProperty:
-    """Domain model whitelist extraction ignores extra keys."""
+class TestSearchIndexAllowlistProperty:
+    """Domain model allowlist extraction ignores extra keys."""
 
     # `deadline=None` because this property is about whitelist behaviour, not speed.
     # Hypothesis' default 200ms-per-example deadline is tuned for interactive use; the

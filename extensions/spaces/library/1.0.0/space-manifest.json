@@ -1,0 +1,17 @@
+{
+  "id": "library",
+  "name": "Library",
+  "icon": "Library",
+  "description": "Search, browse and watch: assets, collections and entities, with the Bin and the assistant beside them.",
+  "version": "1.0.0",
+  "entry": "src/index.tsx",
+  "scopes": ["assets:read", "search:read", "collections:read", "entities:read"],
+  "handles": [
+    { "kind": "asset", "route": "/s/library/assets/$assetId" },
+    { "kind": "collection", "route": "/s/library/collections/$collectionId" },
+    { "kind": "entity", "route": "/s/library/entities/$entityId" }
+  ],
+  "example": false,
+  "accent": "blue",
+  "tagline": "Find and watch what you need"
+}

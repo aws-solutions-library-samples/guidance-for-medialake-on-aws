@@ -22,9 +22,10 @@ fix so the grant cannot silently regress to DynamoDB-only.
 from __future__ import annotations
 
 import ast
-import json
 import pathlib
 import re
+
+from tests._app_synth import shared_stack_template
 
 _STACKS = pathlib.Path(__file__).resolve().parents[2] / "stacks"
 
@@ -94,16 +95,7 @@ class TestSynthesizedPolicyGrantsKms:
     """Assert on the template, not just the source."""
 
     def test_collections_lambdas_get_kms_statements(self):
-        template_path = (
-            pathlib.Path(__file__).resolve().parents[3]
-            / "cdk.out"
-            / "m2-dev-CollectionsServiceStack.template.json"
-        )
-        if not template_path.exists():
-            import pytest
-
-            pytest.skip("no synthesized template available (run cdk synth first)")
-        doc = json.loads(template_path.read_text())
+        doc = shared_stack_template("CollectionsServiceStack")
         kms_actions = set()
         for res in doc["Resources"].values():
             if res["Type"] != "AWS::IAM::Policy":

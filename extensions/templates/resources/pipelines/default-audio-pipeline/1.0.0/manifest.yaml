@@ -7,8 +7,8 @@ metadata:
   name: Default Audio Pipeline
   kind: pipeline
   description: >-
-    Ingests any audio asset from any connector, extracts technical media info (with
-    write-back onto the asset), and produces a standardized MP3 listening proxy via
+    Ingests any audio asset from any connector, extracts technical media info (stored
+    on the source file), and produces a standardized MP3 listening proxy via
     ffmpeg — registered as the…
   category: audio
   tags: [audio, proxy, mp3, ffmpeg, ingest, fargate]

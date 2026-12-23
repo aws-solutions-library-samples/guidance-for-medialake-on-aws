@@ -1,11 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { useI18n } from '@/i18n';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
+// Branding is edited on the Appearance page's Branding tab. This route only keeps old
+// links working.
 export const Route = createFileRoute('/_layout/settings/branding')({
-  component: RouteComponent,
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/appearance', search: { tab: 'branding' } });
+  },
+  component: () => null,
 });
-
-function RouteComponent() {
-  const { t } = useI18n('settings');
-  return <div>{t('BRANDING.TITLE')}</div>;
-}

@@ -1,0 +1,27 @@
+{
+  "TITLE": "Starter",
+  "INTRO": "A small Space that shows what the Spaces SDK offers. Copy it and change it.",
+  "EXAMPLE": "Example",
+  "SHELF": {
+    "TITLE": "Newest files",
+    "EMPTY": "No files yet.",
+    "ERROR": "The files could not be loaded.",
+    "LOADING": "Loading files",
+    "CANNOT_PLAY": "This file cannot be played.",
+    "UNNAMED": "Untitled"
+  },
+  "PLAYER": {
+    "TITLE": "Player",
+    "CLOSE": "Close"
+  },
+  "COMPACT": {
+    "LABEL": "Compact cards",
+    "SAVE_FAILED": "The setting could not be saved."
+  },
+  "CHAT": {
+    "HINT": "Open the assistant from the top bar to ask about these files."
+  },
+  "PERMISSION": {
+    "NO_READ": "You do not have access to read files."
+  }
+}

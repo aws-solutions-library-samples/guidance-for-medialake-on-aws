@@ -546,6 +546,17 @@ class TestEmailValidation:
                 }
             )
 
+    def test_email_with_empty_tld_rejected(self):
+        """Emails with empty TLD segment are rejected."""
+        with pytest.raises(ValidationError):
+            CognitoInitialUser.model_validate(
+                {
+                    "first_name": "Test",
+                    "last_name": "User",
+                    "email": "test@example.",
+                }
+            )
+
     def test_valid_email_examples(self):
         """Common valid email formats are accepted."""
         valid_emails = [
@@ -554,6 +565,7 @@ class TestEmailValidation:
             "user+tag@example.com",
             "user@subdomain.example.com",
             "user@example.co.uk",
+            "admin@company.org",
         ]
         for email in valid_emails:
             user = CognitoInitialUser.model_validate(

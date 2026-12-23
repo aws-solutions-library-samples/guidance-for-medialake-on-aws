@@ -8,6 +8,10 @@ Checks for:
 3. eval() and exec() usage
 4. Hardcoded secrets in variable assignments
 
+A constant that only NAMES something (UPPER_CASE ending in _ENV, _HEADER, _PATTERN,
+_FIELD, _VARIABLE or _NAME) is not checked. Any other false positive takes a line comment
+``# lambda-security: not-a-secret (<reason>)``.
+
 Exit codes:
 - 0: All checks passed
 - 1: Security violations found
@@ -54,10 +58,34 @@ class LambdaSecurityVisitor(ast.NodeVisitor):
     # Base classes that indicate enum definitions (assignments are enum members, not secrets)
     ENUM_BASE_CLASSES = frozenset(["Enum", "StrEnum", "IntEnum", "Flag", "IntFlag"])
 
-    def __init__(self, filepath: str) -> None:
+    # Constant-name suffixes that say the value NAMES or DESCRIBES something rather than
+    # being it: an environment variable (``HMAC_SECRET_ARN_ENV = "API_KEY_HMAC_SECRET_ARN"``),
+    # an HTTP header, a regex, a record field, a template variable, a resource name. A
+    # secret literal is never called one of these. Applies to UPPER_CASE constants only, so
+    # ``password_env = "hunter2"`` in a local variable is still checked.
+    NAME_ONLY_SUFFIXES = ("_ENV", "_HEADER", "_PATTERN", "_FIELD", "_VARIABLE", "_NAME")
+
+    # Per-line allow marker for a constant whose name contains a secret keyword but whose
+    # value is a key, identifier or regex (a DynamoDB key, a JSON key, a token grammar).
+    # Put the reason after the marker so a reviewer can judge it.
+    ALLOW_MARKER = "lambda-security: not-a-secret"
+
+    def __init__(self, filepath: str, source_lines: list[str] | None = None) -> None:
         self.filepath = filepath
         self.violations: list[Violation] = []
         self._in_enum_class = False
+        self._source_lines = source_lines or []
+
+    def _is_name_only_constant(self, name: str) -> bool:
+        return name.isupper() and name.endswith(self.NAME_ONLY_SUFFIXES)
+
+    def _has_allow_marker(self, node: ast.stmt) -> bool:
+        end = getattr(node, "end_lineno", None) or node.lineno
+        return any(
+            self.ALLOW_MARKER in self._source_lines[i - 1]
+            for i in range(node.lineno, end + 1)
+            if 0 < i <= len(self._source_lines)
+        )
 
     def _add_violation(self, line: int, message: str) -> None:
         self.violations.append(Violation(self.filepath, line, message))
@@ -137,6 +165,8 @@ class LambdaSecurityVisitor(ast.NodeVisitor):
             if isinstance(target, ast.Name):
                 name_lower = target.id.lower()
                 # Check if variable name suggests it's a secret
+                if self._is_name_only_constant(target.id) or self._has_allow_marker(node):
+                    continue
                 if any(kw in name_lower for kw in self.SECRET_KEYWORDS):
                     # Check if value is a non-empty string literal
                     if isinstance(node.value, ast.Constant) and isinstance(
@@ -163,7 +193,7 @@ def check_file(filepath: Path) -> list[Violation]:
     try:
         content = filepath.read_text(encoding="utf-8")
         tree = ast.parse(content)
-        visitor = LambdaSecurityVisitor(str(filepath))
+        visitor = LambdaSecurityVisitor(str(filepath), content.splitlines())
         visitor.visit(tree)
         return visitor.violations
     except SyntaxError as e:

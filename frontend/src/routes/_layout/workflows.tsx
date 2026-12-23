@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router';
+import { createFileRoute, Outlet, redirect, useLocation } from '@tanstack/react-router';
 import { RequirePermission } from '@/authorization';
 
 /**
@@ -10,6 +10,12 @@ import { RequirePermission } from '@/authorization';
 const OWN_GATE = ['/workflows/ai-models'];
 
 export const Route = createFileRoute('/_layout/workflows')({
+  // /workflows has no page of its own; the top-level nav item lands on Pipelines.
+  beforeLoad: ({ location }) => {
+    if (location.pathname.replace(/\/+$/, '') === '/workflows') {
+      throw redirect({ to: '/workflows/pipelines' });
+    }
+  },
   component: WorkflowsLayout,
 });
 

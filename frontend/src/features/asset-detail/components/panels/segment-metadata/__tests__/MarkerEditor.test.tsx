@@ -24,6 +24,21 @@ vi.mock('../../../../context/SegmentEditorGuardContext', () => ({
   }),
 }));
 
+// The lane block's labels, in the user's language: a catalog read, so each case states its own.
+const laneDisplay = vi.hoisted(() => ({
+  labels: new Map<string, { displayName: string }>(),
+}));
+vi.mock('../../../../api/namespace-catalog', () => ({
+  useNamespaceFieldDisplay: () => ({
+    order: [],
+    showOf: () => 'card',
+    unnamedKeys: 'more',
+    jobs: new Map(),
+    formats: new Map(),
+    labels: laneDisplay.labels,
+  }),
+}));
+
 const saveMutate = vi.fn();
 vi.mock('../../../../api/segment-write', async () => {
   const actual = await vi.importActual<typeof import('../../../../api/segment-write')>(
@@ -228,6 +243,18 @@ describe('MarkerEditor fields and intent', () => {
     expect(screen.getByRole('button', { name: /Kind/ })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Featured' })).not.toBeChecked();
     expect(screen.getByTestId('marker-edit-unsupported-geometry')).toHaveTextContent('{"x":1}');
+  });
+
+  it('labels a field with the catalog name in the user’s language, else the descriptor’s', () => {
+    laneDisplay.labels = new Map([['label', { displayName: 'Étiquette' }]]);
+    try {
+      mount();
+      expect(screen.getByRole('textbox', { name: 'Étiquette' })).toBeInTheDocument();
+      // `notes` has no catalog name here, so the descriptor's own name stands.
+      expect(screen.getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
+    } finally {
+      laneDisplay.labels = new Map();
+    }
   });
 
   it('uses production/direct action labels and posts only typed changed fields', async () => {

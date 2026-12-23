@@ -1026,8 +1026,9 @@ def _prune_references(
     author into:
 
     * ``relationshipProfile.edgeFields`` must be properties the EDGE actually carries
-      (``ENTITYVIEW-028``). The shipped event archetype binds ``role`` while the shipped
-      ``hasParticipant`` contract carries ``participantRole`` — so an imported catalog
+      (``ENTITYVIEW-028``). A shipped archetype binds the edge column its own relationship
+      type declares (the event archetype's ``role`` on ``hasParticipant``), but a tenant's
+      imported catalog may declare the type with other columns — and an unpruned reference
       turns that archetype's participants section into a refusal.
     * ``savedFilters`` must reference FILTERABLE asset fields (``ENTITYVIEW-023``). The
       archetypes carry none, but the template-clone entry point starts from the
@@ -1056,6 +1057,34 @@ def _prune_references(
                     new_profile.pop("edgeFields", None)
                 pruned["relationshipProfile"] = new_profile
                 removed.extend(f"edgeFields.{name}" for name in dropped)
+
+    # The same reference in its other spelling: a table column that reads the link
+    # (``tableColumns``, source ``edge``). A column keeps the names the edge carries; one
+    # left with none is dropped whole, because the contract refuses a column with no field.
+    profile = pruned.get("relationshipProfile")
+    if isinstance(profile, dict) and isinstance(profile.get("tableColumns"), list):
+        contract = (signals.relationships or {}).get(str(profile.get("relationshipType") or ""))
+        known = contract.edge_fields if contract is not None else None
+        if known is not None:
+            kept_columns: list[Any] = []
+            dropped_names: list[str] = []
+            for column in profile["tableColumns"]:
+                if not isinstance(column, dict) or column.get("source") != "edge":
+                    kept_columns.append(column)
+                    continue
+                names = [f for f in column.get("fields") or [] if isinstance(f, str)]
+                dropped_names.extend(f for f in names if f not in known)
+                carried = [f for f in names if f in known]
+                if carried:
+                    kept_columns.append({**column, "fields": carried})
+            if dropped_names:
+                new_profile = dict(profile)
+                if kept_columns:
+                    new_profile["tableColumns"] = kept_columns
+                else:
+                    new_profile.pop("tableColumns", None)
+                pruned["relationshipProfile"] = new_profile
+                removed.extend(f"tableColumns.{name}" for name in dropped_names)
 
     contract = COMPONENT_CONTRACTS.get(component)
     filters = pruned.get("savedFilters")

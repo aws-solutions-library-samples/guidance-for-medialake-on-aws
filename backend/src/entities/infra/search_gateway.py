@@ -599,9 +599,9 @@ def asset_link_art(tenant_id: str, primary_by_entity: dict[str, str]) -> dict[st
         thumbnail = display.get("thumbnail")
         existing = art.get(entity_id)
         metadata = source.get("edge_metadata") or {}
-        start_time = metadata.get("startTime", metadata.get("start_time"))
-        end_time = metadata.get("endTime", metadata.get("end_time"))
-        guest_start_time = metadata.get("guestStartTime", metadata.get("guest_start_time"))
+        start_time = metadata.get("startTime")
+        end_time = metadata.get("endTime")
+        guest_start_time = metadata.get("guestStartTime")
         parts = edge_parts(metadata.get("parts"))
         # First hit wins, EXCEPT that a duplicate doc carrying a thumbnail
         # upgrades one that did not (the same pair can project under several

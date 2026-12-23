@@ -33,8 +33,8 @@ Mode: **config** — you set it in the settings form; **wired** — it arrives f
 | `laneSpeakerField` | Speaker Field | `text` | config | `speaker` |  | Payload field (dot path) holding each row's speaker id. Empty to omit speakers. |
 | `metadataNamespace` | Metadata Namespace | `text` | config | `` |  | Metadata namespace on the asset to read in 'Asset metadata' mode (e.g. 'diarization'). |
 | `metaVersion` | Metadata version (pin) | `text` | config | `` |  | Read the pointer from EXACTLY this version of the metadata namespace instead of the current production value. Normally {{nodes.<trigger>.output.conditions.<id>.metaVersion}} from an Asset Conditions Trigger, so the consumer reads the diarization the trigger fired on even if the producer re-ran meanwhile. Leave empty to read current. |
-| `bucketField` | Bucket Field | `text` | config | `` |  | Field in the metadata namespace holding the S3 bucket (e.g. 'diarization_output_bucket'). Used with 'Key Field' to compose the s3 URI. |
-| `keyField` | Key Field | `text` | config | `` |  | Field in the metadata namespace holding the S3 key of the transcript document (e.g. 'diarization_transcript_key'). |
+| `bucketField` | Bucket Field | `text` | config | `` |  | Field in the metadata namespace holding the S3 bucket (e.g. 'diarizationOutputBucket'). Used with 'Key Field' to compose the s3 URI. |
+| `keyField` | Key Field | `text` | config | `` |  | Field in the metadata namespace holding the S3 key of the transcript document (e.g. 'diarizationTranscriptKey'). |
 | `uriField` | URI Field | `text` | config | `` |  | Optional field in the metadata namespace holding a full s3:// URI to the transcript. When set and present, it wins over Bucket Field + Key Field. |
 | `sourceUri` | Source URI (S3) | `text` | config | `` |  | s3://bucket/key of the transcript document when source is 'S3 URI'. Supports {{nodes.*}} expressions. |
 | `format` | Format | `select` | config | `json` |  | Source document format. Only 'JSON' is supported; VTT/SRT are reserved for future presets. |

@@ -80,10 +80,10 @@
       "version": "1.0.0"
     },
     {
-      "instanceId": "n_write_desc",
+      "instanceId": "n_write_exif",
       "nodeType": "update-asset-metadata",
-      "alias": "write_descriptive_metadata",
-      "label": "Write Descriptive Metadata",
+      "alias": "write_exif_tags",
+      "label": "Write EXIF Tags",
       "category": "asset_operations",
       "executionPattern": "lambda",
       "position": {
@@ -92,9 +92,11 @@
       },
       "configuration": {
         "fail_on_invalid": false,
-        "grain": "asset",
-        "namespace": "descriptive",
-        "sourcePath": "descriptive"
+        "grain": "representation",
+        "purpose": "source/original",
+        "technicalSourcePath": "descriptive.exif",
+        "embedStandard": "exif",
+        "embedOnly": true
       },
       "retryPolicy": null,
       "version": "1.0.0"
@@ -177,10 +179,10 @@
       "isPrimary": true
     },
     {
-      "id": "e_metadata_write_desc",
+      "id": "e_metadata_write_exif",
       "source": "n_metadata",
       "sourceHandle": "metadata",
-      "target": "n_write_desc",
+      "target": "n_write_exif",
       "targetHandle": "upstream_result",
       "dataType": "any",
       "isPrimary": true

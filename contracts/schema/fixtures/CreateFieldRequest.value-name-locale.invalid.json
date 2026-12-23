@@ -1,0 +1,6 @@
+{
+  "type": "enum",
+  "displayName": "Verification",
+  "constraints": { "enum": ["unverified"] },
+  "valueNames": { "unverified": { "french": "Non vérifié" } }
+}

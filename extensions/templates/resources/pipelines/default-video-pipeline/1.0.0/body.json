@@ -40,7 +40,6 @@
         "y": 220
       },
       "configuration": {
-        "write_back": false,
         "promote_source_original": false
       },
       "retryPolicy": null,
@@ -74,9 +73,7 @@
         "x": 840,
         "y": 220
       },
-      "configuration": {
-        "write_back": false
-      },
+      "configuration": {},
       "retryPolicy": null,
       "version": "1.0.0"
     },

@@ -127,7 +127,7 @@
       "name": "namespace",
       "type": "text",
       "label": "Namespace",
-      "description": "The governed namespace to watch, e.g. {{ref:schema.content.routing}} in a template (the schema block id). Fires on production alias moves of this namespace only.",
+      "description": "The governed namespace to watch, by the name its schema block claims, e.g. analysis.content-routing. Not a {{ref:...}}: a ref resolves to the block id, which is not a namespace. Fires on production alias moves of this namespace only.",
       "required": true,
       "default": "",
       "face": true

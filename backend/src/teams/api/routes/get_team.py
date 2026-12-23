@@ -2,6 +2,7 @@
 
 import os
 
+from agents_service_guard import refuse_scoped_service_callers
 from aws_lambda_powertools import Logger
 from domain.services import TeamsService
 from handler import app, tracer
@@ -23,6 +24,7 @@ def _create_service(tenant_id: str) -> TeamsService:
 @tracer.capture_method
 def get_team(team_id: str):
     """Get single team."""
+    refuse_scoped_service_callers()
     ctx = get_current_context()
     service = _create_service(ctx.tenant_id)
 

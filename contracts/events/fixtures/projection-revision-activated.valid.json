@@ -11,12 +11,12 @@
         "field_id": "fld-01J8Z4K2QZ",
         "mapping_type": "float",
         "sort_mapping_type": null,
-        "source_path": "metadata.technical.audio.loudness_lufs",
+        "source_path": "metadata.technical.audio.loudnessLufs",
         "normalizer": null,
-        "logical_name": "loudness_lufs",
+        "logical_name": "loudnessLufs",
         "operations": {
-          "filter": "metadata.technical.audio.loudness_lufs",
-          "sort": "metadata.technical.audio.loudness_lufs"
+          "filter": "metadata.technical.audio.loudnessLufs",
+          "sort": "metadata.technical.audio.loudnessLufs"
         }
       },
       {

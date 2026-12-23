@@ -25,19 +25,25 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 __all__ = [
     "BATCH",
+    "DEFAULT_SYNC_MODE",
     "MAX_FAILURES_PER_REPORT",
     "REPORT_STATS",
     "RUNNING",
+    "SYNC_MODES",
     "TERMINAL",
     "WORKER",
     "WORKER_SYNC_STALE_AFTER",
     "ReportInvalid",
+    "SyncModeInvalid",
     "SyncReport",
     "history_stats_of",
+    "parse_sync_mode",
+    "worker_sync_action",
     "parse_report",
     "platform_schedules_sync",
     "sync_engine",
@@ -45,6 +51,12 @@ __all__ = [
 
 BATCH = "batch"
 WORKER = "worker"
+
+#: What a sync does. ``count`` lists the remote system and reports objects and bytes,
+#: copying nothing; ``copy`` lists and copies what the catalog lacks. Both run on the
+#: worker engine and report through the same route.
+SYNC_MODES = ("count", "copy")
+DEFAULT_SYNC_MODE = "copy"
 
 RUNNING = "running"
 #: How a worker ends a sync.
@@ -63,6 +75,8 @@ REPORT_STATS = (
     "objects_skipped",
     "errors",
     "bytes_copied",
+    #: Bytes the listing saw, copied or not: what a ``count`` reports besides its objects.
+    "total_bytes_scanned",
 )
 
 #: Failures, and retried keys, per report: one ``batch_writer`` round of the rows.
@@ -77,6 +91,37 @@ def sync_engine(declaration: Any) -> str | None:
     if not declaration.supports("sync"):
         return None
     return WORKER if declaration.supports("poll") else BATCH
+
+
+class SyncModeInvalid(ValueError):
+    """A sync mode the API refuses."""
+
+
+def parse_sync_mode(value: Any, declaration: Any) -> str:
+    """The mode a ``POST /connectors/{id}/sync`` runs in, or :class:`SyncModeInvalid`.
+
+    An absent mode is :data:`DEFAULT_SYNC_MODE`. ``copy`` is what every sync does. ``count``
+    is answered by a worker, so it is allowed only for a type on the worker engine; the
+    batch engine lists and feeds the bucket in one job and has no way to count alone.
+    """
+    if value is None:
+        return DEFAULT_SYNC_MODE
+    if not isinstance(value, str) or value not in SYNC_MODES:
+        raise SyncModeInvalid(f"mode must be one of {list(SYNC_MODES)}")
+    if value == "count" and sync_engine(declaration) != WORKER:
+        raise SyncModeInvalid("mode count is answered by a connector's own worker")
+    return value
+
+
+def worker_sync_action(sync_id: str, mode: str, source_ref: str | None = None) -> dict[str, Any]:
+    """The payload a worker is asked to sync with: ``{"action": "sync", "syncId", "mode"}``
+    and the ``sourceRef`` when one source is synced."""
+    if mode not in SYNC_MODES:
+        raise SyncModeInvalid(f"mode must be one of {list(SYNC_MODES)}")
+    payload: dict[str, Any] = {"action": "sync", "syncId": sync_id, "mode": mode}
+    if source_ref:
+        payload["sourceRef"] = source_ref
+    return payload
 
 
 class ReportInvalid(ValueError):
@@ -163,6 +208,23 @@ def history_stats_of(job_stats: Mapping[str, Any]) -> dict[str, int]:
         "objects_deleted": 0,
         "bytes_processed": int(job_stats.get("bytes_copied", 0) or 0),
         "errors": int(job_stats.get("errors", 0) or 0),
+        **scanned_totals(job_stats),
+    }
+
+
+#: What a ``count`` reports and the web app reads from a history row, under the worker
+#: report's own names (they stay snake_case on the wire).
+SCANNED_TOTALS = ("total_objects_scanned", "total_bytes_scanned")
+
+
+def scanned_totals(job_stats: Mapping[str, Any]) -> dict[str, int]:
+    """The scanned totals a job row holds; a total the worker never reported is absent."""
+    return {
+        name: int(job_stats[name] or 0)
+        for name in SCANNED_TOTALS
+        # DynamoDB hands numbers back as ``Decimal``.
+        if isinstance(job_stats.get(name), (int, float, Decimal))
+        and not isinstance(job_stats[name], bool)
     }
 
 

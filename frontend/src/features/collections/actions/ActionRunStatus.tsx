@@ -6,7 +6,7 @@
  * bulk selection shows the run group's live counts (`RunGroupProgress`).
  */
 
-import { Link } from '@tanstack/react-router';
+import { Link } from '@/shared/components/navigation/spaceLinks';
 import { ExternalLink } from 'lucide-react';
 import { Dialog, Skeleton } from '@/shared/components/ui/primitives';
 import { ExecutionStatusBadge } from '@/features/pipelines/components/ExecutionStatusBadge';

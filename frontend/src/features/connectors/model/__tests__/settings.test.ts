@@ -21,6 +21,11 @@ import {
   settingRows,
   settingsForRequest,
   settingsPatch,
+  createParameters,
+  setupOutputNames,
+  withOptionalParameters,
+  withOptionalSchema,
+  withoutSettings,
 } from '../settings';
 
 const t = (key: string, options?: Record<string, unknown>) =>
@@ -326,5 +331,62 @@ describe('translatedProblems', () => {
       { field: 'w', reason: 'SOMETHING_NEW', message: 'server words' },
       { field: 'x', message: 'no reason' },
     ]);
+  });
+});
+
+describe('settings typed back after the setup (setup.outputs)', () => {
+  const parameters = descriptors([
+    { name: 'account', type: 'text', label: 'Account', required: true },
+    { name: 'returned', type: 'text', label: 'Returned', required: true },
+  ]);
+  const withOutputs = {
+    parameters,
+    setup: {
+      kind: 'file' as const,
+      path: 'customer/',
+      values: [],
+      secrets: [],
+      outputs: ['returned'],
+    },
+  };
+
+  it('names the outputs of a type with setup, and none without', () => {
+    expect(setupOutputNames(withOutputs)).toEqual(['returned']);
+    expect(setupOutputNames({ setup: null })).toEqual([]);
+    expect(setupOutputNames(undefined)).toEqual([]);
+  });
+
+  it('leaves the outputs out of what create asks for, and keeps every setting without setup', () => {
+    expect(createParameters(withOutputs).map((p) => p.name)).toEqual(['account']);
+    expect(createParameters({ parameters, setup: null }).map((p) => p.name)).toEqual([
+      'account',
+      'returned',
+    ]);
+  });
+
+  it('makes only the named settings optional', () => {
+    const out = withOptionalParameters(parameters, ['returned']);
+    expect(out.map((p) => [p.name, p.required])).toEqual([
+      ['account', true],
+      ['returned', false],
+    ]);
+    expect(withOptionalParameters(parameters, [])).toEqual(parameters);
+  });
+
+  it('drops only the named settings from the schema required list', () => {
+    const schema = { type: 'object', required: ['account', 'returned'] };
+    expect(withOptionalSchema(schema, ['returned'])).toEqual({
+      type: 'object',
+      required: ['account'],
+    });
+    expect(withOptionalSchema(schema, [])).toBe(schema);
+    expect(withOptionalSchema(null, ['returned'])).toBeNull();
+  });
+
+  it('removes the named settings from a config and keeps the rest', () => {
+    expect(withoutSettings({ account: 'a', returned: 'r' }, ['returned'])).toEqual({
+      account: 'a',
+    });
+    expect(withoutSettings({ account: 'a' }, [])).toEqual({ account: 'a' });
   });
 });

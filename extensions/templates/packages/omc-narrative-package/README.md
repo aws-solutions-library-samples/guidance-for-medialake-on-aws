@@ -51,3 +51,5 @@ characters, participants, narrative objects and narrative wardrobe, and the Cont
 Depiction relationships between them. OMC-JSON 2.8 has no Production Object, Costume or
 Production Set class — it describes a physical prop or costume as an `Asset` by functional
 type — so those three types are linked by hand or by a pipeline, not imported.
+
+From 1.1.0 the Feature Entity View (^1.1.0) gives the Narrative scenes table columns: the scene number, inside or outside, time of day and synopsis.

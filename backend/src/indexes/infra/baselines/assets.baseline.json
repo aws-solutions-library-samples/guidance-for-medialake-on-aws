@@ -145,28 +145,19 @@
                   "audio": {
                     "dynamic": false,
                     "properties": {
-                      "bit_rate": {
-                        "type": "long"
-                      },
-                      "bit_rate_mode": {
-                        "type": "keyword"
+                      "bitrate": {
+                        "type": "double"
                       },
                       "channels": {
                         "type": "long"
                       },
-                      "codec_id": {
+                      "codec": {
                         "type": "keyword"
                       },
-                      "duration_seconds": {
-                        "type": "float"
+                      "duration": {
+                        "type": "double"
                       },
-                      "format": {
-                        "type": "keyword"
-                      },
-                      "format_profile": {
-                        "type": "keyword"
-                      },
-                      "sampling_rate": {
+                      "sampleRate": {
                         "type": "long"
                       }
                     },
@@ -175,29 +166,14 @@
                   "general": {
                     "dynamic": false,
                     "properties": {
-                      "audio_track_count": {
-                        "type": "integer"
-                      },
-                      "duration_seconds": {
-                        "type": "float"
-                      },
-                      "file_size_bytes": {
-                        "type": "long"
-                      },
-                      "format": {
+                      "container": {
                         "type": "keyword"
                       },
-                      "overall_bit_rate": {
+                      "duration": {
+                        "type": "double"
+                      },
+                      "fileSize": {
                         "type": "long"
-                      },
-                      "overall_bit_rate_mode": {
-                        "type": "keyword"
-                      },
-                      "text_track_count": {
-                        "type": "integer"
-                      },
-                      "video_track_count": {
-                        "type": "integer"
                       }
                     },
                     "type": "object"
@@ -205,37 +181,28 @@
                   "video": {
                     "dynamic": false,
                     "properties": {
-                      "bit_rate": {
-                        "type": "long"
-                      },
-                      "codec_id": {
+                      "aspectRatio": {
                         "type": "keyword"
                       },
-                      "display_aspect_ratio": {
+                      "bitrate": {
+                        "type": "double"
+                      },
+                      "codec": {
                         "type": "keyword"
                       },
-                      "duration_seconds": {
-                        "type": "float"
+                      "duration": {
+                        "type": "double"
                       },
-                      "format": {
-                        "type": "keyword"
+                      "frameRate": {
+                        "type": "double"
                       },
-                      "format_profile": {
-                        "type": "keyword"
-                      },
-                      "frame_rate": {
-                        "type": "float"
-                      },
-                      "frame_rate_mode": {
-                        "type": "keyword"
-                      },
-                      "hdr_format": {
+                      "hdrFormat": {
                         "type": "keyword"
                       },
                       "height": {
                         "type": "long"
                       },
-                      "scan_type": {
+                      "scanType": {
                         "type": "keyword"
                       },
                       "width": {
@@ -512,9 +479,6 @@
           },
           "rev": {
             "type": "long"
-          },
-          "schema_profiles": {
-            "type": "keyword"
           },
           "search_text": {
             "type": "text"

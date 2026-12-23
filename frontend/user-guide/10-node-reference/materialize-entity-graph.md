@@ -49,6 +49,15 @@ one is no statement at all.
 
 The closed schema also declares `itemMetadataPaths`, which the shipped edges use.
 
+**Link metadata keys must be declared.** The keys an edge writes (`metadata`, the targets of
+`metadataPaths` and of `itemMetadataPaths`) go onto the link as they are, and the Entity Service
+refuses a key the relationship type does not declare (`ENT_EDGE_METADATA_INVALID`). It accepts the
+fields the type declares plus the platform keys (`startTime`, `endTime`, `startDate`, `endDate`,
+`parts`, `guestStartTime`, `positionIdentity`, `sourceAssetId`, `hourAssetId`, `live`, `confidence`,
+`evidenceModality`). A key spelled differently fails the item. Declare a new key as a field of the
+relationship type before an edge sends it; a test walks every shipped preset and pipeline against
+the shipped types.
+
 `supersededBy`, `root.onlyWhen`, per-edge `onlyWhen` and `root.matchWindow` (below) are all opt-in.
 
 ### Writes, retries and failures

@@ -14,7 +14,7 @@ import api.handler  # noqa: F401 — triggers route registration
 import pytest
 
 from shared_utilities.exceptions import ForbiddenError
-from tests._support.activity import test_ctx
+from tests._support.activity import make_test_ctx
 from tests._support.entity_tables import CONTROL_TABLE_NAME, DATA_TABLE_NAME, seed_core
 
 TENANT = "tenant-1"
@@ -35,7 +35,7 @@ def routes(voice_registry, monkeypatch):
 
     repo, index = voice_registry
     monkeypatch.setenv("VOICES_ENROLLMENT_ENABLED", "true")
-    monkeypatch.setattr(voices, "activity_context", lambda _ctx: test_ctx())
+    monkeypatch.setattr(voices, "activity_context", lambda _ctx: make_test_ctx())
     monkeypatch.setattr(voices, "_sleep", lambda _s: None)
     voices._identity.put_voice_settings(
         TENANT, voiceprints="persistent", retention_days=None, updated_by="u-1"

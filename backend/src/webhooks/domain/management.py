@@ -46,6 +46,7 @@ from .models import (
     EndpointStatus,
     EndpointTarget,
     PlatformWebhookLimits,
+    ProfileContext,
     TenantWebhookSettings,
 )
 from .policy_rules import PolicyNotPermitted, validate_policy_for_save
@@ -201,6 +202,17 @@ _CONNECTOR_ID = r"^[A-Za-z0-9][A-Za-z0-9-]{7,63}$"
 CONNECTOR_SHORT_ID_LENGTH = 8
 
 
+class ProfileContextRequest(_Req):
+    """The values a connector profile's policy is built from (``ProfileContext``).
+
+    Accepted only on the connector-endpoint routes, which only the connectors service
+    may call; the user-facing create and update requests forbid the field.
+    """
+
+    audience: str | None = Field(default=None, min_length=1, max_length=512)
+    sender: str | None = Field(default=None, min_length=1, max_length=320)
+
+
 class CreateConnectorEndpoint(_Req):
     """Mint (or return) the one endpoint a connector's store webhook posts to.
 
@@ -211,13 +223,17 @@ class CreateConnectorEndpoint(_Req):
 
     connector_id: str = Field(pattern=_CONNECTOR_ID)
     queue_url: str = Field(min_length=1, max_length=512)
-    secret_arn: str = Field(min_length=1, max_length=2048)
+    #: The connector's key secret. Required for a profile that reads a secret, and refused
+    #: for one that has none (``ConnectorProfile.secrets``).
+    secret_arn: str | None = Field(default=None, min_length=1, max_length=2048)
     #: The connector type's profile. The default is the profile every caller sent before
     #: profiles existed (:data:`models.LEGACY_CONNECTOR_PROFILE`).
     profile: str = Field(default=DEFAULT_PROFILE, min_length=1, max_length=32)
     #: Optional source restriction for a store whose egress is fixed:
     #: adds the ``ip_allowlist`` verifier beside the key (mode ``all``).
     ip_allowlist: list[str] | None = Field(default=None, min_length=1, max_length=64)
+    #: Values the profile's policy needs (``ConnectorProfile.context_fields``).
+    profile_context: ProfileContextRequest | None = None
 
 
 class UpdateConnectorEndpoint(_Req):
@@ -225,6 +241,9 @@ class UpdateConnectorEndpoint(_Req):
     status: Literal["active", "paused"] | None = None
     #: Replace the source restriction; an empty list removes it.
     ip_allowlist: list[str] | None = Field(default=None, max_length=64)
+    #: Set profile context fields (the audience is the endpoint's own address, known only
+    #: after the create). Fields not sent keep their stored value.
+    profile_context: ProfileContextRequest | None = None
 
 
 @dataclass(frozen=True)
@@ -327,6 +346,14 @@ AuditPublisher = Callable[[str, dict[str, Any]], None]
 # ---------------------------------------------------------------------------
 
 
+def _stored_allowlist(auth: AuthPolicy) -> list[str] | None:
+    """The CIDRs of the policy's ``ip_allowlist`` verifier, if it has one."""
+    for spec in auth.verifiers:
+        if spec.type == "ip_allowlist":
+            return list(spec.config.get("cidrs") or []) or None
+    return None
+
+
 def endpoint_view(endpoint: Endpoint, base_url: str, *, now: int | None = None) -> dict[str, Any]:
     """The API representation. Never includes a secret value or ARN.
 
@@ -356,6 +383,7 @@ def endpoint_view(endpoint: Endpoint, base_url: str, *, now: int | None = None) 
         "configVersion": endpoint.config_version,
         "expiresAt": endpoint.expires_at,
         "expired": expired,
+        "profileContext": endpoint.profile_context.present(),
     }
 
 
@@ -759,8 +787,29 @@ class ManagementService:
 
     # --- connector endpoints (connectors service only) -------------------------------
 
+    @staticmethod
+    def _profile_context(
+        profile: ConnectorProfile,
+        requested: ProfileContextRequest | None,
+        stored: ProfileContext | None = None,
+    ) -> ProfileContext:
+        """The stored context with the request's fields laid over it."""
+        sent = requested.model_dump(exclude_none=True) if requested is not None else {}
+        unsupported = sorted(set(sent) - set(profile.context_fields))
+        if unsupported:
+            raise ManagementError(
+                422,
+                "profile_context_unsupported",
+                f"a {profile.name} endpoint takes no {', '.join(unsupported)}",
+            )
+        base = stored.present() if stored is not None else {}
+        return ProfileContext.model_validate({**base, **sent})
+
     def _connector_policy(
-        self, ip_allowlist: list[str] | None, profile: ConnectorProfile = PROFILES[DEFAULT_PROFILE]
+        self,
+        ip_allowlist: list[str] | None,
+        profile: ConnectorProfile = PROFILES[DEFAULT_PROFILE],
+        context: ProfileContext | None = None,
     ) -> AuthPolicy:
         if ip_allowlist and not profile.ip_allowlist:
             raise ManagementError(
@@ -768,7 +817,7 @@ class ManagementService:
                 "ip_allowlist_unsupported",
                 f"a {profile.name} endpoint has no source allowlist",
             )
-        policy = profile.policy(ip_allowlist)
+        policy = profile.policy(ip_allowlist, (context or ProfileContext()).present())
         for spec in policy.verifiers:
             try:
                 validate_verifier(spec)
@@ -797,11 +846,14 @@ class ManagementService:
             raise ManagementError(422, "profile_unknown", "profile is not a known connector type")
         if request.queue_url != rules.queue_url(request.connector_id):
             raise ManagementError(422, "target_invalid", "queueUrl is not the connector's queue")
-        if not rules.secret_arn_matches(
-            request.secret_arn,
-            tenant_id=tenant_id,
-            connector_id=request.connector_id,
-            profile=profile,
+        if bool(profile.secrets) != (request.secret_arn is not None) or (
+            request.secret_arn is not None
+            and not rules.secret_arn_matches(
+                request.secret_arn,
+                tenant_id=tenant_id,
+                connector_id=request.connector_id,
+                profile=profile,
+            )
         ):
             raise ManagementError(422, "secret_invalid", "secretArn is not the connector's key")
 
@@ -813,7 +865,8 @@ class ManagementService:
                     )
                 return Created(endpoint=existing, existing=True)
 
-        auth = self._connector_policy(request.ip_allowlist, profile)
+        context = self._profile_context(profile, request.profile_context)
+        auth = self._connector_policy(request.ip_allowlist, profile, context)
 
         endpoint = Endpoint(
             endpoint_id=ids.new_endpoint_id(),
@@ -825,7 +878,7 @@ class ManagementService:
             secrets=[
                 EndpointSecret(
                     ref=secret.ref,
-                    secret_arn=request.secret_arn,
+                    secret_arn=str(request.secret_arn),
                     grace_in_secret=secret.grace_in_secret,
                     field=secret.field,
                 )
@@ -833,6 +886,7 @@ class ManagementService:
             ],
             mapping=profile.mapping,
             connector_profile=profile.name,
+            profile_context=context,
             rate_per_second=self._platform.connector_rate_per_endpoint_rps,
             max_body_bytes=self._platform.connector_max_body_bytes,
             description=f"{profile.description} for connector {request.connector_id}",
@@ -867,11 +921,20 @@ class ManagementService:
         changes: dict[str, Any] = {"config_version": endpoint.config_version + 1}
         if request.status is not None:
             changes["status"] = EndpointStatus(request.status)
-        if request.ip_allowlist is not None:
+        if request.ip_allowlist is not None or request.profile_context is not None:
             profile = PROFILES.get(endpoint.connector_profile)
             if profile is None:
                 raise ManagementError(422, "profile_unknown", "the endpoint's profile is unknown")
-            changes["auth"] = self._connector_policy(request.ip_allowlist, profile)
+            context = self._profile_context(
+                profile, request.profile_context, endpoint.profile_context
+            )
+            allowlist = (
+                request.ip_allowlist
+                if request.ip_allowlist is not None
+                else _stored_allowlist(endpoint.auth)
+            )
+            changes["auth"] = self._connector_policy(allowlist, profile, context)
+            changes["profile_context"] = context
         updated = endpoint.model_copy(update=changes)
         self._endpoints.put(updated)
         self._audit(

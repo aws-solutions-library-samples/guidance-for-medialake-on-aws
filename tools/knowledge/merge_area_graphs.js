@@ -16,8 +16,8 @@
  *
  * Usage: node merge_area_graphs.js <area1.json> <area2.json> ... --out <merged.json>
  */
-const fs = require("fs");
-const path = require("path");
+import fs from "fs";
+import path from "path";
 
 const args = process.argv.slice(2);
 const outIdx = args.indexOf("--out");

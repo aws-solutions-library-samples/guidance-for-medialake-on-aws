@@ -1,8 +1,8 @@
-"""The six records: ``Field``, ``Block``, ``BlockVersion``, ``Mount``, ``SchemaProfile``, ``Axis``.
+"""The records: ``Field``, ``Block``, ``BlockVersion`` and the block config.
 
 Pure Python — no AWS imports. Every one of these replaces part of the single
 polymorphic ``SchemaDefinition``/``SchemaVersion``/``NamespaceRecord`` trio, and
-the reason there are six is that the old model kept mount-varying properties in
+the reason these are separate records is that the old model kept mount-varying properties in
 identity: ``(scope, grain, name)`` meant one logical block became several
 records, and ``composes[]``, ``schema_bindings``, ``promotion_policy``,
 ``alias_policy`` and ``levels`` were all untyped ``dict`` with no schema anyone
@@ -25,9 +25,6 @@ What is typed here, and why it matters:
 * **``namespace`` and ``plane`` are immutable on a block**: the
   namespace is the ``_block`` stamp, the grant vocabulary, the storage key and
   the mapping path; the plane decides which index a write lands in.
-* **Profiles and mounts carry a monotonic ``revision``**, because the
-  compilation cache key is built from it — the old key could not see a profile
-  edit at all.
 
 """
 
@@ -35,6 +32,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from domain.field_types import FieldUnit
 from domain.granularity_policy import GranularityPolicy
 
 # The canonical presentation model — see :mod:`domain.presentation` for the
@@ -42,10 +40,7 @@ from domain.granularity_policy import GranularityPolicy
 # module's record and every existing consumer imports it from here.
 from domain.presentation import Presentation
 from domain.vocabulary import (
-    Assignment,
     BlockStatus,
-    Cardinality,
-    MountKind,
     Origin,
     Plane,
     Rung,
@@ -59,7 +54,6 @@ from pydantic import model_validator
 from shared_utilities.models import InternalModel
 
 __all__ = [
-    "Axis",
     "EndpointConstraint",
     "RelationshipSpec",
     "Block",
@@ -69,10 +63,9 @@ __all__ = [
     "Capability",
     "CapabilityEntry",
     "Field",
-    "Mount",
+    "IndexFlags",
     "Presentation",
     "PromotionPolicy",
-    "SchemaProfile",
     "SEMANTIC_FIELD_ATTRIBUTES",
     "block_major_token",
 ]
@@ -215,10 +208,9 @@ class RelationshipSpec(InternalModel):
 class Capability(InternalModel):
     """What may be done with a field, intrinsic to ``(block, field)``.
 
-    A mount may **not** tighten these: ``x-medialake-capabilities`` is
-    keyed ``(blockId, fieldId)`` and deliberately collapses multiple mounts to
-    one entry, so two mounts tightening flags differently would leave one slot
-    holding two answers.
+    Nothing downstream of the block may tighten these: ``x-medialake-capabilities`` is
+    keyed ``(blockId, fieldId)``, one entry per pair, so a second tightening would leave
+    one slot holding two answers.
     """
 
     editable: bool = True
@@ -231,8 +223,8 @@ class Capability(InternalModel):
 class CapabilityEntry(Capability):
     """A resolved capability row, as emitted into the capabilities projection.
 
-    Keyed ``(block_id, field_id)`` — one entry however many times the block is
-    mounted. ``name`` is the wire name from the block's field reference at the
+    Keyed ``(block_id, field_id)`` — one entry however many places the block
+    is used. ``name`` is the wire name from the block's field reference at the
     resolved major, so a consumer can join the projection to a compiled artifact
     without re-resolving.
     """
@@ -274,6 +266,18 @@ class PromotionPolicy(InternalModel):
     require_distinct_promoter: bool = False
 
 
+class IndexFlags(InternalModel):
+    """Index flags the block's ``indexing`` setting turned ON for one field name.
+
+    Only ``True`` is ever stored: a flag is turn-on only (a mapping never loses a path), and the
+    field's creation-time capability floor stays beneath it as the default.
+    """
+
+    searchable: bool = False
+    filterable: bool = False
+    sortable: bool = False
+
+
 class BlockConfig(InternalModel):
     """Per-block governance of INSTANCE metadata versioning.
 
@@ -293,6 +297,16 @@ class BlockConfig(InternalModel):
     versioning_enabled: bool = True
     promotion_policy: PromotionPolicy = PydanticField(default_factory=PromotionPolicy)
     alias_policy: str | None = None
+    #: What the block applies to (see :mod:`domain.applies_to`): media types for an asset or
+    #: segment block, media types and purposes for a representation block, entity type ids for
+    #: an entity block. A block setting changed in place, outside the version, and it blocks no
+    #: write. Empty means every media type, and for an entity block means it defines the type.
+    applies_to: list[str] = PydanticField(default_factory=list)
+    #: Index flags turned on per field NAME (see :mod:`domain.indexing`). A block setting changed
+    #: in place and outside the version; turn-on only.
+    indexing: dict[str, IndexFlags] = PydanticField(default_factory=dict)
+    #: Index every loose key of an open block as one word-search blob. Off by default, in place.
+    loose_blob_index: bool = False
     #: Storage revision of this row, bumped by EVERY repository write to it and read as 0
     #: when the attribute is absent. It is what makes ``If-Match`` a conditional write
     #: rather than a compare: the route checks the ETag against what it read, and the
@@ -320,8 +334,20 @@ class Field(InternalModel):
     origin: Origin = Origin.TENANT
     owner_tenant_id: str | None = None
     display_name: str = ""
+    #: The display name in other languages, locale to text. ``display_name`` is the default
+    #: and the English text; a screen reads ``display_names[locale]`` first. Mutable, like
+    #: ``display_name`` (not a semantic attribute).
+    display_names: dict[str, str] = PydanticField(default_factory=dict)
+    #: For an ``enum`` field: the display name of each value in other languages,
+    #: ``{value: {locale: text}}``, so a screen shows ``Confirmed`` for ``human_confirmed`` from
+    #: the catalog and not from a code table. Only values the enum has. Mutable, like
+    #: ``display_names``.
+    value_names: dict[str, dict[str, str]] = PydanticField(default_factory=dict)
+    #: For a list of objects: the item keys a screen joins to draw one item, in order.
+    #: Mutable, like ``value_names`` (presentation, not semantics).
+    item_label: list[str] = PydanticField(default_factory=list)
     description: str = ""
-    unit: str | None = None
+    unit: FieldUnit | None = None
     constraints: dict[str, Any] = PydanticField(default_factory=dict)
     capability_floor: Capability = PydanticField(default_factory=Capability)
     immutable: bool = False
@@ -401,6 +427,8 @@ class BlockFieldReference(InternalModel):
     required: bool = False
     #: Narrow-only, and never capability flags.
     tightenings: dict[str, Any] = PydanticField(default_factory=dict)
+    #: Raw tag path that fills this field on a per-file block; ``None`` when not filled from tags.
+    source_tag: str | None = None
 
 
 class VariantOf(InternalModel):
@@ -420,8 +448,8 @@ class Block(InternalModel):
      :attr:`display_name` is a mutable label. There is no namespace rename —
      shipped code already treats it as identity.
 
-     :attr:`plane` is likewise immutable and intrinsic. Neither it nor a
-     mount's position appears in a sort key, which is the correction
+     :attr:`plane` is likewise immutable and intrinsic. It does not
+     appear in a sort key, which is the correction
      makes to ``(scope, grain)``.
     """
 
@@ -434,7 +462,7 @@ class Block(InternalModel):
     display_name: str = ""
     description: str = ""
     #: Which FAMILY this block serves: asset, entity, collection or relationship. All four
-    #: use the identical block / mount / profile machinery — the scope says which
+    #: use the identical block machinery — the scope says which
     #: family a route is serving, it does not fork the model.
     #:
     #: Typed rather than a bare ``str``, and that is a fix rather than a tidy-up: it was
@@ -446,11 +474,10 @@ class Block(InternalModel):
     #: namespace record, stores nothing, and is sealed against extension —
     #: nothing in the grant model refers to it.
     is_output_contract: bool = False
-    #: Slot name, or ``None`` for a sealed block. Defaults to ``"ext"`` for a
-    #: stored block and ``None`` when :attr:`is_output_contract`; an author may
-    #: seal any block explicitly by setting ``None``.
-    extension_slot: str | None = "ext"
     latest_major: int = 0
+    #: Per-block counter that rises on every publish. It is the revision the index reconcile
+    #: compares, so a minor is seen where only a new major used to be.
+    publish_seq: int = 0
     presentation: Presentation = PydanticField(default_factory=Presentation)
     #: Current revision of the display-name timeline (``NAMEREV#`` rows,
     #: shared_utilities.name_history). 1 at creation; a rename conditions on it.
@@ -477,17 +504,6 @@ class Block(InternalModel):
     #: wire (the serializers are key-by-key).
     revision: int = 0
 
-    @model_validator(mode="after")
-    def _output_contracts_are_sealed(self) -> Block:
-        """An output contract cannot carry an extension slot.
-
-        It stores nothing, so there is nowhere for a slot's contents to land;
-        an accepted-but-inert slot would read as configured extensibility.
-        """
-        if self.is_output_contract and self.extension_slot is not None:
-            object.__setattr__(self, "extension_slot", None)
-        return self
-
     def major_token(self, major: int) -> str:
         """This block's ``_block`` stamp token at ``major``."""
         return block_major_token(self.namespace, major)
@@ -511,6 +527,12 @@ class BlockVersion(InternalModel):
 
     block_id: str
     major: int
+    #: Minor and patch of the published row; both 0 on a draft and on the first row of a major.
+    minor: int = 0
+    patch: int = 0
+    #: The published version a draft started from, as ``MAJOR.MINOR.PATCH``; ``None`` for a
+    #: block's first draft.
+    base_version: str | None = None
     status: VersionStatus = VersionStatus.DRAFT
     fields: list[BlockFieldReference] = PydanticField(default_factory=list)
     #: Populated on publish. Empty in ``draft`` by construction.
@@ -540,10 +562,15 @@ class BlockVersion(InternalModel):
     #: that already exist with no version bump. Empty is the common case — an instance
     #: resolved only by id.
     key_policy: list[str] = PydanticField(default_factory=list)
+    #: Whether the block accepts keys it does not name (loose fields).
+    open: bool = False
     content_hash: str = ""
     published_at: str | None = None
     created_at: str = ""
     created_by: str = ""
+    #: Storage revision of a draft row, bumped by every write; the draft's ETag. 0 on a
+    #: published row, which is never rewritten.
+    revision: int = 0
 
     @model_validator(mode="after")
     def _field_names_are_unique_within_the_major(self) -> BlockVersion:
@@ -584,211 +611,24 @@ class BlockVersion(InternalModel):
         return self
 
     @property
+    def version(self) -> str | None:
+        """``MAJOR.MINOR.PATCH`` of a published row; ``None`` for the draft, which has no
+        number until publish picks the bump."""
+        if self.status is VersionStatus.DRAFT:
+            return None
+        return f"{self.major}.{self.minor}.{self.patch}"
+
+    @property
     def is_pinnable(self) -> bool:
-        """Whether a mount may **newly** pin this major.
+        """Whether new records may **newly** bind this major.
 
         ``deprecated`` is excluded, which is the entire difference between
-        deprecate and archive: a deprecated major still resolves for the mounts
-        that already pin it.
+        deprecate and archive: a deprecated major still resolves for the records
+        already written against it.
         """
         return self.status is VersionStatus.ACTIVE
 
     @property
     def is_resolvable(self) -> bool:
-        """Whether an existing mount pinning this major still resolves."""
+        """Whether a record already written against this major still resolves."""
         return self.status in (VersionStatus.ACTIVE, VersionStatus.DEPRECATED)
-
-
-class Mount(InternalModel):
-    """A block placed at a path, with a wrapper shape and tighten-only narrowing.
-
-    A mount narrows **data shape** only — cardinality, ``required``, an enum
-    narrowing — and may never tighten capability flags, because those
-    are keyed ``(blockId, fieldId)`` and collapse across mounts.
-
-    :attr:`revision` is monotonic and enters the compilation cache key.
-    That is not bookkeeping: the old key was
-    ``hash(sorted(profileIds) + sorted(blockId@major))``, which a new mount, a
-    moved path, a narrowed enum, a new ``required`` and a changed cardinality all
-    leave completely unchanged — so every asset carrying that profile set would
-    keep compiling to the pre-edit artifact.
-    """
-
-    mount_id: str
-    block_id: str
-    major: int
-    kind: MountKind = MountKind.PATH
-    path: str = ""
-    parent_block_id: str | None = None
-    slot_name: str | None = None
-    cardinality: Cardinality = Cardinality.ONE
-    purposes: list[str] = PydanticField(default_factory=list)
-    required: bool = False
-    tightenings: dict[str, Any] = PydanticField(default_factory=dict)
-    revision: int = 1
-
-    @model_validator(mode="after")
-    def _slot_mounts_bind_relatively(self) -> Mount:
-        """A slot mount names its parent and slot; a path mount names neither.
-
-        A slot mount's absolute path is derived per parent mount, so a
-        stored ``path`` on one would be a second, stale answer to a question the
-        parent already answers.
-        """
-        from domain.errors import SchemaValidationError
-
-        if self.kind is MountKind.SLOT:
-            if not self.parent_block_id or not self.slot_name:
-                raise SchemaValidationError(
-                    f"Slot mount {self.mount_id!r} must name both parentBlockId and "
-                    "slotName: a slot mount binds relatively and materialises at "
-                    "every mount of its parent.",
-                    field="parentBlockId",
-                )
-        elif self.parent_block_id or self.slot_name:
-            raise SchemaValidationError(
-                f"Path mount {self.mount_id!r} carries parentBlockId/slotName, which "
-                "belong to slot mounts only.",
-                field="kind",
-            )
-        return self
-
-    @property
-    def is_root(self) -> bool:
-        """Whether this mount compiles to ``allOf`` rather than a property.
-
-        The root mount contributes the block's properties to the instance's own
-        object, which is why it needs the ``allOf`` + root-closure shape rather
-        than a ``$ref`` under ``properties``.
-        """
-        return self.kind is MountKind.PATH and self.path == ""
-
-    def validate_against_block(self, block: Block) -> None:
-        """Check this mount's ``purposes`` against the block it places.
-
-        ``purposes`` narrows which renditions a representation block applies to
-        (``["proxy"]`` = proxies only; empty = every representation). It means nothing
-        for a block that does not describe a rendition, so it is refused there rather
-        than silently ignored. Each value must be a first-level representation purpose
-        from the shared vocabulary.
-
-        A method rather than a validator because a mount does not carry its block; it is
-        validated where both records are in hand.
-        """
-        from domain.errors import SchemaValidationError
-
-        from shared_utilities.purposes import PURPOSE_TYPE_VALUES
-
-        if not self.purposes:
-            return
-        if block.scope is not Scope.REPRESENTATION:
-            raise SchemaValidationError(
-                f"Mount {self.mount_id!r} declares purposes, but block "
-                f"{block.namespace!r} has scope {block.scope.value!r}. Purposes select "
-                "which renditions a representation-scope block applies to.",
-                field="purposes",
-            )
-        unknown = sorted(set(self.purposes) - PURPOSE_TYPE_VALUES)
-        if unknown:
-            raise SchemaValidationError(
-                f"Mount {self.mount_id!r} declares unknown purposes {unknown}. "
-                f"Allowed: {sorted(PURPOSE_TYPE_VALUES)}.",
-                field="purposes",
-            )
-        if len(set(self.purposes)) != len(self.purposes):
-            raise SchemaValidationError(
-                f"Mount {self.mount_id!r} lists a purpose more than once.",
-                field="purposes",
-            )
-
-
-class SchemaProfile(InternalModel):
-    """A composable set of mounts, applied to an instance via an axis value.
-
-    Media and editorial profiles are the same thing — that is the point of the
-    model. :attr:`revision` is monotonic and bumped on **any** edit, including
-    an edit to one of its mounts, and it enters the compilation digest so an
-    edit invalidates the compiled artifact by construction rather than by a
-    sweep.
-    """
-
-    profile_id: str
-    display_name: str = ""
-    axis_id: str | None = None
-    axis_value: str | None = None
-    assignment: Assignment = Assignment.DERIVED
-    origin: Origin = Origin.TENANT
-    owner_tenant_id: str | None = None
-    #: Which FAMILY this block serves: asset, entity, collection or relationship. All four
-    #: use the identical block / mount / profile machinery — the scope says which
-    #: family a route is serving, it does not fork the model.
-    #:
-    #: Typed rather than a bare ``str``, and that is a fix rather than a tidy-up: it was
-    #: ``str = "asset"``, never serialized and never validated, while
-    #: ``GOVERNED_PLANE_SCOPES`` sat declared and unused. So the vocabulary already
-    #: anticipated four families and a block could only ever actually be an asset one.
-    scope: Scope = Scope.ASSET
-    revision: int = 1
-    mounts: list[Mount] = PydanticField(default_factory=list)
-    created_at: str = ""
-    created_by: str = ""
-    updated_at: str = ""
-
-    @model_validator(mode="after")
-    def _an_axis_bound_profile_names_a_value(self) -> SchemaProfile:
-        """A profile bound to an axis must say which value selects it.
-
-        An axis with no value would be selected by nothing, which is
-        indistinguishable at read time from a profile that failed to resolve.
-        """
-        if self.axis_id and not self.axis_value:
-            from domain.errors import SchemaValidationError
-
-            raise SchemaValidationError(
-                f"Profile {self.profile_id!r} names axis {self.axis_id!r} but no "
-                "axisValue, so nothing would ever select it.",
-                field="axisValue",
-            )
-        return self
-
-
-class Axis(InternalModel):
-    """A dimension along which profiles are selected.
-
-    An :attr:`exclusive` axis carries exactly one value per instance and **must
-    always resolve**, because failing to resolve blocks ingestion — which is why
-    ``mediaFormat`` needs an ``unknown`` fallback rather than an error path.
-    Two profiles drawn from one exclusive axis is conflict class 6
-    (``SCHEMA-058``).
-    """
-
-    axis_id: str
-    display_name: str = ""
-    exclusive: bool = False
-    origin: Origin = Origin.TENANT
-    owner_tenant_id: str | None = None
-    assignment: Assignment = Assignment.DERIVED
-    #: Closed value set, when the axis has one. An exclusive axis with a closed
-    #: set must include its fallback value, or "always resolves" is untrue.
-    values: list[str] = PydanticField(default_factory=list)
-    fallback_value: str | None = None
-    created_at: str = ""
-    updated_at: str = ""
-
-    @model_validator(mode="after")
-    def _an_exclusive_axis_can_always_resolve(self) -> Axis:
-        """An exclusive axis's fallback must be one of its declared values.
-
-        Otherwise the fallback is a value nothing recognises, and the axis fails
-        to resolve in exactly the case the fallback exists to cover.
-        """
-        if self.fallback_value and self.values and self.fallback_value not in self.values:
-            from domain.errors import SchemaValidationError
-
-            raise SchemaValidationError(
-                f"Axis {self.axis_id!r} declares fallback {self.fallback_value!r}, "
-                f"which is not among its values {sorted(self.values)!r}. An "
-                "exclusive axis must always resolve or ingestion blocks.",
-                field="fallbackValue",
-            )
-        return self

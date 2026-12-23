@@ -98,6 +98,10 @@ conflict are `PIPE_NODE_RANGE_MIXED`, and a malformed range is `PIPE_NODE_RANGE_
 - A link may start only from an output port whose `fires_when` condition holds for the step's settings.
   Exclusive outcomes are exempt.
 - A Transform expression must parse and may not call a blocked function.
+- A lane writer (`update-asset-metadata`, segments grain, with `itemsSourcePath`) that has more than one
+  upstream step must have exactly one of them as its primary source. The writer reads its rows from the
+  primary source's output, so without that the rows came from whichever step sorted first. Several edges
+  from one step count as one source.
 - A Delay until a date and time must be readable.
 - A sub-pipeline composition may not form a cycle and each child must resolve.
 - A human-review output must match the node's Wait for Completion mode.
@@ -175,6 +179,7 @@ table.
 | `PIPE_036` | A node pinned to a retired version. |
 | `PIPE_037` | A step setting outside its bounds. |
 | `PIPE_039` | A link from an output port that does not fire for the step's settings. |
+| `PIPE_052` | A lane writer with an `itemsSourcePath` has several upstream steps and not exactly one primary source. |
 | `PIPE_VALIDATION_FAILED` | The `400` code of a save or validate call. The individual codes are in `details`. |
 | `PIPE_VALIDATION_INVALID_GRAPH`, `PIPE_VALIDATION_INVALID_CONNECTIONS` | Deploy fallback codes for a graph or connection error that has no code of its own. |
 | `PIPE_IDENTITY_REVIEW_MODE_INVALID` | `review_mode` is not `required`, `confidence` or `off`. |

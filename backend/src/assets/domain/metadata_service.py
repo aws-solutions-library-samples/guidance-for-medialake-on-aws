@@ -1,12 +1,12 @@
 """Schema-scoped, in-process metadata validation.
 
 A ``PATCH /assets/{id}/metadata`` body is schema-scoped — top-level keys are the
-applied schema/namespace ids whose fields are being patched. The Asset Service
-validates the patch **in-process** against the cached compiled JSON Schema for
-each applied schema's pinned MAJOR, recomputes ``compliance_status`` +
-``validation_errors``, persists per-namespace metadata, and returns 200 (compliant
-/ unvalidated) or 422 ``ASSET_VALIDATION_FAILED`` (non_compliant — change not
-persisted).
+namespaces whose fields are being patched. The Asset Service resolves each namespace's
+block (the namespace rule), merges the patch into the stored value, validates THAT value
+**in-process** against the cached compiled JSON Schema of the block's newest live major,
+recomputes ``compliance_status`` + ``validation_errors``, persists per-namespace metadata,
+and returns 200 (compliant / unvalidated) or 422 ``ASSET_VALIDATION_FAILED``
+(non_compliant — change not persisted). Nothing pins a major to an asset.
 
 Persistence is copy-on-write versioned: each namespace write appends
 an immutable ``MetaVersion`` (``META#NS#{ns}#VERSION#{n}``), repoints the
@@ -15,11 +15,8 @@ an immutable ``MetaVersion`` (``META#NS#{ns}#VERSION#{n}``), repoints the
 are unchanged. Pre-existing flat values are lazily migrated to ``VERSION#1`` on
 first touch.
 
-The compiled-schema fetch is a deferred seam (mirrors ``resolve_authz``): the
-Schema Service distributes a consumer-cached compiled JSON Schema; until that
-wiring lands, the default validator is permissive (writes are accepted and
-recorded as ``compliant`` when schemas are pinned, ``unvalidated`` when none are).
-Inject a real validator to exercise the 422 path.
+The validator is a required argument, like the write-mode resolver: there is no permissive
+default.
 """
 
 from __future__ import annotations
@@ -30,6 +27,7 @@ from typing import Any, Protocol
 
 from aws_lambda_powertools import Logger
 from domain.base_metadata import BASE_NAMESPACE, base_value, normalize_base_fields
+from domain.global_metadata import source_file_overlay
 from domain.metadata_enforcement import (
     MetadataGrantDenied,
     MetadataTooLarge,
@@ -40,18 +38,25 @@ from domain.metadata_enforcement import (
     editability_errors,
 )
 from domain.models import ComplianceStatus
+from domain.schema_validator import CompiledArtifact, capabilities_by_field_name
 
-from shared_utilities import provenance as provenance_contract
 from shared_utilities.metadata_gate import OUTCOME_PRODUCTION, resolve_gate_outcome
+from shared_utilities.namespace_governance import (
+    REPRESENTATION_SCOPE,
+    NamespaceNotGoverned,
+    NamespaceNoUsableMajor,
+    NamespaceWrongScope,
+    require_scope,
+)
+from shared_utilities.schema_client import SchemaUnavailableError
 from shared_utilities.time_utils import utc_iso
 
 logger = Logger(child=True)
 
 __all__ = [
     "MetadataValidator",
-    "PermissiveValidator",
+    "MetadataValidationFailed",
     "WriteModeResolver",
-    "SchemaBindingWriteModeResolver",
     "MetadataResult",
     "MetadataGrantDenied",
     "MetadataTooLarge",
@@ -61,7 +66,6 @@ __all__ = [
     "apply_metadata_patch",
     "MetadataVersionConflict",
     "record_system_namespace_write",
-    "record_migration_namespace_write",
     "repoint_production",
     "resolve_metadata_read",
     "project_version_record",
@@ -128,7 +132,9 @@ class NonVersionedDryRunRejected(Exception):
 class UnresolvedNamespaceReference(Exception):
     """A write targeted a namespace that is still a template placeholder.
 
-    Cross-resource references in a template body (``{{ref:schema.transcript.summary}}``) are rebound by the import engine to the id the Schema Service minted.
+    A cross-resource reference in a template body (``{{ref:schema.transcript.summary}}``)
+    is rebound by the import engine to the id the Schema Service minted (a block id). It
+    is never a namespace: a body names a namespace by the name its block claims.
     A body assembled by hand — or imported outside the package that declares the
     sibling resource — carries the token through unresolved, and the asset-whole
     plane has no namespace-record requirement to stop it: the write SUCCEEDS and
@@ -171,35 +177,38 @@ def assert_namespace_resolved(namespace: str) -> None:
         raise UnresolvedNamespaceReference(namespace)
 
 
-class MetadataValidator(Protocol):
-    """Validates a schema-scoped metadata patch against the asset's applied schemas."""
+class MetadataValidationFailed(Exception):
+    """A value written by a system writer failed its block (the route answers 422).
 
-    def validate(
-        self, applied_schemas: list[dict], patch: dict
-    ) -> tuple[ComplianceStatus, list[dict]]:
-        """Return (compliance_status, validation_errors[{field, rule, message}])."""
-        ...
-
-
-class PermissiveValidator:
-    """Default validator until the Schema Service compiled-cache is wired.
-
-    Marks the write ``unvalidated`` when the asset has no pinned schemas, else
-    ``compliant``. It never rejects — replace with a compiled-JSON-Schema
-    validator (Schema Service Model-B) to enable the 422 path.
+    Carries the field-level errors ``[{field, rule, message}]``; nothing was stored.
     """
+
+    def __init__(self, errors: list[dict]) -> None:
+        self.errors = errors
+        super().__init__("; ".join(str(e.get("message")) for e in errors))
+
+
+class MetadataValidator(Protocol):
+    """Validates the values a write will store against each namespace's block."""
 
     def validate(
         self,
-        applied_schemas: list[dict],
-        patch: dict,  # noqa: ARG002
-    ) -> tuple[ComplianceStatus, list[dict]]:
-        if not applied_schemas:
-            return ComplianceStatus.UNVALIDATED, []
-        return ComplianceStatus.COMPLIANT, []
+        bindings_by_namespace: dict[str, list[dict]],
+        values: dict,
+        *,
+        sent_keys: dict[str, frozenset[str]] | None = None,
+    ) -> tuple[ComplianceStatus, list[dict], dict[str, CompiledArtifact]]:
+        """Check ``values`` (namespace -> the merged value to store).
 
+        ``bindings_by_namespace[ns]`` is the namespace config's ``schema_bindings`` (the block
+        and the newest live major). ``sent_keys`` names, per namespace that already holds a
+        value, the keys the write sent: an error on another key is not this write's.
 
-_DEFAULT_VALIDATOR: MetadataValidator = PermissiveValidator()
+        Returns ``(compliance_status, validation_errors[{field, rule, message}], artifacts)``;
+        ``artifacts`` maps each checked namespace to the compiled artifact it was checked
+        against (its capability block and ``resolved_version``).
+        """
+        ...
 
 
 class WriteModeResolver(Protocol):
@@ -207,39 +216,14 @@ class WriteModeResolver(Protocol):
 
     Returns ``{"write_mode": "direct"|"gated"|"review", "confidence_threshold":
     float | None, "require_compliant": bool}``. Raising is treated as
-    *unresolvable* by the caller and fails closed to candidate. When the Schema
-    Service namespace-config endpoint lands (
-    ``GET /v1/schemas/namespaces/{ns}/config``), its client replaces the
-    default resolver under this same protocol.
+    one of the namespace rule's three refusals (:class:`NamespaceNotGoverned`,
+    :class:`NamespaceNoUsableMajor`, :class:`SchemaUnavailableError`); the write is refused and
+    nothing is stored. There is no default resolver: the caller passes the real one.
     """
 
     def resolve(self, applied_schemas: list[dict], namespace: str) -> dict:
-        """Return the gate config for one namespace."""
+        """Return the gate config for one namespace (``applied_schemas`` is unused: ``[]``)."""
         ...
-
-
-class SchemaBindingWriteModeResolver:
-    """Default resolver: reads gate config off the asset's pinned schema bindings.
-
-    A binding entry whose ``schema_id`` equals the namespace may carry
-    ``write_mode`` / ``confidence_threshold`` / ``require_compliant``. No
-    binding, or a binding without ``write_mode``, resolves to ``direct`` —
-    ungoverned namespaces keep today's behavior (fail-closed applies to
-    resolution ERRORS and unknown modes, never to the absence of governance).
-    """
-
-    def resolve(self, applied_schemas: list[dict], namespace: str) -> dict:
-        for binding in applied_schemas or []:
-            if isinstance(binding, dict) and binding.get("schema_id") == namespace:
-                return {
-                    "write_mode": binding.get("write_mode", "direct"),
-                    "confidence_threshold": binding.get("confidence_threshold"),
-                    "require_compliant": binding.get("require_compliant", True),
-                }
-        return {"write_mode": "direct"}
-
-
-_DEFAULT_WRITE_MODE_RESOLVER: WriteModeResolver = SchemaBindingWriteModeResolver()
 
 
 @dataclass
@@ -369,6 +353,7 @@ def project_version_record(row: dict) -> dict:
         "created_by_type": row.get("created_by_type"),
         "created_by_run_id": row.get("created_by_run_id"),
         "execution_id": row.get("execution_id"),
+        "block_version": row.get("block_version"),
         "provenance": row.get("provenance"),
         "confidence": float(row["confidence"]) if row.get("confidence") is not None else None,
         "created_at": row.get("created_at"),
@@ -417,6 +402,7 @@ def resolve_metadata_read(repo, *, tenant_id: str, asset_id: str) -> dict | None
             "version_count": 0,
             "candidate_version": None,
             "provenance": None,
+            "block_version": None,
             "updated_at": None,
             "compliance_status": asset_compliance
             if ns in pinned
@@ -445,6 +431,7 @@ def resolve_metadata_read(repo, *, tenant_id: str, asset_id: str) -> dict | None
                 record = repo.get_meta_version(tenant_id, asset_id, ns, int(provenance_version))
                 if record is not None:
                     projected = project_version_record(record)
+                    entry["block_version"] = projected["block_version"]
                     entry["provenance"] = {
                         k: projected[k] for k in _PROVENANCE_FIELDS if projected.get(k) is not None
                     }
@@ -454,6 +441,19 @@ def resolve_metadata_read(repo, *, tenant_id: str, asset_id: str) -> dict | None
                         "production" if production is not None else "candidate"
                     )
         namespaces.append(entry)
+
+    # The source file's named values: the asset's global namespaces, a view of the file's tag
+    # rows (never a second copy). A namespace the file fills is the file's, whatever the
+    # mirror holds under that name.
+    global_metadata, global_namespaces = source_file_overlay(
+        repo, tenant_id=tenant_id, asset_id=asset_id, core=core
+    )
+    if global_namespaces:
+        namespaces = sorted(
+            [n for n in namespaces if n["namespace"] not in global_metadata] + global_namespaces,
+            key=lambda n: n["namespace"],
+        )
+        mirror = {**mirror, **global_metadata}
 
     return {
         "metadata": mirror,
@@ -529,12 +529,61 @@ def diff_namespace_versions(
     }
 
 
-def _resolve_gate_cfg(resolver: WriteModeResolver, core: dict, namespace: str) -> dict:
-    """Resolve a namespace's gate config; resolution errors fail closed."""
+def _resolve_gate_cfg(resolver: WriteModeResolver, namespace: str) -> dict:
+    """Resolve a namespace's gate config under the namespace rule.
+
+    The refusals pass through untouched (422 no block, 422 no usable major, 503 service
+    unavailable). Any other exception from a resolver is an unreadable answer and becomes the
+    503; a failed resolve never becomes a candidate write.
+
+    An asset-level write to a namespace whose block is scope ``representation`` (a per-file
+    namespace such as ``embedded.exif``) is refused 422 ``METADATA_NAMESPACE_WRONG_SCOPE``.
+    """
     try:
-        return resolver.resolve(core.get("schemas", []), namespace) or {}
-    except Exception:  # unresolvable config → fail closed to candidate
-        return {"write_mode": None}
+        config = resolver.resolve([], namespace) or {}
+    except (
+        NamespaceNotGoverned,
+        NamespaceNoUsableMajor,
+        NamespaceWrongScope,
+        SchemaUnavailableError,
+    ):
+        raise
+    except Exception as exc:
+        logger.warning("Namespace config resolver failed", exc_info=True)
+        raise SchemaUnavailableError(
+            f"The namespace config of '{namespace}' could not be resolved: {type(exc).__name__}"
+        ) from exc
+    require_scope(namespace, config, refused=REPRESENTATION_SCOPE)
+    return config
+
+
+def _bindings_of(gate_cfgs: dict[str, dict]) -> dict[str, list[dict]]:
+    """Namespace -> the block binding its resolved config names (empty when none)."""
+    return {ns: list(cfg.get("schema_bindings") or []) for ns, cfg in gate_cfgs.items()}
+
+
+def _merged_values(patch: dict, base: dict) -> dict:
+    """Each patched namespace's value as it will be stored: the patch merged into ``base``."""
+    return {
+        namespace: (
+            {**(base.get(namespace) or {}), **fields} if isinstance(fields, dict) else fields
+        )
+        for namespace, fields in patch.items()
+    }
+
+
+def _block_versions(artifacts: dict[str, CompiledArtifact]) -> dict[str, str]:
+    """Namespace -> the full version of the artifact its value was checked against."""
+    return {ns: a.resolved_version for ns, a in artifacts.items() if a.resolved_version}
+
+
+def _sent_keys(patch: dict, base: dict) -> dict[str, frozenset[str]]:
+    """For a namespace that already holds an object value, the keys the patch sent."""
+    return {
+        namespace: frozenset(fields)
+        for namespace, fields in patch.items()
+        if isinstance(fields, dict) and isinstance(base.get(namespace), dict)
+    }
 
 
 def _versioning_disabled(gate_cfg: dict) -> bool:
@@ -622,12 +671,12 @@ def _write_namespace_version(
     mirror_core_updates: dict | None = None,
     expected_production: int | None = None,
     observed: dict | None = None,
+    block_version: str | None = None,
 ) -> tuple[int, str, str]:
     """The ONE versioned-write core: migrate → gate → append → alias.
 
     Shared by the user path (``apply_metadata_patch``), the system path
-    (``record_system_namespace_write``) and the migration path
-    (``record_migration_namespace_write``) so migration/gate/append logic
+    (``record_system_namespace_write``) so gate/append logic
     cannot drift. Stamps run provenance (``created_by_run_id`` / the ``provenance``
     stamp / ``confidence``) when the writer reports it; ``confidence`` also feeds the
     gate. ``force_candidate`` is the trust-boundary override: an
@@ -653,6 +702,9 @@ def _write_namespace_version(
     before anything is appended, and the alias move is conditioned on it, so a
     concurrent write cannot be overwritten with a value merged from older data.
     ``observed``, when given, receives ``from_version`` (production before this write).
+
+    ``block_version`` is the full ``MAJOR.MINOR.PATCH`` of the block artifact the value was
+    checked against. It is stored beside the value (never inside it) as ``block_version``.
     """
     if forced_outcome is not None:
         # Migration write — bypass the write-mode gate entirely.
@@ -701,6 +753,8 @@ def _write_namespace_version(
         "created_by_type": (created_by_type if created_by_type in VALID_ACTOR_TYPES else "user"),
         "created_at": now,
     }
+    if block_version:
+        record["block_version"] = block_version
     if run_id is not None:
         record["created_by_run_id"] = run_id
     # The producing pipeline EXECUTION, stamped so a reader can attribute the
@@ -829,7 +883,8 @@ def record_system_namespace_write(
     execution_id: str | None = None,
     provenance: dict | None = None,
     confidence: float | None = None,
-    write_mode_resolver: WriteModeResolver | None = None,
+    write_mode_resolver: WriteModeResolver,
+    validator: MetadataValidator,
     force_candidate: bool = False,
     write_mode_override: str | None = None,
     override_grants: Callable[[], list[Any]] | None = None,
@@ -852,27 +907,31 @@ def record_system_namespace_write(
     :func:`~domain.metadata_enforcement.authorize_write_mode_override`: tightening
     is free, loosening needs the caller's ``promote`` grant, read through
     ``override_grants`` (no reader means no loosening). Unknown values are
-    ignored in favor of the namespace default, and an unresolvable namespace
-    config takes no override at all, so the write stays held.
+    ignored in favor of the namespace default.
 
     Returns ``{"namespace", "version", "state", "compliance_status",
     "effective_write_mode", "gate_reason"}`` — ``compliance_status`` is the
     core's current value so callers can stamp events without a second core
     read.
 
+    The value is checked against the namespace's block (newest live major, from the resolved
+    config) before anything is written.
+
     Raises:
         ValueError: asset core not found ("not found" — callers skip/404).
+        MetadataValidationFailed: the value breaks the block (422); nothing is written.
         WriteModeOverrideDenied: a loosening override without ``promote``
             (403); nothing is written.
         MetadataTooLarge: the value or the resulting mirror exceeds its budget
             (413); nothing is written.
     """
-    resolver = write_mode_resolver or _DEFAULT_WRITE_MODE_RESOLVER
+    resolver = write_mode_resolver
     # Before the core read, so a placeholder namespace is refused on a missing asset
     # too — the two failures have different fixes and must not mask each other.
     assert_namespace_resolved(namespace)
     if namespace == BASE_NAMESPACE:
-        # The fixed model: BaseMetadataInvalid (a ValueError) is answered 422 by the route.
+        # Normalization only (tag case, limits): BaseMetadataInvalid (a ValueError) is
+        # answered 422 by the route. The block checks the keys.
         value = normalize_base_fields(value)
     core = repo.find_meta_core(tenant_id, asset_id)
     if core is None:
@@ -883,9 +942,16 @@ def record_system_namespace_write(
         # erase the asset's tags (descriptive.base holds both).
         value = {**base_value(core), **value}
 
-    gate_cfg = _resolve_gate_cfg(resolver, core, namespace)
-    # A degraded config (write_mode None) already fails closed to candidate; an
-    # override must not lift that, so it is not consulted at all.
+    gate_cfg = _resolve_gate_cfg(resolver, namespace)
+    # A system write REPLACES the value, so the value checked is the value given, whole.
+    _status, errors, artifacts = validator.validate(
+        _bindings_of({namespace: gate_cfg}), {namespace: value}
+    )
+    if errors:
+        raise MetadataValidationFailed(errors)
+    block_version = _block_versions(artifacts).get(namespace)
+    # A config with no write mode already fails closed to candidate; an override must not
+    # lift that, so it is not consulted at all.
     if gate_cfg.get("write_mode") is not None:
         effective_override = authorize_write_mode_override(
             write_mode_override,
@@ -954,6 +1020,7 @@ def record_system_namespace_write(
         force_candidate=force_candidate,
         mirror_core_updates=core_updates,
         observed=observed,
+        block_version=block_version,
     )
 
     if outcome == OUTCOME_PRODUCTION and not _conditional_repo(repo):
@@ -986,134 +1053,6 @@ def record_system_namespace_write(
         "versioned": True,
         # Present only when a newer version replaced this one before its alias moved.
         **({"superseded": True} if advance == ADVANCE_SUPERSEDED else {}),
-    }
-
-
-def record_migration_namespace_write(
-    repo,
-    *,
-    tenant_id: str,
-    asset_id: str,
-    namespace: str,
-    value,
-    principal: str,
-    migration_id: str,
-) -> dict:
-    """Versioned migration write — a system write with the gate BYPASSED.
-
-    A schema migration re-writes existing metadata to conform to a new major.
-    Its values were already validated against the migration's PINNED compiled
-    artifact by the caller (the internal batch route), so this reuses the exact
-    version/alias mechanics of ``record_system_namespace_write`` but:
-
-    * **bypasses the write-mode gate** (``forced_outcome=production``): the write
-      always lands production regardless of the namespace's write mode —
-      ``resolve_gate_outcome`` is never consulted;
-    * is **system-attributed** to the migration's initiating principal
-      (``principal`` = the migration record's initiator), with ``migration_id``
-      stamped onto the version's provenance for audit continuity.
-
-    Non-versioned namespaces degrade to a simple mirror write, same as the
-    system path (a migration write is never a dry-run).
-
-    Returns the same shape as ``record_system_namespace_write``. Raises
-    ``ValueError`` when the asset core is absent (caller records a per-asset
-    failure and continues the batch).
-    """
-    core = repo.find_meta_core(tenant_id, asset_id)
-    if core is None:
-        raise ValueError(f"Asset {asset_id} not found")
-    assert_metadata_fits(core, {namespace: value})
-
-    now = utc_iso()
-    metadata = dict(core.get("metadata") or {})
-
-    # The migration write bypasses the gate; gate_cfg is only consulted for the
-    # versioning-enabled flag (a structural namespace property, not a gate
-    # decision). Resolve it WITHOUT a WriteModeResolver so no gate/resolver call
-    # is made on this path (gate not consulted).
-    versioning_enabled = (
-        (core.get("metadata_config") or {}).get(namespace, {}).get("versioning_enabled", True)
-    )
-
-    core_updates = {"updated_by": principal, "updated_at": now}
-    if versioning_enabled is False:
-        _write_mirror(
-            repo,
-            tenant_id=tenant_id,
-            asset_id=asset_id,
-            mirror={namespace: value},
-            metadata=metadata,
-            core_updates=core_updates,
-        )
-        return {
-            "namespace": namespace,
-            "version": None,
-            "state": "production",
-            "compliance_status": core.get("compliance_status", "unvalidated"),
-            "effective_write_mode": "migration_bypass",
-            "gate_reason": "migration_non_versioned_simple_write",
-            "versioned": False,
-            "migration_id": migration_id,
-        }
-
-    next_n, outcome, advance = _write_namespace_version(
-        repo,
-        tenant_id=tenant_id,
-        asset_id=asset_id,
-        namespace=namespace,
-        new_value=value,
-        core=core,
-        metadata=metadata,
-        now=now,
-        created_by=principal,
-        mirror_core_updates=core_updates,
-        gate_cfg={},
-        compliance_for_gate=core.get("compliance_status", "unvalidated"),
-        # Migration writes are performed by platform machinery on the
-        # initiator's behalf: created_by stays the initiating principal (audit
-        # continuity), the TYPE records what actually wrote.
-        created_by_type="service",
-        run_id=None,
-        # A migration is platform machinery acting for the initiator: origin
-        # system, actor the migration service; no model contributed.
-        provenance=provenance_contract.stamp(
-            origin=provenance_contract.ORIGIN_SYSTEM,
-            actor=provenance_contract.ref("service", "schema-migration"),
-            written_at=utc_iso(),
-        ),
-        confidence=None,
-        force_candidate=False,
-        forced_outcome=OUTCOME_PRODUCTION,
-    )
-
-    # Gate-bypassed migration write always lands production → advance the mirror
-    # (inside the alias transaction with the DynamoDB repository).
-    if not _conditional_repo(repo):
-        _write_mirror(
-            repo,
-            tenant_id=tenant_id,
-            asset_id=asset_id,
-            mirror={namespace: value},
-            metadata=metadata,
-            core_updates=core_updates,
-        )
-
-    return {
-        "namespace": namespace,
-        "version": next_n,
-        "state": outcome,
-        "compliance_status": core.get("compliance_status", "unvalidated"),
-        "effective_write_mode": "migration_bypass",
-        "gate_reason": (
-            "superseded_by_newer_version"
-            if advance == ADVANCE_SUPERSEDED
-            else "migration_gate_bypass"
-        ),
-        "versioned": True,
-        # Present only when a newer version replaced this one before its alias moved.
-        **({"superseded": True} if advance == ADVANCE_SUPERSEDED else {}),
-        "migration_id": migration_id,
     }
 
 
@@ -1218,29 +1157,31 @@ def apply_metadata_patch(
     patch: dict,
     user_id: str,
     created_by_type: str = "user",
-    validator: MetadataValidator | None = None,
-    write_mode_resolver: WriteModeResolver | None = None,
+    validator: MetadataValidator,
+    write_mode_resolver: WriteModeResolver,
     grants: list[Any] | None = None,
     resource_tenant_id: str | None = None,
     grant_tenant_id: str | None = None,
-    capabilities_by_namespace: dict[str, dict] | None = None,
     scope: str = "asset",
     expected_versions: dict[str, int] | None = None,
 ) -> MetadataResult:
     """Validate + persist a schema-scoped metadata patch (versioned, gate-aware).
 
-    Enforcement order, server-side, per-write-form: **validate →
-    editability → grants → gate**.
+    Enforcement order, server-side: **grants → namespace rule → validate →
+    editability → size → gate**.
 
-    * **validate**: the compiled-schema ``validator`` runs first; a
-      NON_COMPLIANT patch returns 422 with field-level errors, nothing persists.
-    * **editability**: any patched field the compiled artifact marks
-      ``editable=false`` (from ``capabilities_by_namespace``) is a field-level
-      422 — floors are unoverridable, dry-run included.
     * **grants**: the principal must hold the ``write`` grant for
       each patched namespace (shared matcher, tenant-bound); otherwise
       :class:`MetadataGrantDenied` (the route maps it to 403). No grant list
-      supplied (legacy/tests) skips the grant step.
+      supplied (legacy/tests) skips the grant step. First, so a caller without the
+      grant learns nothing about a namespace.
+    * **namespace rule**: every namespace's block config resolves (422 / 503).
+    * **validate**: the patch is merged into the stored value and THAT value is checked
+      against the block's newest live major; a NON_COMPLIANT result returns 422 with
+      field-level errors, nothing persists. A failure on a key the patch did not send is
+      not reported.
+    * **editability**: any patched field the artifact just checked marks
+      ``editable=false`` is a field-level 422 — floors are unoverridable, dry-run included.
     * **gate**: the shared write-mode gate routes each namespace to production
       or candidate; ``versioningEnabled=false`` degrades to a simple mirror
       write (no MetaVersion/alias) — a dry-run against such a namespace is
@@ -1253,8 +1194,9 @@ def apply_metadata_patch(
     update the ``META#CORE.metadata`` mirror (dual-home invariant — no API
     break); ``candidate`` outcomes park the version under the ``candidate``
     alias and leave production AND the mirror untouched, so production readers
-    never see candidate data. Resolution errors and unknown modes fail closed
-    to candidate; the absence of governance resolves to ``direct``.
+    never see candidate data. An unknown mode fails closed
+    to candidate. A namespace with no block, or no usable major, is refused 422, and an
+    unavailable schema service 503, before anything is written.
 
     The merge base is the mirror, so fields written by direct-merge writers
     (technical worker) are absorbed into the new version, never dropped.
@@ -1267,8 +1209,8 @@ def apply_metadata_patch(
     NOTHING is persisted (no versions, no aliases, no mirror) and
     ``updated_core`` is None (route returns 422).
 
-    ``descriptive.base`` (description and tags) is checked against its fixed model
-    (:mod:`domain.base_metadata`) and normalized, whatever is pinned. A namespace in
+    ``descriptive.base`` (description and tags) is normalized (:mod:`domain.base_metadata`) and
+    then checked by its block like any namespace. A namespace in
     ``expected_versions`` is written only if its production version is still the
     one given (:class:`MetadataVersionConflict` otherwise). Each result entry
     carries ``from_version``, the production version before the write.
@@ -1279,8 +1221,7 @@ def apply_metadata_patch(
         MetadataTooLarge: a merged value or the resulting mirror exceeds its
             budget (413); nothing is written.
     """
-    validator = validator or _DEFAULT_VALIDATOR
-    resolver = write_mode_resolver or _DEFAULT_WRITE_MODE_RESOLVER
+    resolver = write_mode_resolver
     # Every targeted namespace must be a real name, not an unresolved
     # template placeholder. Ahead of validation because a placeholder namespace
     # validates clean (no applied schema matches it, so there is nothing to check)
@@ -1291,7 +1232,8 @@ def apply_metadata_patch(
     if core is None:
         raise ValueError(f"Asset {asset_id} not found")
 
-    # 1a. The asset's own base metadata has a fixed model; nothing pins it.
+    # 0. The asset's base metadata is normalized (tag case, limits) before anything else; a
+    #    value that cannot be normalized is a 422 and needs no namespace lookup.
     if BASE_NAMESPACE in patch:
         try:
             patch = {**patch, BASE_NAMESPACE: normalize_base_fields(patch[BASE_NAMESPACE])}
@@ -1302,24 +1244,9 @@ def apply_metadata_patch(
                 updated_core=None,
             )
 
-    # 1. VALIDATE — compiled-schema validation. 422, nothing persists.
-    status, errors = validator.validate(core.get("schemas", []), patch)
-    if status == ComplianceStatus.NON_COMPLIANT:
-        return MetadataResult(compliance_status=status, validation_errors=errors, updated_core=None)
-
-    # 2. EDITABILITY — field-level editable=false rejection. Floors
-    #    are unoverridable; a locked field is a 422 exactly like validation.
-    edit_errors = editability_errors(capabilities_by_namespace or {}, patch)
-    if edit_errors:
-        return MetadataResult(
-            compliance_status=ComplianceStatus.NON_COMPLIANT,
-            validation_errors=edit_errors,
-            updated_core=None,
-        )
-
-    # 3. GRANTS — the principal must hold the write grant for every namespace
-    #    Raises MetadataGrantDenied → 403 (nothing persists). A
-    #    None grants list (legacy/tests) skips this step.
+    # 1. GRANTS — the principal must hold the write grant for every namespace.
+    #    Raises MetadataGrantDenied → 403 (nothing persists). A None grants list
+    #    (legacy/tests) skips this step.
     if grants is not None:
         for namespace in patch:
             assert_write_grant(
@@ -1331,20 +1258,37 @@ def apply_metadata_patch(
                 action="write",
             )
 
+    # 2. NAMESPACE RULE — resolve every namespace's gate config before the first write, so a
+    #    namespace with no block, no usable major, or an unreachable schema service refuses the
+    #    whole patch (422/503) and leaves every namespace unwritten.
+    gate_cfgs = {namespace: _resolve_gate_cfg(resolver, namespace) for namespace in patch}
+
+    # 3. VALIDATE — the value that will be stored, against the block of the resolved major.
+    #    422, nothing persists.
+    merge_base = dict(core.get("metadata") or {})
+    merged = _merged_values(patch, merge_base)
+    status, errors, artifacts = validator.validate(
+        _bindings_of(gate_cfgs), merged, sent_keys=_sent_keys(patch, merge_base)
+    )
+    if status == ComplianceStatus.NON_COMPLIANT:
+        return MetadataResult(compliance_status=status, validation_errors=errors, updated_core=None)
+
+    # 3a. EDITABILITY — field-level editable=false rejection, read off the artifact just
+    #     checked. Floors are unoverridable; a locked field is a 422 exactly like validation.
+    block_versions = _block_versions(artifacts)
+    edit_errors = editability_errors(
+        {ns: capabilities_by_field_name(a.compiled_schema) for ns, a in artifacts.items()}, patch
+    )
+    if edit_errors:
+        return MetadataResult(
+            compliance_status=ComplianceStatus.NON_COMPLIANT,
+            validation_errors=edit_errors,
+            updated_core=None,
+        )
+
     # 3b. SIZE — every merged value, and the mirror they produce together, must
     #     fit before any namespace is written (MetadataTooLarge → 413).
-    merge_base = dict(core.get("metadata") or {})
-    assert_metadata_fits(
-        core,
-        {
-            namespace: (
-                {**(merge_base.get(namespace) or {}), **fields}
-                if isinstance(fields, dict)
-                else fields
-            )
-            for namespace, fields in patch.items()
-        },
-    )
+    assert_metadata_fits(core, merged)
 
     now = utc_iso()
     metadata = dict(core.get("metadata") or {})
@@ -1357,7 +1301,7 @@ def apply_metadata_patch(
     simple_mirror: dict = {}
 
     for namespace, fields in patch.items():
-        gate_cfg = _resolve_gate_cfg(resolver, core, namespace)
+        gate_cfg = gate_cfgs[namespace]
         base = metadata.get(namespace)
         new_value = {**(base or {}), **fields} if isinstance(fields, dict) else fields
 
@@ -1404,6 +1348,7 @@ def apply_metadata_patch(
             mirror_core_updates={"updated_by": user_id, "updated_at": now},
             expected_production=(expected_versions or {}).get(namespace),
             observed=observed,
+            block_version=block_versions.get(namespace),
         )
         superseded = advance == ADVANCE_SUPERSEDED
         if outcome == OUTCOME_PRODUCTION and not superseded:

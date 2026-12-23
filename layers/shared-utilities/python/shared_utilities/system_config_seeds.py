@@ -101,22 +101,23 @@ def _write_delegation(ctx: SeedContext, capability: str, posture: str) -> None:
 # Tenant CONFIG record (PER_TENANT) — the always-a-tenant contract row.
 # ---------------------------------------------------------------------------
 
-#: Feature-flag catalog new tenants inherit. This is the platform-plane "tenant
-#: defaults" (see config repository ``update_system_settings`` docstring). The
-#: ``default`` tenant is seeded with the same catalog by the deploy CR.
+#: Tenant settings catalog new tenants inherit, stored in the ``settings`` map of the tenant's
+#: config row. This is the platform-plane "tenant defaults" (see config repository
+#: ``update_system_settings`` docstring). The ``default`` tenant is seeded with the same
+#: catalog by the deploy CR.
 #:
 #: Kept in lock-step with the authoritative domain model
-#: ``tenants.domain.models.TenantFeatures`` (tenant capabilities and settings; guarded by
+#: ``tenants.domain.models.TenantSettings`` (guarded by
 #: ``backend/tests/tenants/test_seed_provider_hydration.py``). ``ai_tagging`` /
 #: ``video_transcription`` were removed from that model (they are *workflows*,
-#: not tenant features — see ``tenants.api.models.TenantFeatureFlags``) and must
-#: NOT be seeded here: a force reconcile would otherwise push dead flags onto
-#: every tenant.
-DEFAULT_FEATURE_FLAGS: dict[str, bool | int] = {
-    "semantic_search": True,
-    "workflow_canvas": True,
-    "api_keys": True,
-    "onboarding_enabled": True,
+#: not tenant settings — see ``tenants.api.models.TenantSettingsValues``), and so were
+#: ``semantic_search`` / ``workflow_canvas`` / ``onboarding_enabled`` (nothing read
+#: them). None of these may be seeded here: a force reconcile would otherwise push
+#: dead settings onto every tenant.
+DEFAULT_TENANT_SETTINGS: dict[str, bool | int] = {
+    # ``api_keys_enabled``. The custom authorizer reads it straight from the tenant row
+    # (``shared_utilities.tenant_settings``): keep the key in step with it.
+    "api_keys_enabled": True,
     # ``collections.tenant_wide_grants_enabled``. Auth's authorizer and the WebSocket check read
     # it straight from the tenant row (``shared_utilities.tenant_settings``): keep the key in
     # step with it. Collections reads it through ``GET /tenants/{id}/settings``.
@@ -124,6 +125,17 @@ DEFAULT_FEATURE_FLAGS: dict[str, bool | int] = {
     # ``collections.max_per_tenant``: the soft quota on collections, an integer (not a switch).
     # Collections reads it through ``GET /tenants/{id}/settings``.
     "collections_max_per_tenant": 100_000,
+    # ``pipelines.max_items_per_state_change`` (1 to 500) and
+    # ``pipelines.max_notification_recipients`` (1 to 200): the per-step ceilings of the
+    # pipeline service nodes, read through ``GET /tenants/{id}/settings``.
+    "pipeline_max_items_per_state_change": 100,
+    "pipeline_max_notification_recipients": 50,
+    # ``pipelines.share_links_enabled`` (off), ``max_share_link_hours`` (1 to 8760),
+    # ``max_generations_per_run`` (1 to 50) and ``max_vision_items_per_step`` (1 to 1000).
+    "pipeline_share_links_enabled": False,
+    "pipeline_max_share_link_hours": 168,
+    "pipeline_max_generations_per_run": 5,
+    "pipeline_max_vision_items_per_step": 100,
 }
 
 #: Default tenant resource limits.
@@ -143,11 +155,11 @@ DEFAULT_TENANT_NAME = "Default Organization"
 
 @dataclass(frozen=True)
 class TenantConfigSeedProvider:
-    """Seeds the tenant CONFIG row (feature flags + limits + branding scaffold).
+    """Seeds the tenant CONFIG row (settings + limits + branding scaffold).
 
     PER_TENANT: writes ``TENANT#{tenant_id} / CONFIG``. For a brand-new tenant the
     tenants service already writes the CONFIG row from the create request; this
-    provider BACKFILLS the platform-default feature flags and limits when absent
+    provider BACKFILLS the platform-default settings and limits when absent
     (create-only) so a tenant that was created without them still inherits the
     platform catalog, and force-upserts the status on reconcile — never clobbering
     a tenant admin's own flag edits (each flag is set with ``if_not_exists`` when
@@ -166,7 +178,7 @@ class TenantConfigSeedProvider:
         # ``_write_delegation``), so a posture-default change cannot affect an
         # existing tenant and folding it in would only trigger no-op reconciles.
         return {
-            "feature_flags": DEFAULT_FEATURE_FLAGS,
+            "settings": DEFAULT_TENANT_SETTINGS,
             "limits": DEFAULT_LIMITS,
         }
 
@@ -196,7 +208,7 @@ class TenantConfigSeedProvider:
                     "#n = if_not_exists(#n, :name), "
                     "#s = if_not_exists(#s, :active), "
                     "is_default = if_not_exists(is_default, :isdef), "
-                    "feature_flags = if_not_exists(feature_flags, :empty), "
+                    "settings = if_not_exists(settings, :empty), "
                     "limits = if_not_exists(limits, :empty), "
                     "branding = if_not_exists(branding, :br), "
                     "created_at = if_not_exists(created_at, :now), "
@@ -217,9 +229,9 @@ class TenantConfigSeedProvider:
             # Reconcile step 2: backfill each default flag/limit MEMBER only when
             # absent, so a newly shipped default lands on already-provisioned
             # tenants while any tenant-set value is preserved. This is the whole
-            # point of a force reconcile — a change to DEFAULT_FEATURE_FLAGS /
+            # point of a force reconcile — a change to DEFAULT_TENANT_SETTINGS /
             # DEFAULT_LIMITS must reach existing tenants.
-            self._backfill_map_members(table, key, "feature_flags", DEFAULT_FEATURE_FLAGS)
+            self._backfill_map_members(table, key, "settings", DEFAULT_TENANT_SETTINGS)
             self._backfill_map_members(table, key, "limits", DEFAULT_LIMITS)
         else:
             item = {
@@ -229,7 +241,7 @@ class TenantConfigSeedProvider:
                 "name": name,
                 "status": "active",
                 "is_default": ctx.is_default,
-                "feature_flags": dict(DEFAULT_FEATURE_FLAGS),
+                "settings": dict(DEFAULT_TENANT_SETTINGS),
                 "limits": dict(DEFAULT_LIMITS),
                 "branding": {},
                 "created_at": now,
@@ -249,13 +261,13 @@ class TenantConfigSeedProvider:
                 table.update_item(
                     Key=key,
                     UpdateExpression=(
-                        "SET feature_flags = if_not_exists(feature_flags, :empty), "
+                        "SET settings = if_not_exists(settings, :empty), "
                         "limits = if_not_exists(limits, :empty), "
                         "branding = if_not_exists(branding, :br)"
                     ),
                     ExpressionAttributeValues={":empty": {}, ":br": {}},
                 )
-                self._backfill_map_members(table, key, "feature_flags", DEFAULT_FEATURE_FLAGS)
+                self._backfill_map_members(table, key, "settings", DEFAULT_TENANT_SETTINGS)
                 self._backfill_map_members(table, key, "limits", DEFAULT_LIMITS)
 
         # Platform-controlled postures for the tenant-config capabilities. These

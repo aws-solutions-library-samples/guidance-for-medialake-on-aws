@@ -27,22 +27,25 @@ apply on top of the permission are described in [overview](overview.md#interface
 
 **Source:** `backend/src/audit/api/` (AST-extracted; regenerate with `tools/knowledge/gen_api_docs.py`). Routes are grouped by top-level resource. Wire bodies use camelCase (`BaseRequest` `to_camel` aliases). A **standard envelope** response calls `json_response`; **delegated/direct** means the route returns another handler/helper or a raw response and the displayed expression is the authoritative implementation — it is not assumed to use the envelope.
 
-### `/audit`
+### `/activity`
 
 | Method | Path | Purpose | Input | Response |
 |---|---|---|---|---|
-| GET | `/audit` | List audit events with optional filters (FGAC-scoped). | query: `tenantId`, `severity`, `cursor`, `eventType`, `actor`, `performedBy`, `createdAfter`, `createdBefore`, `platformScope` | defined by return path; delegated/direct |
-| GET | `/audit/<event_id>` | Get a single audit event by ID. | path: `event_id`<br>query: `tenantId` | 200; standard envelope |
+| GET | `/activity` | List activity events with optional filters (FGAC-scoped). | query: `source`, `severity`, `q`, `cursor`, `detailType`, `eventType`, `actorId`, `actorType`, `actionType`, `resourceType`, `resourceId`, `createdAfter`, `createdBefore`, `includeAuthDecisions` | defined by return path; delegated/direct |
+| GET | `/activity/<event_id>` | Get a single activity event by ID. | path: `event_id` | 200; standard envelope |
+| POST | `/activity/export` | Start an export of up to 50k filtered rows (CSV or NDJSON). | none | 202; standard envelope |
+| GET | `/activity/export/<job_id>` | Status of one export job; a complete job carries a fresh download URL. | path: `job_id` | 200; standard envelope |
+| GET | `/activity/facets` | Facet buckets for the filter dropdowns, under the same scope and filters. | query: `source`, `severity`, `q`, `cursor`, `detailType`, `eventType`, `actorId`, `actorType`, `actionType`, `resourceType`, `resourceId`, `createdAfter`, `createdBefore`, `includeAuthDecisions` | 200; standard envelope |
 
 <details>
-<summary><code>GET /audit</code> — request/response example</summary>
+<summary><code>GET /activity</code> — request/response example</summary>
 
 Source: `backend/src/audit/api/routes/list_events.py`
 
 **Request**
 
 ```http
-GET /audit?tenantId=<tenantId>&severity=<severity>&cursor=<cursor>&eventType=<eventType>&actor=<actor>&performedBy=<performedBy>&createdAfter=<createdAfter>&createdBefore=<createdBefore>&platformScope=<platformScope> HTTP/1.1
+GET /activity?source=<source>&severity=<severity>&q=<q>&cursor=<cursor>&detailType=<detailType>&eventType=<eventType>&actorId=<actorId>&actorType=<actorType>&actionType=<actionType>&resourceType=<resourceType>&resourceId=<resourceId>&createdAfter=<createdAfter>&createdBefore=<createdBefore>&includeAuthDecisions=<includeAuthDecisions> HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -50,22 +53,22 @@ Content-Type: application/json
 **Response — defined by return path (delegated/direct)**
 
 ```text
-<response returned by error_response(status_code=403, code='FORBIDDEN', message='You are not authorized to perform this o… or paginated_response(result['items'], next_cursor=result.get('next_cursor'))>
+<response returned by fgac_denied_response(query.tenant_id, 'search') or paginated_response(result['items'], next_cursor=result.get('next_cursor'))>
 ```
 
-Implementation result: `error_response(status_code=403, code='FORBIDDEN', message='You are not authorized to perform this o… or paginated_response(result['items'], next_cursor=result.get('next_cursor'))`.
+Implementation result: `fgac_denied_response(query.tenant_id, 'search') or paginated_response(result['items'], next_cursor=result.get('next_cursor'))`.
 
 </details>
 
 <details>
-<summary><code>GET /audit/&lt;event_id&gt;</code> — request/response example</summary>
+<summary><code>GET /activity/&lt;event_id&gt;</code> — request/response example</summary>
 
 Source: `backend/src/audit/api/routes/get_event.py`
 
 **Request**
 
 ```http
-GET /audit/event-id-123?tenantId=<tenantId> HTTP/1.1
+GET /activity/event-id-123 HTTP/1.1
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
@@ -83,6 +86,93 @@ Content-Type: application/json
 ```
 
 Implementation result: `record`.
+
+</details>
+
+<details>
+<summary><code>POST /activity/export</code> — request/response example</summary>
+
+Source: `backend/src/audit/api/routes/export.py`
+
+**Request**
+
+```http
+POST /activity/export HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 202 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'job_id': job_id, 'status': 'pending'}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'job_id': job_id, 'status': 'pending'}`.
+
+</details>
+
+<details>
+<summary><code>GET /activity/export/&lt;job_id&gt;</code> — request/response example</summary>
+
+Source: `backend/src/audit/api/routes/export.py`
+
+**Request**
+
+```http
+GET /activity/export/job-id-123 HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of response>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `response`.
+
+</details>
+
+<details>
+<summary><code>GET /activity/facets</code> — request/response example</summary>
+
+Source: `backend/src/audit/api/routes/list_events.py`
+
+**Request**
+
+```http
+GET /activity/facets?source=<source>&severity=<severity>&q=<q>&cursor=<cursor>&detailType=<detailType>&eventType=<eventType>&actorId=<actorId>&actorType=<actorType>&actionType=<actionType>&resourceType=<resourceType>&resourceId=<resourceId>&createdAfter=<createdAfter>&createdBefore=<createdBefore>&includeAuthDecisions=<includeAuthDecisions> HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**Response — 200 (standard envelope)**
+
+```json
+{
+  "data": "<result of {'facets': facets}>",
+  "meta": {
+    "requestId": "<request-id>",
+    "timestamp": "<ISO-8601>"
+  }
+}
+```
+
+Implementation result: `{'facets': facets}`.
 
 </details>
 

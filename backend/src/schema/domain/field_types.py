@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+from enum import StrEnum
 
 from domain.errors import (
     FieldNameCollisionError,
@@ -25,10 +26,19 @@ from domain.errors import (
 __all__ = [
     "ALLOWED_FIELD_TYPES",
     "FIELD_NAME_PATTERN",
+    "FieldUnit",
     "GEO_FIELD_TYPES",
     "MAX_FIELDS",
     "MAX_OBJECT_DEPTH",
     "SEGMENT_TIMERANGE_FIELD_NAME",
+    "MAX_DISPLAY_NAME_LENGTH",
+    "MAX_DISPLAY_NAME_LOCALES",
+    "MAX_VALUE_NAMES",
+    "assert_item_label",
+    "assert_value_names",
+    "UNIT_FIELD_TYPES",
+    "assert_display_names",
+    "assert_unit_fits_type",
     "inject_segment_timerange",
     "is_geo_field_type",
     "segment_timerange_descriptor",
@@ -98,6 +108,202 @@ ALLOWED_FIELD_TYPES = frozenset(
 #: ``keys.{field}.type`` VALUE, never on an import of this module — the entities
 #: domain runs on a different Lambda layer and must not import the schema domain.
 GEO_FIELD_TYPES: frozenset[str] = frozenset({"geoPoint"})
+
+
+class FieldUnit(StrEnum):
+    """What a number field measures. The closed set a screen formats a value by.
+
+    ``px`` and ``plain`` format alike (digits as written) and differ in meaning. A field with
+    no unit gets a grouped number. Documented as the API contract in ``docs/api/schema.yaml``.
+    """
+
+    BYTES = "bytes"
+    BPS = "bps"
+    KBPS = "kbps"
+    HZ = "Hz"
+    FPS = "fps"
+    SECONDS = "seconds"
+    MS = "ms"
+    PX = "px"
+    LUFS = "LUFS"
+    PLAIN = "plain"
+
+
+#: The only types that may hold a unit.
+UNIT_FIELD_TYPES: frozenset[str] = frozenset({"number", "integer"})
+
+
+def assert_unit_fits_type(field_type: str | None, unit: str | None, *, name: str = "") -> None:
+    """A unit must be one of :class:`FieldUnit` and sit on a ``number`` or ``integer`` field.
+
+    Raises ``FieldUnitInvalidError`` (``SCHEMA-084``). ``None`` is always fine: no unit.
+    """
+    from domain.errors import FieldUnitInvalidError  # noqa: PLC0415 — avoid import cycle
+
+    if unit is None:
+        return
+    label = f"Field {name!r}" if name else "The field"
+    if unit not in {u.value for u in FieldUnit}:
+        raise FieldUnitInvalidError(
+            f"{label} has unit {unit!r}, which is not one of "
+            f"{', '.join(u.value for u in FieldUnit)}."
+        )
+    if field_type not in UNIT_FIELD_TYPES:
+        raise FieldUnitInvalidError(
+            f"{label} is a {field_type!r} field with unit {unit!r}; only "
+            f"{' and '.join(sorted(UNIT_FIELD_TYPES))} fields hold a unit."
+        )
+
+
+#: Translated display names of a field: locale to text. Bounded so a field record and the version
+#: snapshot that copies it stay small.
+DISPLAY_NAME_LOCALE_PATTERN = re.compile(r"^[a-z]{2}(-[A-Z]{2})?$")
+MAX_DISPLAY_NAME_LOCALES = 8
+MAX_DISPLAY_NAME_LENGTH = 200
+
+
+def assert_display_names(
+    display_names: object, *, name: str = "", where: str = "displayNames"
+) -> None:
+    """``displayNames`` is ``{locale: text}``: at most 8 locales, each ``xx`` or ``xx-XX``, each
+    text 1 to 200 characters.
+
+    Raises ``SchemaValidationError`` on ``displayNames`` (``where`` names the member in the
+    message, so one rule serves the field's own name and the name of each enum value).
+    """
+    label = f"Field {name!r}" if name else "The field"
+    member = where.split("[")[0]
+    if not isinstance(display_names, dict):
+        raise SchemaValidationError(
+            f"{label} {where} must be an object of locale to text.", field=member
+        )
+    if len(display_names) > MAX_DISPLAY_NAME_LOCALES:
+        raise SchemaValidationError(
+            f"{label} has {len(display_names)} display name locales in {where}, more than the "
+            f"{MAX_DISPLAY_NAME_LOCALES} allowed.",
+            field=member,
+        )
+    for locale, text in display_names.items():
+        if not isinstance(locale, str) or not DISPLAY_NAME_LOCALE_PATTERN.match(locale):
+            raise SchemaValidationError(
+                f"{label} {where} key {locale!r} is not a locale such as 'fr' or 'pt-BR'.",
+                field=member,
+            )
+        if not isinstance(text, str) or not 1 <= len(text) <= MAX_DISPLAY_NAME_LENGTH:
+            raise SchemaValidationError(
+                f"{label} {where}[{locale!r}] must be text of 1 to "
+                f"{MAX_DISPLAY_NAME_LENGTH} characters.",
+                field=member,
+            )
+
+
+#: The most enum values one field may name.
+MAX_VALUE_NAMES = 256
+
+#: An open enum's named value: what extractors and models store.
+_ENUM_VALUE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+/ -]{0,127}$")
+
+#: The most item keys an ``itemLabel`` may join.
+MAX_ITEM_LABEL_KEYS = 4
+
+_ITEM_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+
+
+def assert_item_label(
+    item_label: object,
+    field_type: str | None,
+    item_type: object,
+    *,
+    name: str = "",
+) -> None:
+    """``itemLabel`` names the keys of an object item a screen draws, in order.
+
+    Only an ``array`` field whose items are ``object`` holds one: a list of people is drawn
+    ``Anna Wong · Chief U.S. Economist`` from ``["name", "role"]``, and the keys live in the
+    catalog, not in display code. At most :data:`MAX_ITEM_LABEL_KEYS` keys, each a plain
+    identifier, no repeats. Raises ``SchemaValidationError`` on ``itemLabel``.
+    """
+    label = f"Field {name!r}" if name else "The field"
+    if not isinstance(item_label, (list, tuple)):
+        raise SchemaValidationError(
+            f"{label} itemLabel must be a list of item keys.", field="itemLabel"
+        )
+    if not item_label:
+        return
+    if field_type != "array" or item_type != "object":
+        raise SchemaValidationError(
+            f"{label} is not a list of objects; only such a field has an itemLabel.",
+            field="itemLabel",
+        )
+    if len(item_label) > MAX_ITEM_LABEL_KEYS:
+        raise SchemaValidationError(
+            f"{label} itemLabel names {len(item_label)} keys, more than the "
+            f"{MAX_ITEM_LABEL_KEYS} allowed.",
+            field="itemLabel",
+        )
+    if len(set(item_label)) != len(item_label):
+        raise SchemaValidationError(f"{label} itemLabel repeats a key.", field="itemLabel")
+    for key in item_label:
+        if not isinstance(key, str) or not _ITEM_KEY.match(key):
+            raise SchemaValidationError(
+                f"{label} itemLabel key {key!r} is not a plain item key.", field="itemLabel"
+            )
+
+
+def assert_value_names(
+    value_names: object,
+    field_type: str | None,
+    enum_values: object,
+    *,
+    name: str = "",
+) -> None:
+    """``valueNames`` is ``{value: {locale: text}}`` and only an ``enum`` field holds one.
+
+    On a closed enum each key must be a value the enum has. On an open enum (no value list)
+    each key is a known value, 1 to 128 characters of letters, digits, ``_``, ``-``, ``.``,
+    ``+``, ``/`` or space; each ``{locale: text}`` follows the rule of
+    :func:`assert_display_names` (at most 8 locales, locale ``xx`` or ``xx-XX``, text 1 to 200
+    characters). Raises ``SchemaValidationError`` on ``valueNames``.
+    """
+    label = f"Field {name!r}" if name else "The field"
+    if not isinstance(value_names, dict):
+        raise SchemaValidationError(
+            f"{label} valueNames must be an object of enum value to display names.",
+            field="valueNames",
+        )
+    if not value_names:
+        return
+    if field_type != "enum":
+        raise SchemaValidationError(
+            f"{label} is a {field_type!r} field; only an enum field has valueNames.",
+            field="valueNames",
+        )
+    # A closed enum names only its own values. An open enum (no value list) names the values
+    # it is known to hold; a value it has no name for is shown as stored.
+    values = (
+        [v for v in enum_values if isinstance(v, str)]
+        if isinstance(enum_values, (list, tuple))
+        else []
+    )
+    if len(value_names) > MAX_VALUE_NAMES:
+        raise SchemaValidationError(
+            f"{label} names {len(value_names)} values, more than the {MAX_VALUE_NAMES} allowed.",
+            field="valueNames",
+        )
+    for value, names in value_names.items():
+        if values and value not in values:
+            raise SchemaValidationError(
+                f"{label} valueNames names {value!r}, which is not a value of the enum "
+                f"({', '.join(values)}).",
+                field="valueNames",
+            )
+        if not values and not (isinstance(value, str) and _ENUM_VALUE.match(value)):
+            raise SchemaValidationError(
+                f"{label} valueNames key {value!r} is not a plain enum value.",
+                field="valueNames",
+            )
+        assert_display_names(names, name=name, where=f"valueNames[{value!r}]")
+
 
 FIELD_NAME_PATTERN = re.compile(r"^[a-z][a-zA-Z0-9]*$")
 

@@ -120,7 +120,7 @@ class TestTheRelationshipCatalogIsActuallyResolved:
         resolved = resolution._relationship_contracts(_TENANT)
 
         assert resolved is not None, "a successful read must never look like a failed one"
-        contracts, schema_ids = resolved
+        contracts, schema_ids, _majors = resolved
         assert set(contracts) == {"partOf", "appearsIn"}
         # The source schema id rides along so edge metadata can be resolved
         # without a second read of the same projection.
@@ -148,7 +148,7 @@ class TestTheRelationshipCatalogIsActuallyResolved:
         _seed_rel(repo, SYSTEM_TENANT_ID, "partOf", target_types=["location"])
         _seed_rel(repo, _TENANT, "partOf", target_types=["shadowed"])
 
-        contracts, _schema_ids = resolution._relationship_contracts(_TENANT)
+        contracts, _schema_ids, _majors = resolution._relationship_contracts(_TENANT)
 
         assert contracts["partOf"].target_types == frozenset({"location"})
 
@@ -159,7 +159,7 @@ class TestTheRelationshipCatalogIsActuallyResolved:
         retyped, a deprecation gets migrated."""
         _seed_rel(repo, _TENANT, "oldRel", status="deprecated", target_types=["story"])
 
-        contracts, _schema_ids = resolution._relationship_contracts(_TENANT)
+        contracts, _schema_ids, _majors = resolution._relationship_contracts(_TENANT)
 
         assert "oldRel" in contracts, "a deprecated type must not read as nonexistent"
         assert contracts["oldRel"].deprecated is True
@@ -172,7 +172,7 @@ class TestTheRelationshipCatalogIsActuallyResolved:
         _seed_rel(repo, SYSTEM_TENANT_ID, "partOf", target_types=["location"])
         _seed_rel(repo, _TENANT, "partOf", status="deprecated", target_types=["shadowed"])
 
-        contracts, _schema_ids = resolution._relationship_contracts(_TENANT)
+        contracts, _schema_ids, _majors = resolution._relationship_contracts(_TENANT)
 
         assert contracts["partOf"].deprecated is False
         assert contracts["partOf"].target_types == frozenset({"location"})

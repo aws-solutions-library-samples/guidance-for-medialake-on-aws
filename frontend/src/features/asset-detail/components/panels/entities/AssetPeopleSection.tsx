@@ -17,7 +17,7 @@
  */
 
 import { memo } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@/shared/components/navigation/spaceLinks';
 import { useI18n } from '@/i18n';
 import { useAssetPeople, type AssetPerson } from '@/features/entities';
 import { PanelCollectionRow } from '@/shared/components/panel';

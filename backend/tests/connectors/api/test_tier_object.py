@@ -106,6 +106,8 @@ def test_set_tier_is_queued_with_the_command_shape(_wire):
     status, data = _post(BODY, _wire)
     assert status == 202 and data["status"] == "queued"
     message = _sent(_wire)
+    stamped = _wire.sqs.send_message.call_args.kwargs["MessageAttributes"]["tenant_id"]
+    assert stamped["StringValue"] == message["tenantId"]
     assert message["_command"] == "set_tier"
     assert message["bucket"] == "customer-live-channel"
     assert message["storageClass"] == "DEEP_ARCHIVE"
